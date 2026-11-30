@@ -6,6 +6,24 @@ requires = [
 ]
 
 [project]
+<<<<<<<
+=======
+name = "irispy"
+description = "``irispy`` is a library that provides the tools to read in and analyze data from Interface Region Imaging Spectrograph (IRIS)."
+requires-python = ">=3.12"
+readme = { file = "README.rst", content-type = "text/x-rst" }
+license-files = ["licenses/LICENSE.rst"]
+classifiers = [
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: Implementation :: CPython",
+]
+authors = [
+  { name = "IRIS Instrument Team", email = "https://iris.lmsal.com/contact.html" },
+]
+>>>>>>>
 name = "irispy-lmsal"
 description = "A Python package that provides the tools to read in and analyze data from the IRIS solar-observing satellite."
 readme = { file = "README.rst", content-type = "text/x-rst" }
