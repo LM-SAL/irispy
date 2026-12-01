@@ -7,7 +7,6 @@ requires = [
 
 [project]
 name = "irispy-lmsal"
-provides = "irispy"
 description = "``irispy`` is a library that provides the tools to read in and analyze data from Interface Region Imaging Spectrograph (IRIS)."
 keywords = [ "iris", "lmsal", "NASA", "science", "solar", "solar physics", "spectra" ]
 requires-python = ">=3.13"
