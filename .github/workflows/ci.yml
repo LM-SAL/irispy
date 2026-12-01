@@ -44,13 +44,6 @@ jobs:
           - ffmpeg
       envs: |
         - linux: py314
-<<<<<<<
-=======
-        - windows: py312
-        - macos: py313
-        - linux: py312-oldestdeps
-        - linux: py314-devdeps
->>>>>>>
 
   sdist_verify:
     runs-on: ubuntu-latest
