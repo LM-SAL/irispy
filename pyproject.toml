@@ -25,10 +25,22 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Physics",
 ]
 
+<<<<<<<
 authors = [
   { name = "IRIS Instrument Team @ LMSAL" },
   { name = "Nabil Freij", email = "nabil.freij@gmail.com" },
 ]
+=======
+[project.optional-dependencies]
+tests = [
+  "pytest>=8.3.0",
+  "pytest-doctestplus>=1.7.1",
+  "pytest-cov>=5.0.0",
+  "pytest-xdist>=3.6.1",
+]
+docs = [
+  "sphinx",
+>>>>>>>
 dynamic = [ "version" ]
 dependencies = [
   "astropy>=8.0.0",
@@ -180,5 +192,12 @@ help_url = "https://github.com/LM-SAL/irispy/blob/main/changelog/README.rst"
 changelog_missing_long = "There isn't a changelog file in this pull request. Please add a changelog file to the `changelog/` directory following the instructions in the changelog [README](https://github.com/LM-SAL/irispy/blob/main/changelog/README.rst)."
 
 type_incorrect_long = "The changelog file you added is not one of the allowed types. Please use one of the types described in the changelog [README](https://github.com/LM-SAL/irispy/blob/main/changelog/README.rst)"
+<<<<<<<
 
 number_incorrect_long = "The number in the changelog file you added does not match the number of this pull request. Please rename the file."
+=======
+  [[tool.towncrier.type]]
+  directory = "trivial"
+  name = "Internal Changes"
+  showcontent = true
+>>>>>>>
