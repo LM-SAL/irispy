@@ -161,3 +161,39 @@ ax.set_ylim(bottom=0)
 fig.tight_layout()
 
 plt.show()
+
+###############################################################################
+# .. _irispy-red-blue-velocity-bands:
+#
+# Asymmetry in velocity bands
+# ---------------------------
+#
+# We measure the asymmetry in overlapping 20 km/s bands centered at 10, 20, ..., 150 km/s.
+# We find each pixel's peak once because changing the upper velocity for each band
+# could select a different peak.
+
+rba = calculate_red_blue_asymmetry(si_iv, velocity_range=(0, 160) * u.km / u.s)
+ok = rba["quality"].data == RBAQualityFlag.OK
+interpolated = rba["interpolated_profile"]
+profiles = interpolated.data[ok]
+velocity = interpolated.axis_world_coords(-1)[0].to_value(u.km / u.s)
+half_bin = (velocity[1] - velocity[0]) / 2
+peak = profiles[:, np.argmin(np.abs(velocity))]
+
+###############################################################################
+# We weight each bin by its overlap with the band and divide the difference
+# between the red and blue means by the peak as in :cite:t:`tian2011`.
+# :cite:t:`depontieu2009` use the unnormalized difference.
+
+
+def wing(center):
+    left = np.maximum(velocity - half_bin, center - 10)
+    right = np.minimum(velocity + half_bin, center + 10)
+    inside = right > left
+    return np.average(profiles[:, inside], axis=-1, weights=(right - left)[inside])
+
+
+centers = np.arange(10, 160, 10)
+rb_v = np.column_stack([(wing(v) - wing(-v)) / peak for v in centers])
+# One row per pixel with OK quality and one column per band, with NaN if either wing has a missing sample.
+print(rb_v.shape)

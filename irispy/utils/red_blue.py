@@ -207,39 +207,8 @@ def calculate_red_blue_asymmetry(
     Subtract a background first with `~irispy.utils.spectrograph.subtract_background` if the line
     sits on one.
 
-    For the asymmetry as a function of velocity, as :cite:t:`tian2011` show it
-    (:cite:t:`depontieu2009` do not divide), divide the difference of the wings of each
-    interpolated profile, in 20 km/s bands, by its value at the peak:
-
-    .. code-block:: python
-
-        rba = calculate_red_blue_asymmetry(cube, velocity_range=(0, 160) * u.km / u.s)
-        ok = rba["quality"].data == RBAQualityFlag.OK
-        profiles = rba["interpolated_profile"].data[ok]
-        velocity = (
-            rba["interpolated_profile"].axis_world_coords(-1)[0].to_value(u.km / u.s)
-        )
-        peak = profiles[:, np.isclose(velocity, 0)]
-
-
-        def wing(low, high):
-            # Each velocity weighted by the overlap of the 10 km/s about it with the band
-            overlap = np.clip(
-                np.minimum(velocity + 5, high) - np.maximum(velocity - 5, low), 0, None
-            )
-            inside = overlap > 0
-            return np.average(
-                profiles[:, inside], axis=-1, weights=overlap[inside], keepdims=True
-            )
-
-
-        rb_v = np.hstack(
-            [(wing(v, v + 20) - wing(-v - 20, -v)) / peak for v in range(0, 150, 10)]
-        )
-
-    ``rb_v`` has a row for each pixel whose ``"quality"`` is OK and a column for each band, centered
-    on ``v + 10`` km/s; a band with a missing velocity is NaN. Calling this function for each band
-    instead takes a peak for each band, within its upper velocity of ``rest_wavelength``.
+    To compare several bands using the same peak for each pixel, see
+    :ref:`irispy-red-blue-velocity-bands`.
     """
     check_scaled(cube)
     if min_intensity is not None:
