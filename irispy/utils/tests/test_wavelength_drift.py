@@ -22,18 +22,28 @@ CROP_STEPS = list(range(0, 400, 57))
 SHORT = "too short for an orbital fit"
 
 
+@pytest.fixture(params=["cutout", pytest.param("all-lines", marks=pytest.mark.remote_data)])
+def drift_file(request):
+    if request.param == "cutout":
+        return CROP
+    return pooch.retrieve(
+        f"{IRISPY_DATA}/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift.fits.gz",
+        known_hash="5f2eed807262b8a68d5b221b7bbffcd06b3b07ef4d7b4d218d04b5ffe8aef80d",
+    )
+
+
 def idl_reference(obsid):
     table = QTable.read(get_test_filepath(f"wavelength_drift/iris_prep_wavecorr_l2_{obsid}_r00000.ecsv"))
     table.rename_columns(["nuv", "fuv"], ["NUV", "FUV"])
     return table
 
 
-def assert_shifts_match_idl(table, idl):
+def assert_shifts_match_idl(table, idl, lines=LINES):
     """
     IDL's CURVEFIT stops early, which moves its centers on these files by up to 2 mÅ.
     """
     assert all(np.abs((table["time"] - idl["time"]).to_value(u.s)) < 1e-6)
-    for name in LINES:
+    for name in lines:
         ours, theirs = table[name].to_value(u.AA), idl[name].to_value(u.AA)
         difference = np.abs(ours - theirs)[np.isfinite(ours) & np.isfinite(theirs)]
         if name == "Fe II":
@@ -62,19 +72,24 @@ def synthetic_o_i_shifts(size, sign=1, pixel=0.15, slope=0, scale=1):
     return _line_shifts(cube, _wavelengths(cube), *_LINES["O I"])
 
 
-def test_shifts_match_idl():
-    table = calculate_wavelength_drift(read_spectrograph_lvl2(CROP))
+def test_shifts_match_idl(drift_file):
+    table = calculate_wavelength_drift(read_spectrograph_lvl2(drift_file))
     assert table.colnames == ["time", "raster", "step", *LINES, "NUV", "FUV"]
     assert list(table["step"]) == list(range(len(CROP_STEPS)))
     idl = idl_reference("3824262996")[CROP_STEPS]
-    assert_shifts_match_idl(table, idl)
+    if drift_file == CROP:
+        assert np.isnan(table["Mn I"]).all()
+        assert np.isnan(table["Fe I"]).all()
+        assert_shifts_match_idl(table, idl, lines=["Ni I", "O I", "Fe II"])
+    else:
+        assert_shifts_match_idl(table, idl)
     # Each drift is fitted to its own line, and follows IDL's fit through all 400 steps
     for drift, atol in [("NUV", 4e-3), ("FUV", 2e-3)]:
         np.testing.assert_allclose(table[drift].to_value(u.AA), idl[drift].to_value(u.AA), atol=atol)
 
 
-def test_rasters_out_of_time_order():
-    raster = read_spectrograph_lvl2(CROP)
+def test_rasters_out_of_time_order(drift_file):
+    raster = read_spectrograph_lvl2(drift_file)
     table = calculate_wavelength_drift(raster)
     later_first = RasterCollection(
         [(key, SpectrogramCubeSequence([window.data[0][3:], window.data[0][:3]])) for key, window in raster.items()],
@@ -266,10 +281,10 @@ def test_dask_mask_on_scaled_data_is_applied():
     np.testing.assert_array_equal(_line_shifts(cube, wavelength, *_LINES["O I"]), masked)
 
 
-def test_memmap_data_give_the_same_table():
+def test_memmap_data_give_the_same_table(drift_file):
     # memmap=True leaves the FITS integers, which are scaled to DN for the fit ranges only
-    table = calculate_wavelength_drift(read_spectrograph_lvl2(CROP))
-    memmap = calculate_wavelength_drift(read_spectrograph_lvl2(CROP, memmap=True))
+    table = calculate_wavelength_drift(read_spectrograph_lvl2(drift_file))
+    memmap = calculate_wavelength_drift(read_spectrograph_lvl2(drift_file, memmap=True))
     for name in [*LINES, "NUV", "FUV"]:
         np.testing.assert_array_equal(memmap[name], table[name])
 

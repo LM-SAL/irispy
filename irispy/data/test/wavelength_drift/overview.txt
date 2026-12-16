@@ -13,7 +13,7 @@ Kept:   steps 0, 57, ..., 399 (every 57th, 8 of 400), all 1095 slit rows and thr
         8 windows, each cut to the fit ranges of its reference lines plus 5 pixels:
           O I 1356      (extension 3) pixels 117-145 of 172, 1355.29-1356.01 A: O I
           Si IV 1394    (extension 4) pixels  62-91  of 209, 1392.47-1393.21 A: Fe II
-          Mg II k 2796  (extension 8) pixels 244-504 of 537, 2799.20-2805.82 A: Ni I, Mn I, Fe I
+          Mg II k 2796  (extension 8) pixels 244-272 of 537, 2799.20-2799.91 A: Ni I
         Indices are 0-based. The data values (raw int16 with BSCALE/BZERO) are unchanged, and
         the auxiliary and level 1 filename tables keep the same 8 rows. IDL's Ni I shifts at
         these steps span 34 mA.
@@ -25,13 +25,19 @@ Header: NWIN = 3 and the kept windows' keywords are numbered 1-3 in file order. 
         see tools/compress.py). TSR/TER/TSC/TEC, STEPS_DV/STEPT_DV and the statistics keywords
         (DATA*, TD*n) still describe the whole windows or file.
 
-Remote file
------------
+Remote files
+------------
+
+https://github.com/LM-SAL/irispy-data/releases/tag/v1
+
+iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift.fits.gz
+
+The same eight steps as the local file, with the Mg II k window extended to pixels
+244-504 (2799.20-2805.82 A) to include Mn I and Fe I as well as Ni I.
 
 iris_l2_20130902_182935_4000005156_raster_t000_r00000_wavelength_drift.fits.gz
 
-In https://github.com/LM-SAL/irispy-data/releases/tag/v1, for test_whole_file_matches_idl:
-the same kind of cut, gzipped, of all 64 steps of the 4000005156 r00000 file (Large coarse
+The same kind of cut, gzipped, of all 64 steps of the 4000005156 r00000 file (Large coarse
 raster 126"x120" 64s, no summing, in
 2013/09/02/20130902_182935_4000005156/iris_l2_20130902_182935_4000005156_raster.tar.gz), with
 O I 1356 pixels 38-85 of 115, Si IV 1394 pixels 54-102 of 313 and Mg II k 2796 pixels 210-470
