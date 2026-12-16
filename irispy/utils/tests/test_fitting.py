@@ -1019,6 +1019,7 @@ def test_non_thermal_velocity_matches_iris_nonthermalwidth(nonthermal_widths):
     _assert_non_thermal_velocity(nonthermal_widths, nonthermal_widths["velocity"].to_value(u.km / u.s))
 
 
+@pytest.mark.timeout(180)
 def test_non_thermal_velocity_matches_live_idl(idl_environment, nonthermal_widths):
     calls = [f"velocity = dblarr({len(nonthermal_widths)})"]
     for i, row in enumerate(nonthermal_widths):

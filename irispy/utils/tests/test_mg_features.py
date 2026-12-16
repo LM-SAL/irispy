@@ -39,6 +39,7 @@ def test_matches_idl(raster, index, line):
 
 
 @pytest.mark.parametrize(("index", "line"), list(enumerate(WINDOWS)))
+@pytest.mark.timeout(180)
 def test_matches_live_idl(raster, idl_environment, index, line):
     cube = raster[WINDOWS[line]][0]
     # Give both splines the same slit, including the first and last measured rows.

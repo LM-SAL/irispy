@@ -54,7 +54,8 @@ Running the tests
 
 The offline suite compares irispy with saved SolarSoft results.
 To compare Mg II features and nonthermal velocities with a local IDL installation, install SolarSoft's IRIS and Hinode/EIS packages and set ``idl_home`` and ``ssw_home`` under ``[hissw]`` in ``~/.hissw/hisswrc``.
-Run ``pytest -k live_idl`` for just these comparisons. They skip when IDL is unavailable.
+Run ``pytest -k live_idl`` for just these comparisons.
+Each test has a 180-second timeout and skips if IDL is unavailable.
 
 To test an installed copy as CI does, run ``tox -e py315`` for Python 3.15, or use ``py313`` or ``py314`` for Python 3.13 or 3.14.
 With the ``tox-uv`` plugin installed, ``tox -e py313-oldestdeps`` tests the minimum versions of irispy's direct dependencies on Python 3.13.
