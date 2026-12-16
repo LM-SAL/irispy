@@ -2,6 +2,7 @@ import dask.array as da
 import numpy as np
 import pooch
 import pytest
+from filelock import FileLock
 
 import astropy.units as u
 from astropy.table import QTable
@@ -26,10 +27,12 @@ SHORT = "too short for an orbital fit"
 def drift_file(request):
     if request.param == "cutout":
         return CROP
-    return pooch.retrieve(
-        f"{IRISPY_DATA}/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift.fits.gz",
-        known_hash="5f2eed807262b8a68d5b221b7bbffcd06b3b07ef4d7b4d218d04b5ffe8aef80d",
-    )
+    # Otherwise each pytest worker downloads the same file on a cold cache.
+    with FileLock(pooch.os_cache("pooch") / ".irispy-wavelength-drift.lock"):
+        return pooch.retrieve(
+            f"{IRISPY_DATA}/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift.fits.gz",
+            known_hash="5f2eed807262b8a68d5b221b7bbffcd06b3b07ef4d7b4d218d04b5ffe8aef80d",
+        )
 
 
 def idl_reference(obsid):
