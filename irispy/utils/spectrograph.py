@@ -50,6 +50,7 @@ def radiometric_calibration(
     `irispy.spectrograph.SpectrogramCube`, `irispy.spectrograph.SpectrogramCubeSequence` or `irispy.sji.SJICube`
         New cube with the data type and mask of ``cube``, in :math:`erg s^{-1} sr^{-1} cm^{-2} Å^{-1}`,
         or :math:`erg s^{-1} sr^{-1} cm^{-2}` for a slit-jaw cube with ``line``.
+        Samples with zero exposure time have NaN radiance and uncertainty.
         Spectra are NaN, but not masked, where the response has no effective area: outside
         1331-1359 Å and 1388-1408 Å in the FUV and 2782-2835 Å in the NUV, as at the blue end of a
         full-CCD Si IV 1394 window.
@@ -99,6 +100,7 @@ def _calibrate(cube, factor, unit):
     # Multiplies cube by factor (photons per second to unit) over each exposure time, in the cube's
     # data type. The exposures lie along the first axis: raster step or time.
     exposure_time = cube.exposure_time.to_value(u.s).reshape(-1, *[1] * (cube.data.ndim - 1))
+    exposure_time = np.where(exposure_time == 0, np.nan, exposure_time)
     factor = ((cube.unit / u.s * factor).to_value(unit) / exposure_time).astype(cube.data.dtype)
     sigma = standard_deviation(cube, dtype=None)
     uncertainty = None if sigma is None else StdDevUncertainty(sigma * factor)
