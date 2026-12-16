@@ -159,7 +159,7 @@ def default_rest_wavelength(cube):
     return lines["wavelength"][np.argmax(lines["intensity_quiet_sun_coronal"])]
 
 
-def standard_deviation(cube):
+def standard_deviation(cube, *, dtype=float):
     """
     The standard deviation of each sample of ``cube``, in its unit, or `None`.
 
@@ -170,7 +170,7 @@ def standard_deviation(cube):
         return None
     if not isinstance(uncertainty, StdDevUncertainty | UnknownUncertainty):
         uncertainty = uncertainty.represent_as(StdDevUncertainty)
-    sigma = np.asarray(uncertainty.array, dtype=float)
+    sigma = np.asarray(uncertainty.array, dtype=dtype)
     if uncertainty.unit is not None and cube.unit is not None and uncertainty.unit != cube.unit:
         sigma = sigma * uncertainty.unit.to(cube.unit)
     return np.broadcast_to(sigma, cube.data.shape)

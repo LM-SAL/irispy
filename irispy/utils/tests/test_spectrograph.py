@@ -5,7 +5,7 @@ from scipy.io import readsav
 import astropy.units as u
 from astropy import constants
 from astropy.modeling.physical_models import BlackBody
-from astropy.nddata import StdDevUncertainty
+from astropy.nddata import StdDevUncertainty, VarianceUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 
 from sunpy.time import parse_time
@@ -164,12 +164,18 @@ def test_calculate_dn_to_radiance_factor_vs_peter_young(sns_sg_file):
     assert_quantity_allclose(intensity, 43.6270027 * idl_unit, rtol=0.0003)
 
 
-def test_radiometric_calibration_keeps_a_standard_deviation(sns_sg_file):
-    cube = read_files(sns_sg_file, uncertainty=True)["C II 1336"][0]
-    new_cube = radiometric_calibration(cube)
-    assert isinstance(new_cube.uncertainty, StdDevUncertainty)
-    assert new_cube.uncertainty.array.shape == cube.data.shape
-    assert new_cube.data.dtype == new_cube.uncertainty.array.dtype == np.float32
+def test_radiometric_calibration_returns_a_standard_deviation(sns_sg_file, sns_sji_1330_file):
+    spectrum = read_files(sns_sg_file, uncertainty=True)["C II 1336"][0]
+    sji = read_files(sns_sji_1330_file, uncertainty=True)
+    for cube in (spectrum, sji):
+        calibrated = radiometric_calibration(cube)
+        assert isinstance(calibrated.uncertainty, StdDevUncertainty)
+        assert calibrated.uncertainty.array.shape == cube.data.shape
+        assert calibrated.data.dtype == calibrated.uncertainty.array.dtype == np.float32
+
+        cube.uncertainty = cube.uncertainty.represent_as(VarianceUncertainty)
+        from_variance = radiometric_calibration(cube)
+        assert_quantity_allclose(from_variance.uncertainty.quantity, calibrated.uncertainty.quantity)
 
 
 def test_radiometric_calibration_does_not_share_meta_coordinates_or_mask(sns_sg_file):

@@ -100,7 +100,8 @@ def _calibrate(cube, factor, unit):
     # data type. The exposures lie along the first axis: raster step or time.
     exposure_time = cube.exposure_time.to_value(u.s).reshape(-1, *[1] * (cube.data.ndim - 1))
     factor = ((cube.unit / u.s * factor).to_value(unit) / exposure_time).astype(cube.data.dtype)
-    uncertainty = None if cube.uncertainty is None else StdDevUncertainty(cube.uncertainty.array * factor)
+    sigma = standard_deviation(cube, dtype=None)
+    uncertainty = None if sigma is None else StdDevUncertainty(sigma * factor)
     # NDCube arithmetic would deep-copy the meta and, through the coordinates, the whole cube
     return make_map_cube(cube, cube.data * factor, unit, uncertainty=uncertainty)
 
