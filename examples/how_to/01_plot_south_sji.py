@@ -18,10 +18,6 @@ from irispy.io import read_files
 
 sji_filename = sample.SJI_2832
 
-###############################################################################
-# We will now open the data using a helper function which is designed to read
-# all files from a single observation.
-
 sji_2832 = read_files(sji_filename)
 
 ###############################################################################

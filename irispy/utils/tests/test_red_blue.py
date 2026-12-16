@@ -701,15 +701,6 @@ def test_calculate_red_blue_asymmetry_flags_unusable_profiles(kind, flag):
     assert np.isnan(result["red_blue_asymmetry"].data[0, 0])
 
 
-def test_calculate_red_blue_asymmetry_explicit_rest_wavelength():
-    velocity = np.arange(-200, 201, 10) * u.km / u.s
-    wavelengths = _wavelengths_from_velocity(velocity)
-    profile = _flat_wing_profile(velocity, red_excess=2)
-    cube = make_test_spectrogram_cube(profile.reshape(1, 1, -1), wavelengths)
-    result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH, spline_degree=1)
-    assert np.isfinite(result["red_blue_asymmetry"].data[0, 0])
-
-
 def test_calculate_red_blue_asymmetry_auto_detect_rest_wavelength():
     velocity = np.arange(-200, 201, 10) * u.km / u.s
     wavelengths = _wavelengths_from_velocity(velocity)

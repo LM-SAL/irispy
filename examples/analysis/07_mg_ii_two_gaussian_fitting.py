@@ -33,11 +33,6 @@ from irispy.utils.fitting import FitQualityFlag, line_model, maps_from_fit, star
 # `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20180102_153155_3610108077_2018-01-02T15%3A31%3A552018-01-02T15%3A31%3A55.xml>`__.
 # The full observation is available as a `Level 2 raster tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2018/01/02/20180102_153155_3610108077/iris_l2_20180102_153155_3610108077_raster.tar.gz>`__.
 # To keep the download small, we use a cutout of it that only has the Si IV 1403 and Mg II k 2796 windows.
-#
-# In this case, we will use ``pooch`` to keep this example self-contained
-# but you can download the data manually using your browser as well.
-#
-# You will need to update the path to the data in the next section if you do that.
 
 raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20180102_153155_3610108077_cutout_raster.tar.gz",
@@ -45,9 +40,6 @@ raster_filename = pooch.retrieve(
 )
 
 ###############################################################################
-# We will now open the data using a helper function which is designed to read
-# all files from a single observation.
-#
 # We read only the Mg II k window, with its uncertainties to weight the fit,
 # and select the one complete scan.
 

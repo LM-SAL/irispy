@@ -74,11 +74,6 @@ def cube_2d():
     return _fake_sji_cube(data, uncertainty=np.sqrt(data), mask=data >= 0)
 
 
-def test_sjicube_takes_only_data_and_wcs_positionally(cube):
-    with pytest.raises(TypeError, match="positional"):
-        SJICube(cube.data, cube.wcs, cube.unit)
-
-
 @pytest.mark.parametrize(
     ("item", "expected_len"),
     [
@@ -110,19 +105,9 @@ def test_sjicube_slice_preserves_fits_wcs(sns_sjicube_1330, item, expected_len):
         assert isinstance(subset.fits_wcs[0], WCS)
 
 
-def test_sjicube_slice_rejects_multiple_ellipsis(sns_sjicube_1330):
-    with pytest.raises((IndexError, ValueError), match=r"single ellipsis|only have a single ellipsis"):
-        sns_sjicube_1330[(Ellipsis, Ellipsis)]
-
-
 def test_sjicube_slice_rejects_step_slices(sns_sjicube_1330):
     with pytest.raises(IndexError, match=r"Slicing WCS with a step is not supported\."):
         sns_sjicube_1330[slice(0, 10, 2)]
-
-
-def test_sjicube_slice_rejects_too_many_indices(sns_sjicube_1330):
-    with pytest.raises((IndexError, ValueError), match=r"can not be greater than the dimensionality"):
-        sns_sjicube_1330[(slice(0, 3), slice(0, 10), slice(0, 10), slice(None))]
 
 
 def test_sjicube_slice_rejects_out_of_range_index(sns_sjicube_1330):

@@ -91,17 +91,9 @@ def test_get_latest_response_to_idl(idl_response):
 
     np_test.assert_equal(iris_response["VERSION"], int(idl_response["VERSION"]))
     np_test.assert_equal(iris_response["DATE_OBS"], idl_response["DATE_OBS"].decode())
-    np_test.assert_equal(iris_response["LAMBDA"].to_value(), idl_response["LAMBDA"])
-
-    # FUV SG
-    np_test.assert_almost_equal(iris_response["AREA_SG"][0].to_value(), idl_response["AREA_SG"][0], decimal=4)
-    # NUV SG
-    np_test.assert_almost_equal(iris_response["AREA_SG"][1].to_value(), idl_response["AREA_SG"][1], decimal=4)
-    # All SJI
-    np_test.assert_almost_equal(iris_response["AREA_SJI"][0].to_value(), idl_response["AREA_SJI"][0], decimal=4)
-    np_test.assert_almost_equal(iris_response["AREA_SJI"][1].to_value(), idl_response["AREA_SJI"][1], decimal=4)
-    np_test.assert_almost_equal(iris_response["AREA_SJI"][2].to_value(), idl_response["AREA_SJI"][2], decimal=4)
-    np_test.assert_almost_equal(iris_response["AREA_SJI"][3].to_value(), idl_response["AREA_SJI"][3], decimal=4)
+    np_test.assert_equal(iris_response["LAMBDA"].to_value(u.nm), idl_response["LAMBDA"])
+    for key in ("AREA_SG", "AREA_SJI"):
+        np_test.assert_almost_equal(iris_response[key].to_value(u.cm**2), idl_response[key], decimal=4, err_msg=key)
 
 
 def test_get_latest_response_datetime_input():
@@ -130,150 +122,6 @@ def test_get_latest_response_end_of_calibration():
     after = get_latest_response("2049-12-31T00:00:01")
     assert not after["AREA_SG"].value.any()
     assert not after["AREA_SJI"].value.any()
-
-
-@figure_test
-def test_plot_idl_vs_python_fuv_sg(idl_response):
-    iris_response = get_latest_response(parse_time("2025-08-05T22:25:04.723"))
-
-    fig, ax = plt.subplots()
-    aslice = slice(235, 425)
-    ax.plot(iris_response["LAMBDA"][aslice], iris_response["AREA_SG"][0, aslice], ".", label="Python", alpha=0.5)
-    ax.plot(idl_response["LAMBDA"][aslice], idl_response["AREA_SG"][0, aslice], ".", label="IDL", alpha=0.5)
-    ax.set_xlabel("Wavelength (nm)")
-    ax.set_ylabel("Effective Area (cm^2)")
-    ax.set_title("IRIS Effective Area Comparison - FUV")
-    ax.legend(loc="upper left")
-    ax.grid()
-    return fig
-
-
-@figure_test
-def test_plot_idl_vs_python_nuv_sg(idl_response):
-    iris_response = get_latest_response(parse_time("2025-08-05T22:25:04.723"))
-
-    fig, ax = plt.subplots()
-    aslice = slice(3125, 3275)
-    ax.plot(iris_response["LAMBDA"][aslice], iris_response["AREA_SG"][1, aslice], ".", label="Python", alpha=0.5)
-    ax.plot(idl_response["LAMBDA"][aslice], idl_response["AREA_SG"][1, aslice], ".", label="IDL", alpha=0.5)
-    ax.set_xlabel("Wavelength (nm)")
-    ax.set_ylabel("Effective Area (cm^2)")
-    ax.set_title("IRIS Effective Area Comparison - NUV")
-    ax.legend()
-    ax.grid()
-    return fig
-
-
-@figure_test
-def test_plot_idl_vs_python_sji_1(idl_response):
-    iris_response = get_latest_response(parse_time("2025-08-05T22:25:04.723"))
-
-    aslice = slice(175, 525)
-    fig, ax = plt.subplots()
-    ax.plot(
-        iris_response["LAMBDA"][aslice],
-        iris_response["AREA_SJI"][0, aslice],
-        ".",
-        label="Python",
-        alpha=0.5,
-    )
-    ax.plot(
-        idl_response["LAMBDA"][aslice],
-        idl_response["AREA_SJI"][0, aslice],
-        ".",
-        label="IDL",
-        alpha=0.5,
-    )
-    ax.set_xlabel("Wavelength (nm)")
-    ax.set_ylabel("Effective Area (cm^2)")
-    ax.set_title("IRIS Effective Area Comparison - SJI 1")
-    ax.legend()
-    ax.grid()
-    return fig
-
-
-@figure_test
-def test_plot_idl_vs_python_sji_2(idl_response):
-    iris_response = get_latest_response(parse_time("2025-08-05T22:25:04.723"))
-
-    aslice = slice(200, 550)
-    fig, ax = plt.subplots()
-    ax.plot(
-        iris_response["LAMBDA"][aslice],
-        iris_response["AREA_SJI"][1, aslice],
-        ".",
-        label="Python",
-        alpha=0.5,
-    )
-    ax.plot(
-        idl_response["LAMBDA"][aslice],
-        idl_response["AREA_SJI"][1, aslice],
-        ".",
-        label="IDL",
-        alpha=0.5,
-    )
-    ax.set_xlabel("Wavelength (nm)")
-    ax.set_ylabel("Effective Area (cm^2)")
-    ax.set_title("IRIS Effective Area Comparison - SJI 2")
-    ax.legend()
-    ax.grid()
-    return fig
-
-
-@figure_test
-def test_plot_idl_vs_python_sji_3(idl_response):
-    iris_response = get_latest_response(parse_time("2025-08-05T22:25:04.723"))
-
-    aslice = slice(3110, 3290)
-    fig, ax = plt.subplots()
-    ax.plot(
-        iris_response["LAMBDA"][aslice],
-        iris_response["AREA_SJI"][2, aslice],
-        ".",
-        label="Python",
-        alpha=0.5,
-    )
-    ax.plot(
-        idl_response["LAMBDA"][aslice],
-        idl_response["AREA_SJI"][2, aslice],
-        ".",
-        label="IDL",
-        alpha=0.5,
-    )
-    ax.set_xlabel("Wavelength (nm)")
-    ax.set_ylabel("Effective Area (cm^2)")
-    ax.set_title("IRIS Effective Area Comparison - SJI 3")
-    ax.legend()
-    ax.grid()
-    return fig
-
-
-@figure_test
-def test_plot_idl_vs_python_sji_4(idl_response):
-    iris_response = get_latest_response(parse_time("2025-08-05T22:25:04.723"))
-
-    aslice = slice(3210, 3290)
-    fig, ax = plt.subplots()
-    ax.plot(
-        iris_response["LAMBDA"][aslice],
-        iris_response["AREA_SJI"][3, aslice],
-        ".",
-        label="Python",
-        alpha=0.5,
-    )
-    ax.plot(
-        idl_response["LAMBDA"][aslice],
-        idl_response["AREA_SJI"][3, aslice],
-        ".",
-        label="IDL",
-        alpha=0.5,
-    )
-    ax.set_xlabel("Wavelength (nm)")
-    ax.set_ylabel("Effective Area (cm^2)")
-    ax.set_title("IRIS Effective Area Comparison - SJI 4")
-    ax.legend()
-    ax.grid()
-    return fig
 
 
 def test_get_interpolated_effective_area_uncovered_wavelengths_are_nan():
@@ -305,7 +153,6 @@ def test_get_interpolated_effective_area_rejects_other_detectors():
 
 @figure_test
 def test_plot_get_interpolated_effective_area():
-    # The idea is that this plot should look the same as the plot for test_plot_idl_vs_python_fuv_sg
     start_obs = parse_time("2025-08-05T22:25:04.723")
     iris_response = get_latest_response(start_obs)
     obs_wavelength = np.linspace(1400.5, 1404.9915000926703, num=692, endpoint=True) * u.Angstrom

@@ -129,41 +129,23 @@ The data retain their units, and missing pixels are masked.
 Reading Level 2 Data
 ====================
 
-``irispy`` is designed to allow the user to easily read and access the data and keywords contained in IRIS level 2 FITS files.
-`irispy.net.IRISClient` searches the `IRIS archive <https://iris.lmsal.com/data.html>`__ and downloads its data with sunpy's `~sunpy.net.Fido`, as :ref:`irispy-tutorial-acquiring-data` shows.
-The `IRIS data search webpage <https://iris.lmsal.com/search/>`__ browses the same archive, with images of each observation.
-
-The following examples in this section will showcase how to read the FITS file header, load an IRIS raster window (region) into memory, as well as locate important auxiliary information.
-
-This guide uses some "sample data" from the IRIS archive that can be accessed:
-`The sample data is from this observation.
-<https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20211001_060925_3683602040_2021-10-01T06%3A09%3A252021-10-01T06%3A09%3A25.xml>`__
-It is a small observation of an active region (NOAA 12880) that contains one sunspot.
+See :ref:`irispy-tutorial-acquiring-data` to find and download an observation.
+Here we use sample files from `an observation of active region NOAA 12880
+<https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20211001_060925_3683602040_2021-10-01T06%3A09%3A252021-10-01T06%3A09%3A25.xml>`__.
 
 .. code-block:: python
 
     >>> import irispy.data.sample as sample_data  # doctest: +REMOTE_DATA
-
-Once the level 2 data has downloaded, the next step is to read, extract, and inspect them.
-``irispy`` offers a unified interface to read and access the data and keywords contained in IRIS level 2 FITS files.
-
-.. code-block:: python
-
-    >>> from irispy.io import read_files  # doctest: +REMOTE_DATA
-
-Let us retrieve the header of the raster file and display the description of the observation:
-
-.. code-block:: python
-
+    >>> from irispy.io import read_files
     >>> raster = read_files(sample_data.RASTER_TAR)  # doctest: +REMOTE_DATA
 
 .. note::
-    By default, this will load the data into memory.
-    You can pass ``memmap=True`` to avoid this; the data array will be a `numpy.memmap` instead.
-    In this case, the data stay in the FITS file and are read from the disk when a slice of the cube is used.
-    Memmapped data are the raw, unscaled integers stored in the file, not data numbers (DN).
+    By default, `~irispy.io.read_files` loads scaled data into memory.
+    For uncompressed IRIS FITS files, ``memmap=True`` maps the raw, unscaled integers on disk.
+    Compressed slit-jaw files still load into memory.
+    See :ref:`irispy-known-issues-memory` for ways to reduce memory use.
 
-We can print the ``raster`` object to get some basic information about the raster file: what spectral windows were observed, the size of the cube, and the wavelength keys.
+The raster collection lists the spectral windows and their shared dimensions.
 
 .. code-block:: python
 
@@ -178,7 +160,7 @@ We can print the ``raster`` object to get some basic information about the raste
     Aligned physical types: [('meta.obs.sequence',), ...]
     <BLANKLINE>
 
-Let us check the metadata of this collection, this is stored as a ``meta`` attribute:
+Select a spectral window and a scan to inspect the metadata of one cube.
 
 .. code-block:: python
 
@@ -199,28 +181,14 @@ Let us check the metadata of this collection, this is stored as a ``meta`` attri
     OBS Description: Very large sparse 16-step raster 15x175 16s   Deep x 0.5 Spatial x 2
     <BLANKLINE>
 
-Note this is not on the main object but each individual element, in this case the spectral window.
-While SJI files contain just one spectral window per file, raster files have several spectral windows per file.
-
-If we want to check the primary header of the raster, we can do the following:
+Both raster and slit-jaw cubes expose the primary FITS header through ``meta.fits_header``.
 
 .. code-block:: python
 
-    >>> raster["C II 1336"][0].meta.fits_header  # doctest: +REMOTE_DATA
-    SIMPLE  =                    T / Written by IDL:  Mon Nov 15 09:21:38 2021
-    BITPIX  =                   16 / Number of bits per data pixel
-    NAXIS   =                    0 / Number of data axes
-    EXTEND  =                    T / FITS data may contain extensions
-    DATE    = '2021-11-15'         / Creation UTC (CCCC-MM-DD) date of FITS header
-    COMMENT FITS (Flexible Image Transport System) format is defined in 'Astronomy
-    COMMENT and Astrophysics', volume 376, page 359; bibcode 2001A&A...376..359H
-    TELESCOP= 'IRIS    '           /
-    INSTRUME= 'SPEC    '           /
-    ...
+    >>> raster["C II 1336"][0].meta.fits_header["INSTRUME"]  # doctest: +REMOTE_DATA
+    'SPEC'
 
-This is only available for the raster files.
-
-We use the same command to read and load the data from a SJI level 2 file:
+A slit-jaw file contains a single passband, so `~irispy.io.read_files` returns one cube.
 
 .. code-block:: python
 
@@ -241,10 +209,9 @@ We use the same command to read and load the data from a SJI level 2 file:
     Cube dimensions:       (20, 548, 555)
     <BLANKLINE>
 
-`~irispy.io.read_files` also takes a folder and reads the IRIS files in it, such as all the files of a downloaded observation: ``read_files("20211001_060925_3683602040/")``.
+To read all the IRIS files in a folder, pass its path to ``read_files``, as in ``read_files("20211001_060925_3683602040/")``.
 
-Before we continue, we can check the structure of the FITS file using the `astropy.io.fits` module
-but there is a `~irispy.io.fits_info` function within ``irispy``:
+Use `~irispy.io.fits_info` to inspect the structure of a file before loading it.
 
 .. code-block:: python
 
@@ -275,51 +242,17 @@ but there is a `~irispy.io.fits_info` function within ``irispy``:
       4           1   ImageHDU    54        (47, 16)                           float64                Auxiliary data
       5           1   TableHDU    53        16R x 7C [A10, A10, A4, A10, A4, A66, A66]                Auxiliary data
 
-This will mirror the information given in the first section of this tutorial, but it is useful to check the structure of the file before we start working with it.
-
 Metadata
 --------
 
-``irispy`` provides easy access to the metadata contained in the FITS files but only for the primary header.
-For the extensions, some of that is used to create coordinates and some is stored in the ``meta`` attribute of the cube, but not all of it is available.
-The metadata is stored in the ``meta`` attribute of the cube, and is an object of type `irispy.meta.SJIMeta` for slit-jaw files, `irispy.meta.SGMeta` for spectrograph files and `irispy.meta.MosaicMeta` for mosaics.
+The cube's ``meta`` attribute is a `~irispy.meta.SJIMeta` for slit-jaw images, a `~irispy.meta.SGMeta` for spectra or a `~irispy.meta.MosaicMeta` for mosaics.
+It provides primary header keywords and derived quantities.
+Use ``iris_sji.meta.keys()`` to list the keys.
 
 .. code-block:: python
 
-    >>> iris_sji.meta # doctest: +REMOTE_DATA
-    <irispy.meta.SJIMeta object at ...>
-    <BLANKLINE>
-    SJIMeta
-    -------
-    Observatory:     IRIS
-    Instrument:      SJI
-    Detector:        SJI
-    Spectral Window: 1330
-    Spectral Range:  [1310. 1350.] Angstrom
-    Spectral Band:   FUV
-    Dimensions:      [ 20 548 555]
-    Date:            2021-10-01T06:09:25.020
-    OBS ID:          3683602040
-    OBS Description: Very large sparse 16-step raster 15x175 16s   Deep x 0.5 Spatial x 2
-    <BLANKLINE>
-
-This provides an overview of the observation, including the instrument, spectral window, date, and description.
-Contained within the metadata object are the FITS header keywords but also helper properties that are derived from the FITS header keywords, such as the spectral range and band.
-
-.. code-block:: python
-
-    >>> dir(iris_sji.meta)  # doctest: +REMOTE_DATA
-    [... 'add', 'automatic_exposure_control_enabled', 'axes', 'build_version', 'camera', 'clear', 'copy', 'data_max', 'data_mean', 'data_median', 'data_min', 'data_rms', 'data_shape', 'data_status', 'data_type', 'data_unit', 'date_end', 'date_reference', 'date_start', 'detector', 'detector_band', 'distance_to_sun', 'exposure_control_triggers_in_observation', 'exposure_control_triggers_in_raster', 'exposure_time', 'exposure_time_max', 'exposure_time_min', 'fits_header', 'fov_center', 'fromkeys', 'get', 'instrument', 'items', 'key_comments', 'keys', 'lut_id', 'mu', 'number_of_exposures', 'number_of_exposures_observation', 'number_of_exposures_planned', 'number_of_raster_positions', 'number_of_saturated_pixels', 'number_of_spikes', 'number_of_unique_raster_positions', 'observation_includes_saa', 'observatory', 'observatory_at_high_latitude', 'observer_radial_velocity', 'observing_campaign_end', 'observing_campaign_start', 'observing_label', 'observing_mode_description', 'observing_mode_id', 'observing_title', 'original_meta', 'percent_data', 'pop', 'popitem', 'processing_level', 'raster_fov_width_x', 'raster_fov_width_y', 'rebin', 'reformat_date', 'reformat_version', 'rest_wavelength', 'satellite_rotation', 'setdefault', 'slice', 'spatial_summing_factor', 'spectral_band', 'spectral_range', 'spectral_summing_factor', 'spectral_window', 'sun_angular_radius', 'temporal_cadence', 'tracking_mode_enabled', 'update', 'values']
-
-    >>> iris_sji.meta.keys()  # doctest: +REMOTE_DATA
-    dict_keys(['SIMPLE', 'BITPIX', 'NAXIS', 'NAXIS1', 'NAXIS2', 'NAXIS3', 'EXTEND', 'DATE', 'COMMENT', 'TELESCOP', 'INSTRUME', 'DATA_LEV', 'LVL_NUM', 'VER_RF2', 'DATE_RF2', 'DATA_SRC', 'ORIGIN', 'BLD_VERS', 'LUTID', 'OBSID', 'OBS_DESC', 'OBSLABEL', 'OBSTITLE', 'DATE_OBS', 'DATE_END', 'STARTOBS', 'ENDOBS', 'OBSREP', 'CAMERA', 'STATUS', 'BTYPE', 'BUNIT', 'HLZ', 'SAA', 'SAT_ROT', 'AECNOBS', 'AECNRAS', 'DSUN_OBS', 'IAECEVFL', 'IAECFLAG', 'IAECFLFL', 'TR_MODE', 'FOVY', 'FOVX', 'XCEN', 'YCEN', 'SUMSPTRL', 'SUMSPAT', 'EXPTIME', 'EXPMIN', 'EXPMAX', 'DATAMEAN', 'DATARMS', 'DATAMEDN', 'DATAMIN', 'DATAMAX', 'DATAVALS', 'MISSVALS', 'NSATPIX', 'NSPIKES', 'TOTVALS', 'PERCENTD', 'DATASKEW', 'DATAKURT', 'DATAP01', 'DATAP10', 'DATAP25', 'DATAP75', 'DATAP90', 'DATAP95', 'DATAP98', 'DATAP99', 'NEXP_PRP', 'NEXP', 'NEXPOBS', 'NRASTERP', 'RASTYPDX', 'RASTYPNX', 'RASRPT', 'RASNRPT', 'CADPL_AV', 'CADPL_DV', 'CADEX_AV', 'CADEX_DV', 'MISSOBS', 'MISSRAS', 'IPRPVER', 'IPRPPDBV', 'IPRPDVER', 'IPRPBVER', 'PC1_1', 'PC1_2', 'PC2_1', 'PC2_2', 'PC3_1', 'PC3_2', 'NWIN', 'TDET1', 'TDESC1', 'TWAVE1', 'TWMIN1', 'TWMAX1', 'TDMEAN1', 'TDRMS1', 'TDMEDN1', 'TDMIN1', 'TDMAX1', 'TDVALS1', 'TMISSV1', 'TSATPX1', 'TSPIKE1', 'TTOTV1', 'TPCTD1', 'TDSKEW1', 'TDKURT1', 'TDP01_1', 'TDP10_1', 'TDP25_1', 'TDP75_1', 'TDP90_1', 'TDP95_1', 'TDP98_1', 'TDP99_1', 'TSR1', 'TER1', 'TSC1', 'TEC1', 'IPRPFV1', 'IPRPGV1', 'IPRPPV1', 'CDELT1', 'CDELT2', 'CDELT3', 'CRPIX1', 'CRPIX2', 'CRPIX3', 'CRVAL1', 'CRVAL2', 'CRVAL3', 'CTYPE1', 'CTYPE2', 'CTYPE3', 'CUNIT1', 'CUNIT2', 'CUNIT3', 'KEYWDDOC', 'HISTORY', '', 'frame_wcs_headers', 'scaled'])
-
-If there is any specific keywords or derived properties that you think are missing, please let us know by opening an issue in the `irispy GitHub repository <https://github.com/LM-SAL/irispy/issues>`__
-
-For example, we can access the description of the observation from the primary header keyword ``OBS_DESC``:
-
-.. code-block:: python
-
+    >>> iris_sji.meta.fits_header["INSTRUME"]  # doctest: +REMOTE_DATA
+    'SJI'
     >>> iris_sji.meta["OBS_DESC"]  # doctest: +REMOTE_DATA
     'Very large sparse 16-step raster 15x175 16s   Deep x 0.5 Spatial x 2'
 
@@ -330,19 +263,14 @@ The time when the observation sequence started onboard IRIS is given by the keyw
     >>> iris_sji.meta['STARTOBS']   # doctest: +REMOTE_DATA
     '2021-10-01T06:09:24.920'
 
-The exposure time of each exposure is read from the auxiliary metadata and is a property of the cube, ``cube.exposure_time``, in seconds.
-``cube.meta.exposure_time`` is a different quantity, the mean exposure time of the observation from the header keyword ``EXPTIME``:
+Automatic exposure compensation can shorten exposures during a flare.
+Use ``cube.exposure_time`` for the duration of each exposure and ``cube.meta.exposure_time`` for the mean from the header keyword ``EXPTIME``.
+Here are the first two exposures.
 
 .. code-block:: python
 
-    >>> iris_sji.exposure_time   # doctest: +REMOTE_DATA
-    <Quantity [0.50031197, 0.50025398, 0.50023699, 0.50024003, 0.50023901,
-               0.50028503, 0.50024903, 0.500269  , 0.50026202, 0.500247  ,
-               0.50029403, 0.50021601, 0.50028402, 0.50023901, 0.50024903,
-               0.50025803, 0.500283  , 0.50029802, 0.50029498, 0.50027299] s>
-
-In most cases, the exposure times are fixed for all scans in a raster.
-However, when automatic exposure compensation (AEC) is enabled and there is a very energetic event (e.g., a flare), IRIS will automatically use a lower exposure time to prevent detector saturation.
+    >>> iris_sji.exposure_time[:2]  # doctest: +REMOTE_DATA
+    <Quantity [0.50031197, 0.50025398] s>
 
 The position on the disk is often given as μ, the cosine of the angle between the line of sight and the local vertical (1 at disk center, 0 at the limb, NaN off the disk).
 ``meta.mu`` gives it at the center of the field of view, and for rasters ``meta.exposure_mu`` gives it at each raster step:
@@ -364,66 +292,16 @@ For μ at each pixel, take the cosine of `~sunpy.coordinates.utils.get_heliocent
     >>> mu.shape, f"{mu.min():.2f} to {mu.max():.2f}"  # doctest: +REMOTE_DATA
     ((548, 555), '0.75 to 0.92')
 
-Specific coordinates are also provided as part of the cube instead of the metadata.
-These are called extra coordinates, and they are stored in the ``extra_coords`` attribute of the cube.
+The cube stores coordinates from the auxiliary data in ``extra_coords``.
+For example, the slit position in each frame uses zero-based cube pixels. FITS pixels start at one.
 
 .. code-block:: python
 
-    >>> iris_sji.extra_coords  # doctest: +REMOTE_DATA
-    <ndcube.extra_coords.extra_coords.ExtraCoords object at ...>
-    ExtraCoords(exposure time (0) None: QuantityTableCoordinate ['exposure time'] [None]:
-    <Quantity [0.50031197, 0.50025398, 0.50023699, 0.50024003, 0.50023901,
-               0.50028503, 0.50024903, 0.500269  , 0.50026202, 0.500247  ,
-               0.50029403, 0.50021601, 0.50028402, 0.50023901, 0.50024903,
-               0.50025803, 0.500283  , 0.50029802, 0.50029498, 0.50027299] s>,
-                obs_vrix (0) None: QuantityTableCoordinate ['obs_vrix'] [None]:
-    <Quantity [-253.13569641, -242.44810486, -231.77319336, -221.11309814,
-               -210.41799927, -199.78419495, -189.16329956, -178.50950623,
-               -167.91630554, -157.33630371, -146.72239685, -136.17030334,
-               -125.63009644, -115.05719757, -104.5714035 ,  -94.14320374,
-                -83.69550323,  -73.3214035 ,  -62.97399902,  -52.65399933] m / s>,
-                ophaseix (0) None: QuantityTableCoordinate ['ophaseix'] [None]:
-    <Quantity [0.77429509, 0.77548558, 0.77667391, 0.77786386, 0.77905941,
-               0.78024989, 0.78144038, 0.78263599, 0.78382647, 0.78501666,
-               0.78621155, 0.78740203, 0.78859252, 0.78978807, 0.79097688,
-               0.79216683, 0.79336196, 0.79455239, 0.79574287, 0.79693335]>,
-                pztx (0) None: QuantityTableCoordinate ['pztx'] [None]:
-    <Quantity [-7.97803831e+00, -3.98715830e+00,  3.72256944e-03,
-                3.99460268e+00, -7.97803831e+00, -3.98715830e+00,
-                3.72256944e-03,  3.99460268e+00, -7.97803831e+00,
-               -3.98715830e+00,  3.72256944e-03,  3.99460268e+00,
-               -7.97803831e+00, -3.98715830e+00,  3.72256944e-03,
-                3.99460268e+00, -7.97803831e+00, -3.98715830e+00,
-                3.72256944e-03,  3.99460268e+00] arcsec>,
-                pzty (0) None: QuantityTableCoordinate ['pzty'] [None]:
-    <Quantity [0.6446346 , 0.66160059, 0.67856681, 0.69553316, 0.6446346 ,
-               0.66160059, 0.67856681, 0.69553316, 0.6446346 , 0.66160059,
-               0.67856681, 0.69553316, 0.6446346 , 0.66160059, 0.67856681,
-               0.69553316, 0.6446346 , 0.66160059, 0.67856681, 0.69553316] arcsec>,
-                slit x position (0) None: QuantityTableCoordinate ['slit x position'] [None]:
-    <Quantity [257.75      , 269.74543085, 281.74086427, 293.73629541,
-               257.75      , 269.74543085, 281.74086427, 293.73629541,
-               257.75      , 269.74543085, 281.74086427, 293.73629541,
-               257.75      , 269.74543085, 281.74086427, 293.73629541,
-               257.75      , 269.74543085, 281.74086427, 293.73629541] pix>,
-                slit y position (0) None: QuantityTableCoordinate ['slit y position'] [None]:
-    <Quantity [253.75, 253.75, 253.75, 253.75, 253.75, 253.75, 253.75, 253.75,
-               253.75, 253.75, 253.75, 253.75, 253.75, 253.75, 253.75, 253.75,
-               253.75, 253.75, 253.75, 253.75] pix>,
-                xcenix (0) None: QuantityTableCoordinate ['xcenix'] [None]:
-    <Quantity [-321.64163621, -321.64154081, -321.64054553, -321.63951873,
-               -321.5924215 , -321.59850309, -321.60135777, -321.56819773,
-               -321.55565282, -321.55661478, -321.51550993, -321.5241685 ,
-               -321.4984636 , -321.49132346, -321.47172876, -321.48122647,
-               -321.46051587, -321.41851219, -321.42161527, -321.42543197] arcsec>,
-                ycenix (0) None: QuantityTableCoordinate ['ycenix'] [None]:
-    <Quantity [390.41458808, 390.43178122, 390.44696156, 390.46218927,
-               390.40669468, 390.41598631, 390.42799954, 390.43424635,
-               390.38567211, 390.39919174, 390.41787952, 390.43324879,
-               390.40355692, 390.4319302 , 390.43515948, 390.44981385,
-               390.41605352, 390.43774154, 390.45774336, 390.47763699] arcsec>)
-
-This includes several properties which are derived from the auxiliary metadata.
+    >>> iris_sji.extra_coords.keys()  # doctest: +REMOTE_DATA
+    ('exposure time', 'obs_vrix', 'ophaseix', 'pztx', 'pzty', 'slit x position', 'slit y position', 'xcenix', 'ycenix')
+    >>> slit_x = iris_sji.axis_world_coords(wcs=iris_sji.extra_coords["slit x position"])[0]  # doctest: +REMOTE_DATA
+    >>> slit_x[:2]  # doctest: +REMOTE_DATA
+    <Quantity [257.75      , 269.74543085] pix>
 
 Visualizing Level 2 Data
 ========================

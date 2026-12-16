@@ -136,30 +136,21 @@ def test_fits_info_does_not_truncate_to_the_terminal_width(capsys, monkeypatch, 
     [{}, {"revert_v34": True}, {"revert_v34": True, "allow_errors": True}],
     ids=["defaults", "revert-v34", "revert-v34-allow-errors"],
 )
-def test_read_files_with_mix(tmp_path, sns_sg_file, sns_sji_1330_file, kwargs):
-    # No test raster is a V34 observation (STEPS_AV < -0.01), so mark a copy as one.
-    sg_file = tmp_path / "v34_raster.fits"
-    with fits.open(sns_sg_file, memmap=False) as hdulist:
-        hdulist[0].header["STEPS_AV"] = -1.0
-        hdulist.writeto(sg_file)
-
-    returns = read_files([sg_file, sns_sji_1330_file], spectral_windows="C II 1336", **kwargs)
+def test_read_files_with_mix(v34_sg_file, sns_sji_1330_file, kwargs):
+    returns = read_files([v34_sg_file, sns_sji_1330_file], spectral_windows="C II 1336", **kwargs)
 
     assert set(returns.keys()) == {"C II 1336", "SJI_1330"}
     # revert_v34 goes to the raster reader only; the slit-jaw reader does not take it.
     revert_v34 = kwargs.get("revert_v34", False)
     cube = returns["C II 1336"]["C II 1336"][0]  # the raster is keyed by its first window
-    reference = read_spectrograph_lvl2(sg_file, spectral_windows="C II 1336", revert_v34=revert_v34)["C II 1336"][0]
-    other = read_spectrograph_lvl2(sg_file, spectral_windows="C II 1336", revert_v34=not revert_v34)["C II 1336"][0]
-
-    def step_times(cube):
-        return cube.axis_world_coords("time", wcs=cube.extra_coords)[0].jd
+    reference = read_spectrograph_lvl2(v34_sg_file, spectral_windows="C II 1336", revert_v34=revert_v34)["C II 1336"][0]
+    other = read_spectrograph_lvl2(v34_sg_file, spectral_windows="C II 1336", revert_v34=not revert_v34)["C II 1336"][0]
 
     np.testing.assert_array_equal(cube.data, reference.data)
-    np.testing.assert_array_equal(step_times(cube), step_times(reference))
+    np.testing.assert_array_equal(cube.time.jd, reference.time.jd)
     assert not np.array_equal(cube.data, other.data)
     np.testing.assert_array_equal(cube.data, other.data[::-1])
-    np.testing.assert_array_equal(step_times(cube), step_times(other)[::-1])
+    np.testing.assert_array_equal(cube.time.jd, other.time.jd[::-1])
 
 
 @pytest.mark.parametrize(

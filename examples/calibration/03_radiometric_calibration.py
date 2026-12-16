@@ -33,10 +33,6 @@ from irispy.utils.spectrograph import radiometric_calibration
 
 raster_filename = sample.RASTER_TAR
 
-###############################################################################
-# We will now open the data using a helper function which is designed to read
-# all files from a single observation.
-
 raster = read_files(raster_filename, spectral_windows=["Mg II k 2796", "Si IV 1394"])
 
 ###############################################################################
