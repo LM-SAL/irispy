@@ -263,7 +263,9 @@ def read_files(
         Hinode/SOT data are stored unscaled and keep their units. If ``memmap=True``,
         the uncertainty is never computed.
     allow_errors : `bool`, optional
-        Will continue loading the files if one fails to load.
+        If `True`, log a warning and skip a file or archive that fails to load.
+        An unreadable primary header affects only that file. Once raster files
+        are grouped by observation, a read error skips the entire group.
         Defaults to `False`.
     revert_v34 : `bool`, optional
         Will undo the flipping of the raster step axis made to V34 observations.
@@ -290,7 +292,7 @@ def read_files(
     ValueError
         If ``filenames`` holds a full-disk mosaic, or no supported IRIS file could be loaded.
     Exception
-        Whatever reading a file raises, unless ``allow_errors=True``, which logs a warning and skips the file.
+        The original read error if ``allow_errors=False``.
 
     Examples
     --------
@@ -364,7 +366,6 @@ def read_files(
                 log.warning(f"File {filename} failed to load with {e}")
                 continue
             raise
-        # One member of a tarball failing to load does not stop the others from loading.
         for file in files:
             try:
                 try:
