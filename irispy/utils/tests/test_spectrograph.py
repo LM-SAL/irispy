@@ -106,6 +106,19 @@ def test_radiometric_calibration(sns_sg_file):
     assert np.any(new_sequence[0].data != sequence[0].data)
 
 
+@pytest.mark.parametrize("raster", ["r00066", "r00067"])
+def test_radiometric_calibration_with_a_data_gap(raster):
+    filename = get_test_filepath(f"data_gap/iris_l2_20140329_140938_3860258481_raster_t000_{raster}_test.fits")
+    cube = read_files(filename, uncertainty=True)["C II 1336"][0]
+    missing = cube.exposure_time == 0 * u.s
+    calibrated = radiometric_calibration(cube)
+    np.testing.assert_array_equal(calibrated.mask, cube.mask)
+    assert np.isnan(calibrated.data[missing]).all()
+    assert np.isnan(calibrated.uncertainty.array[missing]).all()
+    for step in np.flatnonzero(~missing):
+        np.testing.assert_array_equal(calibrated.data[step], radiometric_calibration(cube[step]).data)
+
+
 def test_radiometric_calibration_single_sliced_raster_cube(sns_sg_file):
     raster_collection = read_files(sns_sg_file)
     cube = raster_collection["C II 1336"][0]
