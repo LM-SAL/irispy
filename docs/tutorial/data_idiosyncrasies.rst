@@ -140,6 +140,22 @@ The mark survives slicing, `~irispy.utils.spectrograph.subtract_background`, exp
 To use the values, unmask the samples; for a stricter limit, mask and mark more samples yourself.
 To fit such spectra, give the samples no weight, as :ref:`irispy-tutorial-fitting` does with ``~cube.mask``.
 
+.. dropdown:: Why does irispy use 16182 DN when ``iris_prep`` uses 16000 DN?
+
+    * **Level 1.** `JSOC <https://github.com/JSOC-SDP/proj/blob/0cf0b90d354705ed866fdba040772b0d712de785/lev0/apps/do_flat_iris.c#L195-L233>`__ counts samples above 15000 DN in ``NSATPIX``.
+      Before dark subtraction and flat-field correction, `iris_prep <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/lmsal/calibration/iris_prep.pro>`__ sets samples at or above ``sat_thresh`` (16000 DN by default) to positive infinity.
+      The IRIS instrument log records the 16000 DN threshold in October 2013 without explaining how the team chose it.
+    * **Level 2.** The `FITS writers <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/uio/level1to2/>`__ clip finite values at 16182 DN and reserve 16183 DN for infinities.
+      Only infinities reaching the writers count towards ``NSATPIX`` and the per-window ``TSATPXn``.
+
+    Interpolation can turn a flagged sample back into a finite value, even below 16000 DN.
+    This explains how a file can have ``NSATPIX=0`` and still contain clipped samples.
+    Applying the Level 1 threshold to Level 2 data cannot recover the original flags.
+
+    SolarSoft's ``read_iris_l2`` keeps samples at 16182 DN.
+    By default, `iris_getwindata <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/nrl/iris_getwindata.pro>`__ treats 16183 DN as missing and keeps 16182 DN.
+    See `#383 <https://github.com/LM-SAL/irispy/pull/383>`__ for the processing history and comparisons with IDL.
+
 Cosmetic finishing in quicklook movies
 ======================================
 
