@@ -34,7 +34,7 @@ dependencies = [
   "astropy>=8.0.0",
   "dask[array]>=2024.10.0",
   "filelock>=3.16.1",
-  "gwcs>=1.0.0",
+  "gwcs>=1.0.0,!=1.0.4",  # 1.0.4 drops pixel units in compound models (https://github.com/spacetelescope/gwcs/issues/782).
   "mpl-animators>=1.2.3",
   "ndcube>=2.4.0",
   "scipy>=1.17.0",

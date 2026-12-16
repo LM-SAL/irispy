@@ -1,0 +1,1 @@
+Excluded ``gwcs`` 1.0.4 because it loses pixel units when converting slit-jaw coordinates.
