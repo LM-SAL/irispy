@@ -100,6 +100,17 @@ Mg II    2803.53    :cite:t:`depontieu2014`
 
 O IV 1399.78, O IV 1404.81, and Mn XVIII are not in NIST and have CHIANTI's wavelengths; Fe II 1392.82 and Ni II 1393.33 are in neither and have their references' wavelengths.
 
+.. _irispy-default-rest-wavelength:
+
+Default rest wavelength
+-----------------------
+
+For Doppler velocities, irispy uses ``cube.meta.rest_wavelength`` if the spectrum covers it.
+Otherwise, if the spectrum covers one :ref:`documented line <documented-lines>` or a blend spanning at most 0.1 Å, irispy uses the line with the highest :ref:`predicted strength <line-strengths>` in ``intensity_quiet_sun_coronal``.
+For example, a crop that excludes the window reference and covers only the C II pair uses 1335.7079 Å even if the observed peak is closer to 1335.6626 Å.
+If there are no documented lines or they span more than 0.1 Å, irispy keeps the window reference, if available.
+Pass ``rest_wavelength`` to choose a different reference.
+
 .. _line-strengths:
 
 Predicted strengths

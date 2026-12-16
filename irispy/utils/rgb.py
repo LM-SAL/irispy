@@ -93,11 +93,8 @@ def calculate_rgb(
         outside contribute no color. A range with no wavelength of the window raises a
         `ValueError`. Defaults to ``(-100, 100) * u.km / u.s``.
     rest_wavelength : `astropy.units.Quantity`, optional
-        Rest wavelength the Doppler velocities are measured from. Defaults to
-        ``cube.meta.rest_wavelength``, or to the one documented line the cube covers
-        (`~irispy.utils.lines.get_lines`) if it does not cover ``cube.meta.rest_wavelength``;
-        a blend of lines within 0.1 Å of each other counts as its strongest line.
-        Required if there is neither.
+        Doppler reference. Defaults to ``cube.meta.rest_wavelength`` with a
+        :ref:`catalog fallback <irispy-default-rest-wavelength>`. Required if neither is available.
     velocity_norm : `callable`, optional
         Monotonically increasing transform applied to velocity quantities, arrays and
         scalars alike, returning plain numbers. Defaults to a linear mapping of the

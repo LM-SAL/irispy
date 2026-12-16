@@ -139,11 +139,8 @@ def calculate_red_blue_asymmetry(
     cube : `irispy.spectrograph.SpectrogramCube`
         Input spectrogram cube.
     rest_wavelength : `astropy.units.Quantity`, optional
-        Rest wavelength used to convert the spectral axis to Doppler velocity. Defaults to
-        ``cube.meta.rest_wavelength``, or to the one documented line the cube covers
-        (`~irispy.utils.lines.get_lines`) if it does not cover ``cube.meta.rest_wavelength``;
-        a blend of lines within 0.1 Å of each other counts as its strongest line.
-        Required if there is neither.
+        Doppler reference. Defaults to ``cube.meta.rest_wavelength`` with a
+        :ref:`catalog fallback <irispy-default-rest-wavelength>`. Required if neither is available.
     velocity_range : `astropy.units.Quantity`, optional
         Two positive velocities. The red wing spans these velocities and the blue wing their
         negatives, both measured from the peak of each profile, which is looked for no farther
