@@ -27,20 +27,11 @@ quantity_support()
 #
 # This dataset was taken during a South Atlantic Anomaly (SAA) passage, so it has many
 # cosmic ray hits: a worst case, good for testing the algorithm but not ideal for science.
-#
-# In this case, we will use ``pooch`` to keep this example self-contained
-# but you can download the data manually using your browser as well.
-#
-# You will need to update the path to the data in the next section if you do that.
 
 raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20260209_215233_3602506433_cutout_raster.tar.gz",
     known_hash="cfed302a860202b1a8fdd90d3f1faec23bfca60a231bbbb9b851ea0c57d14fd8",
 )
-
-###############################################################################
-# We will now open the data using a helper function which is designed to read
-# all files from a single observation.
 
 raster = read_files(raster_filename, spectral_windows="Si IV 1403")
 # Open the data and select one slice for the comparison.

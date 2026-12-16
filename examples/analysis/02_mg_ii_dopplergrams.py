@@ -30,11 +30,6 @@ from irispy.utils.wavelength_drift import calculate_wavelength_drift
 # `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20140708_114109_3824262996_2014-07-08T11%3A41%3A092014-07-08T11%3A41%3A09.xml>`__.
 # The full observation is available as a `Level 2 raster tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2014/07/08/20140708_114109_3824262996/iris_l2_20140708_114109_3824262996_raster.tar.gz>`__.
 # To keep the download small, we use a cutout of it that only has the Mg II k 2796 window.
-#
-# In this case, we will use ``pooch`` to keep this example self-contained
-# but you can download the data manually using your browser as well.
-#
-# You will need to update the path to the data in the next section if you do that.
 
 iris_raster_tar = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20140708_114109_3824262996_cutout_raster.tar.gz",
@@ -42,9 +37,6 @@ iris_raster_tar = pooch.retrieve(
 )
 
 ###############################################################################
-# We will now open the data using a helper function which is designed to read
-# all files from a single observation.
-#
 # Since this is a large dataset, we will use memory mapping to read the data values
 # directly from the FITS files without loading them into memory.
 

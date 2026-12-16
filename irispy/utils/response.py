@@ -246,42 +246,27 @@ def get_latest_response(
 
 def _fit_xput_lite(observation_time, time_cal_coeffs, cal_coeffs):
     """
-    To calculate the coefficients of best-fit time function for throughput, for which we
-    apply a fit based on ``cal_coeffs``.
-
-    The procedure involved in this function is as follows:
-
-    1. The time difference (in years) is computed from the ``observation_time`` and ``time_cal_coeffs``.
-    2. A least-squares fit is performed to determine the best fit for the time-dependent effective areas given the time difference.
-
-    Goal is to replicate the base functionality of the IDL routine
-    ``fit_iris_xput.pro`` in the SSWIDL package but without the optional keyword argument.
+    Evaluate the throughput at one time as in SolarSoft's ``fit_iris_xput.pro``.
 
     Parameters
     ----------
     observation_time: `astropy.time.Time`
-        Observation time, a single time.
+        A single observation time.
     time_cal_coeffs: `astropy.time.Time`
-        Start and end times of intervals of constant ``cal_coeffs[i]``.
-        These should be in "utime" format.
+        Start and end times of each calibration interval.
     cal_coeffs: `numpy.ndarray`
-        Coefficients of best-fit function, with at least two columns.
+        One row per interval with an offset, amplitude and exponential rate.
 
     Returns
     -------
     `float`
-        The fit used to compute the effective area at ``observation_time``.
+        Throughput used to compute the effective area at ``observation_time``.
     """
     if time_cal_coeffs.shape[1] != 2 or cal_coeffs.shape[1] < 2:
-        # Raise ValueError as time coefficient have the wrong format.
         msg = "Incorrect number of elements either in time_cal_coeffs or in cal_coeffs."
         raise ValueError(msg)
-    # Some time transformations.
-    # Exponent for transition between exp.decay intervals.
     transition_exp = 1.5
     aux_cal_coeffs = np.zeros(2 * time_cal_coeffs.shape[0])
-    # Looking for the closest time in the calibration time intervals.
-    # Differences are given in years before passing to the next stage.
     # The last interval ends in 2049, past ERFA's leap-second table, which gives a "dubious year" warning.
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ErfaWarning)
@@ -292,17 +277,8 @@ def _fit_xput_lite(observation_time, time_cal_coeffs, cal_coeffs):
         # After the last calibration interval, fit_iris_xput.pro gives zero.
         return 0.0
     idx = max(idx[0], 1)
-    # If the observation_time is between the calibration time intervals of a
-    # calibration file (idx % !=0) then the aux_coeffs are given by an
-    # exponential (coefficient and exponential value).
-    # If the observation_time is between the end calibration time interval of
-    # a calibration file (cal_file_t) and the beginning calibration
-    # time interval of the next calibration file (cal_file_t+1)
-    # (idx% 2 == 0) then, the aux_coeffs are given by 4 values
-    # corresponding to a partial exponential obtained from
-    # cal_file_t and a complementary exponential obtained from the
-    # cal_file_t+1
-    if idx % 2 != 0:  # I.e., if idx is not even...
+    # Odd indices select one interval. In a gap, blend the adjacent exponentials.
+    if idx % 2 != 0:
         dtt_0 = 1
         exp_0 = np.exp(cal_coeffs[idx // 2, 2] * (t_diff[idx - 1]))
         aux_cal_coeffs[idx - 1 : idx + 1] = np.array([dtt_0, dtt_0 * exp_0])

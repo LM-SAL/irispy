@@ -27,11 +27,6 @@ from irispy.io import read_files
 #
 # This is a very large sparse 64-step raster with a FOV of 63"x175" for
 # a total of 8 complete raster scans.
-#
-# In this case, we will use ``pooch`` to keep this example self-contained
-# but you can download the data manually using your browser as well.
-#
-# You will need to update the path to the data in the next section if you do that.
 
 raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20250328_225628_3400109360_cutout_raster.tar.gz",
@@ -39,9 +34,6 @@ raster_filename = pooch.retrieve(
 )
 
 ###############################################################################
-# We will now open the data using a helper function which is designed to read
-# all files from a single observation.
-#
 # By default, ``irispy`` flips v34 data into the orientation of other IRIS rasters
 # and adjusts the WCS to match.
 

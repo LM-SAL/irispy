@@ -1,1 +1,1 @@
-The Level 2 tutorial no longer says memory-mapped data are written to a temporary file, separates the exposure time of the cube from that of its metadata, states that the time coordinate is the exposure midpoint and cites the keyword document for ``STARTOBS`` and ``TIME``.
+The Level 2 tutorial explains when memory mapping keeps data on disk, distinguishes per-frame and mean exposure times, and shows how to read the slit position. It identifies the time coordinate as the exposure midpoint and cites the keyword document for ``STARTOBS`` and ``TIME``.

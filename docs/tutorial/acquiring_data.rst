@@ -33,28 +33,10 @@ Here are the active region observations of the morning of 1 October 2021:
     ...     a.Provider("LMSAL"),
     ...     a.iris.Target("AR"),
     ... )  # doctest: +REMOTE_DATA
-    >>> result.show("Start Time", "OBSID", "Title", "Product", "Filename", "Size")  # doctest: +REMOTE_DATA
-    <sunpy.net.fido_factory.UnifiedResponse object at ...>
-    Results from 1 Provider:
-    <BLANKLINE>
-    5 Results from the IRISClient:
-    Source: https://iris.lmsal.com/search/
-    Total estimated size: 104.858 Mbyte
-    <BLANKLINE>
-           Start Time         OBSID         Title       Product                         Filename                          Size
-                                                                                                                         Mibyte
-    ----------------------- ---------- ---------------- ------- -------------------------------------------------------- ------
-    2021-10-01 06:09:25.000 3683602040 Observation test     sji iris_l2_20211001_060925_3683602040_SJI_1330_t000.fits.gz    3.0
-    2021-10-01 06:09:30.000 3683602040 Observation test     sji iris_l2_20211001_060925_3683602040_SJI_1400_t000.fits.gz    3.0
-    2021-10-01 06:09:26.000 3683602040 Observation test     sji iris_l2_20211001_060925_3683602040_SJI_2796_t000.fits.gz    5.0
-    2021-10-01 06:09:28.000 3683602040 Observation test     sji iris_l2_20211001_060925_3683602040_SJI_2832_t000.fits.gz    6.0
-    2021-10-01 06:09:25.000 3683602040 Observation test  raster         iris_l2_20211001_060925_3683602040_raster.tar.gz   83.0
-    <BLANKLINE>
-    <BLANKLINE>
 
-Each row is one file: by default the raster tarball and the slit-jaw files of each observation.
-Sizes are the archive's, in whole MiB, and what the archive does not give is masked.
-The printed table shows the main columns; ``result["iris"].keys()`` lists them all, and ``show`` shows those it is given, or all with no names:
+By default, each observation has one row for the raster archive and one for each slit-jaw file.
+Use ``result["iris"].keys()`` to list the columns and ``show`` to select which ones to display.
+The archive reports file sizes in whole MiB and missing values appear as dashes.
 
 .. code-block:: python
 
@@ -74,12 +56,13 @@ The other search attributes are:
 * `a.iris.Description <irispy.net.attrs.Description>`: text in the title, goal or science objectives.
 * `a.iris.Target <irispy.net.attrs.Target>`: the target, such as ``"AR"`` or ``"QS"``.
 * `a.iris.XCen <irispy.net.attrs.XCen>` and `a.iris.YCen <irispy.net.attrs.YCen>`: a range of the pointing.
-* `a.iris.Product <irispy.net.attrs.Product>`: other files in place of the raster tarball and slit-jaw files, such as the co-aligned AIA cubes (``"sdo"``); ``Fido`` returns one table for each product combined with ``|``.
+* `a.iris.Product <irispy.net.attrs.Product>`: other files in place of the raster tarball and slit-jaw files, such as the co-aligned AIA cubes (``"sdo"``).
 
 The Virtual Solar Observatory lists the same files under the same instrument and provider, so a search without an ``a.iris`` attribute returns its table too; fetch ``result["iris"]`` to download the IRIS archive's files only.
 A search of a month takes about a minute and finds at most 5000 observations; ``ObsID``, ``Target``, ``XCen`` and ``YCen`` make it faster.
 
-For example, the Hinode/SOT and AIA data of the observations made with Hinode near the west limb on 3 March 2020:
+This search finds observations made with Hinode near the west limb on 3 March 2020.
+Combining the two products with ``|`` returns one table for Hinode/SOT and another for SDO/AIA.
 
 .. code-block:: python
 
@@ -90,39 +73,10 @@ For example, the Hinode/SOT and AIA data of the observations made with Hinode ne
     ...     a.iris.XCen(700 * u.arcsec, 1000 * u.arcsec),
     ...     a.iris.Product("sot") | a.iris.Product("sdo"),
     ... )  # doctest: +REMOTE_DATA
-    >>> limb_result.show("Start Time", "XCen", "Filename", "Size")  # doctest: +REMOTE_DATA
-    <sunpy.net.fido_factory.UnifiedResponse object at ...>
-    Results from 2 Providers:
-    <BLANKLINE>
-    6 Results from the IRISClient:
-    Source: https://iris.lmsal.com/search/
-    Total estimated size: 39.846 Mbyte
-    <BLANKLINE>
-           Start Time         XCen                       Filename                     Size
-                             arcsec                                                  Mibyte
-    ----------------------- -------- ----------------------------------------------- ------
-    2020-03-03 14:44:35.000 742.0411 iris_l2_20200303_144435_3605202860_SOTSP.tar.gz    9.0
-    2020-03-03 16:24:05.000 755.9626 iris_l2_20200303_162405_3605202860_SOTSP.tar.gz    6.0
-    2020-03-03 18:04:05.000 764.1443 iris_l2_20200303_180405_3605202860_SOTSP.tar.gz    6.0
-    2020-03-03 19:43:05.000 773.2471 iris_l2_20200303_194305_3605202860_SOTSP.tar.gz    4.0
-    2020-03-03 21:18:35.000 783.6635 iris_l2_20200303_211835_3605202860_SOTSP.tar.gz    4.0
-    2020-03-03 22:53:35.000 790.7757 iris_l2_20200303_225335_3605202860_SOTSP.tar.gz    9.0
-    <BLANKLINE>
-    6 Results from the IRISClient:
-    Source: https://iris.lmsal.com/search/
-    Total estimated size: 4.948 Gbyte
-    <BLANKLINE>
-           Start Time         XCen                      Filename                    Size
-                             arcsec                                                Mibyte
-    ----------------------- -------- --------------------------------------------- ------
-    2020-03-03 14:44:35.000 742.0411 iris_l2_20200303_144435_3605202860_SDO.tar.gz  715.0
-    2020-03-03 16:24:05.000 755.9626 iris_l2_20200303_162405_3605202860_SDO.tar.gz  691.0
-    2020-03-03 18:04:05.000 764.1443 iris_l2_20200303_180405_3605202860_SDO.tar.gz  657.0
-    2020-03-03 19:43:05.000 773.2471 iris_l2_20200303_194305_3605202860_SDO.tar.gz  530.0
-    2020-03-03 21:18:35.000 783.6635 iris_l2_20200303_211835_3605202860_SDO.tar.gz  700.0
-    2020-03-03 22:53:35.000 790.7757 iris_l2_20200303_225335_3605202860_SDO.tar.gz 1426.0
-    <BLANKLINE>
-    <BLANKLINE>
+    >>> for block in limb_result:  # doctest: +REMOTE_DATA
+    ...     print(block["Product"][0], len(block))
+    sot 6
+    sdo 6
 
 Failed searches are reported in the returned `~sunpy.net.fido_factory.UnifiedResponse` and in the ``errors`` attribute of each `~sunpy.net.base_client.QueryResponseTable` in it.
 

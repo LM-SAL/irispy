@@ -1,1 +1,1 @@
-Documented ``BaseMeta.fits_header``, the primary header the metadata was made from.
+Documented how to access the primary FITS header of both slit-jaw and raster cubes through ``BaseMeta.fits_header``.

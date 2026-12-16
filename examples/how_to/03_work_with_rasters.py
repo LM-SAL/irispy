@@ -29,10 +29,6 @@ quantity_support()
 
 raster_filename = sample.RASTER_TAR
 
-###############################################################################
-# We will now open the data using a helper function which is designed to read
-# all files from a single observation.
-
 raster = read_files(raster_filename)
 
 ###############################################################################

@@ -44,6 +44,8 @@ A gWCS output frame cannot yet change its ``obstime`` from one pixel to the next
 
 If you need a coordinate frame at the time of a given exposure, use the FITS WCS of that exposure, ``sji_cube.fits_wcs[i]`` (see `irispy.sji.SJICube.fits_wcs`), or its map, ``sji_cube.to_maps(i)`` (see `irispy.sji.SJICube.to_maps`); both use the time of that exposure.
 
+.. _irispy-known-issues-memory:
+
 Memory use when reading data
 ============================
 

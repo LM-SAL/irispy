@@ -17,9 +17,6 @@ from irispy.io import read_mosaic
 ###############################################################################
 # The mosaics are listed on the `IRIS mosaic page <https://iris.lmsal.com/mosaic.html>`__.
 # This one is 553 MB, so we use a copy that keeps every tenth of its 101 wavelengths.
-#
-# In this case, we will use ``pooch`` to keep this example self-contained
-# but you can download the data manually using your browser as well.
 
 mosaic_file = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/IRISMosaic_20150222_MgIIk_subsampled.fits.gz",

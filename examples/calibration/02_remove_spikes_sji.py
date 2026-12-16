@@ -26,20 +26,11 @@ quantity_support()
 #
 # This dataset was taken during a South Atlantic Anomaly (SAA) passage, so it has many
 # cosmic ray hits: a worst case, good for testing the algorithm but not ideal for science.
-#
-# In this case, we will use ``pooch`` to keep this example self-contained
-# but you can download the data manually using your browser as well.
-#
-# You will need to update the path to the data in the next section if you do that.
 
 sji_filename = pooch.retrieve(
     "https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2026/02/06/20260206_210853_3460104433/iris_l2_20260206_210853_3460104433_SJI_2832_t000.fits.gz",
     known_hash="d5088c6a0753ea9ce7b525865ba2edf13a637097ee995985b511833897c88ca6",
 )
-
-###############################################################################
-# We will now open the data using a helper function which is designed to read
-# all files from a single observation.
 
 sji_2832 = read_files(sji_filename)
 sji_frame = sji_2832[5]
