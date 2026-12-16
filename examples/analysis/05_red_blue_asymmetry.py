@@ -161,3 +161,49 @@ ax.set_ylim(bottom=0)
 fig.tight_layout()
 
 plt.show()
+
+###############################################################################
+# .. _irispy-red-blue-velocity-bands:
+#
+# Asymmetry in velocity bands
+# ---------------------------
+#
+# We measure the asymmetry in overlapping 20 km/s bands centered at 10, 20, ..., 150 km/s.
+# We find each pixel's peak once because changing the upper velocity for each band
+# could select a different peak.
+# We use an 8 km/s grid so that some bins straddle the band boundaries.
+
+dv = 8 * u.km / u.s
+rba = calculate_red_blue_asymmetry(si_iv, velocity_range=(0, 160) * u.km / u.s, dv=dv)
+ok = rba["quality"].data == RBAQualityFlag.OK
+interpolated = rba["interpolated_profile"]
+profiles = interpolated.data[ok]
+velocity = interpolated.axis_world_coords(-1)[0].to_value(u.km / u.s)
+half_bin = (velocity[1] - velocity[0]) / 2
+peak = profiles[:, np.argmin(np.abs(velocity))]
+
+###############################################################################
+# We weight each bin by its overlap with the band and divide the difference
+# between the red and blue means by the peak as in :cite:t:`tian2011`.
+# :cite:t:`depontieu2009` use the unnormalized difference.
+
+
+def wing(center):
+    left = np.maximum(velocity - half_bin, center - 10)
+    right = np.minimum(velocity + half_bin, center + 10)
+    inside = right > left
+    return np.average(profiles[:, inside], axis=-1, weights=(right - left)[inside])
+
+
+centers = np.arange(10, 160, 10)
+rb_v = np.column_stack([(wing(v) - wing(-v)) / peak for v in centers])
+
+###############################################################################
+# Each row of ``rb_v`` represents a pixel with OK quality and each column a band.
+# A missing sample in either wing gives NaN for that band.
+#
+# We can check the last band with a separate call because both searches extend
+# to 160 km/s and find the same peak. All selected profiles cover this band.
+
+outer = calculate_red_blue_asymmetry(si_iv, velocity_range=(140, 160) * u.km / u.s, dv=dv, return_profiles=False)
+np.testing.assert_allclose(rb_v[:, -1], outer["red_blue_asymmetry"].data[ok])

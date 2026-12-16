@@ -521,25 +521,24 @@ def test_calculate_red_blue_asymmetry_peak_within_velocity_range(v34_sg_file):
     np.testing.assert_allclose(result["red_blue_asymmetry"].data, expected["red_blue_asymmetry"].data, rtol=1e-10)
 
 
-@pytest.mark.parametrize("velocity_range", [(25, 75), (50, 150)])
-def test_calculate_red_blue_asymmetry_divides_by_profile_at_peak(v34_sg_file, velocity_range):
+@pytest.mark.parametrize(("velocity_range", "dv"), [((25, 75), 10), ((50, 150), 10), ((140, 160), 8)])
+def test_calculate_red_blue_asymmetry_divides_by_profile_at_peak(v34_sg_file, velocity_range, dv):
     """
-    The asymmetry is the difference of the wings of the interpolated profile, each
-    velocity weighted by the overlap of the 10 km/s about it with the wing, over its
-    value at the peak, not its maximum, which is brighter for a few of these Mg II k
-    profiles at the defaults.
+    Recover the asymmetry from the returned velocity bins and the value at zero
+    velocity.
 
-    The profile holds the peak also when velocity_range[1] is not a multiple of dv.
+    Some Mg II k profiles have a brighter maximum elsewhere.
     """
     cube = read_files(v34_sg_file)["Mg II k 2796"][0]
     low, high = velocity_range
-    result = calculate_red_blue_asymmetry(cube, velocity_range=velocity_range * u.km / u.s)
+    result = calculate_red_blue_asymmetry(cube, velocity_range=velocity_range * u.km / u.s, dv=dv * u.km / u.s)
     profiles = result["interpolated_profile"].data
     velocity = result["interpolated_profile"].axis_world_coords(-1)[0].to_value(u.km / u.s)
     np.testing.assert_allclose(velocity, -velocity[::-1], atol=1e-9)
+    half_bin = (velocity[1] - velocity[0]) / 2
 
     def wing(low, high):
-        overlap = np.clip(np.minimum(velocity + 5, high) - np.maximum(velocity - 5, low), 0, None)
+        overlap = np.clip(np.minimum(velocity + half_bin, high) - np.maximum(velocity - half_bin, low), 0, None)
         return np.nansum(profiles * overlap, axis=-1) / (np.isfinite(profiles) * overlap).sum(axis=-1)
 
     peak = profiles[..., np.isclose(velocity, 0)][..., 0]
