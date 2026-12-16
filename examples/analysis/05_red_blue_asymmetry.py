@@ -171,8 +171,10 @@ plt.show()
 # We measure the asymmetry in overlapping 20 km/s bands centered at 10, 20, ..., 150 km/s.
 # We find each pixel's peak once because changing the upper velocity for each band
 # could select a different peak.
+# We use an 8 km/s grid so that some bins straddle the band boundaries.
 
-rba = calculate_red_blue_asymmetry(si_iv, velocity_range=(0, 160) * u.km / u.s)
+dv = 8 * u.km / u.s
+rba = calculate_red_blue_asymmetry(si_iv, velocity_range=(0, 160) * u.km / u.s, dv=dv)
 ok = rba["quality"].data == RBAQualityFlag.OK
 interpolated = rba["interpolated_profile"]
 profiles = interpolated.data[ok]
@@ -195,5 +197,13 @@ def wing(center):
 
 centers = np.arange(10, 160, 10)
 rb_v = np.column_stack([(wing(v) - wing(-v)) / peak for v in centers])
-# One row per pixel with OK quality and one column per band, with NaN if either wing has a missing sample.
-print(rb_v.shape)
+
+###############################################################################
+# Each row of ``rb_v`` represents a pixel with OK quality and each column a band.
+# A missing sample in either wing gives NaN for that band.
+#
+# We can check the last band with a separate call because both searches extend
+# to 160 km/s and find the same peak. All selected profiles cover this band.
+
+outer = calculate_red_blue_asymmetry(si_iv, velocity_range=(140, 160) * u.km / u.s, dv=dv, return_profiles=False)
+np.testing.assert_allclose(rb_v[:, -1], outer["red_blue_asymmetry"].data[ok])
