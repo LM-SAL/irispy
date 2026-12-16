@@ -1,6 +1,8 @@
+import sys
 import json
 from pathlib import Path
 from unittest import mock
+from importlib import import_module
 
 import numpy as np
 import parfive
@@ -18,6 +20,13 @@ from irispy.io import read_files
 from irispy.net import IRISClient, client
 
 TIME = a.Time("2020-03-03 00:00", "2020-03-03 05:00")
+
+
+def test_missing_net_dependencies_name_the_extra(monkeypatch):
+    monkeypatch.delitem(sys.modules, "irispy.net")
+    monkeypatch.setattr("sunpy.util.sysinfo.find_dependencies", lambda **_: ({"zeep": "Missing zeep"}, {}))
+    with pytest.raises(ImportError, match=r"zeep.*pip install 'irispy-lmsal\[net\]'"):
+        import_module("irispy.net")
 
 
 @pytest.fixture

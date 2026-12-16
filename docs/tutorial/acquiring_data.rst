@@ -11,6 +11,8 @@ The `IRIS data search webpage <https://iris.lmsal.com/search/>`__ browses the sa
 Searching and downloading with ``Fido``
 =======================================
 
+To search the archive from Python, install the ``net`` extra with ``pip install "irispy-lmsal[net]"``.
+
 `~sunpy.net.Fido` is sunpy's interface for searching and downloading solar data; :ref:`sunpy-tutorial-acquiring-data-index` introduces it.
 Importing `irispy.net` adds `~irispy.net.IRISClient`, which searches the IRIS archive, to ``Fido``, and the IRIS search attributes to ``a.iris``:
 
