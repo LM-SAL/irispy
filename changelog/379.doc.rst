@@ -1,0 +1,1 @@
+The documentation for ``irispy.io.read_files`` now explains when ``allow_errors=True`` skips one file and when it skips all the scans in an observation.

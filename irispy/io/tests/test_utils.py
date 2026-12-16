@@ -280,23 +280,19 @@ def test_read_files_opens_each_spectrograph_file_at_most_twice(monkeypatch, rast
     assert Counter(opens) == expected
 
 
-def test_read_files_grouped_spectrograph_honors_allow_errors(
-    monkeypatch,
-    raster_sg_files,
-    sns_sji_1330_file,
-    sns_sji_1400_file,
-):
-    expected = read_files([sns_sji_1330_file, sns_sji_1400_file])
+def test_read_files_skips_only_the_failed_raster(tmp_path, raster_sg_files, sns_sg_file, sns_sji_1330_file):
+    first, middle, last = raster_sg_files
+    truncated = tmp_path / "truncated.fits"
+    # Keep the primary header so the scan is grouped before the read fails.
+    fits.getheader(middle).tofile(truncated)
+    scans = [first, truncated, last]
 
-    def raise_value_error(*_args, **_kwargs):
-        msg = "grouped spectrograph load failed"
-        raise ValueError(msg)
+    with pytest.raises(ValueError, match="No supported IRIS files were loaded"):
+        read_files(scans, allow_errors=True)
 
-    monkeypatch.setattr("irispy.io.utils.read_spectrograph_lvl2", raise_value_error)
-
-    returns = read_files([sns_sji_1330_file, sns_sji_1400_file, *raster_sg_files], allow_errors=True)
-
-    assert list(returns.keys()) == list(expected.keys())
+    returns = read_files([*scans, sns_sg_file, sns_sji_1330_file], allow_errors=True)
+    assert set(returns.keys()) == {"C II 1336", "SJI_1330"}
+    assert len(returns["C II 1336"]["Si IV 1403"]) == 1
 
 
 def test_read_files_skips_a_bad_tar_member_with_allow_errors(tmp_path, raster_sg_files):
