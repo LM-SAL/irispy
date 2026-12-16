@@ -45,7 +45,8 @@ def test_read_sji_lvl2_matches_the_file(request, file_fixture):
     assert cube.shape == (header["NAXIS3"], header["NAXIS2"], header["NAXIS1"])
     assert tuple(cube.meta.data_shape) == cube.shape
     assert cube.unit == DN_UNIT[header["TDESC1"]]
-    assert cube.mask.sum() == (np.isin(data, BAD_PIXEL_VALUES_SCALED) | (data >= SATURATION_LIMIT.value)).sum()
+    expected_mask = np.isin(data, BAD_PIXEL_VALUES_SCALED) | (data >= SATURATION_LIMIT.value)
+    np.testing.assert_array_equal(cube.mask, expected_mask)
     # The times are the exposure midpoints
     times = cube.axis_world_coords("time")[0]
     expected_times = Time(header["STARTOBS"]) + (aux[:, columns["TIME"]] + aux[:, columns["EXPTIMES"]] / 2) * u.s
@@ -236,22 +237,6 @@ def test_read_sji_lvl2_is_exported():
     assert "read_sji_lvl2" in iris_io.__all__
 
 
-@pytest.mark.parametrize(
-    "file_fixture",
-    [
-        "sns_sji_1330_file",
-        "sns_sji_1400_file",
-        "sns_sji_2796_file",
-        "sns_sji_2832_file",
-        "raster_sji_1400_file",
-        "raster_sji_2796_file",
-        "raster_sji_2832_file",
-    ],
-)
-def test_smoke_read_sji_lvl2(request, file_fixture):
-    assert read_sji_lvl2(request.getfixturevalue(file_fixture)).data.ndim == 3
-
-
 def test_read_sji_lvl2_unrotated_pointing(tmp_path, sns_sji_1330_file):
     filename = tmp_path / "unrotated.fits"
     with fits.open(sns_sji_1330_file, memmap=False) as hdulist:
@@ -322,14 +307,25 @@ def test_sji_extra_coordinate_units(sns_sji_1400_file):
     assert units["ophaseix"] == ""
 
 
-def test_sji_slit_positions_are_zero_based_pixels(sns_sji_1400_file):
-    # The file stores the slit at 1-based FITS pixels; the extra coordinates follow the cube's 0-based pixels
+def test_sji_extra_coordinates_match_the_file(sns_sji_1400_file):
     cube = read_sji_lvl2(sns_sji_1400_file)
     with fits.open(sns_sji_1400_file) as hdulist:
         aux, columns = hdulist[1].data, hdulist[1].header
-    for name, column in (("slit x position", "SLTPX1IX"), ("slit y position", "SLTPX2IX")):
-        position = cube.axis_world_coords(wcs=cube.extra_coords[name])[0]
-        assert_quantity_allclose(position, (aux[:, columns[column]] - 1) * u.pix)
+    expected = {
+        "exposure time": aux[:, columns["EXPTIMES"]] * u.s,
+        "obs_vrix": aux[:, columns["OBS_VRIX"]] * u.m / u.s,
+        "ophaseix": aux[:, columns["OPHASEIX"]] * u.one,
+        "pztx": aux[:, columns["PZTX"]] * u.arcsec,
+        "pzty": aux[:, columns["PZTY"]] * u.arcsec,
+        # FITS slit positions start at one and cube pixels start at zero.
+        "slit x position": (aux[:, columns["SLTPX1IX"]] - 1) * u.pix,
+        "slit y position": (aux[:, columns["SLTPX2IX"]] - 1) * u.pix,
+        "xcenix": aux[:, columns["XCENIX"]] * u.arcsec,
+        "ycenix": aux[:, columns["YCENIX"]] * u.arcsec,
+    }
+    for name, values in expected.items():
+        actual = cube.axis_world_coords(wcs=cube.extra_coords[name])[0]
+        assert_quantity_allclose(actual, values, rtol=0, err_msg=name)
 
 
 @pytest.mark.parametrize("memmap", [False, True])

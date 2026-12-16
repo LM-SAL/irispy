@@ -200,11 +200,6 @@ def test_raster_all_files_read_spectrograph_lvl2(raster_sg_files):
     assert meta.tracking_mode_enabled is False
 
 
-@pytest.mark.parametrize("file_fixture", ["sns_sg_file", "raster_sg_file", "raster_sg_files"])
-def test_smoke_read_spectrograph_lvl2(request, file_fixture):
-    assert read_spectrograph_lvl2(request.getfixturevalue(file_fixture))
-
-
 def test_read_spectrograph_lvl2_uses_auxiliary_pointing(raster_sg_file):
     windows = ["C II 1336", "Mg II k 2796"]
     raster = read_spectrograph_lvl2(raster_sg_file, spectral_windows=windows)
