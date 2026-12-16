@@ -1010,9 +1010,32 @@ def test_non_thermal_velocity_temperature_from_the_catalog():
     np.testing.assert_allclose(from_catalog.data, explicit.data)
 
 
-def test_non_thermal_velocity_matches_iris_nonthermalwidth():
-    idl = QTable.read(get_test_filepath("nonthermal_width/iris_nonthermalwidth_formula.ecsv"))
-    for row in idl:
+@pytest.fixture
+def nonthermal_widths():
+    return QTable.read(get_test_filepath("nonthermal_width/iris_nonthermalwidth_formula.ecsv"))
+
+
+def test_non_thermal_velocity_matches_iris_nonthermalwidth(nonthermal_widths):
+    _assert_non_thermal_velocity(nonthermal_widths, nonthermal_widths["velocity"].to_value(u.km / u.s))
+
+
+@pytest.mark.timeout(180)
+def test_non_thermal_velocity_matches_live_idl(idl_environment, nonthermal_widths):
+    calls = [f"velocity = dblarr({len(nonthermal_widths)})"]
+    for i, row in enumerate(nonthermal_widths):
+        element, ion = row["ion"].split()
+        # IDL takes the observed 1/e width in km/s, with its own speed of light.
+        calls.append(
+            f"velocity[{i}] = iris_nonthermalwidth('{element}', '{ion}', {row['wavelength'].value}d, "
+            f"{row['fwhm'].value}d / (2 * sqrt(alog(2d))) / {row['wavelength'].value}d * 2.9979d5, "
+            f"{row['instrumental_fwhm'].value}d, ti_use={row['log_t']}d)"
+        )
+    idl = idl_environment.run("\n".join(calls), save_vars=["velocity"])
+    _assert_non_thermal_velocity(nonthermal_widths, idl["velocity"])
+
+
+def _assert_non_thermal_velocity(widths, velocities):
+    for row, velocity in zip(widths, velocities, strict=True):
         result = non_thermal_velocity(
             _width_map([[row["fwhm"].to_value(u.AA) / (2 * np.sqrt(2 * np.log(2)))]]),
             row["wavelength"],
@@ -1021,7 +1044,6 @@ def test_non_thermal_velocity_matches_iris_nonthermalwidth():
             ion=row["ion"],
         )
         # IDL returns -1 where the observed width is too narrow.
-        velocity = row["velocity"].to_value(u.km / u.s)
         # IDL's c of 2.9979e5 km/s and its older masses and Boltzmann constant change the velocities by about 1e-5.
         np.testing.assert_allclose(
             result.data[0, 0],

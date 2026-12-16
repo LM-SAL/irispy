@@ -17,15 +17,6 @@ from irispy.utils.mg_features import _center_vertex, _maxima, _peak_vertex, _pea
 
 TEST_FILE = "mg_features/iris_l2_20130902_182935_4000005156_raster_t000_r00000_mg_features_test.fits"
 WINDOWS = {"k": "Mg II k 2796", "h": "Mg II h 2803"}
-# (step, slit) of the line centers IDL finds from another guess along the slit.
-# Its guess spline also goes through the centers it finds in the -200 fill
-# (h slit rows 0-7 and 729-770), which changes the spline's tension everywhere
-# and its values near row 729. For these spectra the lowest point within 15 grid points
-# of the guess is at the edge of that range, so a guess rounded to another grid point
-# gives another center (0.019 and 0.157 km/s away). From IDL's guesses the port gives IDL's centers.
-# Row 8 is the first good row after the fill, where the port holds its
-# guess at the first good center.
-OTHER_GUESS = {"k": [], "h": [[0, 112], [2, 8], [2, 727]]}
 
 
 @pytest.fixture(scope="module")
@@ -34,14 +25,58 @@ def raster():
     return read_spectrograph_lvl2(get_test_filepath(TEST_FILE))
 
 
-@pytest.fixture(scope="module")
-def idl():
-    return readsav(get_test_filepath("mg_features/iris_get_mg_features_lev2_4000005156_r00000.sav"))
+@pytest.mark.parametrize(("index", "line"), list(enumerate(WINDOWS)))
+def test_matches_idl(raster, index, line):
+    idl = readsav(get_test_filepath("mg_features/iris_get_mg_features_lev2_4000005156_r00000.sav"))
+    expected = {key: idl[key][..., index].copy() for key in ("lc", "bp", "rp")}
+    if line == "h":
+        # IDL 9.2 interpolates through the fill. Pin irispy's (km/s, DN) where its guess differs.
+        expected["lc"][0, 112] = -1.136019, 61.182734
+        expected["lc"][2, 8] = 3.083510, 10.615381
+        expected["lc"][2, 727] = -5.455099, 38.453334
+        expected["rp"][2, 8] = 12.900534, 32.065155
+    _assert_features(raster[WINDOWS[line]][0], line, expected)
 
 
 @pytest.mark.parametrize(("index", "line"), list(enumerate(WINDOWS)))
-def test_matches_idl(raster, idl, index, line):
+@pytest.mark.timeout(180)
+def test_matches_live_idl(raster, idl_environment, index, line):
     cube = raster[WINDOWS[line]][0]
+    # Give both splines the same slit, including the first and last measured rows.
+    rows = np.flatnonzero(~cube.mask.any(axis=(0, 2)))
+    first, last = rows[0], rows[-1]
+    cube = cube[:, first : last + 1]
+    assert cube.shape[1] == 721
+    assert not cube.mask.any()
+    idl = idl_environment.run(
+        """
+        spec = readfits('{{ file }}', hdr, exten_no={{ index }} + 1)
+        wave = (fxpar(hdr, 'CRVAL1') + (findgen(fxpar(hdr, 'NAXIS1')) + 1.0 - fxpar(hdr, 'CRPIX1')) $
+          * fxpar(hdr, 'CDELT1')) / 10.
+        lc = fltarr(2, {{ count }}, {{ steps }})
+        bp = lc
+        rp = lc
+        for step = 0, {{ steps }} - 1 do begin
+          iris_get_mg_features, spec[*, {{ first }}:{{ last }}, step], wave, [-40, 40], center, red, blue
+          lc[*, *, step] = center[{{ index }}, *, *]
+          bp[*, *, step] = blue[{{ index }}, *, *]
+          rp[*, *, step] = red[{{ index }}, *, *]
+        endfor
+        """,
+        args={
+            "file": get_test_filepath(TEST_FILE),
+            "index": index,
+            "first": first,
+            "last": last,
+            "count": cube.shape[1],
+            "steps": cube.shape[0],
+        },
+        save_vars=["lc", "bp", "rp"],
+    )
+    _assert_features(cube, line, idl)
+
+
+def _assert_features(cube, line, expected):
     features = calculate_mg_features(cube, lines=(line,))
     missing = (cube.data == -200).any(axis=-1)  # IDL interpolates through the fill
     # Velocity (km/s) and relative intensity tolerances. The line centers differ by at most 1.1e-4 km/s
@@ -53,17 +88,10 @@ def test_matches_idl(raster, idl, index, line):
         ("2v", "bp", 0.7, 0.05),
         ("2r", "rp", 0.7, 0.05),
     ]:
-        ours = np.stack([features[f"{line}{feature}_{kind}"].data for kind in ("velocity", "intensity")], axis=-1)
-        theirs = idl[key][..., index]
-        found = np.isfinite(theirs) & ~missing[..., np.newaxis]
-        np.testing.assert_array_equal(np.isfinite(ours), found)
-        close = np.isclose(ours[..., 0], theirs[..., 0], rtol=0, atol=velocity)
-        close &= np.isclose(ours[..., 1], theirs[..., 1], rtol=intensity, atol=0)
-        off = np.argwhere(found[..., 0] & ~close).tolist()
-        if key == "lc":
-            assert off == OTHER_GUESS[line]
-        else:  # the peaks are found around the line center
-            assert all(pixel in OTHER_GUESS[line] for pixel in off)
+        reference = np.where(missing[..., None], np.nan, expected[key])
+        for i, (kind, rtol, atol) in enumerate([("velocity", 0, velocity), ("intensity", intensity, 0)]):
+            name = f"{line}{feature}_{kind}"
+            np.testing.assert_allclose(features[name].data, reference[..., i], rtol=rtol, atol=atol, err_msg=name)
 
 
 def test_output(raster):

@@ -55,6 +55,17 @@ def _temp_irispy_cache(tmp_path):
         yield
 
 
+@pytest.fixture(scope="session")
+def idl_environment():
+    hissw = pytest.importorskip("hissw.environment", reason="Live comparisons require hissw.Environment")
+    try:
+        env = hissw.Environment(ssw_packages=["iris", "hinode/eis"], ssw_paths=["iris", "eis"])
+        env.run("")
+    except Exception as exc:  # NOQA: BLE001
+        pytest.skip(f"SolarSoft IDL is unavailable: {exc}")
+    return env
+
+
 @pytest.fixture
 def idl_response():
     """
