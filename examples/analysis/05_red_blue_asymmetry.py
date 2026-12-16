@@ -45,8 +45,7 @@ raster = read_files(raster_filename, spectral_windows="Si IV 1403")
 si_iv = raster["Si IV 1403"][0]
 
 ###############################################################################
-# Now we will calculate the red-blue asymmetry on a small cutout around the pixel
-# we will examine below, to keep the example light enough for the documentation build.
+# We calculate the asymmetry on a small cutout around the pixel plotted below.
 
 full_raster_pixel_index = (499, 148)
 raster_cutout = slice(450, 550)
@@ -56,6 +55,13 @@ selected_pixel_index = (
     full_raster_pixel_index[0] - raster_cutout.start,
     full_raster_pixel_index[1] - slit_cutout.start,
 )
+
+###############################################################################
+# Each wing extends 25 to 75 km/s from the line peak, covering five full bins
+# on the default 10 km/s grid. irispy weights each interpolated bin by its
+# overlap with the wing, so a bin centered on a boundary would get half weight.
+# SolarSoft's ``gen_rb_profile`` gives equal weight to all samples in the range,
+# including those on the boundaries.
 
 velocity_range = (25, 75) * u.km / u.s
 # Ignore pixels where the line peak is too weak for a useful wing comparison.
