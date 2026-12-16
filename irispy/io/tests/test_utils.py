@@ -324,7 +324,8 @@ def test_read_files_sji_more_than_one(sns_sji_1330_file, sns_sji_1400_file):
 def test_read_files_sot(tmp_path, sot_fg_file, sot_mg_file, sot_sp_file):
     # A SOT-SP tar file can hold more than one map of a quantity
     tar_path = tmp_path / "iris_l2_20160108_191211_3680100932_SOTSP.tar.gz"
-    with tarfile.open(tar_path, "w:gz") as tar:
+    # Store each map as a regular file even when uv hard-links the fixture to its cache.
+    with tarfile.open(tar_path, "w:gz", dereference=True) as tar:
         tar.add(sot_sp_file, arcname="sotsp_a.fits")
         tar.add(sot_sp_file, arcname="sotsp_b.fits")
 
@@ -340,7 +341,7 @@ def test_read_files_sot_repeated_names(tmp_path, sot_sp_file, source):
     # Four files with the same stem in different directories
     if source == "archive":
         tar_path = tmp_path / "obs_SOTSP.tar.gz"
-        with tarfile.open(tar_path, "w:gz") as tar:
+        with tarfile.open(tar_path, "w:gz", dereference=True) as tar:
             for i in range(4):
                 tar.add(sot_sp_file, arcname=f"{i}/sotsp.fits")
         filenames = [tar_path]
