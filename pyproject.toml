@@ -39,16 +39,19 @@ dependencies = [
   "mpl-animators>=1.2.3",
   "ndcube>=2.4.0",
   "scipy>=1.17.0",
-  "sunpy[net]>=7.1.0",
+  "sunpy>=7.1.0",
   "sunraster>=0.7.0",
 ]
 
 optional-dependencies.all = [
-  "irispy-lmsal[cosmic-rays,rgb]",
+  "irispy-lmsal[cosmic-rays,net,rgb]",
 ]
 optional-dependencies.cosmic-rays = [
   "astroscrappy>=1.3.0",
   "rsliding>=1.0.0",
+]
+optional-dependencies.net = [
+  "sunpy[net]",
 ]
 optional-dependencies.rgb = [
   "colorsynth>=1.1.0",
@@ -75,6 +78,7 @@ optional-dependencies.docs = [
 ]
 optional-dependencies.tests = [
   "hissw",
+  "irispy-lmsal[net]",
   "pooch>=1.9.0",
   "pytest-astropy>=0.12.0",
   "pytest-mpl>=0.18.0",
