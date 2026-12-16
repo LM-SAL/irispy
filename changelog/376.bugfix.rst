@@ -1,0 +1,1 @@
+``irispy.utils.spectrograph.radiometric_calibration`` now gives the same error bars for spectra and slit-jaw images whether the input uncertainties are standard deviations, variances or inverse variances.
