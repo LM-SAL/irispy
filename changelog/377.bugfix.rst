@@ -1,0 +1,1 @@
+``irispy.utils.spectrograph.radiometric_calibration`` now returns NaN for radiance and uncertainty at zero exposure time without issuing a divide-by-zero warning.
