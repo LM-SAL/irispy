@@ -17,6 +17,7 @@ default.extend-ignore-identifiers-re = [
     "NDData",
     "alog",
     "alog10",
+    "exten_no",
     "FOVs",
     "FOV",
     "Emiss",
