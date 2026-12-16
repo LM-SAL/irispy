@@ -289,7 +289,6 @@ def read_sji_lvl2(filename, *, uncertainty=False, memmap=False):
                 data_nan_masked = data_nan_masked.copy()
             data_nan_masked[mask] = mask_value
             if instrume in ["IRIS", "SJI"]:
-                # Level 2 clips at the ceiling, where iris_prep's +Inf saturation flags were lost
                 saturated = data_nan_masked >= SATURATION_LIMIT.value
                 mask |= saturated
                 if uncertainty:

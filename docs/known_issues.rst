@@ -59,7 +59,7 @@ To use less memory:
   A lazy Dask mask marks both fill values without reading the mapped data at open.
   Only the mask slices that are used read data; computing the entire mask takes one byte per pixel.
   No uncertainty is computed in this mode.
-  Most analysis functions refuse these raw IRIS data and need ``memmap=False``, the only mode that marks saturated samples (see :ref:`irispy-tutorial-saturated-data`).
+  Most analysis functions refuse these raw IRIS data and need ``memmap=False``, the only mode that marks samples at the Level 2 clipping ceiling (see :ref:`irispy-tutorial-saturated-data`).
 
 Compressed SJI files are decompressed into memory once, so ``memmap=True`` cannot provide disk-backed arrays for them.
 
