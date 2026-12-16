@@ -141,8 +141,7 @@ def _fit_background(cube, windows, degree):
 
 def default_rest_wavelength(cube):
     """
-    ``cube.meta.rest_wavelength``, or the one documented line ``cube`` covers if it does
-    not cover ``cube.meta.rest_wavelength``, or its strongest line for a blend.
+    Return the window's rest wavelength or the catalog reference for a crop.
     """
     # A crop of a window can leave out its line, as a crop to Mg II h leaves out Mg II k. The cube covers
     # its pixels' full width, as a crop at a line keeps the pixel holding it although its center can be past it.

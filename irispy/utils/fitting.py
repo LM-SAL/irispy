@@ -370,11 +370,9 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     rest_wavelength : `~astropy.units.Quantity` or `dict`, optional
         The rest wavelength for the Doppler velocities of every Gaussian and Lorentzian component,
         or a `dict` of rest wavelengths by component name, such as ``{"broad": 1402.77 * u.AA}``.
-        A component without one gets the rest wavelength of the documented line it is named after,
-        as `line_model` names its components, such as ``"Si IV 1403"`` or ``"k2v"``, or else
-        ``cube.meta.rest_wavelength``, or the one documented line the cube covers if it does not
-        cover ``cube.meta.rest_wavelength``; a blend of lines within 0.1 Å of each other counts as
-        its strongest line.
+        Unless overridden, a component named after a documented line by `line_model` or the
+        user (e.g. ``"Si IV 1403"`` or ``"k2v"``) uses that line's wavelength. Other components
+        use the cube's :ref:`default rest wavelength <irispy-default-rest-wavelength>`.
     residual : `bool`, optional
         Whether to return the ``"residual"`` cube. `False` leaves it out, which saves memory and
         time when only the maps are needed. Defaults to `True`.
@@ -400,8 +398,8 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         If every fit of a spectrum with a usable sample failed, as when a model with bounds is
         fitted against wavelengths that are not in Å; see :ref:`irispy-tutorial-fitting`. If a key
         of ``rest_wavelength`` is not the name of a Gaussian or Lorentzian component of the model, or
-        if a component without a rest wavelength from ``rest_wavelength`` or its name has its median
-        fitted center nearer another documented line than the default rest wavelength above.
+        if a component using the cube's default has a median fitted center closer to another
+        documented line outside the same blend.
 
     Notes
     -----
