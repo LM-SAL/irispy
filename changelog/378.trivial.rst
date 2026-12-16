@@ -1,0 +1,1 @@
+The ``tests`` extra now installs ``hissw`` for optional comparisons of Mg II features and nonthermal velocities with SolarSoft IDL.
