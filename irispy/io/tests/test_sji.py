@@ -503,8 +503,8 @@ def test_sot_cube_to_maps(kind, conversion, request):
         sot_map = cube.to_maps([index])[0]
     else:
         sot_map = cube.to_maps(index)
-    # sunpy's SOTMap knows the narrowband files ("SOT/NB") and spells the observatory "Hinode"
-    assert isinstance(sot_map, SOTMap) == (cube.meta["INSTRUME"] in SOTMap.Instruments)
+    # Of these files, only the magnetogram has the narrowband instrument name SunPy recognizes.
+    assert isinstance(sot_map, SOTMap) == (cube.meta["INSTRUME"] == "SOT/NB")
     assert sot_map.unit == cube.unit
     assert sot_map.instrument == cube.meta["INSTRUME"]
     assert sot_map.observatory.upper() == cube.meta["TELESCOP"]

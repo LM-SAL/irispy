@@ -78,8 +78,10 @@ jobs:
       envs: |
         - windows: py314
         - macos: py313
+        - linux: py315
         - linux: py313-core
         - linux: py313-oldestdeps
+          toxdeps: tox-uv tox-pypi-filter pip
         - linux: py314-devdeps
 
   docs:
