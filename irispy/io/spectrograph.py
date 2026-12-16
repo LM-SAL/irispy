@@ -377,7 +377,6 @@ def read_spectrograph_lvl2(
                         dn_unit = DN_UNIT[f"{meta.detector_band}_UNSCALED"]
                 else:
                     _check_scaled(header)
-                    # Level 2 clips at the ceiling, where iris_prep's +Inf saturation flags were lost
                     saturated = data >= SATURATION_LIMIT.value
                     data_mask = np.isin(data, BAD_PIXEL_VALUES_SCALED) | saturated
                     if saturated.any():

@@ -107,7 +107,6 @@ def read_mosaic(filename, *, wavelength_range: u.AA = None):
     uncovered = np.isnan(time_offset)
     mask = np.isin(data, BAD_PIXEL_VALUES_SCALED) | uncovered[..., np.newaxis]
     data[mask] = np.nan
-    # Scaled like level 2, which clips at the ceiling where iris_prep's +Inf saturation flags were lost
     saturated = data >= SATURATION_LIMIT.value
     mask |= saturated
     times = date_obs + np.nan_to_num(time_offset) * u.s
