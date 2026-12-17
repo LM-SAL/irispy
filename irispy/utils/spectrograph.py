@@ -34,6 +34,8 @@ def radiometric_calibration(
 
     The data are divided by their exposure times and converted with the effective areas at the
     observation time (`~irispy.utils.response.get_latest_response`).
+    After rebinning along the slit with `numpy.mean` or `numpy.sum`, the radiance is the
+    mean over the contributing rows.
 
     Parameters
     ----------
@@ -91,7 +93,7 @@ def radiometric_calibration(
         wavelength=cube.axis_world_coords(cube.wavelength_axis)[0],
         detector_type=cube.meta.detector_band,
         spectral_dispersion_per_pixel=cube.spectral_dispersion,
-        solid_angle=cube.solid_angle,
+        solid_angle=cube.meta.get("calibration solid angle", cube.solid_angle),
     )
     return _calibrate(cube, factor, RADIANCE_UNIT)
 

@@ -119,6 +119,21 @@ def test_radiometric_calibration_with_a_data_gap(raster):
         np.testing.assert_array_equal(calibrated.data[step], radiometric_calibration(cube[step]).data)
 
 
+@pytest.mark.parametrize("operation", [np.mean, np.sum])
+def test_radiometric_calibration_after_slit_binning(sns_sg_file, operation):
+    # The first exposure has bins with zero, one and two unmasked samples.
+    cube = read_files(sns_sg_file, spectral_windows="C II 1336", uncertainty=True)["C II 1336"][0]
+    binned = cube.rebin((1, 2, 1), operation=operation, propagate_uncertainties=True)
+    assert_quantity_allclose(binned.solid_angle, 2 * cube.solid_angle)
+    actual = radiometric_calibration(binned[0])
+    expected = radiometric_calibration(cube[0]).rebin((2, 1), propagate_uncertainties=True)
+
+    np.testing.assert_array_equal(actual.mask, expected.mask)
+    valid = ~expected.mask
+    np.testing.assert_allclose(actual.data[valid], expected.data[valid], rtol=1e-5)
+    np.testing.assert_allclose(actual.uncertainty.array[valid], expected.uncertainty.array[valid], rtol=1e-6)
+
+
 def test_radiometric_calibration_single_sliced_raster_cube(sns_sg_file):
     raster_collection = read_files(sns_sg_file)
     cube = raster_collection["C II 1336"][0]
