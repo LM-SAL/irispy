@@ -12,7 +12,7 @@ from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 from sunraster import SpectrogramCube as SpecCube
 from sunraster import SpectrogramSequence as SpecSeq
 
-from irispy._wcs import _ResolveNegativeIndicesMixin, _root_wcs, _wcs_array_axis_physical_types
+from irispy._wcs import _root_wcs, _wcs_array_axis_physical_types
 from irispy.meta import SGMeta
 from irispy.utils.constants import SLIT_WIDTH
 from irispy.visualization import IRISPlotter, IRISSequencePlotter, _make_map
@@ -20,7 +20,7 @@ from irispy.visualization import IRISPlotter, IRISSequencePlotter, _make_map
 __all__ = ["MosaicCube", "RasterCollection", "SpectrogramCube", "SpectrogramCubeSequence"]
 
 
-class SpectrogramCube(_ResolveNegativeIndicesMixin, SpecCube):
+class SpectrogramCube(SpecCube):
     """
     Class representing spectrogram data described by a single WCS.
 

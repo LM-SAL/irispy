@@ -1,1 +1,0 @@
-Indexing an ``SJICube`` or ``SpectrogramCube`` with a numpy array, such as ``cube[np.array([0, 1])]``, now raises an ``IndexError`` saying that only integer or range slices are supported, instead of a ``ValueError``.

@@ -9,13 +9,7 @@ from ndcube.visualization import PlotterDescriptor
 from sunpy.util import MetaDict
 from sunraster import SpectrogramCube
 
-from irispy._wcs import (
-    _celestial_frame_from_cube,
-    _fits_wcs_from_cube,
-    _ResolveNegativeIndicesMixin,
-    _root_and_item,
-    _wcs_array_axis_physical_types,
-)
+from irispy._wcs import _celestial_frame_from_cube, _fits_wcs_from_cube, _root_and_item, _wcs_array_axis_physical_types
 from irispy.utils._spectral import check_scaled
 from irispy.visualization import SJIPlotter, _make_map, _sji_cmap_name
 
@@ -41,7 +35,7 @@ def _slice_header(header, spatial):
     return header
 
 
-class SJICube(_ResolveNegativeIndicesMixin, SpectrogramCube):
+class SJICube(SpectrogramCube):
     """
     Class representing SJI Image described by a single WCS.
 

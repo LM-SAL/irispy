@@ -234,12 +234,13 @@ def test_time_of_one_frame(sns_sjicube_1330):
     assert frame == expected
 
 
-def test_array_index_raises_index_error(sns_sjicube_1330):
-    # As ndcube: a list reads as a tuple of indices, an array is rejected
-    assert sns_sjicube_1330[[0, 1]].shape == sns_sjicube_1330[0, 1].shape
-    for item in (np.array([0, 1]), (slice(None), np.array([0, 1]))):
-        with pytest.raises(IndexError, match="only integer or range slices"):
-            sns_sjicube_1330[item]
+def test_sji_indexing_matches_ndcube(sns_sjicube_1330):
+    cube = sns_sjicube_1330
+    np.testing.assert_array_equal(cube[[0, 1]].data, cube.data[0, 1])
+    with pytest.raises(ValueError, match=r"basic index|truth value of an array"):
+        cube[np.array([0, 1])]
+    with pytest.raises(np.exceptions.AxisError):
+        cube[0, cube.shape[1]]
 
 
 def test_rebinned_cube_has_no_fits_wcs(sns_sjicube_1330):
