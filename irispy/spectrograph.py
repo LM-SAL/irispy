@@ -129,8 +129,6 @@ class SpectrogramCube(SpecCube):
         """
         Underlying FITS WCS object, unwrapped if necessary.
         """
-        if hasattr(self.wcs, "wcs"):
-            return self.wcs.wcs
         return unwrap_wcs_to_fitswcs(self.wcs)[0].wcs
 
     @property
