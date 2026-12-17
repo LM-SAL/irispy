@@ -247,13 +247,11 @@ def remove_dust(
     output_mask = original_mask.copy()
     output_mask[dust_mask] = True
     output_mask[filled_mask] = False
-    # Coordinates point back to their cube; copy them without copying its data.
-    memo = {id(cube): None}
     return cube.to_nddata(
         data=clean_data,
         mask=output_mask,
         meta=deepcopy(cube.meta),
         nddata_type=type(cube),
-        extra_coords=deepcopy(cube.extra_coords, memo),
-        global_coords=deepcopy(cube.global_coords, memo),
+        extra_coords=deepcopy(cube.extra_coords),
+        global_coords=deepcopy(cube.global_coords),
     )
