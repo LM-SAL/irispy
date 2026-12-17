@@ -217,7 +217,7 @@ def make_spatial_template(cube, wavelength_axis):
         cube.mask = _boolean_mask(cube)
     template_slicer = [slice(None)] * cube.data.ndim
     template_slicer[wavelength_axis] = 0
-    sliced_template = super(SpectrogramCube, cube).__getitem__(tuple(template_slicer))
+    sliced_template = cube[tuple(template_slicer)]
     template_mask = None
     if cube.mask is not None:
         spatial_mask = np.all(cube.mask, axis=wavelength_axis)
