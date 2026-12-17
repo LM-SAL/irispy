@@ -34,6 +34,9 @@ def radiometric_calibration(
 
     The data are divided by their exposure times and converted with the effective areas at the
     observation time (`~irispy.utils.response.get_latest_response`).
+    After rebinning only along the slit with `numpy.mean` or `numpy.sum`, the radiance is the
+    mean over the contributing rows. Calibrate first if binning the slit with another
+    axis or using another reduction.
 
     Parameters
     ----------
@@ -60,7 +63,8 @@ def radiometric_calibration(
     ValueError
         If ``line`` is given for a spectrograph cube, is not one wavelength or lies where the slit-jaw
         passband has no effective area, if the cube is already corrected for exposure time or
-        calibrated, or if it is not from an IRIS slit-jaw passband, such as an AIA cube.
+        calibrated, if the slit binning is unsupported, or if it is not from an IRIS slit-jaw
+        passband, such as an AIA cube.
 
     Notes
     -----
@@ -86,12 +90,16 @@ def radiometric_calibration(
     if line is not None:
         msg = "line is for slit-jaw cubes; spectra are calibrated at each of their wavelengths"
         raise ValueError(msg)
+    solid_angle = cube.meta.get("calibration solid angle", cube.solid_angle)
+    if solid_angle is None:
+        msg = "Calibrate spectra before binning the slit with another axis or using a reduction other than np.mean or np.sum"
+        raise ValueError(msg)
     factor = calculate_dn_to_radiance_factor(
         iris_response=get_latest_response(cube.meta.date_reference),
         wavelength=cube.axis_world_coords(cube.wavelength_axis)[0],
         detector_type=cube.meta.detector_band,
         spectral_dispersion_per_pixel=cube.spectral_dispersion,
-        solid_angle=cube.solid_angle,
+        solid_angle=solid_angle,
     )
     return _calibrate(cube, factor, RADIANCE_UNIT)
 

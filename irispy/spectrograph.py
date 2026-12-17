@@ -1,4 +1,6 @@
 import textwrap
+from typing import override
+from functools import wraps
 
 import numpy as np
 
@@ -10,7 +12,8 @@ from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 from sunraster import SpectrogramCube as SpecCube
 from sunraster import SpectrogramSequence as SpecSeq
 
-from irispy._wcs import _ResolveNegativeIndicesMixin, _wcs_array_axis_physical_types
+from irispy._wcs import _ResolveNegativeIndicesMixin, _root_wcs, _wcs_array_axis_physical_types
+from irispy.meta import SGMeta
 from irispy.utils.constants import SLIT_WIDTH
 from irispy.visualization import IRISPlotter, IRISSequencePlotter, _make_map
 
@@ -155,6 +158,37 @@ class SpectrogramCube(_ResolveNegativeIndicesMixin, SpecCube):
             raise ValueError(msg)
         lat_idx = np.argmax(mask)
         return wcs.cdelt[lat_idx] * u.Unit(wcs.cunit[lat_idx]) * SLIT_WIDTH
+
+    @override
+    @wraps(SpecCube.rebin)
+    def rebin(self, bin_shape, operation=np.mean, operation_ignores_mask=False, *args, **kwargs):
+        binned = super().rebin(bin_shape, operation, operation_ignores_mask, *args, **kwargs)
+        native = _root_wcs(self)
+        if (
+            binned is self
+            or not isinstance(self.meta, SGMeta)
+            or not u.photon.is_equivalent(binned.unit)
+            or native.pixel_n_dim != 3
+            or "em.wl" not in native.world_axis_physical_types
+        ):
+            return binned
+
+        # FITS pixel scales retain earlier binning even after slicing away an axis.
+        wavelength, slit, exposure = binned._fits_wcs.cdelt != native.wcs.cdelt
+        if slit:
+            key = "calibration solid angle"
+            area = self.meta.get(key, self.solid_angle)
+            if wavelength or exposure or operation not in (np.mean, np.sum):
+                area = None
+            elif area is not None and (operation is np.sum or not area.isscalar):
+                # Combine solid angles like the DN. A mean of equal areas needs only one scalar.
+                mask = np.ma.nomask if operation_ignores_mask or self.mask is None else self.mask
+                pixels = np.ma.array(np.broadcast_to(area.value, self.shape), mask=mask)
+                groups = pixels.reshape(*binned.shape[:-1], -1, binned.shape[-1])
+                area = operation(groups, axis=-2).filled(np.nan) << area.unit
+            axes = None if area is None or area.isscalar else tuple(range(area.ndim))
+            binned.meta.add(key, area, axes=axes, overwrite=True)
+        return binned
 
     @property
     def wavelength_axis(self):
