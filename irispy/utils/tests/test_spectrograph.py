@@ -134,6 +134,19 @@ def test_radiometric_calibration_after_slit_binning(sns_sg_file, operation):
     np.testing.assert_allclose(actual.uncertainty.array[valid], expected.uncertainty.array[valid], rtol=1e-6)
 
 
+def test_calibrate_before_combining_slit_bins(sns_sg_file):
+    cube = read_files(sns_sg_file, spectral_windows="C II 1336")["C II 1336"][0][:4]
+    slit, wavelength = (1, 2, 1), (1, 1, 2)
+    for binned in (
+        cube.rebin((2, 2, 1)),
+        cube.rebin(slit, operation=np.sum)[0].rebin((1, 2)),
+        cube.rebin(wavelength).rebin(slit),
+        cube.rebin(slit, operation=np.max).rebin(slit),
+    ):
+        with pytest.raises(ValueError, match="Calibrate spectra before binning"):
+            radiometric_calibration(binned)
+
+
 def test_radiometric_calibration_single_sliced_raster_cube(sns_sg_file):
     raster_collection = read_files(sns_sg_file)
     cube = raster_collection["C II 1336"][0]
