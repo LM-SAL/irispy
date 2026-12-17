@@ -110,12 +110,6 @@ def test_sjicube_slice_rejects_step_slices(sns_sjicube_1330):
         sns_sjicube_1330[slice(0, 10, 2)]
 
 
-def test_sjicube_slice_rejects_out_of_range_index(sns_sjicube_1330):
-    with pytest.raises(IndexError, match=r"out of range for a cube of shape \(52, 40, 37\)") as error:
-        sns_sjicube_1330[0, 100]
-    assert not isinstance(error.value, ValueError)
-
-
 def test_sjicube_plot_without_twave1_uses_viridis(cube, cube_2d):
     assert "TWAVE1" not in cube.meta  # fixture check
     assert cube.plotter._default_cmap_name() == "viridis"

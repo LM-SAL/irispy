@@ -9,7 +9,6 @@ import numpy as np
 
 import gwcs
 import gwcs.coordinate_frames as cf
-from astropy.utils.shapes import simplify_basic_index
 from astropy.wcs import WCS
 from astropy.wcs.utils import wcs_to_celestial_frame
 from astropy.wcs.wcsapi import SlicedLowLevelWCS
@@ -91,44 +90,3 @@ def _celestial_frame_from_cube(cube):
         return wcs_to_celestial_frame(root.celestial)
     msg = "This cube does not carry the WCS metadata needed to derive a celestial frame."
     raise ValueError(msg)
-
-
-class _ResolveNegativeIndicesMixin:
-    """
-    Resolve negative indices before NDCube slicing.
-
-    The sliced WCS keeps negative offsets as they are (astropy#15557), so for example
-    ``cube[1:5][-1]`` describes ``cube[0]``, and NDMeta raises on negative slices of
-    axis-aware keys.
-
-    TODO: delete this once irispy requires an ndcube that resolves negative indices
-    itself (the ndcube ``negative-indices`` branch, which also restores ``meta`` when
-    slicing raises).
-    """
-
-    def __getitem__(self, item):
-        if any(np.iterable(index) for index in (item if isinstance(item, tuple | list) else (item,))):
-            # As ndcube, where sanitize_slices rejects an array index, which simplify_basic_index trips over
-            msg = "This slice is invalid, only integer or range slices are supported."
-            raise IndexError(msg)
-        # Against the shape, so that negative indices resolve here
-        try:
-            item = simplify_basic_index(item, shape=self.shape)
-        except np.exceptions.AxisError:
-            # An IndexError, as for arrays, not numpy's AxisError, which is a ValueError and speaks of axes
-            msg = f"Index {item} is out of range for a cube of shape {self.shape}"
-            raise IndexError(msg) from None
-        # A sliced WCS cannot describe a step, so dropping the step below loses nothing
-        if any(isinstance(index, slice) and index.step not in (None, 1) for index in item):
-            msg = "Slicing WCS with a step is not supported."
-            raise IndexError(msg)
-        item = tuple(slice(index.start, index.stop) if isinstance(index, slice) else index for index in item)
-        if 0 not in self.shape and any(isinstance(index, slice) and index.start >= index.stop for index in item):
-            msg = "Slicing would give a length-0 axis, which a WCS cannot describe."
-            raise IndexError(msg)
-        meta = self.meta
-        try:
-            return super().__getitem__(item)
-        finally:
-            # NDCube leaves the unsliced cube without its meta when slicing raises.
-            self.meta = meta
