@@ -64,7 +64,8 @@ Figure tests
 ------------
 
 The tests decorated with ``figure_test`` (in ``irispy.tests.helpers``) render a Matplotlib figure and compare its hash with the library in ``irispy/tests/``; ``pytest.ini`` deselects them by default with ``-m "not mpl_image_compare"``.
-The hashes depend on the exact Matplotlib, FreeType and astropy versions and on the platform, so there is one library, ``figure_hashes_mpl_3112_ft_2143_astropy_801.json``, made on Linux by the ``py313-figure`` tox environment, which pins Matplotlib 3.11.2 (with the FreeType 2.14.3 its wheel bundles) and astropy 8.0.1.
+The Linux ``py313-figure`` tox environment generates ``figure_hashes_mpl_3112_ft_2143_astropy_803.json``.
+It pins Matplotlib 3.11.2 (which bundles FreeType 2.14.3) and astropy 8.0.3 because the hashes depend on these versions and the platform.
 The same versions on macOS or Windows render slightly differently and fail the hash comparison, so compare figures on Linux or read the image comparison page that CircleCI makes.
 
 CircleCI runs ``py313-figure`` on every pull request, and the Giles bot links its comparison page, which shows the baseline, the new figure and their difference for every failure, from a status check on the pull request.
@@ -81,7 +82,7 @@ After an intended change to a figure, regenerate the library in that environment
 
 .. code-block:: bash
 
-    $ tox -e py313-figure -- --mpl-generate-hash-library=$PWD/irispy/tests/figure_hashes_mpl_3112_ft_2143_astropy_801.json
+    $ tox -e py313-figure -- --mpl-generate-hash-library=$PWD/irispy/tests/figure_hashes_mpl_3112_ft_2143_astropy_803.json
 
 Releasing
 =========

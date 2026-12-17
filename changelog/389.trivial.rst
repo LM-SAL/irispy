@@ -1,0 +1,1 @@
+irispy now requires astropy 8.0.3 or later to avoid incorrect sky coordinates when slicing a FITS WCS with negative indices or a step larger than one.
