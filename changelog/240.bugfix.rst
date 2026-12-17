@@ -1,1 +1,1 @@
-Slicing a cube with negative indices, such as ``cube[-3:]``, now works with astropy 8.0.2, which made it raise an error.
+Slicing a cube with negative indices, such as ``cube[-3:]``, no longer raises an error.
