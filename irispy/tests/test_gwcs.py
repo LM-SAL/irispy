@@ -112,3 +112,20 @@ def test_raster_gwcs_missing_pointing(raster):
     np.testing.assert_allclose(wave, 5)
     np.testing.assert_allclose(row, np.where(valid, 23, np.nan))
     np.testing.assert_allclose(step, steps)
+
+
+def test_raster_gwcs_crop_before_first_exposure_with_gap_at_end(raster_sg_file):
+    with fits.open(raster_sg_file) as hdulist:
+        cube = read_spectrograph_lvl2(hdulist, spectral_windows="C II 1336")["C II 1336"][0]
+        header = hdulist[1].header
+        x, y, dx, dy = _slit_geometry(header, hdulist[-2], slice(None))
+        # A trailing gap, as in raster 49 of the 2015 June 22 observation.
+        x[4:] = y[4:] = np.nan
+        wcs = _create_raster_gwcs(header, (x, y, dx, dy), cube.time, cube.meta["exposure FOV center"].observer)
+
+    edge = wcs.pixel_to_world(3, 23, -0.5)[1]
+    before = cube.time[0] - (cube.time[1] - cube.time[0])
+    _, sky, time = wcs.pixel_to_world(3, 26, 3)
+    cropped = NDCube(cube.data, wcs=wcs).crop([None, edge, before], [None, sky, time])
+    np.testing.assert_array_equal(cropped.data, cube.data[:4, 23:27])
+    assert np.isnan(wcs.pixel_to_world_values(3, 23, -1)[1:]).all()
