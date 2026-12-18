@@ -15,7 +15,7 @@ from astropy.wcs import WCS
 from ndcube import NDCubeSequence
 
 from irispy.data.test import get_test_filepath
-from irispy.io.spectrograph import read_spectrograph_lvl2
+from irispy.io.spectrograph import _read_spectrograph_lvl2, read_spectrograph_lvl2
 from irispy.io.utils import read_files
 from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube
@@ -231,8 +231,12 @@ def test_default_colormap_falls_back_to_viridis():
         ("sns_sg_file", None, 1),
     ],
 )
-def test_raster_map_is_drawn_with_its_true_proportions(request, file_fixture, plot_axes, expected):
-    raster_map = read_files(request.getfixturevalue(file_fixture))["Si IV 1403"][0][:, :, 10]
+@pytest.mark.parametrize("use_gwcs", [False, True])
+def test_raster_map_is_drawn_with_its_true_proportions(request, file_fixture, plot_axes, expected, use_gwcs):
+    raster = _read_spectrograph_lvl2(
+        request.getfixturevalue(file_fixture), use_gwcs=use_gwcs, spectral_windows="Si IV 1403"
+    )
+    raster_map = raster["Si IV 1403"][0][:, :, 10]
     assert raster_map.plot(plot_axes=plot_axes).get_aspect() == pytest.approx(expected, rel=0.01)
     plt.close("all")
 
