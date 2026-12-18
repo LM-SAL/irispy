@@ -64,6 +64,7 @@ def test_raster_window_cube(raster_sg_files):
             assert_quantity_allclose(sky.Tx, expected[1].Tx)
             assert_quantity_allclose(sky.Ty, expected[1].Ty)
             assert abs(time - expected[2]) < 1 * u.ns
+            np.testing.assert_allclose(series.wcs.world_to_pixel(wavelength, sky, time), [5, 23, i], atol=1e-9)
 
 
 def test_saved_raster_cube_times(raster_sg_files, tmp_path):
@@ -76,6 +77,8 @@ def test_saved_raster_cube_times(raster_sg_files, tmp_path):
     with asdf.open(path) as saved:
         time = saved["wcs"].pixel_to_world(4, 23, step, raster)[-1]
         assert_quantity_allclose((time - world[-1]).to(u.s), 0 * u.s, atol=1 * u.ns)
+        for actual, expected in zip(saved["wcs"].world_to_pixel(*world), (4, 23, step, raster), strict=True):
+            np.testing.assert_allclose(actual, expected, atol=1e-9)
 
 
 def test_raster_cube_starts_with_missing_pointing():
@@ -88,6 +91,10 @@ def test_raster_cube_starts_with_missing_pointing():
     assert np.isfinite(cube.time.jd).all()
     sky = cube.wcs.pixel_to_world(0, 23, 2, [0, 1])[1]
     assert np.isnan(sky.Tx[0])
+    _wave, row, step, raster = cube.wcs.world_to_pixel(cube.spectral_axis[0], sky[1], cube.time[:, 2])
+    np.testing.assert_allclose(row, [np.nan, 23])
+    np.testing.assert_allclose(step, 2)
+    np.testing.assert_allclose(raster, [0, 1])
     single = _read_spectrograph_lvl2(files[1], use_gwcs=True, spectral_windows="C II 1336")["C II 1336"][0]
     assert_quantity_allclose(sky.Ty[1], single.wcs.pixel_to_world(0, 23, 2)[1].Ty)
 

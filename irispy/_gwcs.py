@@ -143,6 +143,27 @@ def _time_models(t_obs):
     return temporal, to_frame
 
 
+def _time_to_raster(seconds):
+    """
+    Return the step and raster of a detector time within a scan's measured midpoints.
+    """
+    # Reversed V34 scans have decreasing times along the step axis.
+    order = seconds.argsort(axis=None)
+    times = seconds.ravel()[order]
+    raster, step = np.unravel_index(order, seconds.shape)
+    if np.any(np.diff(times.value) <= 0) or np.any(np.diff(raster) < 0):
+        msg = "Detector times must uniquely identify exposures in non-overlapping rasters."
+        raise ValueError(msg)
+
+    def lookup(indices, method="linear"):
+        return m.Tabular1D(times, indices * u.pix, method=method, bounds_error=False, fill_value=np.nan)
+
+    # A fractional raster would interpolate across the slit returning to the start of a scan.
+    scan = lookup(raster, "nearest")
+    within = (lookup(raster) - scan) | _within([0] * u.pix)
+    return m.Mapping((0, 0)) | (lookup(step) + within) & (scan + within)
+
+
 def _create_sji_gwcs(pc_table, crval_table, crpix, cdelt, t_obs):
     """
     The gWCS of a slit-jaw, AIA or SOT cube, from the pixels ``(x, y, frame)`` to the
@@ -327,10 +348,10 @@ def _slit_row(toward, per_row, ref):
     triple products (Cramer's rule).
     """
     across = np.cross(toward, per_row)
-    length = np.linalg.norm(across, axis=1, keepdims=True)
+    length = np.linalg.norm(across, axis=-1, keepdims=True)
     np.divide(across, length, out=across, where=length != 0)
-    vectors = [*toward.T * u.one, *per_row.T / u.pix, *across.T / u.rad]
-    tables = reduce(operator.and_, [_table_lookup(v, hold=True) for v in vectors])
+    vectors = (toward * u.one, per_row / u.pix, across / u.rad)
+    tables = reduce(operator.and_, [_table_lookup(v, hold=True) for vec in vectors for v in np.moveaxis(vec, -1, 0)])
     # The three components of each of d, toward, per_row and across, in that order.
     d, center, along, normal = (
         [m.Mapping((i,), n_inputs=12) for i in range(start, start + 3)] for start in (0, 3, 6, 9)
@@ -349,7 +370,8 @@ def _slit_row(toward, per_row, ref):
     in_front = denominator | _within([0, np.inf] / (u.pix * u.rad))
     in_slit = distance | _within([-0.5, 0.5] * SLIT_WIDTH.to(u.rad))
     row = (offset | m.Shift(ref * u.pix)) + in_front + in_slit
-    return m.Mapping((0, 1, 2) + (3,) * 9) | m.Identity(3) & tables | row
+    indices = (3,) if toward.ndim == 2 else (3, 4)
+    return m.Mapping((0, 1, 2) + indices * 9) | m.Identity(3) & tables | row
 
 
 def _create_raster_gwcs(header, slit_geometry, t_obs, observer):
@@ -362,7 +384,7 @@ def _create_raster_gwcs(header, slit_geometry, t_obs, observer):
 
         direction = toward + s * per_row
 
-    In a single scan time selects the step even at a repeated position. The
+    Time selects the step and raster even at a repeated position. The
     sky direction d meets the tangent plane at d / (d @ toward). Its component along
     the slit gives the row offset and its perpendicular component must lie within
     the slit. Missing pointing leaves the wavelength and time transforms intact.
@@ -376,7 +398,8 @@ def _create_raster_gwcs(header, slit_geometry, t_obs, observer):
     if n == 1:
         temporal, to_step = _time_models(t_obs)
     else:
-        temporal = _table_lookup((t_obs - start).to(u.s).T)
+        seconds = (t_obs - start).to(u.s)
+        temporal, to_step = _table_lookup(seconds.T), _time_to_raster(seconds)
     missing = np.isnan(x) | np.isnan(y)
     # A NaN in a linear table also spoils the preceding valid center. Mask the step
     # separately wherever either endpoint of the interpolation is missing.
@@ -400,13 +423,12 @@ def _create_raster_gwcs(header, slit_geometry, t_obs, observer):
     )
     spatial_time = m.Mapping((0,) + tuple(range(1, 1 + n)) * 2) | sky & temporal
 
-    if n == 1:
-        spatial_time.inverse = (
-            SphericalToCartesian(wrap_lon_at=180) & to_step
-            | m.Mapping((0, 1, 2, 3, 3))
-            | m.Identity(3) & sky_step & m.Identity(1)
-            | _slit_row(toward, per_row, ref) & m.Identity(1)
-        )
+    spatial_time.inverse = (
+        SphericalToCartesian(wrap_lon_at=180) & to_step
+        | m.Mapping((0, 1, 2) + tuple(range(3, 3 + n)) * 2)
+        | m.Identity(3) & sky_step & m.Identity(n)
+        | _slit_row(toward, per_row, ref) & m.Identity(n)
+    )
 
     # The VOUnit spelling used by gWCS deprecates Angstrom.
     unit = u.Quantity(1, header["CUNIT1"]).to(u.nm)
