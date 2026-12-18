@@ -94,20 +94,35 @@ def radiometric_calibration(
     if solid_angle is None:
         msg = "Calibrate spectra before binning the slit with another axis or using a reduction other than np.mean or np.sum"
         raise ValueError(msg)
-    factor = calculate_dn_to_radiance_factor(
-        iris_response=get_latest_response(cube.meta.date_reference),
-        wavelength=cube.axis_world_coords(cube.wavelength_axis)[0],
-        detector_type=cube.meta.detector_band,
-        spectral_dispersion_per_pixel=cube.spectral_dispersion,
-        solid_angle=solid_angle,
-    )
+    wavelength = cube.axis_world_coords(cube.wavelength_axis)[0]
+
+    def conversion(date, area):
+        return calculate_dn_to_radiance_factor(
+            iris_response=get_latest_response(date),
+            wavelength=wavelength,
+            detector_type=cube.meta.detector_band,
+            spectral_dispersion_per_pixel=cube.spectral_dispersion,
+            solid_angle=area,
+        )
+
+    dates = cube.meta.date_reference
+    if dates is None or dates.isscalar:
+        factor = conversion(dates, solid_angle)
+    else:
+        # Each raster has its own response even when only one step per raster remains.
+        factor = np.stack(
+            [conversion(date, solid_angle if solid_angle.isscalar else solid_angle[i]) for i, date in enumerate(dates)]
+        )
+        if solid_angle.isscalar:
+            factor = factor.reshape(len(dates), *([1] * (cube.data.ndim - 2)), -1)
     return _calibrate(cube, factor, RADIANCE_UNIT)
 
 
 def _calibrate(cube, factor, unit):
     # Multiplies cube by factor (photons per second to unit) over each exposure time, in the cube's
-    # data type. The exposures lie along the first axis: raster step or time.
-    exposure_time = cube.exposure_time.to_value(u.s).reshape(-1, *[1] * (cube.data.ndim - 1))
+    # data type. Exposure axes precede the slit and wavelength axes.
+    exposure_time = cube.exposure_time.to_value(u.s)
+    exposure_time = exposure_time.reshape(exposure_time.shape + (1,) * (cube.data.ndim - exposure_time.ndim))
     exposure_time = np.where(exposure_time == 0, np.nan, exposure_time)
     factor = ((cube.unit / u.s * factor).to_value(unit) / exposure_time).astype(cube.data.dtype)
     sigma = standard_deviation(cube, dtype=None)
