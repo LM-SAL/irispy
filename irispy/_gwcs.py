@@ -125,7 +125,7 @@ def _tangent_basis(longitude, latitude):
     toward = np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=-1)
     east = np.stack([-np.sin(lon), np.cos(lon), np.zeros_like(lon)], axis=-1)
     north = np.stack([-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon), np.cos(lat)], axis=-1)
-    return toward, np.stack([east, north], axis=1)
+    return toward, np.stack([east, north], axis=-2)
 
 
 def _time_models(t_obs):
@@ -354,7 +354,7 @@ def _slit_row(toward, per_row, ref):
 
 def _create_raster_gwcs(header, slit_geometry, t_obs, observer):
     """
-    The gWCS of one raster window, from (wavelength pixel, slit row, step) to
+    The gWCS of one window, from (wavelength pixel, slit row, step[, raster]) to
     wavelength, helioprojective longitude and latitude, and detector time.
 
     Each exposure is one line in the TAN plane of its pointing. As for the slit-jaw
@@ -362,42 +362,51 @@ def _create_raster_gwcs(header, slit_geometry, t_obs, observer):
 
         direction = toward + s * per_row
 
-    Time selects the step even when several exposures see the same position. The
+    In a single scan time selects the step even at a repeated position. The
     sky direction d meets the tangent plane at d / (d @ toward). Its component along
     the slit gives the row offset and its perpendicular component must lie within
     the slit. Missing pointing leaves the wavelength and time transforms intact.
     """
-    x, y, dx, dy = slit_geometry
+    # The lookup axes are in pixel order (step, raster), opposite to the data.
+    x, y, dx, dy = (v.T for v in slit_geometry)
+    n = t_obs.ndim
     ref = header["CRPIX2"] - 1
-    temporal, to_step = _time_models(t_obs)
+    # The FITS date survives ASDF serialization exactly. Exposure midpoints can have sub-ns fractions.
+    start = t_obs[0] if n == 1 else observer.obstime
+    if n == 1:
+        temporal, to_step = _time_models(t_obs)
+    else:
+        temporal = _table_lookup((t_obs - start).to(u.s).T)
     missing = np.isnan(x) | np.isnan(y)
     # A NaN in a linear table also spoils the preceding valid center. Mask the step
     # separately wherever either endpoint of the interpolation is missing.
-    sky_step = m.Identity(1)
+    sky_step = m.Identity(n)
     if missing.any():
         # Hold the mask like the inverse slit tables so an outside time can bound a crop.
-        sky_step = sky_step + (_table_lookup(missing.astype(float) * u.one, hold=True) | _within([0] * u.one))
+        mask = _table_lookup(missing.astype(float) * u.one, hold=True) | _within([0] * u.one)
+        sky_step = sky_step + (mask | m.Mapping((0,) * n))
         x, y = np.nan_to_num(x), np.nan_to_num(y)
 
     toward, east_north = _tangent_basis(x, y)
-    to_plane = np.deg2rad(np.column_stack((dx, dy)) / 3600)
-    per_row = np.einsum("ij,ijk->ik", to_plane, east_north)
+    to_plane = np.deg2rad(np.stack((dx, dy), axis=-1) / 3600)
+    per_row = np.einsum("...i,...ij->...j", to_plane, east_north)
     origin = toward - ref * per_row
-    direction = [_rows([per_row[:, k] / u.pix], origin[:, k] * u.one) for k in range(3)]
+    direction = [_rows([per_row[..., k] / u.pix], origin[..., k] * u.one, index=n) for k in range(3)]
     sky = (
         m.Identity(1) & sky_step
-        | m.Mapping((0, 1) * 3)
+        | m.Mapping(tuple(range(1 + n)) * 3)
         | direction[0] & direction[1] & direction[2]
         | CartesianToSpherical(wrap_lon_at=180)
     )
-    spatial_time = m.Mapping((0, 1, 1)) | sky & temporal
+    spatial_time = m.Mapping((0,) + tuple(range(1, 1 + n)) * 2) | sky & temporal
 
-    spatial_time.inverse = (
-        SphericalToCartesian(wrap_lon_at=180) & to_step
-        | m.Mapping((0, 1, 2, 3, 3))
-        | m.Identity(3) & sky_step & m.Identity(1)
-        | _slit_row(toward, per_row, ref) & m.Identity(1)
-    )
+    if n == 1:
+        spatial_time.inverse = (
+            SphericalToCartesian(wrap_lon_at=180) & to_step
+            | m.Mapping((0, 1, 2, 3, 3))
+            | m.Identity(3) & sky_step & m.Identity(1)
+            | _slit_row(toward, per_row, ref) & m.Identity(1)
+        )
 
     # The VOUnit spelling used by gWCS deprecates Angstrom.
     unit = u.Quantity(1, header["CUNIT1"]).to(u.nm)
@@ -406,14 +415,14 @@ def _create_raster_gwcs(header, slit_geometry, t_obs, observer):
         intercept=(header["CRVAL1"] - (header["CRPIX1"] - 1) * header["CDELT1"]) * unit,
     )
     wavelength = cf.SpectralFrame(axes_order=(0,), unit=u.nm, axes_names=("wavelength",))
-    frames = _sky_and_time_frames(observer, observer.obstime, t_obs[0], (1, 2))
+    frames = _sky_and_time_frames(observer, observer.obstime, start, (1, 2))
     pixels = cf.CoordinateFrame(
-        naxes=3,
-        axes_order=(0, 1, 2),
-        axes_names=("wavelength", "slit row", "step"),
-        axes_type=["PIXEL"] * 3,
-        unit=(u.pix,) * 3,
+        naxes=2 + n,
+        axes_order=tuple(range(2 + n)),
+        axes_names=("wavelength", "slit row", "step", "raster")[: 2 + n],
+        axes_type=["PIXEL"] * (2 + n),
+        unit=(u.pix,) * (2 + n),
     )
     wcs = gwcs.WCS(spectral & spatial_time, input_frame=pixels, output_frame=cf.CompositeFrame([wavelength, *frames]))
-    wcs.array_shape = (header["NAXIS3"], header["NAXIS2"], header["NAXIS1"])
+    wcs.array_shape = (*t_obs.shape, header["NAXIS2"], header["NAXIS1"])
     return wcs

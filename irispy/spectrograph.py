@@ -204,9 +204,9 @@ class SpectrogramCube(SpecCube):
         if any(factor != 1 for factor in self._raster_binning.values()):
             msg = "Crop the sky region before rebinning a raster."
             raise ValueError(msg)
-        _, (scan, rows, _) = _root_and_item(self)
+        _, (*scan, rows, _) = _root_and_item(self)
         header = {"NAXIS2": self.shape[1], "CRPIX2": self.meta["slit reference pixel"] - (rows.start or 0)}
-        geometry = tuple(np.atleast_1d(values[scan][steps]) for values in self.meta["slit geometry"])
+        geometry = tuple(np.atleast_1d(values[tuple(scan)][steps]) for values in self.meta["slit geometry"])
         return _slit_coverage(header, geometry, np.atleast_1d(self.exposure_time[steps]), corners)
 
     @property
@@ -214,7 +214,7 @@ class SpectrogramCube(SpecCube):
         """
         The duration of each exposure, or a single duration for one exposure.
         """
-        if self._raster_binning and self._raster_binning["step"] > 1:
+        if self._raster_binning and (self._raster_binning["step"] > 1 or self._raster_binning.get("raster", 1) > 1):
             msg = "Calibrate spectra before binning exposures. A bin has no single exposure duration."
             raise ValueError(msg)
         return super().exposure_time
@@ -264,7 +264,7 @@ class SpectrogramCube(SpecCube):
         if (
             binned is self
             or not isinstance(self.meta, SGMeta)
-            or native.pixel_n_dim != 3
+            or native.pixel_n_dim not in (3, 4)
             or "em.wl" not in native.world_axis_physical_types
         ):
             return binned
@@ -277,7 +277,8 @@ class SpectrogramCube(SpecCube):
         if not u.photon.is_equivalent(binned.unit):
             return binned
         if factors:
-            wavelength, slit, exposure = (factors[name] != 1 for name in native.pixel_axis_names)
+            wavelength, slit = factors["wavelength"] != 1, factors["slit row"] != 1
+            exposure = factors["step"] != 1 or factors.get("raster", 1) != 1
         else:
             # FITS pixel scales retain earlier binning even after slicing away an axis.
             wavelength, slit, exposure = binned._fits_wcs.cdelt != native.wcs.cdelt

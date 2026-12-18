@@ -228,12 +228,57 @@ def read_spectrograph_lvl2(
     )
 
 
+def _stack_raster_window(records, observer):
+    """
+    Combine aligned exposures in file order, with one WCS for the window.
+    """
+    data, masks, errors, metas, times, headers, units = zip(*records, strict=True)
+    first = metas[0]
+    grid = ("NAXIS1", "NAXIS2", "NAXIS3", "CRPIX1", "CRVAL1", "CUNIT1", "CDELT1", "CDELT2")
+    # Files without pointing have a placeholder slit reference pixel.
+    observed = [h for h, m in zip(headers, metas, strict=True) if m.fits_header["DATE_OBS"]]
+    header = observed[0] if observed else headers[0]
+    if any(h[key] != header[key] for h in headers for key in grid) or any(
+        h["CRPIX2"] != header["CRPIX2"] for h in observed
+    ):
+        msg = f"Rasters have different shapes or detector grids for {first.spectral_window}."
+        raise ValueError(msg)
+    geometry = tuple(np.stack(component) for component in zip(*(m["slit geometry"] for m in metas), strict=True))
+    wcs = _create_raster_gwcs(header, geometry, np.stack(times), observer)
+    meta = SGMeta(dict(first), first.spectral_window, data_shape=wcs.array_shape)
+    # Keep file-specific keywords aligned with the raster axis, including after an integer slice.
+    originals = np.empty(len(metas), dtype=object)
+    originals[:] = [m.fits_header for m in metas]
+    meta.add("raster headers", originals, axes=0)
+    for key in first.fits_header:
+        values = [m.get(key) for m in metas]
+        if any(v != values[0] for v in values[1:]):
+            meta.add(key, np.asarray(values), axes=0, overwrite=True)
+    for key in first.axes:
+        if key != "saturated":
+            meta.add(key, np.stack([m[key] for m in metas]), axes=(0, 1), overwrite=True)
+    if any("saturated" in m for m in metas):
+        saturated = np.stack(
+            [
+                m["saturated"] if "saturated" in m else np.zeros_like(d, dtype=bool)
+                for m, d in zip(metas, data, strict=True)
+            ]
+        )
+        meta.add("saturated", saturated, axes=(0, 1, 2, 3), overwrite=True)
+    meta["slit geometry"] = geometry
+    meta["slit reference pixel"] = header["CRPIX2"]
+    meta["raster binning"] = dict.fromkeys(wcs.pixel_axis_names, 1)
+    uncertainty = None if errors[0] is None else StdDevUncertainty(np.stack([error.array for error in errors]))
+    return SpectrogramCube(np.stack(data), wcs, meta=meta, unit=units[0], mask=np.stack(masks), uncertainty=uncertainty)
+
+
 def _read_spectrograph_lvl2(
     filenames, *, use_gwcs, spectral_windows=None, uncertainty=False, memmap=False, revert_v34=False
 ):
     if isinstance(filenames, (str, bytes, Path, fits.HDUList)):
         filenames = [filenames]
     filenames = list(filenames)
+    stack = use_gwcs and len(filenames) > 1
     if not filenames:
         msg = "filenames is empty: give at least one raster file"
         raise ValueError(msg)
@@ -316,6 +361,16 @@ def _read_spectrograph_lvl2(
                 data_dict = {window_name: [] for window_name in spectral_windows_req}
                 base_time = Time(hdulist[0].header["DATE_OBS"] or aux_times[0])
                 observer = get_body_heliographic_stonyhurst("Earth", base_time)
+                start = hdulist[0].header.get("STARTOBS")
+            elif stack and (
+                hdulist[0].header["STARTOBS"] != start
+                or any(
+                    hdulist[0].header[f"TDESC{idx}"] != name
+                    for idx, name in zip(window_fits_indices, spectral_windows_req, strict=True)
+                )
+            ):
+                msg = "Raster files must be from the same observation and have matching spectral windows."
+                raise ValueError(msg)
             # Extract axis-aligned metadata.
             fov_center = SkyCoord(
                 *_exposure_pointing(hdulist[-2].data, hdulist[-2].header),
@@ -378,19 +433,22 @@ def _read_spectrograph_lvl2(
                     if slit_geometry is None:
                         slit_geometry = _slit_geometry(header, hdulist[-2], steps)
                     if use_gwcs:
-                        wcs = _create_raster_gwcs(header, slit_geometry, times, observer)
+                        if not stack:
+                            wcs = _create_raster_gwcs(header, slit_geometry, times, observer)
+                            meta["raster binning"] = dict.fromkeys(wcs.pixel_axis_names, 1)
                         meta["slit geometry"] = slit_geometry
                         meta["slit reference pixel"] = header["CRPIX2"]
                         meta["spectral dispersion"] = u.Quantity(header["CDELT1"], header["CUNIT1"])
                         meta["slit pixel scale"] = header["CDELT2"] * u.arcsec
-                        meta["raster binning"] = dict.fromkeys(wcs.pixel_axis_names, 1)
                     else:
                         # Building the FITS-TAB WCS is most of the read, and the windows of a raster file differ only in
                         # NAXIS1, CRVAL1, CDELT1 and CRPIX1 (3374 files of 20 observations, 2013-2026, checked)
                         if file_wcs is None:
                             file_wcs = _create_tabular_wcs(header, slit_geometry, date_obs=base_time.utc.isot)
                         wcs = _with_spectral_axis(file_wcs, header)
-                except Exception as e:  # NOQA: BLE001
+                except Exception as e:
+                    if stack:
+                        raise
                     msg = (
                         f"WCS failed to load while reading one step of the raster due to {e}"
                         "The loading will continue but this will be missing in the final cube. "
@@ -413,6 +471,9 @@ def _read_spectrograph_lvl2(
                     # memmap data are unscaled integers, so the photon noise would be wrong
                     if uncertainty:
                         out_uncertainty = StdDevUncertainty(calculate_uncertainty(data, readout_noise, dn_unit))
+                if stack:
+                    data_dict[window_name].append((data, data_mask, out_uncertainty, meta, times, header, dn_unit))
+                    continue
                 if not use_gwcs:
                     _set_wcs_aux_obs_coord(wcs, observer)
                 cube = SpectrogramCube(
@@ -426,6 +487,11 @@ def _read_spectrograph_lvl2(
                 if not use_gwcs:
                     cube.extra_coords.add("time", 0, times, physical_types="time")
                 data_dict[window_name].append(cube)
+    if stack:
+        return RasterCollection(
+            [(name, _stack_raster_window(records, observer)) for name, records in data_dict.items()],
+            aligned_axes=(0, 1, 2),
+        )
     window_data_pairs = [
         (window_name, SpectrogramCubeSequence(data_dict[window_name], common_axis=0, meta=hdulist[0].header))
         for window_name in spectral_windows_req

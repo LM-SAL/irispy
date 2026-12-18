@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 
+import asdf
 import astropy.units as u
 from astropy.coordinates import SkyCoord
 from astropy.io import fits
@@ -33,6 +34,62 @@ def test_raster_gwcs_reader(v34_sg_file, revert_v34):
         cutout = cube.crop(start, end)
         np.testing.assert_array_equal(cutout.data, original.data[1:5, 8:16, 3:8])
         assert (cutout.time == cube.time[1:5]).all()
+
+
+def test_raster_window_cube(raster_sg_files):
+    windows = ["Si IV 1403", "Mg II k 2796"]
+    rasters = _read_spectrograph_lvl2(raster_sg_files[::-1], use_gwcs=True, spectral_windows=windows, uncertainty=True)
+    assert rasters["Si IV 1403"].data.shape == (3, 8, 109, 29)
+    for i, filename in enumerate(raster_sg_files):
+        reference = _read_spectrograph_lvl2(filename, use_gwcs=True, spectral_windows=windows, uncertainty=True)
+        for window in windows:
+            cube, scan = rasters[window], reference[window][0]
+            np.testing.assert_array_equal(cube[i].data, scan.data)
+            np.testing.assert_array_equal(cube[i].mask, scan.mask)
+            np.testing.assert_array_equal(cube[i].uncertainty.array, scan.uncertainty.array)
+            assert cube[i].meta.date_reference == scan.meta.date_reference
+            assert cube[i].meta.fits_header["RASRPT"] == scan.meta.raster_repetition
+            assert cube[i].meta.original_meta["DATE_OBS"] == scan.meta["DATE_OBS"]
+            assert cube.meta.exposure_time[i] == scan.meta.exposure_time
+            assert_quantity_allclose(cube[i].spectral_axis, scan.spectral_axis)
+            assert_quantity_allclose((cube[i].time - scan.time).to(u.s), 0 * u.s, atol=1 * u.ns)
+
+            series = cube[:, 3]
+            np.testing.assert_array_equal(series[i].data, scan[3].data)
+            assert series.exposure_time[i] == scan.exposure_time[3]
+            assert series.meta.observer_radial_velocity[i] == scan.meta.observer_radial_velocity[3]
+            wavelength, sky, time = series.wcs.pixel_to_world(5, 23, i)
+            expected = scan.wcs.pixel_to_world(5, 23, 3)
+            assert_quantity_allclose(wavelength, expected[0])
+            assert_quantity_allclose(sky.Tx, expected[1].Tx)
+            assert_quantity_allclose(sky.Ty, expected[1].Ty)
+            assert abs(time - expected[2]) < 1 * u.ns
+
+
+def test_saved_raster_cube_times(raster_sg_files, tmp_path):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    # FITS exposure midpoints have more precision than the default ASDF time format.
+    raster, step = np.meshgrid(np.arange(3), [0, 2.5, 7])
+    world = cube.wcs.pixel_to_world(4, 23, step, raster)
+    path = tmp_path / "rasters.asdf"
+    asdf.AsdfFile({"wcs": cube.wcs}).write_to(path)
+    with asdf.open(path) as saved:
+        time = saved["wcs"].pixel_to_world(4, 23, step, raster)[-1]
+        assert_quantity_allclose((time - world[-1]).to(u.s), 0 * u.s, atol=1 * u.ns)
+
+
+def test_raster_cube_starts_with_missing_pointing():
+    files = [
+        get_test_filepath(f"data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r000{n}_test.fits")
+        for n in (66, 67)
+    ]
+    cube = _read_spectrograph_lvl2(files, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"]
+    assert cube[0].mask.all()
+    assert np.isfinite(cube.time.jd).all()
+    sky = cube.wcs.pixel_to_world(0, 23, 2, [0, 1])[1]
+    assert np.isnan(sky.Tx[0])
+    single = _read_spectrograph_lvl2(files[1], use_gwcs=True, spectral_windows="C II 1336")["C II 1336"][0]
+    assert_quantity_allclose(sky.Ty[1], single.wcs.pixel_to_world(0, 23, 2)[1].Ty)
 
 
 @pytest.mark.parametrize("container", [list, np.array])

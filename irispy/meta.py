@@ -1,5 +1,6 @@
 import textwrap
 import warnings
+from types import MappingProxyType
 from functools import cached_property
 
 import numpy as np
@@ -86,11 +87,10 @@ class BaseMeta(NDMeta):
 
     def _quantity(self, key, unit):
         """
-        The header value ``key`` as a float in ``unit``, or `None` when the header lacks
-        it.
+        The header value ``key`` in ``unit``, or `None` when the header lacks it.
         """
         val = self.get(key)
-        return None if val is None else float(val) * unit
+        return None if val is None else np.asarray(val, dtype=float) * unit
 
     @property
     def fits_header(self):
@@ -159,7 +159,7 @@ class BaseMeta(NDMeta):
     @property
     def distance_to_sun(self):
         # SOT files use DSUN_OBS = 0 for an unknown distance.
-        return self._quantity("DSUN_OBS", u.m).to(u.AU) if self.get("DSUN_OBS") else None
+        return self._quantity("DSUN_OBS", u.m).to(u.AU) if np.any(self.get("DSUN_OBS")) else None
 
     @property
     def date_reference(self):
@@ -628,6 +628,22 @@ class SGMeta(BaseMeta):
                 msg,
             )
         self._iwin = np.arange(len(spectral_windows))[window_mask][0] + 1
+
+    @property
+    def fits_header(self):
+        """
+        The primary FITS header, one per raster when the raster axis is present.
+        """
+        return self.get("raster headers", self._fits_header)
+
+    @property
+    def original_meta(self):
+        if "raster headers" not in self:
+            return super().original_meta
+        if "raster headers" in self.axes:
+            headers = self.fits_header
+            return MappingProxyType({k: tuple(h.get(k) for h in headers) for k in headers[0]})
+        return MappingProxyType(self.fits_header)
 
     @property
     def rest_wavelength(self):
