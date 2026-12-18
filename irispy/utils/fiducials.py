@@ -30,7 +30,9 @@ _DARK_ROW = 10.1 * u.arcsec
 
 
 def _cubes(cube_or_sequence):
-    return cube_or_sequence.data if isinstance(cube_or_sequence, SpectrogramCubeSequence) else [cube_or_sequence]
+    if isinstance(cube_or_sequence, SpectrogramCubeSequence) or cube_or_sequence.data.ndim == 4:
+        return cube_or_sequence
+    return [cube_or_sequence]
 
 
 def _plate_scale(cube):
@@ -60,6 +62,9 @@ def _candidates(cube_or_sequence, min_depth):
     sums = counts = 0
     for cube in _cubes(cube_or_sequence):
         check_scaled(cube)
+        if cube._raster_binning and "slit row" not in cube.wcs.low_level_wcs.pixel_axis_names:
+            msg = "Finding fiducials requires the slit axis. Slice it with a range."
+            raise ValueError(msg)
         data = np.ma.masked_array(cube.data, mask=_boolean_mask(cube) | ~np.isfinite(cube.data))
         # Level 2 arrays are (..., slit, wavelength)
         axes = tuple(axis for axis in range(data.ndim) if axis != cube.wavelength_axis - 1)
@@ -103,8 +108,8 @@ def find_fiducials(cube, *, min_depth=0.5):
 
     The fiducial marks are two short gaps in the slit, one in each half, that let no light into the
     spectrograph, so they show up as dark rows across the whole spectrum :cite:p:`depontieu2014`.
-    The marks are the dips in the slit profile, the mean of the data over raster steps and
-    wavelengths, and over the cubes of a sequence, leaving out masked and non-finite values.
+    The marks are the dips in the slit profile, the mean over all selected rasters, steps
+    and wavelengths, leaving out masked and non-finite values.
     Each mark is placed to a fraction of a pixel, as the IRIS team measures the marks
     (:cite:t:`depontieu2014`, Section 7.6.1).
 
