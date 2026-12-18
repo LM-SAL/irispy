@@ -121,7 +121,8 @@ def test_raster_crop_independent_sky_and_time_bounds(raster_sg_file):
     end[-1] = cube.time[5]  # The upper sky corner misses the slit at the end of the interval.
     assert np.isnan(cube.wcs.world_to_pixel(*end)[1])
     expected = cube[2:6, 23:27, 3:7]
-    values = [(w.to_value(u.AA), sky.Tx.arcsec, sky.Ty.arcsec, (t - cube.time[0]).sec) for w, sky, t in (end, start)]
+    epoch = cube.meta.date_reference
+    values = [(w.to_value(u.AA), sky.Tx.arcsec, sky.Ty.arcsec, (t - epoch).sec) for w, sky, t in (end, start)]
     for cutout in (
         cube.crop(start, end),
         cube[1:7, 20:30, 2:].crop(end, start),

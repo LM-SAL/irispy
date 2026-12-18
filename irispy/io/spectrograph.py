@@ -232,6 +232,11 @@ def _stack_raster_window(records, observer):
     """
     Combine aligned exposures in file order, with one WCS for the window.
     """
+
+    def stack(arrays):
+        # A single file needs only a view, which also preserves memory mapping.
+        return arrays[0][None] if len(arrays) == 1 else np.stack(arrays)
+
     data, masks, errors, metas, times, headers, units = zip(*records, strict=True)
     first = metas[0]
     grid = ("NAXIS1", "NAXIS2", "NAXIS3", "CRPIX1", "CRVAL1", "CUNIT1", "CDELT1", "CDELT2")
@@ -258,7 +263,7 @@ def _stack_raster_window(records, observer):
         if key != "saturated":
             meta.add(key, np.stack([m[key] for m in metas]), axes=(0, 1), overwrite=True)
     if any("saturated" in m for m in metas):
-        saturated = np.stack(
+        saturated = stack(
             [
                 m["saturated"] if "saturated" in m else np.zeros_like(d, dtype=bool)
                 for m, d in zip(metas, data, strict=True)
@@ -268,8 +273,9 @@ def _stack_raster_window(records, observer):
     meta["slit geometry"] = geometry
     meta["slit reference pixel"] = header["CRPIX2"]
     meta["raster binning"] = dict.fromkeys(wcs.pixel_axis_names, 1)
-    uncertainty = None if errors[0] is None else StdDevUncertainty(np.stack([error.array for error in errors]))
-    return SpectrogramCube(np.stack(data), wcs, meta=meta, unit=units[0], mask=np.stack(masks), uncertainty=uncertainty)
+
+    uncertainty = None if errors[0] is None else StdDevUncertainty(stack([error.array for error in errors]))
+    return SpectrogramCube(stack(data), wcs, meta=meta, unit=units[0], mask=stack(masks), uncertainty=uncertainty)
 
 
 def _read_spectrograph_lvl2(
@@ -278,7 +284,6 @@ def _read_spectrograph_lvl2(
     if isinstance(filenames, (str, bytes, Path, fits.HDUList)):
         filenames = [filenames]
     filenames = list(filenames)
-    stack = use_gwcs and len(filenames) > 1
     if not filenames:
         msg = "filenames is empty: give at least one raster file"
         raise ValueError(msg)
@@ -362,7 +367,7 @@ def _read_spectrograph_lvl2(
                 base_time = Time(hdulist[0].header["DATE_OBS"] or aux_times[0])
                 observer = get_body_heliographic_stonyhurst("Earth", base_time)
                 start = hdulist[0].header.get("STARTOBS")
-            elif stack and (
+            elif use_gwcs and (
                 hdulist[0].header["STARTOBS"] != start
                 or any(
                     hdulist[0].header[f"TDESC{idx}"] != name
@@ -433,9 +438,6 @@ def _read_spectrograph_lvl2(
                     if slit_geometry is None:
                         slit_geometry = _slit_geometry(header, hdulist[-2], steps)
                     if use_gwcs:
-                        if not stack:
-                            wcs = _create_raster_gwcs(header, slit_geometry, times, observer)
-                            meta["raster binning"] = dict.fromkeys(wcs.pixel_axis_names, 1)
                         meta["slit geometry"] = slit_geometry
                         meta["slit reference pixel"] = header["CRPIX2"]
                         meta["spectral dispersion"] = u.Quantity(header["CDELT1"], header["CUNIT1"])
@@ -447,7 +449,7 @@ def _read_spectrograph_lvl2(
                             file_wcs = _create_tabular_wcs(header, slit_geometry, date_obs=base_time.utc.isot)
                         wcs = _with_spectral_axis(file_wcs, header)
                 except Exception as e:
-                    if stack:
+                    if use_gwcs:
                         raise
                     msg = (
                         f"WCS failed to load while reading one step of the raster due to {e}"
@@ -471,11 +473,10 @@ def _read_spectrograph_lvl2(
                     # memmap data are unscaled integers, so the photon noise would be wrong
                     if uncertainty:
                         out_uncertainty = StdDevUncertainty(calculate_uncertainty(data, readout_noise, dn_unit))
-                if stack:
+                if use_gwcs:
                     data_dict[window_name].append((data, data_mask, out_uncertainty, meta, times, header, dn_unit))
                     continue
-                if not use_gwcs:
-                    _set_wcs_aux_obs_coord(wcs, observer)
+                _set_wcs_aux_obs_coord(wcs, observer)
                 cube = SpectrogramCube(
                     data,
                     wcs=wcs,
@@ -484,10 +485,9 @@ def _read_spectrograph_lvl2(
                     meta=meta,
                     mask=data_mask,
                 )
-                if not use_gwcs:
-                    cube.extra_coords.add("time", 0, times, physical_types="time")
+                cube.extra_coords.add("time", 0, times, physical_types="time")
                 data_dict[window_name].append(cube)
-    if stack:
+    if use_gwcs:
         return RasterCollection(
             [(name, _stack_raster_window(records, observer)) for name, records in data_dict.items()],
             aligned_axes=(0, 1, 2),

@@ -44,6 +44,8 @@ def test_raster_window_cube(raster_sg_files):
         reference = _read_spectrograph_lvl2(filename, use_gwcs=True, spectral_windows=windows, uncertainty=True)
         for window in windows:
             cube, scan = rasters[window], reference[window][0]
+            assert reference[window].shape == (1, *cube.shape[1:])
+            np.testing.assert_array_equal(reference[window][:, 3].data, cube[i : i + 1, 3].data)
             np.testing.assert_array_equal(cube[i].data, scan.data)
             np.testing.assert_array_equal(cube[i].mask, scan.mask)
             np.testing.assert_array_equal(cube[i].uncertainty.array, scan.uncertainty.array)
@@ -67,10 +69,12 @@ def test_raster_window_cube(raster_sg_files):
             np.testing.assert_allclose(series.wcs.world_to_pixel(wavelength, sky, time), [5, 23, i], atol=1e-9)
 
 
-def test_saved_raster_cube_times(raster_sg_files, tmp_path):
+@pytest.mark.parametrize("count", [1, 3])
+def test_saved_raster_cube_times(raster_sg_files, tmp_path, count):
+    raster_sg_files = raster_sg_files[:count]
     cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
     # FITS exposure midpoints have more precision than the default ASDF time format.
-    raster, step = np.meshgrid(np.arange(3), [0, 2.5, 7])
+    raster, step = np.meshgrid(np.arange(count), [0, 2.5, 7])
     world = cube.wcs.pixel_to_world(4, 23, step, raster)
     path = tmp_path / "rasters.asdf"
     asdf.AsdfFile({"wcs": cube.wcs}).write_to(path)
