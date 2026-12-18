@@ -9,7 +9,7 @@ from astropy.table import QTable
 
 from irispy.data.test import get_test_filepath
 from irispy.io import _mask
-from irispy.io.spectrograph import read_spectrograph_lvl2
+from irispy.io.spectrograph import _read_spectrograph_lvl2, read_spectrograph_lvl2
 from irispy.spectrograph import RasterCollection, SpectrogramCubeSequence
 from irispy.tests.helpers import make_test_spectrogram_cube
 from irispy.utils.wavelength_drift import _LINES, _fit_drift, _line_shifts, _wavelengths, calculate_wavelength_drift
@@ -75,8 +75,9 @@ def synthetic_o_i_shifts(size, sign=1, pixel=0.15, slope=0, scale=1):
     return _line_shifts(cube, _wavelengths(cube), *_LINES["O I"])
 
 
-def test_shifts_match_idl(drift_file):
-    table = calculate_wavelength_drift(read_spectrograph_lvl2(drift_file))
+@pytest.mark.parametrize("use_gwcs", [False, True])
+def test_shifts_match_idl(drift_file, use_gwcs):
+    table = calculate_wavelength_drift(_read_spectrograph_lvl2(drift_file, use_gwcs=use_gwcs))
     assert table.colnames == ["time", "raster", "step", *LINES, "NUV", "FUV"]
     assert list(table["step"]) == list(range(len(CROP_STEPS)))
     idl = idl_reference("3824262996")[CROP_STEPS]
