@@ -649,8 +649,7 @@ class SGMeta(BaseMeta):
 
     @override
     def rebin(self, bin_shape):
-        binned = super().rebin(bin_shape)
-        return _drop_binned_samples(self, binned) if "raster binning" in self else binned
+        return _drop_binned_samples(self, super().rebin(bin_shape))
 
     @property
     def fits_header(self):

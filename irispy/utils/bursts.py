@@ -198,10 +198,6 @@ def _spectral_event_maps(cubes, threshold, rest_wavelength, velocity_range, medi
             msg = f"The spectra must be in DN, not {cube.unit}; do not correct or calibrate them first"
             raise ValueError(msg)
         duration = cube.exposure_time.to_value(u.s)
-        # The FITS reader has no binning history and retains the original durations.
-        if duration.shape != (cube.shape[0],):
-            msg = "Find bursts before binning exposures."
-            raise ValueError(msg)
         wavelength = u.Quantity(cube.axis_world_coords(cube.wavelength_axis)[0])
         velocity = wavelength.to(u.km / u.s, equivalencies=u.doppler_optical(rest_wavelength))
         bins = (velocity >= velocity_range[0]) & (velocity <= velocity_range[1])

@@ -10,7 +10,7 @@ from astropy.nddata import StdDevUncertainty, VarianceUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 
 import irispy.utils.red_blue as red_blue_module
-from irispy.io.spectrograph import _read_spectrograph_lvl2
+from irispy.io.spectrograph import read_spectrograph_lvl2
 from irispy.io.utils import read_files
 from irispy.meta import SGMeta
 from irispy.spectrograph import RasterCollection, SpectrogramCube
@@ -259,7 +259,7 @@ def test_calculate_red_blue_asymmetry_return_profiles_on_sliced_cube():
 
 
 def test_raster_gwcs_red_blue_profile_times(sns_sg_file):
-    raster = _read_spectrograph_lvl2(sns_sg_file, use_gwcs=True, spectral_windows="Si IV 1403")
+    raster = read_spectrograph_lvl2(sns_sg_file, spectral_windows="Si IV 1403")
     cube = raster["Si IV 1403"][0][2:6, 10:12]
     for spectra in (cube, cube[1]):
         result = calculate_red_blue_asymmetry(spectra)
@@ -469,7 +469,7 @@ def test_calculate_red_blue_asymmetry_real_cube_shape_and_coords(sns_sg_file):
     result["interpolated_profile"].meta["exposure time"][0] = 0 * u.s
     assert cube.meta["exposure time"][0] > 0 * u.s
     assert result["red_blue_asymmetry"].shape == cube.shape[:-1]
-    assert "time" in tuple(result["red_blue_asymmetry"].extra_coords.keys())
+    assert (result["red_blue_asymmetry"].time == cube.time).all()
     error = result["red_blue_asymmetry"].uncertainty.array
     np.testing.assert_array_equal(np.isfinite(error), result["quality"].data == RBAQualityFlag.OK)
     for item in (np.s_[0:3], np.s_[:, 10:20]):
@@ -485,7 +485,7 @@ def test_calculate_red_blue_asymmetry_rest_wavelength_required_without_meta():
 
 
 def _crop(cube, limits):
-    return cube.crop(*([SpectralCoord(wavelength * u.AA), None] for wavelength in limits))
+    return cube.crop(*([SpectralCoord(wavelength * u.AA), None, None] for wavelength in limits))
 
 
 def test_calculate_red_blue_asymmetry_default_rest_wavelength(raster_sg_file):

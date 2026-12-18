@@ -32,7 +32,7 @@ def test_table_lookup_reaches_the_outer_pixel_edges_and_no_further():
 def test_fractional_step_in_fourth_raster():
     # Mg II k steps 2 and 3 in sample.RASTER_TAR, in seconds from the first DATE_OBS.
     times = [[3.71, 5.31], [31.62, 33.21], [59.53, 61.15], [87.46, 89.09]] * u.s
-    inverse = _time_to_raster(times, filenames=None)
+    inverse = _time_to_raster(times)
     step, raster = inverse([87.46, 87.949, 89.09] * u.s)
     assert_quantity_allclose(step, [0, 0.3, 1] * u.pix)
     assert_quantity_allclose(raster, [3, 3, 3] * u.pix)
@@ -97,7 +97,7 @@ def test_raster_gwcs_sit_and_stare(sns_sg_file):
     cube, wcs = _raster_window(sns_sg_file)
     steps = np.arange(cube.shape[0])
     wavelength, sky, time = wcs.pixel_to_world(5, 10, steps)
-    reference, pointing = cube.wcs.pixel_to_world(5, 10, steps)
+    reference, pointing, _ = cube.wcs.pixel_to_world(5, 10, steps)
     assert_quantity_allclose(wavelength, reference)
     assert_quantity_allclose(sky.Tx, pointing.Tx, rtol=0, atol=1e-5 * u.arcsec)
     assert_quantity_allclose(sky.Ty, pointing.Ty, rtol=0, atol=1e-5 * u.arcsec)

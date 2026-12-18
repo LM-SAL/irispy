@@ -47,7 +47,7 @@ This crop keeps the wavelengths halfway to the Ni II and O IV lines on either si
     Fe II, Ni II, Si IV, O IV
     >>> ni_ii, si_iv, o_iv = lines["wavelength"][1:]
     >>> window = [(ni_ii + si_iv) / 2, (si_iv + o_iv) / 2]
-    >>> cube = cube.crop([SpectralCoord(window[0]), None], [SpectralCoord(window[1]), None])  # doctest: +REMOTE_DATA
+    >>> cube = cube.crop([SpectralCoord(window[0]), None, None], [SpectralCoord(window[1]), None, None])  # doctest: +REMOTE_DATA
     >>> cube = cube[:, 410:470]  # doctest: +REMOTE_DATA
 
 `~irispy.utils.fitting.line_model` puts a Gaussian at the rest wavelength of Si IV, with a standard deviation of 0.05 Å, on a constant background.
@@ -164,7 +164,7 @@ The uncertainty of the mean is :math:`\sqrt{\sum \sigma^2} / n`.
 .. code-block:: python
 
     >>> from irispy.utils.cosmic_rays import remove_cosmic_rays
-    >>> region = raster["Si IV 1394"][0].crop([SpectralCoord(window[0]), None], [SpectralCoord(window[1]), None])  # doctest: +REMOTE_DATA
+    >>> region = raster["Si IV 1394"][0].crop([SpectralCoord(window[0]), None, None], [SpectralCoord(window[1]), None, None])  # doctest: +REMOTE_DATA
     >>> region = remove_cosmic_rays(region)  # doctest: +REMOTE_DATA
     >>> usable = np.isfinite(region.data) & ~region.mask  # doctest: +REMOTE_DATA
     >>> spectra = np.ma.masked_array(region.data, ~usable)  # doctest: +REMOTE_DATA

@@ -29,13 +29,13 @@ class SpectrogramCube(SpecCube):
     """
     Class representing spectrogram data described by a single WCS.
 
-    The idea is that this class holds one complete raster scan or a sit-and-stare.
+    A spectral window holds all scans of an observation, including sit-and-stare data.
 
     Parameters
     ----------
     data: `numpy.ndarray`
         The array holding the actual data in this object.
-    wcs: `astropy.wcs.WCS`
+    wcs: `astropy.wcs.wcsapi.BaseHighLevelWCS`
         The WCS object containing the axes' information
     uncertainty : any type, optional
         Uncertainty in the dataset. Should have an attribute uncertainty_type
@@ -52,9 +52,9 @@ class SpectrogramCube(SpecCube):
         `~irispy.meta.SGMeta` of the observation the data comes from.
         Defaults to None.
     mask : any type, optional
-        Mask for the dataset. Masks should follow the numpy convention
-        that valid data points are marked by False and invalid ones with True.
-        Defaults to None.
+        ``True`` marks invalid pixels. A mask can cover just the trailing axes,
+        such as wavelength. Slicing a raster with a shared NumPy mask gives a
+        read-only view. Use ``cut.mask = cut.mask.copy()`` before editing it.
     copy : `bool`, optional
         Indicates whether to save the arguments as copy. True copies every attribute
         before saving it while False tries to save every parameter as reference.
@@ -63,8 +63,8 @@ class SpectrogramCube(SpecCube):
 
     Examples
     --------
-    The array axes are raster step or time, slit position and wavelength; the exposure
-    times are an extra coordinate:
+    The array axes are raster, step, slit row and wavelength.
+    Index the first axis to select a complete scan.
 
     >>> from irispy.data.test import get_test_filepath
     >>> from irispy.io import read_files
@@ -113,8 +113,7 @@ class SpectrogramCube(SpecCube):
     @property
     def time(self):
         """
-        The time of each exposure, an `~astropy.time.Time`; a single time for one
-        exposure.
+        Exposure midpoints as an `~astropy.time.Time`, one per raster and step.
         """
         if "Time (UTC)" in self.global_coords:
             return self.global_coords["Time (UTC)"]
@@ -279,7 +278,7 @@ class SpectrogramCube(SpecCube):
                 pixel = [coords] if low.pixel_n_dim == 1 else list(coords)
                 if "wavelength" in names and not spectral:
                     pixel[0] = None
-                if "slit row" in names and (not sky or point[-1] is None):
+                if "slit row" in names and not sky:
                     pixel[names.index("slit row")] = None
             pixels.append(pixel)
 
@@ -288,6 +287,7 @@ class SpectrogramCube(SpecCube):
             if points[0][-1] is None:
                 selected = covered.any(axis=1).reshape(selected.shape)
             if "slit row" in names:
+                # A box edge on a row boundary touches both pixels, even with two finite inverses.
                 axis = names.index("slit row")
                 rows = np.flatnonzero(covered.any(axis=0))
                 corners = [p[axis] for p in pixels if p[axis] is not None]

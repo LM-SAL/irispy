@@ -282,7 +282,10 @@ def test_remove_cosmic_rays_spectrogram_cube(sns_sg_file, monkeypatch):
     assert captured["method_kwargs"]["batch_size"] == 16
     np.testing.assert_array_equal(captured["mask"], cube.mask)
     # WCS is deep-copied, so check equivalence not identity
-    assert dict(cleaned_cube.wcs.to_header()) == dict(cube.wcs.to_header())
+    for actual, expected in zip(
+        cleaned_cube.wcs.pixel_to_world(0, 0, 0), cube.wcs.pixel_to_world(0, 0, 0), strict=True
+    ):
+        assert actual == expected
     assert list(cleaned_cube.global_coords) == list(cube.global_coords)
     assert cleaned_cube.unit == cube.unit
     # meta is an NDMeta subclass that may contain arrays; compare keys only
