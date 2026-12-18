@@ -1,6 +1,5 @@
 """
-The gWCS of a slit-jaw, AIA or SOT cube, whose maths is in the docstring of
-``_create_sji_gwcs``.
+The gWCS of slit-jaw, AIA, SOT and spectrograph cubes.
 
 Its transform is made of astropy models, put together with its operators:
 
@@ -37,6 +36,8 @@ import gwcs.coordinate_frames as cf
 from gwcs.geometry import CartesianToSpherical, SphericalToCartesian
 
 from sunpy.coordinates.frames import Helioprojective
+
+from irispy.utils.constants import SLIT_WIDTH
 
 _FAR = 1e15  # pixels: further out than any index asked of a held lookup table
 
@@ -115,6 +116,33 @@ def _sky_and_time_frames(observer, obstime, start, sky_axes):
     return celestial, temporal
 
 
+def _tangent_basis(longitude, latitude):
+    """
+    Unit vectors toward each pointing (in arcsec) and east and north in its tangent
+    plane.
+    """
+    lon, lat = np.deg2rad(longitude / 3600), np.deg2rad(latitude / 3600)
+    toward = np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=-1)
+    east = np.stack([-np.sin(lon), np.cos(lon), np.zeros_like(lon)], axis=-1)
+    north = np.stack([-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon), np.cos(lat)], axis=-1)
+    return toward, np.stack([east, north], axis=1)
+
+
+def _time_models(t_obs):
+    """
+    The exposure index to seconds since the first exposure, and back.
+    """
+    temporal = _table_lookup((t_obs - t_obs[0]).to_value(u.s) * u.s)
+    if len(t_obs) > 1:
+        # A time before the first frame or after the last gives a frame outside the cube, as from a FITS WCS
+        to_frame = temporal.inverse
+        to_frame.fill_value = None
+    else:
+        # The times of one frame do not invert: any time is that frame
+        to_frame = m.Multiply(0 * u.pix / u.s)
+    return temporal, to_frame
+
+
 def _create_sji_gwcs(pc_table, crval_table, crpix, cdelt, t_obs):
     """
     The gWCS of a slit-jaw, AIA or SOT cube, from the pixels ``(x, y, frame)`` to the
@@ -186,11 +214,7 @@ def _create_sji_gwcs(pc_table, crval_table, crpix, cdelt, t_obs):
     with such a bound is clipped to the data.
     """
     # Step 2: the unit vectors at the pointing of each frame, each (frame, 3)
-    lon, lat = np.deg2rad(crval_table / 3600).T
-    toward = np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=-1)
-    east = np.stack([-np.sin(lon), np.cos(lon), np.zeros_like(lon)], axis=-1)
-    north = np.stack([-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon), np.cos(lat)], axis=-1)
-    east_north = np.stack([east, north], axis=1)  # (frame, 2, 3)
+    toward, east_north = _tangent_basis(*crval_table.T)
     # Step 1: (frame, 2, 2), from arcsec to radians
     to_plane = np.deg2rad(pc_table * cdelt[:, np.newaxis] / 3600)
     # Steps 1 and 2 as one. per_pixel[frame, j] = to_plane[frame, 0, j] * east + to_plane[frame, 1, j] * north is
@@ -207,8 +231,7 @@ def _create_sji_gwcs(pc_table, crval_table, crpix, cdelt, t_obs):
         for k in range(3)
     ]
     start_time = t_obs[0]
-    cadence = (t_obs - start_time).to_value(u.s) * u.s
-    temporal = _table_lookup(cadence)
+    temporal, to_frame = _time_models(t_obs)
     # (x, y, frame) to (lon, lat, time): each component of the direction takes (x, y, frame) and the time takes
     # the frame. CartesianToSpherical is step 3.
     forward_transform = (
@@ -224,13 +247,6 @@ def _create_sji_gwcs(pc_table, crval_table, crpix, cdelt, t_obs):
         | m.Shift(crpix[k] * u.pix)
         for k in range(2)
     ]
-    if len(t_obs) > 1:
-        # A time before the first frame or after the last gives a frame outside the cube, as from a FITS WCS
-        to_frame = temporal.inverse
-        to_frame.fill_value = None
-    else:
-        # The times of one frame do not invert: any time is that frame
-        to_frame = m.Multiply(0 * u.pix / u.s)
     # (lon, lat, time) to (d, frame), then each pixel coordinate takes (d, frame) and the frame passes through
     forward_transform.inverse = (
         SphericalToCartesian(wrap_lon_at=180) & to_frame
@@ -246,3 +262,114 @@ def _create_sji_gwcs(pc_table, crval_table, crpix, cdelt, t_obs):
         unit=(u.pix, u.pix, u.pix),
     )
     return gwcs.WCS(forward_transform, input_frame=input_frame, output_frame=output_frame)
+
+
+def _within(bounds):
+    """
+    A term for a pixel coordinate, zero inside the bounds and NaN outside.
+    """
+    return m.Tabular1D(bounds, np.zeros(bounds.size) * u.pix, bounds_error=False, fill_value=np.nan)
+
+
+def _slit_row(toward, per_row, ref):
+    """
+    The slit row from a sky direction d and a step.
+
+    Interpolate the vectors before inverting so a fractional step uses the same slit as
+    the forward transform.
+
+    A ray meets the slit plane where a multiple of d equals toward + offset * per_row +
+    distance * across. Solve for the row offset and distance in radians with scalar
+    triple products (Cramer's rule).
+    """
+    across = np.cross(toward, per_row)
+    length = np.linalg.norm(across, axis=1, keepdims=True)
+    np.divide(across, length, out=across, where=length != 0)
+    vectors = [*toward.T * u.one, *per_row.T / u.pix, *across.T / u.rad]
+    tables = reduce(operator.and_, [_table_lookup(v, hold=True) for v in vectors])
+    # The three components of each of d, toward, per_row and across, in that order.
+    d, center, along, normal = (
+        [m.Mapping((i,), n_inputs=12) for i in range(start, start + 3)] for start in (0, 3, 6, 9)
+    )
+
+    def triple(a, b):
+        # d dot (a cross b)
+        return (
+            d[0] * (a[1] * b[2] - a[2] * b[1]) + d[1] * (a[2] * b[0] - a[0] * b[2]) + d[2] * (a[0] * b[1] - a[1] * b[0])
+        )
+
+    denominator = triple(along, normal)
+    offset = triple(normal, center) / denominator
+    distance = triple(center, along) / denominator
+    # An antipodal ray has the same ratios but meets the plane behind the observer.
+    in_front = denominator | _within([0, np.inf] / (u.pix * u.rad))
+    in_slit = distance | _within([-0.5, 0.5] * SLIT_WIDTH.to(u.rad))
+    row = (offset | m.Shift(ref * u.pix)) + in_front + in_slit
+    return m.Mapping((0, 1, 2) + (3,) * 9) | m.Identity(3) & tables | row
+
+
+def _create_raster_gwcs(header, slit_geometry, t_obs, observer):
+    """
+    The gWCS of one raster window, from (wavelength pixel, slit row, step) to
+    wavelength, helioprojective longitude and latitude, and detector time.
+
+    Each exposure is one line in the TAN plane of its pointing. As for the slit-jaw
+    images, a row offset s from the reference pixel gives a direction in space::
+
+        direction = toward + s * per_row
+
+    Time selects the step even when several exposures see the same position. The
+    sky direction d meets the tangent plane at d / (d @ toward). Its component along
+    the slit gives the row offset and its perpendicular component must lie within
+    the slit. Missing pointing leaves the wavelength and time transforms intact.
+    """
+    x, y, dx, dy = slit_geometry
+    ref = header["CRPIX2"] - 1
+    temporal, to_step = _time_models(t_obs)
+    missing = np.isnan(x) | np.isnan(y)
+    # A NaN in a linear table also spoils the preceding valid center. Mask the step
+    # separately wherever either endpoint of the interpolation is missing.
+    sky_step = m.Identity(1)
+    if missing.any():
+        # Hold the mask like the inverse slit tables so an outside time can bound a crop.
+        sky_step = sky_step + (_table_lookup(missing.astype(float) * u.one, hold=True) | _within([0] * u.one))
+        x, y = np.nan_to_num(x), np.nan_to_num(y)
+
+    toward, east_north = _tangent_basis(x, y)
+    to_plane = np.deg2rad(np.column_stack((dx, dy)) / 3600)
+    per_row = np.einsum("ij,ijk->ik", to_plane, east_north)
+    origin = toward - ref * per_row
+    direction = [_rows([per_row[:, k] / u.pix], origin[:, k] * u.one) for k in range(3)]
+    sky = (
+        m.Identity(1) & sky_step
+        | m.Mapping((0, 1) * 3)
+        | direction[0] & direction[1] & direction[2]
+        | CartesianToSpherical(wrap_lon_at=180)
+    )
+    spatial_time = m.Mapping((0, 1, 1)) | sky & temporal
+
+    spatial_time.inverse = (
+        SphericalToCartesian(wrap_lon_at=180) & to_step
+        | m.Mapping((0, 1, 2, 3, 3))
+        | m.Identity(3) & sky_step & m.Identity(1)
+        | _slit_row(toward, per_row, ref) & m.Identity(1)
+    )
+
+    # The VOUnit spelling used by gWCS deprecates Angstrom.
+    unit = u.Quantity(1, header["CUNIT1"]).to(u.nm)
+    spectral = m.Linear1D(
+        slope=header["CDELT1"] * unit / u.pix,
+        intercept=(header["CRVAL1"] - (header["CRPIX1"] - 1) * header["CDELT1"]) * unit,
+    )
+    wavelength = cf.SpectralFrame(axes_order=(0,), unit=u.nm, axes_names=("wavelength",))
+    frames = _sky_and_time_frames(observer, observer.obstime, t_obs[0], (1, 2))
+    pixels = cf.CoordinateFrame(
+        naxes=3,
+        axes_order=(0, 1, 2),
+        axes_names=("wavelength", "slit row", "step"),
+        axes_type=["PIXEL"] * 3,
+        unit=(u.pix,) * 3,
+    )
+    wcs = gwcs.WCS(spectral & spatial_time, input_frame=pixels, output_frame=cf.CompositeFrame([wavelength, *frames]))
+    wcs.array_shape = (header["NAXIS3"], header["NAXIS2"], header["NAXIS1"])
+    return wcs
