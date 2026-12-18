@@ -5,14 +5,19 @@ from functools import wraps
 import numpy as np
 
 import astropy.units as u
+from astropy.coordinates import SkyCoord, SpectralCoord
+from astropy.wcs import WCS
+from astropy.wcs.wcsapi import high_level_objects_to_values
 
 from ndcube import NDCollection
+from ndcube.utils.cube import get_crop_item_from_points
 from ndcube.visualization import PlotterDescriptor
 from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 from sunraster import SpectrogramCube as SpecCube
 from sunraster import SpectrogramSequence as SpecSeq
 
-from irispy._wcs import _root_wcs, _wcs_array_axis_physical_types
+from irispy._gwcs import _slit_coverage
+from irispy._wcs import _celestial_frame_from_cube, _root_and_item, _root_wcs, _wcs_array_axis_physical_types
 from irispy.meta import SGMeta
 from irispy.utils.constants import SLIT_WIDTH
 from irispy.visualization import IRISPlotter, IRISSequencePlotter, _make_map
@@ -127,6 +132,82 @@ class SpectrogramCube(SpecCube):
     @property
     def _raster_binning(self):
         return self.meta.get("raster binning") if isinstance(self.meta, SGMeta) else None
+
+    def _is_raster_box(self, points, wcs, ncoords):
+        return (
+            self._raster_binning
+            and tuple(self.wcs.low_level_wcs.pixel_axis_names) == ("wavelength", "slit row", "step")
+            and (wcs is None or wcs is self.wcs)
+            and len(points) == 2
+            and all(
+                isinstance(p, (tuple, list)) and len(p) == ncoords and all(c is not None for c in p[1:]) for p in points
+            )
+        )
+
+    @override
+    def _get_crop_item(self, *points, wcs=None, keepdims=False):
+        if not self._is_raster_box(points, wcs, 3):
+            return super()._get_crop_item(*points, wcs=wcs, keepdims=keepdims)
+        values = []
+        for wave, sky, time in points:
+            spectral = wave if wave is not None else SpectralCoord(0 * u.nm)
+            w, x, y, t = high_level_objects_to_values(spectral, sky, time, low_level_wcs=self.wcs.low_level_wcs)
+            values.append((None if wave is None else w, x, y, t))
+        return self._raster_crop(values, keepdims)
+
+    @override
+    def _get_crop_by_values_item(self, *points, units=None, wcs=None, keepdims=False):
+        if not self._is_raster_box(points, wcs, 4):
+            return super()._get_crop_by_values_item(*points, units=units, wcs=wcs, keepdims=keepdims)
+        units = (None,) * 4 if units is None else units
+        values = [
+            [
+                None if v is None else u.Quantity(v, unit).to_value(target)
+                for v, unit, target in zip(point, units, self.wcs.world_axis_units, strict=True)
+            ]
+            for point in points
+        ]
+        return self._raster_crop(values, keepdims)
+
+    def _raster_crop(self, points, keepdims):
+        # A box describes an interval and a sky region. Its corners need not be on the slit at those times.
+        pixels = []
+        for wave, x, y, t in points:
+            w, row, step = self.wcs.low_level_wcs.world_to_pixel_values(0 if wave is None else wave, x, y, t)
+            pixels.append([None if wave is None else w, row, step])
+        need_rows = not np.isfinite([p[1] for p in pixels]).all()
+        if need_rows:
+            pixels[0][1] = pixels[1][1] = None
+        # Let ndcube round and clip the already transformed pixel coordinates.
+        identity = WCS(naxis=3)
+        identity.wcs.crpix = [1, 1, 1]
+
+        def bounds(keepdims):
+            return get_crop_item_from_points(
+                pixels, identity, crop_by_values=True, keepdims=keepdims, original_shape=self.shape
+            )
+
+        item = bounds(keepdims or need_rows)
+        (_, x0, y0, _), (_, x1, y1, _) = points
+        corners = SkyCoord([x0, x1, x1, x0], [y0, y0, y1, y1], unit=u.arcsec, frame=_celestial_frame_from_cube(self))
+        covered = self._slit_coverage(corners, steps=item[0])[:, item[1]]
+        if not covered.any():
+            msg = "No exposure covers the requested sky region in this time interval."
+            raise ValueError(msg)
+        if need_rows:
+            rows = np.flatnonzero(covered.any(axis=0))
+            pixels[0][1], pixels[1][1] = rows[0], rows[-1]
+            return bounds(keepdims)
+        return item
+
+    def _slit_coverage(self, corners, *, steps=slice(None)):
+        if any(factor != 1 for factor in self._raster_binning.values()):
+            msg = "Crop the sky region before rebinning a raster."
+            raise ValueError(msg)
+        _, (scan, rows, _) = _root_and_item(self)
+        header = {"NAXIS2": self.shape[1], "CRPIX2": self.meta["slit reference pixel"] - (rows.start or 0)}
+        geometry = tuple(np.atleast_1d(values[scan][steps]) for values in self.meta["slit geometry"])
+        return _slit_coverage(header, geometry, np.atleast_1d(self.exposure_time[steps]), corners)
 
     @property
     def exposure_time(self):
