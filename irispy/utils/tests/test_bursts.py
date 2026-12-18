@@ -14,7 +14,12 @@ from irispy.io.sji import read_sji_lvl2
 from irispy.io.spectrograph import _read_spectrograph_lvl2, read_spectrograph_lvl2
 from irispy.spectrograph import SpectrogramCubeSequence
 from irispy.tests.helpers import mark_saturated
-from irispy.utils.bursts import find_bright_image_events, find_bright_spectral_events, find_si_iv_bursts
+from irispy.utils.bursts import (
+    _spectral_event_maps,
+    find_bright_image_events,
+    find_bright_spectral_events,
+    find_si_iv_bursts,
+)
 from irispy.utils.constants import DN_UNIT, SATURATION_LIMIT
 
 IRISPY_DATA = "https://github.com/LM-SAL/irispy-data/releases/download/v1"
@@ -73,6 +78,31 @@ def test_raster_gwcs_burst_coordinates(bursts_si_iv_file, idl_si_iv):
     step = events["step"]
     assert all(events["time"] == cube.time[step])
     assert all(events["coordinate"] == cube.wcs.array_index_to_world(step, events["y"], 0)[1])
+
+
+def test_bursts_require_step_and_slit_axes(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    for cut in (cube[:, 5], cube[:, :, 50]):
+        with pytest.raises(ValueError, match="slice with a range"):
+            find_si_iv_bursts(cut, threshold=80 * u.DN / u.s)
+        with pytest.raises(ValueError, match="slice with a range"):
+            find_bright_spectral_events(cut, 80 * u.DN / u.s)
+
+
+def test_bursts_at_one_step_stay_separate_between_rasters(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    # Row 50 is bright at step 5 on each visit. Index the cutout relative to its own origin.
+    cut = cube[:, 5:6, 40:60]
+    maps, tables = _spectral_event_maps(cut, 80 * u.DN / u.s, None, [-50, 50] * u.km / u.s, 10)
+    assert len(maps) == len(tables) == 3
+    for i, (labels, events) in enumerate(zip(maps, tables, strict=True)):
+        assert len(events) == 1
+        event = events[0]
+        assert event["label"] == labels.data[0, 10] == i + 1
+        assert (event["raster"], event["step"], event["y"]) == (i, 0, 10)
+        _, sky, time = cube.wcs.array_index_to_world(i, 5, 50, 0)
+        assert event["coordinate"] == sky
+        assert event["time"] == time
 
 
 def test_si_iv_default_threshold(si_iv_cube, idl_si_iv):

@@ -28,6 +28,16 @@ _REFERENCE_TIME = Time("2013-10-22T21:00")
 _EIGHT_CONNECTED = np.ones((3, 3), dtype=bool)
 
 
+def _burst_scans(raster):
+    if isinstance(raster, SpectrogramCubeSequence):
+        return raster.data
+    # A fixed-step series also has three dimensions, but adjacent rasters are separate visits.
+    if raster._raster_binning and not {"step", "slit row"}.issubset(raster.wcs.low_level_wcs.pixel_axis_names):
+        msg = "Burst detection needs both step and slit axes. For each scan, slice with a range such as scan[5:6]."
+        raise ValueError(msg)
+    return [raster]
+
+
 @u.quantity_input
 def find_si_iv_bursts(raster, *, threshold=None, velocity_range: u.km / u.s = (-50, 50) * u.km / u.s, median_factor=10):
     """
@@ -80,7 +90,7 @@ def find_si_iv_bursts(raster, *, threshold=None, velocity_range: u.km / u.s = (-
     ----------
     * :cite:t:`young2018`
     """
-    meta = (raster.data[0] if isinstance(raster, SpectrogramCubeSequence) else raster).meta
+    meta = _burst_scans(raster)[0].meta
     unit = DN_UNIT["FUV"] / u.s
     if threshold is None:
         now, then = (
@@ -143,7 +153,16 @@ def find_bright_spectral_events(
     if isinstance(raster, MosaicCube):
         msg = "The burst finders need the exposure time of each raster step, which a mosaic does not have"
         raise TypeError(msg)
-    cubes = raster.data if isinstance(raster, SpectrogramCubeSequence) else [raster]
+    maps, tables = _spectral_event_maps(_burst_scans(raster), threshold, rest_wavelength, velocity_range, median_factor)
+    if not isinstance(raster, SpectrogramCubeSequence):
+        return maps[0], tables[0]
+    return SpectrogramCubeSequence(maps, meta=deepcopy(raster.meta)), vstack(tables)
+
+
+def _spectral_event_maps(cubes, threshold, rest_wavelength, velocity_range, median_factor):
+    """
+    Label each scan independently, numbering events across the selected rasters.
+    """
     meta = cubes[0].meta
     if rest_wavelength is None:
         rest_wavelength = meta.rest_wavelength
@@ -210,9 +229,7 @@ def find_bright_spectral_events(
         maps.append(make_map_cube(template, labels, u.one))
         tables.append(table)
         offset += count
-    if not isinstance(raster, SpectrogramCubeSequence):
-        return maps[0], tables[0]
-    return SpectrogramCubeSequence(maps, meta=deepcopy(raster.meta)), vstack(tables)
+    return maps, tables
 
 
 def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
