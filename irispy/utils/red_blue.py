@@ -85,7 +85,7 @@ def _make_velocity_wcs(array_shape, velocity_axis, velocity_grid):
 
 
 def _make_profile_cube(cube, *, data, velocity_grid, wavelength_axis, meta, uncertainty=None, mask=None):
-    return SpectrogramCube(
+    profile = SpectrogramCube(
         data,
         wcs=_make_velocity_wcs(data.shape, wavelength_axis, velocity_grid),
         uncertainty=uncertainty,
@@ -94,6 +94,12 @@ def _make_profile_cube(cube, *, data, velocity_grid, wavelength_axis, meta, unce
         mask=mask,
         extra_coords=drop_extra_coords_dependent_on_axis(cube.extra_coords, wavelength_axis, reindex=False),
     )
+    # The velocity WCS replaces the wavelength WCS, including its detector times.
+    if "time" in cube.wcs.world_axis_physical_types:
+        profile.extra_coords.add("time", 0, cube.time, physical_types="time")
+    elif "Time (UTC)" in cube.global_coords:
+        profile.global_coords.add("Time (UTC)", "time", cube.time)
+    return profile
 
 
 def _prepare_data(cube, wavelength_axis):
