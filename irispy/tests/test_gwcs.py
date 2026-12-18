@@ -3,12 +3,15 @@ import pytest
 
 import asdf
 import astropy.units as u
+from astropy.coordinates import SkyCoord
 from astropy.io import fits
 from astropy.tests.helper import assert_quantity_allclose
+from astropy.wcs import WCS
 
 from ndcube import NDCube
+from sunpy.coordinates import Helioprojective
 
-from irispy._gwcs import _create_raster_gwcs, _table_lookup
+from irispy._gwcs import _create_raster_gwcs, _slit_coverage, _table_lookup
 from irispy.data.test import get_test_filepath
 from irispy.io.spectrograph import _slit_geometry, read_spectrograph_lvl2
 
@@ -26,14 +29,19 @@ def test_table_lookup_reaches_the_outer_pixel_edges_and_no_further():
     assert_quantity_allclose(_table_lookup(values, hold=True)(beyond), [5, 50] * u.s)
 
 
-def _raster_window(filename, extension=1):
+def _raster_inputs(filename, extension=1):
     with fits.open(filename) as hdulist:
         window = hdulist[0].header[f"TDESC{extension}"]
         cube = read_spectrograph_lvl2(hdulist, spectral_windows=window)[window][0]
         header = hdulist[extension].header
         steps = slice(None, None, -1) if hdulist[0].header["STEPS_AV"] < -0.01 else slice(None)
         geometry = _slit_geometry(header, hdulist[-2], steps)
-        wcs = _create_raster_gwcs(header, geometry, cube.time, cube.meta["exposure FOV center"].observer)
+    return cube, header, geometry
+
+
+def _raster_window(filename, extension=1):
+    cube, header, geometry = _raster_inputs(filename, extension)
+    wcs = _create_raster_gwcs(header, geometry, cube.time, cube.meta["exposure FOV center"].observer)
     return cube, wcs
 
 
@@ -132,3 +140,61 @@ def test_raster_gwcs_crop_before_first_exposure_with_gap_at_end(raster_sg_file):
     cropped = NDCube(cube.data, wcs=wcs).crop([None, edge, before], [None, sky, time])
     np.testing.assert_array_equal(cropped.data, cube.data[:4, 23:27])
     assert np.isnan(wcs.pixel_to_world_values(3, 23, -1)[1:]).all()
+
+
+def _sky_box(left, right, bottom, top):
+    return SkyCoord([left, right, right, left], [bottom, bottom, top, top], unit=u.arcsec, frame=Helioprojective)
+
+
+def test_slit_coverage_between_steps(raster_sg_file):
+    cube, header, geometry = _raster_inputs(raster_sg_file)
+    # At these rows the slits of steps 2 and 3 are near 487.87 and 489.91 arcsec.
+    gap = _sky_box(488.8, 489.0, 227, 233)
+    assert not _slit_coverage(header, geometry, cube.exposure_time, gap).any()
+    # The region grazes step 2 without containing its centerline.
+    region = _sky_box(487.95, 488.1, 227, 233)
+    expected = np.zeros(cube.shape[:2], dtype=bool)
+    expected[2, 23:27] = True
+    np.testing.assert_array_equal(_slit_coverage(header, geometry, cube.exposure_time, region), expected)
+
+
+def test_slit_coverage_rolled_slit():
+    filename = get_test_filepath("unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits")
+    cube, header, geometry = _raster_inputs(filename)
+    # The first box misses the tilted slit inside its bounding box. The second crosses
+    # the slit with all four corners outside it.
+    missed = _sky_box(991.08, 991.13, 248.26, 248.32)
+    assert not _slit_coverage(header, geometry, cube.exposure_time, missed).any()
+    crossed = _sky_box(992.4, 992.6, 247.4, 248.15)
+    expected = np.zeros(cube.shape[:2], dtype=bool)
+    expected[0, 4:6] = True
+    np.testing.assert_array_equal(_slit_coverage(header, geometry, cube.exposure_time, crossed), expected)
+
+
+def test_slit_coverage_includes_shared_edges(raster_sg_file):
+    cube, header, geometry = _raster_inputs(raster_sg_file)
+    # Use WCSLIB to place an edge of the region on the right side of the slit,
+    # spanning exactly the height of row 24. Its endpoints touch rows 23 and 25.
+    x, y, dx, dy = (values[2] for values in geometry)
+    scale = np.hypot(dx, dy)
+    plane = WCS(naxis=2)
+    plane.wcs.ctype = ["HPLN-TAN", "HPLT-TAN"]
+    plane.wcs.crpix = [1, header["CRPIX2"]]
+    plane.wcs.crval = np.array([x, y]) / 3600
+    plane.wcs.cd = np.array([[dy / scale, dx], [-dx / scale, dy]]) / 3600
+    lon, lat = plane.pixel_to_world_values([0.165, 0.3, 0.3, 0.165], [23.5, 23.5, 24.5, 24.5])
+    region = SkyCoord(lon, lat, unit=u.deg, frame=Helioprojective)
+    expected = np.zeros(cube.shape[:2], dtype=bool)
+    expected[2, 23:26] = True
+    np.testing.assert_array_equal(_slit_coverage(header, geometry, cube.exposure_time, region), expected)
+
+
+def test_slit_coverage_requires_an_exposure_on_the_selected_detector():
+    filename = get_test_filepath("data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r00067_test.fits")
+    region = _sky_box(498.65, 498.75, 227.29, 227.38)
+    # Step 2 has pointing but only the FUV detector exposed.
+    for extension in (1, 9):
+        cube, header, geometry = _raster_inputs(filename, extension)
+        expected = np.zeros(cube.shape[:2], dtype=bool)
+        expected[2, 23] = extension == 1
+        np.testing.assert_array_equal(_slit_coverage(header, geometry, cube.exposure_time, region), expected)
