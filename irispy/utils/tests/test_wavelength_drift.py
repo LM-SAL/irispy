@@ -10,7 +10,7 @@ from astropy.table import QTable
 from irispy.data.test import get_test_filepath
 from irispy.io import _mask
 from irispy.io.spectrograph import _read_spectrograph_lvl2, read_spectrograph_lvl2
-from irispy.spectrograph import RasterCollection, SpectrogramCubeSequence
+from irispy.spectrograph import RasterCollection, SpectrogramCube, SpectrogramCubeSequence
 from irispy.tests.helpers import make_test_spectrogram_cube
 from irispy.utils.wavelength_drift import _LINES, _fit_drift, _line_shifts, _wavelengths, calculate_wavelength_drift
 
@@ -264,7 +264,10 @@ def test_memmap_mask_is_not_computed(monkeypatch):
     monkeypatch.setattr(_mask, "_fill_mask_values", lambda *_: pytest.fail("the lazy mask was computed"))
     cube = read_spectrograph_lvl2(CROP, memmap=True)["Mg II k 2796"].data[0]
     assert isinstance(cube.mask, da.Array)  # fixture check
-    assert np.isfinite(_line_shifts(cube, _wavelengths(cube), *_LINES["Ni I"])).any()
+    shifts = _line_shifts(cube, _wavelengths(cube), *_LINES["Ni I"])
+    assert np.isfinite(shifts).any()
+    lazy = SpectrogramCube(da.from_array(cube.data), cube.wcs, meta=cube.meta, mask=cube.mask)
+    np.testing.assert_array_equal(_line_shifts(lazy, _wavelengths(lazy), *_LINES["Ni I"]), shifts)
 
 
 def test_dask_mask_on_scaled_data_is_applied():

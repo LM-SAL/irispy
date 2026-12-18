@@ -157,7 +157,7 @@ def _line_shifts(cube, wavelength, rest, fit_range, min_intensity, sign):
         return shifts
     # The fit bins in DN, which memmap=True leaves as the FITS integers, averaged along the slit
     # with bad, masked, +Inf and negative pixels as zero, as in IDL
-    data = cube.data[..., bins]
+    data = np.asarray(cube.data[..., bins])
     unscaled = np.issubdtype(data.dtype, np.integer)
     if unscaled:
         data = data.astype(np.float32) * cube.meta["BSCALE"] + cube.meta["BZERO"]

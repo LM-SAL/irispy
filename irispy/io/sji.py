@@ -12,7 +12,7 @@ from sunpy.util import MetaDict
 
 from irispy._gwcs import _create_sji_gwcs
 from irispy.io._level2 import _check_level2
-from irispy.io._mask import _check_scaled, _fill_mask_values, _is_scaled, _memmap_fill_mask
+from irispy.io._mask import _check_scaled, _fill_mask_values, _is_scaled, _memmap_data_and_mask
 from irispy.meta import SJIMeta
 from irispy.sji import AIACube, SJICube, SOTCube
 from irispy.utils import calculate_uncertainty
@@ -278,7 +278,7 @@ def read_sji_lvl2(filename, *, uncertainty=False, memmap=False):
         unit = DN_UNIT.get(passband, u.DN) if scaled else DN_UNIT["SJI_UNSCALED"]
         # Negative SOT magnetic values are valid measurements; only NaN marks missing pixels.
         if memmap:
-            mask = _memmap_fill_mask(data, hdulist[0].header, nan_only=is_sot)
+            _, mask = _memmap_data_and_mask(data, hdulist[0].header, nan_only=is_sot)
         else:
             _check_scaled(hdulist[0].header)
             # This is a workaround for the AIA cubes being in int and not float
