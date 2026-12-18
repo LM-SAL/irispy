@@ -75,25 +75,31 @@ def _exposure_pointing(auxiliary_data, auxiliary_header):
     return np.where(unknown, np.nan, x), np.where(unknown, np.nan, y)
 
 
-def _create_tabular_wcs(header, auxiliary_hdu, *, date_obs, flip=False):
+def _slit_geometry(header, auxiliary, steps):
     """
-    Create a FITS-TAB WCS from the per-step pointing in the auxiliary table.
+    Return each exposure's sky position at ``CRPIX2`` and displacement per slit pixel,
+    in arcsec.
+    """
+    data = auxiliary.data[steps]
+    x, y = _exposure_pointing(data, auxiliary.header)
+    # Sit-and-stare files have zero CDELT3 and an unscaled PC matrix.
+    dx = (header["CDELT3"] or header["CDELT2"]) * data[:, auxiliary.header["PC3_2IX"]]
+    dy = header["CDELT2"] * data[:, auxiliary.header["PC2_2IX"]]
+    return x, y, dx, dy
+
+
+def _create_tabular_wcs(header, slit_geometry, *, date_obs):
+    """
+    Create a FITS-TAB WCS from the two ends of each exposure's slit.
     """
     header = copy(header)
-    auxiliary_data = auxiliary_hdu.data[::-1] if flip else auxiliary_hdu.data
     # FITS-TAB does not convert table units, and celestial WCS values must be degrees.
     arcsec_to_deg = u.arcsec.to(u.deg)
     spatial_pixels = np.array([1, header["NAXIS2"]], dtype=float)
     spatial_offsets = spatial_pixels - header["CRPIX2"]
-    longitude_scale = header["CDELT3"] or header["CDELT2"]
-
-    x, y = _exposure_pointing(auxiliary_data, auxiliary_hdu.header)
-    longitude = x[:, None] + longitude_scale * (
-        auxiliary_data[:, auxiliary_hdu.header["PC3_2IX"], None] * spatial_offsets
-    )
-    latitude = y[:, None] + header["CDELT2"] * (
-        auxiliary_data[:, auxiliary_hdu.header["PC2_2IX"], None] * spatial_offsets
-    )
+    x, y, dx, dy = slit_geometry
+    longitude = x[:, None] + dx[:, None] * spatial_offsets
+    latitude = y[:, None] + dy[:, None] * spatial_offsets
     coordinates = np.stack((latitude, longitude), axis=-1) * arcsec_to_deg
 
     spatial_index = (header["CRVAL2"] + header["CDELT2"] * (spatial_pixels - header["CRPIX2"])) * arcsec_to_deg
@@ -356,9 +362,8 @@ def read_spectrograph_lvl2(
                     # Building the FITS-TAB WCS is most of the read, and the windows of a raster file differ only in
                     # NAXIS1, CRVAL1, CDELT1 and CRPIX1 (3374 files of 20 observations, 2013-2026, checked)
                     if file_wcs is None:
-                        file_wcs = _create_tabular_wcs(
-                            header, hdulist[-2], date_obs=base_time.utc.isot, flip=v34 and not revert_v34
-                        )
+                        slit_geometry = _slit_geometry(header, hdulist[-2], steps)
+                        file_wcs = _create_tabular_wcs(header, slit_geometry, date_obs=base_time.utc.isot)
                     wcs = _with_spectral_axis(file_wcs, header)
                 except Exception as e:  # NOQA: BLE001
                     msg = (
