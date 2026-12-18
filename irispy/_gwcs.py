@@ -331,7 +331,8 @@ def _create_raster_gwcs(header, slit_geometry, t_obs, observer):
     # separately wherever either endpoint of the interpolation is missing.
     sky_step = m.Identity(1)
     if missing.any():
-        sky_step = sky_step + (_table_lookup(missing.astype(float) * u.one) | _within([0] * u.one))
+        # Hold the mask like the inverse slit tables so an outside time can bound a crop.
+        sky_step = sky_step + (_table_lookup(missing.astype(float) * u.one, hold=True) | _within([0] * u.one))
         x, y = np.nan_to_num(x), np.nan_to_num(y)
 
     toward, east_north = _tangent_basis(x, y)
