@@ -379,6 +379,8 @@ def _read_spectrograph_lvl2(
                         slit_geometry = _slit_geometry(header, hdulist[-2], steps)
                     if use_gwcs:
                         wcs = _create_raster_gwcs(header, slit_geometry, times, observer)
+                        meta["slit geometry"] = slit_geometry
+                        meta["slit reference pixel"] = header["CRPIX2"]
                         meta["spectral dispersion"] = u.Quantity(header["CDELT1"], header["CUNIT1"])
                         meta["slit pixel scale"] = header["CDELT2"] * u.arcsec
                         meta["raster binning"] = dict.fromkeys(wcs.pixel_axis_names, 1)

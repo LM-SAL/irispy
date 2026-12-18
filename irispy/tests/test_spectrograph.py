@@ -51,6 +51,51 @@ def test_spectrogram_cube_slice_preserves_coordinates(sns_sg_file):
     assert "time" in tuple(sliced_sequence.extra_coords.keys())
 
 
+def test_raster_crop_independent_sky_and_time_bounds(raster_sg_file):
+    cube = _read_spectrograph_lvl2(raster_sg_file, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"][0]
+    start = cube.wcs.pixel_to_world(3, 23, 2)
+    end = cube.wcs.pixel_to_world(6, 26, 3)
+    end[-1] = cube.time[5]  # The upper sky corner misses the slit at the end of the interval.
+    assert np.isnan(cube.wcs.world_to_pixel(*end)[1])
+    expected = cube[2:6, 23:27, 3:7]
+    values = [(w.to_value(u.AA), sky.Tx.arcsec, sky.Ty.arcsec, (t - cube.time[0]).sec) for w, sky, t in (end, start)]
+    for cutout in (
+        cube.crop(start, end),
+        cube[1:7, 20:30, 2:].crop(end, start),
+        cube.crop_by_values(*values, units=(u.AA, u.arcsec, u.arcsec, u.s)),
+    ):
+        np.testing.assert_array_equal(cutout.data, expected.data)
+        np.testing.assert_array_equal(cutout.mask, expected.mask)
+        assert (cutout.time == expected.time).all()
+    with pytest.raises(ValueError, match="No exposure"):
+        cube[4:].crop(start, end)
+
+
+def test_raster_crop_between_slits(raster_sg_file):
+    cube = _read_spectrograph_lvl2(raster_sg_file, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"][0]
+    start = [None, *cube.wcs.pixel_to_world(0, 23, 2.45)[1:]]
+    end = [None, *cube.wcs.pixel_to_world(0, 26, 2.55)[1:]]
+    with pytest.raises(ValueError, match="No exposure"):
+        cube.crop(start, end)
+    end = [None, *cube.wcs.pixel_to_world(0, 26, 3.55)[1:]]
+    cutout = cube.crop(start, end)
+    np.testing.assert_array_equal(cutout.data, cube.data[2:5, 23:27])
+    np.testing.assert_array_equal(cutout.mask, cube.mask[2:5, 23:27])
+
+
+def test_raster_crop_missing_pointing_at_both_times():
+    filename = get_test_filepath("data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r00067_test.fits")
+    windows = _read_spectrograph_lvl2(filename, use_gwcs=True, spectral_windows=["C II 1336", "Mg II k 2796"])
+    fuv, nuv = windows["C II 1336"][0], windows["Mg II k 2796"][0]
+    # Only the FUV detector exposed at step 2, the one step with pointing.
+    lower = fuv.wcs.pixel_to_world(0, 23, 2)[1]
+    upper = fuv.wcs.pixel_to_world(0, 26, 2)[1]
+    cutout = fuv.crop([None, lower, fuv.time[1]], [None, upper, fuv.time[4]])
+    np.testing.assert_array_equal(cutout.data, fuv.data[1:5, 23:27])
+    with pytest.raises(ValueError, match="No exposure"):
+        nuv.crop([None, lower, nuv.time[1]], [None, upper, nuv.time[4]])
+
+
 def test_time_is_the_time_coordinate(sns_sg_file):
     for (cube,) in read_files(sns_sg_file).values():
         for piece in (cube, cube[:, 5], cube[1:3, 4:9, 2:20], cube[0:1]):
