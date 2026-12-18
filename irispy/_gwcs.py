@@ -271,6 +271,50 @@ def _within(bounds):
     return m.Tabular1D(bounds, np.zeros(bounds.size) * u.pix, bounds_error=False, fill_value=np.nan)
 
 
+def _slit_coverage(header, slit_geometry, exposure_time, corners):
+    """
+    Return a boolean (step, slit row) array of detector pixels touching a sky region.
+
+    ``corners`` are the ordered vertices of a convex region in the raster's
+    helioprojective frame. Great-circle edges project to straight lines in each
+    exposure's TAN plane. A missing pointing or zero exposure covers no pixels.
+    """
+    x, y, dx, dy = slit_geometry
+    covered = np.zeros((len(x), header["NAXIS2"]), dtype=bool)
+    valid = np.isfinite(x) & np.isfinite(y) & (exposure_time > 0 * u.s)
+    toward, basis = _tangent_basis(x[valid], y[valid])
+    rays = corners.cartesian.xyz.value
+    depth = toward @ rays
+    # Only rays meeting the plane in front of the observer can reach the slit.
+    depth[depth <= 0] = np.nan
+    plane = (basis @ rays) / depth[:, None, :] * u.rad.to(u.arcsec)
+    east, north = np.moveaxis(plane, 1, 0)
+
+    # Resolve the corners along the slit in pixels and across it in arcsec.
+    dx, dy = dx[valid, None], dy[valid, None]
+    scale = np.hypot(dx, dy)
+    rows = header["CRPIX2"] - 1 + (east * dx + north * dy) / scale**2
+    across = (east * dy - north * dx) / scale
+    half_width = SLIT_WIDTH.to_value(u.arcsec) / 2
+
+    # Match the pixel roundoff allowance in ndcube.utils.cube.get_crop_item_from_points.
+    tolerance = 5e-7
+    # The clipped polygon ends at a corner inside the slit or an edge crossing a slit side.
+    inside = np.abs(across) <= half_width + tolerance * scale
+    candidates = [np.where(inside, rows, np.nan)]
+    delta_rows = np.roll(rows, -1, axis=1) - rows
+    delta_across = np.roll(across, -1, axis=1) - across
+    for side in (-half_width, half_width):
+        fraction = np.divide(side - across, delta_across, out=np.full_like(across, np.nan), where=delta_across != 0)
+        candidates.append(np.where((fraction >= 0) & (fraction <= 1), rows + fraction * delta_rows, np.nan))
+    candidates = np.column_stack(candidates)
+    first = np.fmin.reduce(candidates, axis=1, initial=np.inf) - tolerance
+    last = np.fmax.reduce(candidates, axis=1, initial=-np.inf) + tolerance
+    edges = np.arange(header["NAXIS2"] + 1) - 0.5
+    covered[valid] = (edges[1:] >= first[:, None]) & (edges[:-1] <= last[:, None])
+    return covered
+
+
 def _slit_row(toward, per_row, ref):
     """
     The slit row from a sky direction d and a step.
