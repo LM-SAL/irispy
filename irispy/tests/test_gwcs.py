@@ -84,6 +84,9 @@ def test_raster_gwcs_rolled_slit():
 def test_raster_gwcs_reversed_nuv_steps_and_bin_centers(v34_sg_file, tmp_path):
     cube, wcs = _raster_window(v34_sg_file, 2)
     assert wcs.array_shape == cube.shape
+    ref = fits.getval(v34_sg_file, "CRPIX2", ext=2) - 1
+    centers = wcs.pixel_to_world(4, ref, np.arange(cube.shape[0]))[1]
+    assert np.all(centers.separation(cube.meta["exposure FOV center"]) < 1e-8 * u.arcsec)
     binned = NDCube(cube.data, wcs=wcs)[2:6].rebin((2, 1, 1))
     wavelength, sky, time = binned.wcs.pixel_to_world(4, 0, 0)
     assert_quantity_allclose(wavelength, cube.wcs.pixel_to_world(4, 0, 2)[0])
