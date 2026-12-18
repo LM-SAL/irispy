@@ -10,6 +10,7 @@ from astropy.nddata import StdDevUncertainty, VarianceUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 
 import irispy.utils.red_blue as red_blue_module
+from irispy.io.spectrograph import _read_spectrograph_lvl2
 from irispy.io.utils import read_files
 from irispy.meta import SGMeta
 from irispy.spectrograph import RasterCollection, SpectrogramCube
@@ -255,6 +256,16 @@ def test_calculate_red_blue_asymmetry_return_profiles_on_sliced_cube():
         result["interpolated_profile"][0, 0].axis_world_coords(0)[0],
         np.arange(-160, 161, 10) * u.km / u.s,
     )
+
+
+def test_raster_gwcs_red_blue_profile_times(sns_sg_file):
+    raster = _read_spectrograph_lvl2(sns_sg_file, use_gwcs=True, spectral_windows="Si IV 1403")
+    cube = raster["Si IV 1403"][0][2:6, 10:12]
+    for spectra in (cube, cube[1]):
+        result = calculate_red_blue_asymmetry(spectra)
+        for product in result.values():
+            assert product.time.shape == spectra.time.shape
+            assert_quantity_allclose((product.time - spectra.time).to(u.s), 0 * u.s, atol=1 * u.ns)
 
 
 def test_calculate_red_blue_asymmetry_can_skip_profile_outputs():

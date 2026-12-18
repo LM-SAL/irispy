@@ -11,7 +11,7 @@ from astropy.time import Time
 
 from irispy.data.test import get_test_filepath
 from irispy.io.sji import read_sji_lvl2
-from irispy.io.spectrograph import read_spectrograph_lvl2
+from irispy.io.spectrograph import _read_spectrograph_lvl2, read_spectrograph_lvl2
 from irispy.spectrograph import SpectrogramCubeSequence
 from irispy.tests.helpers import mark_saturated
 from irispy.utils.bursts import find_bright_image_events, find_bright_spectral_events, find_si_iv_bursts
@@ -63,6 +63,15 @@ def test_si_iv_matches_idl(bursts_si_iv_raster, idl_si_iv, threshold):
     assert isinstance(events["time"], Time)
     assert all(events["time"] == cube.meta["auxiliary times"][step] + cube.meta["exposure time"][step] / 2)
     assert isinstance(events["coordinate"], SkyCoord)
+    assert all(events["coordinate"] == cube.wcs.array_index_to_world(step, events["y"], 0)[1])
+
+
+def test_raster_gwcs_burst_coordinates(bursts_si_iv_file, idl_si_iv):
+    cube = _read_spectrograph_lvl2(bursts_si_iv_file, use_gwcs=True)["Si IV 1403"][0]
+    labels, events = find_si_iv_bursts(cube, threshold=80 * u.DN / u.s)
+    assert_si_iv_matches_idl(labels.data, events, idl_si_iv, idl_si_iv.meta["y_offset"])
+    step = events["step"]
+    assert all(events["time"] == cube.time[step])
     assert all(events["coordinate"] == cube.wcs.array_index_to_world(step, events["y"], 0)[1])
 
 
