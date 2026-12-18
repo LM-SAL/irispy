@@ -297,6 +297,7 @@ class _RasterWindow:
         meta["slit geometry"] = geometry
         meta["slit reference pixel"] = header["CRPIX2"]
         meta["raster binning"] = dict.fromkeys(wcs.pixel_axis_names, 1)
+
         uncertainty = StdDevUncertainty(arrays["error"], copy=False) if "error" in arrays else None
         return SpectrogramCube(
             arrays["data"], wcs, meta=meta, unit=units[0], mask=arrays["mask"], uncertainty=uncertainty
@@ -309,7 +310,6 @@ def _read_spectrograph_lvl2(
     if isinstance(filenames, (str, bytes, Path, fits.HDUList)):
         filenames = [filenames]
     filenames = list(filenames)
-    stack = use_gwcs and len(filenames) > 1
     if not filenames:
         msg = "filenames is empty: give at least one raster file"
         raise ValueError(msg)
@@ -390,12 +390,13 @@ def _read_spectrograph_lvl2(
                     ]
                 spectral_windows_req = spectral_windows_req.tolist()  # the keys are str, not numpy.str_
                 data_dict = {
-                    name: _RasterWindow(len(filenames), memmap=memmap) if stack else [] for name in spectral_windows_req
+                    name: _RasterWindow(len(filenames), memmap=memmap) if use_gwcs else []
+                    for name in spectral_windows_req
                 }
                 base_time = Time(hdulist[0].header["DATE_OBS"] or aux_times[0])
                 observer = get_body_heliographic_stonyhurst("Earth", base_time)
                 start = hdulist[0].header.get("STARTOBS")
-            elif stack and (
+            elif use_gwcs and (
                 hdulist[0].header["STARTOBS"] != start
                 or any(
                     hdulist[0].header[f"TDESC{idx}"] != name
@@ -425,7 +426,7 @@ def _read_spectrograph_lvl2(
                 hdu = hdulist[window_fits_indices[i]]
                 header = hdu.header
                 window = data_dict[window_name]
-                if stack:
+                if use_gwcs:
                     window.check_grid(header, pointing=not no_data, filename=given, window=window_name)
                 meta = SGMeta(
                     primary,
@@ -470,9 +471,6 @@ def _read_spectrograph_lvl2(
                     if slit_geometry is None:
                         slit_geometry = _slit_geometry(header, hdulist[-2], steps)
                     if use_gwcs:
-                        if not stack:
-                            wcs = _create_raster_gwcs(header, slit_geometry, times, observer)
-                            meta["raster binning"] = dict.fromkeys(wcs.pixel_axis_names, 1)
                         meta["slit geometry"] = slit_geometry
                         meta["slit reference pixel"] = header["CRPIX2"]
                         meta["spectral dispersion"] = u.Quantity(header["CDELT1"], header["CUNIT1"])
@@ -500,7 +498,7 @@ def _read_spectrograph_lvl2(
                     data_mask = np.isin(data, BAD_PIXEL_VALUES_SCALED) | saturated
                     if uncertainty:
                         out_uncertainty = calculate_uncertainty(data, readout_noise, dn_unit)
-                if stack:
+                if use_gwcs:
                     window.store(file_index, "data", data)
                     window.store(file_index, "mask", data_mask)
                     if out_uncertainty is not None:
@@ -513,8 +511,7 @@ def _read_spectrograph_lvl2(
                     meta.add("saturated", saturated, "Pixels at the level 2 ceiling, also masked", (0, 1, 2))
                 if out_uncertainty is not None:
                     out_uncertainty = StdDevUncertainty(out_uncertainty)
-                if not use_gwcs:
-                    _set_wcs_aux_obs_coord(wcs, observer)
+                _set_wcs_aux_obs_coord(wcs, observer)
                 cube = SpectrogramCube(
                     data,
                     wcs=wcs,
@@ -523,10 +520,9 @@ def _read_spectrograph_lvl2(
                     meta=meta,
                     mask=data_mask,
                 )
-                if not use_gwcs:
-                    cube.extra_coords.add("time", 0, times, physical_types="time")
+                cube.extra_coords.add("time", 0, times, physical_types="time")
                 window.append(cube)
-    if stack:
+    if use_gwcs:
         return RasterCollection(
             [(name, window.cube(observer)) for name, window in data_dict.items()],
             aligned_axes=(0, 1, 2),
