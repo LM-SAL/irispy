@@ -299,8 +299,18 @@ def test_raster_crop_independent_sky_and_time_bounds(raster_sg_file):
         assert (cutout.time == expected.time).all()
     with pytest.raises(ValueError, match="No exposure"):
         cube[4:].crop(start, end)
-    with pytest.raises(ValueError, match="Crop the sky region before rebinning"):
+    with pytest.raises(ValueError, match="sky region before rebinning"):
         cube[:, :30].rebin((1, 2, 1)).crop(start, end)
+
+
+def test_crop_slit_with_sky_coordinates(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    slit = cube[1, 3, :, 5]
+    lower = cube.wcs.pixel_to_world(5, 23, 2.45, 1)[1]
+    upper = cube.wcs.pixel_to_world(5, 26, 3.55, 1)[1]
+    # Both corners miss the slit, but the box crosses it.
+    for corners in ((lower, upper), ([lower], [upper]), (upper, [lower])):
+        np.testing.assert_array_equal(slit.crop(*corners).data, slit.data[23:27])
 
 
 def test_raster_crop_between_slits(raster_sg_files):
@@ -311,6 +321,12 @@ def test_raster_crop_between_slits(raster_sg_files):
     with pytest.raises(ValueError, match="No exposure"):
         cube.crop(start, end)
     end = [None, *cube.wcs.pixel_to_world(0, 26, 3.55)[1:]]
+    sky = ([None, start[1], None], [None, end[1], None])
+    np.testing.assert_array_equal(cube.crop(*sky).data, cube.data[3, 23:27])
+    binned = cube[1:7, 20:32, 1:].rebin((1, 1, 2))
+    np.testing.assert_array_equal(binned.crop(*sky).data, binned.data[2, 3:7])
+    with pytest.raises(ValueError, match="before rebinning"):
+        binned.rebin((1, 2, 1)).crop(*sky)
     cutout = cube.crop(start, end)
     # Both endpoints fall between exposures. Only step 3 overlaps the interval.
     assert cutout.time == cube.time[3]
