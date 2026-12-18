@@ -125,7 +125,14 @@ class Plot2DMixin:
 
 class IRISArrayAnimatorWCS(Plot2DMixin, ArrayAnimatorWCS):
     def _compute_slider_labels_from_wcs(self, slices):
-        return [_shorten_slider_label(label) for label in super()._compute_slider_labels_from_wcs(slices)]
+        labels = super()._compute_slider_labels_from_wcs(slices)
+        # Both scan and step change time, but a slider selects just one pixel axis.
+        names = [name for name, axis in zip(self.wcs.pixel_axis_names, slices, strict=True) if axis not in ("x", "y")]
+        raster_labels = {"raster": "Scan number", "step": "Raster step"}
+        return [
+            raster_labels.get(name, _shorten_slider_label(label))
+            for name, label in zip(reversed(names), labels, strict=True)
+        ]
 
 
 class IRISSequenceAnimator(Plot2DMixin, SequenceAnimator):
@@ -208,6 +215,11 @@ class _IRISPlotMixin:
         kwargs["cmap"] = kwargs.get("cmap") or self._default_cmap_name()
         if len(self._ndcube.shape) == 1:
             kwargs.pop("cmap")
+        elif isinstance(self, MatplotlibPlotter) and len(args) < 3 and kwargs.get("axes_coordinates") is None:
+            # Keep the two sky coordinates on a scan map. Time is also correlated with the step.
+            wcs = (kwargs.get("wcs") or self._ndcube.wcs).low_level_wcs
+            if {"step", "slit row"}.issubset(wcs.pixel_axis_names):
+                kwargs["axes_coordinates"] = [name for name in wcs.world_axis_physical_types if name != "time"]
         ax = super().plot(*args, **kwargs)
         set_axis_properties(ax)
         return ax
@@ -228,7 +240,11 @@ class IRISPlotter(_IRISPlotMixin, MatplotlibPlotter):
             data = self._ndcube.data if data_unit is None else self._ndcube.quantity.to_value(data_unit)
             interval = AsymmetricPercentileInterval(*clip_interval.to_value(u.percent))
             kwargs["vmin"], kwargs["vmax"] = interval.get_limits(np.ma.masked_array(data, self._ndcube.mask))
-        return super()._plot_2D_cube(wcs, axes, plot_axes, axes_coordinates, axes_units, data_unit, **kwargs)
+        ax = super()._plot_2D_cube(wcs, axes, plot_axes, axes_coordinates, axes_units, data_unit, **kwargs)
+        # Both sky coordinates vary along the slit. Keep latitude on the primary axis.
+        if tuple(wcs.pixel_axis_names) == ("wavelength", "slit row"):
+            ax.coords["latitude"].set_ticklabel_position("l" if plot_axes[0] == "x" else "b")
+        return ax
 
     def _animate_cube(
         self,

@@ -18,7 +18,7 @@ The gallery examples :ref:`sphx_glr_generated_gallery_analysis_01_spectral_fitti
 Fitting a cube
 ==============
 
-We use the Si IV 1394 window of the sample raster, which is the sample data of the other tutorials, and a small part of its field of view; ``[0]`` picks its first, and only, raster scan:
+We use the Si IV 1394 window of the sample raster, which is the sample data of the other tutorials, and a small part of its field of view; ``[0]`` picks its first raster scan:
 
 .. code-block:: python
 
@@ -46,7 +46,7 @@ Here we keep the wavelengths halfway to the Ni II and O IV lines on either side 
     Fe II, Ni II, Si IV, O IV
     >>> ni_ii, si_iv, o_iv = lines["wavelength"][1:]
     >>> window = [(ni_ii + si_iv) / 2, (si_iv + o_iv) / 2]
-    >>> cube = cube.crop([SpectralCoord(window[0]), None], [SpectralCoord(window[1]), None])  # doctest: +REMOTE_DATA
+    >>> cube = cube.crop([SpectralCoord(window[0]), None, None], [SpectralCoord(window[1]), None, None])  # doctest: +REMOTE_DATA
     >>> cube = cube[:, 410:470]  # doctest: +REMOTE_DATA
 
 `~irispy.utils.fitting.line_model` puts a Gaussian at the rest wavelength of Si IV, with a standard deviation of 0.05 Å, on a constant background.
@@ -152,7 +152,7 @@ The mean leaves out masked and missing samples, and its uncertainty at each wave
 .. code-block:: python
 
     >>> from irispy.utils.cosmic_rays import remove_cosmic_rays
-    >>> region = raster["Si IV 1394"][0].crop([SpectralCoord(window[0]), None], [SpectralCoord(window[1]), None])  # doctest: +REMOTE_DATA
+    >>> region = raster["Si IV 1394"][0].crop([SpectralCoord(window[0]), None, None], [SpectralCoord(window[1]), None, None])  # doctest: +REMOTE_DATA
     >>> region = remove_cosmic_rays(region)  # doctest: +REMOTE_DATA
     >>> usable = np.isfinite(region.data) & ~region.mask  # doctest: +REMOTE_DATA
     >>> spectra = np.ma.masked_array(region.data, ~usable)  # doctest: +REMOTE_DATA

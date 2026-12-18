@@ -81,8 +81,10 @@ for column, (label, (values, cmap, vmin, vmax)) in enumerate(maps.items()):
     ax = fig.add_subplot(2, 4, column + 1, projection=wcs)
     SpectrogramCube(values, wcs).plot(axes=ax, plot_axes=["x", "y"], cmap=cmap, vmin=vmin, vmax=vmax)
     fig.colorbar(ax.images[0], ax=ax, location="top", label=label, ticks=[vmin, (vmin + vmax) / 2, vmax])
-    # The first world axis is latitude, along the slit (y), and the second is longitude, along the raster (x).
-    for coord, side, name in ((ax.coords[0], "l", "Solar Y" if column == 0 else " "), (ax.coords[1], "b", "Solar X")):
+    for coord, side, name in (
+        (ax.coords["latitude"], "l", "Solar Y" if column == 0 else " "),
+        (ax.coords["longitude"], "b", "Solar X"),
+    ):
         coord.set_ticks(spacing=30 * u.arcsec)
         coord.set_ticklabel(exclude_overlapping=True, fontsize=8, color="black")
         coord.set_ticks_position(side)

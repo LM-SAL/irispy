@@ -157,8 +157,56 @@ The raster collection lists the spectral windows and their shared dimensions.
     Spectral Windows (cube keys): ('C II 1336', 'Si IV 1394', 'Mg II k 2796')
     Number of Cubes: 3
     Aligned dimensions: [5 16 548]
-    Aligned physical types: [('meta.obs.sequence',), ...]
+    Aligned physical types: [('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat', 'time'), ...]
     <BLANKLINE>
+
+Selecting a raster or a fixed step
+----------------------------------
+
+Each spectral window is one `~irispy.spectrograph.SpectrogramCube` with array axes (raster, step, slit row, wavelength).
+The raster axis stays in place for a single file.
+
+.. code-block:: python
+
+    >>> cube = raster["Mg II k 2796"]  # doctest: +REMOTE_DATA
+    >>> cube.shape  # doctest: +REMOTE_DATA
+    (5, 16, 548, 1018)
+    >>> scan = cube[0]  # doctest: +REMOTE_DATA
+    >>> series = cube[:, 3]  # doctest: +REMOTE_DATA
+    >>> series.shape, series.time.shape  # doctest: +REMOTE_DATA
+    ((5, 548, 1018), (5,))
+
+When migrating from a sequence, use ``cube.shape[0]`` for the number of scans and ``cube[i]`` for a scan with its coordinates.
+``cube.data[i]`` gives the numerical array.
+``cube[:, 3]`` selects the fourth step on every visit. Use ``cube[:, 3:4]`` when an analysis needs the step axis.
+
+Selecting a region on the Sun
+------------------------------
+
+The pointing of a fixed step can move between scans.
+Use the sky coordinates to select the same region on each visit.
+The WCS gives wavelength, sky position and exposure midpoint, in that order.
+In a crop, leave any of these unconstrained with ``None``.
+For example, take a sky box around two measured positions across all five scans.
+
+.. code-block:: python
+
+    >>> from irispy.utils.spectrograph import mask_raster_region
+    >>> _, lower, _ = scan.wcs.pixel_to_world(0, 200, 3)  # doctest: +REMOTE_DATA
+    >>> _, upper, _ = scan.wcs.pixel_to_world(0, 220, 5)  # doctest: +REMOTE_DATA
+    >>> cutout = cube.crop([None, lower, None], [None, upper, None], keepdims=True)  # doctest: +REMOTE_DATA
+    >>> region = mask_raster_region(cutout, lower, upper)  # doctest: +REMOTE_DATA
+    >>> region.shape == cutout.shape  # doctest: +REMOTE_DATA
+    True
+
+The crop keeps a rectangle and can include spectra outside the box.
+For a fit, use ``region.mask`` to exclude those spectra and existing bad samples.
+A pixel touching the boundary counts. A box between slits with no coverage raises ``ValueError``.
+An optional ``time_range=(start, stop)`` on `~irispy.utils.spectrograph.mask_raster_region` restricts the mask to overlapping exposures.
+Select the sky region before binning slit rows, steps or scans. Binning only wavelength preserves the slit footprints.
+
+Raster metadata
+---------------
 
 Select a spectral window and a scan to inspect the metadata of one cube.
 
@@ -359,8 +407,7 @@ The same argument works for the raster plot below.
 
     Under the hood, irispy via `ndcube` via astropy using `matplotlib` to visualize the image meaning that plots built with irispy can be further customized using either `astropy's WCSAxes <https://docs.astropy.org/en/stable/visualization/wcsaxes/index.html>`__ or `matplotlib` API.
 
-Note that the colormap has been set by ``irispy`` based on the wavelength of the observation.
-This only applies to the slit-jaw images, as the raster cubes do not have a single wavelength thus the colormap is set to a default matplotlib one.
+Slit-jaw images use the color table of their passband and spectra use the color table of the FUV or NUV detector.
 
 .. plot::
     :include-source:
@@ -368,7 +415,7 @@ This only applies to the slit-jaw images, as the raster cubes do not have a sing
 
     import matplotlib.pyplot as plt
 
-    raster["Mg II k 2796"].plot()
+    raster["Mg II k 2796"].plot(fig=plt.figure(figsize=(9, 5)))
 
     plt.show()
 

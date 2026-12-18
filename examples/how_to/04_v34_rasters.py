@@ -13,10 +13,7 @@ import matplotlib.pyplot as plt
 import pooch
 
 import astropy.units as u
-from astropy.coordinates import SkyCoord, SpectralCoord
-from astropy.wcs.utils import wcs_to_celestial_frame
-
-from sunpy.coordinates.frames import Helioprojective
+from astropy.coordinates import SpectralCoord
 
 from irispy.io import read_files
 
@@ -56,7 +53,7 @@ print(mg_ii_k)
 # Mg II k core wavelength, by cropping with a `~astropy.coordinates.SpectralCoord`.
 
 # ``None`` means that axis is not cropped, and the same bound twice selects a single wavelength.
-lower_corner = [SpectralCoord(279.63, unit=u.nm), None]
+lower_corner = [SpectralCoord(279.63, unit=u.nm), None, None]
 
 mg_spec_crop = mg_ii_k[0].crop(lower_corner, lower_corner)
 mg_spec_unflipped_crop = mg_ii_k_unflipped[0].crop(lower_corner, lower_corner)
@@ -77,22 +74,19 @@ fig.tight_layout()
 #
 # The same is true for the times in the raster:
 
-print(f"Flipped time: {mg_ii_k.time[:5]}")
+print(f"Flipped time: {mg_ii_k.time[0, :5]}")
 print("*" * 50)
-print(f"Unflipped time: {mg_ii_k_unflipped.time[:5]}")
+print(f"Unflipped time: {mg_ii_k_unflipped.time[0, :5]}")
 
 ###############################################################################
 # Finally, the spectral profiles are the same either way.
 #
-# We choose a specific helioprojective location on the disk and crop the spectrogram
-# down to the spectrum at that point.
+# Use the measured position and time of one exposure in both orientations.
+# The two cubes contain that spectrum at opposite step indices.
 
-iris_observer = wcs_to_celestial_frame(mg_ii_k[0].wcs.celestial).observer
-iris_frame = Helioprojective(observer=iris_observer)
-lower_corner = [None, SkyCoord(-912 * u.arcsec, 298 * u.arcsec, frame=iris_frame)]
-
-mg_ii_k_unflipped_spectra = mg_ii_k_unflipped[0].crop(lower_corner, lower_corner)
-mg_ii_k_spectra = mg_ii_k[0].crop(lower_corner, lower_corner)
+_, sky, time = mg_ii_k[0].wcs.pixel_to_world(0, 20, 60)
+mg_ii_k_unflipped_spectra = mg_ii_k_unflipped[0].crop([None, sky, time])
+mg_ii_k_spectra = mg_ii_k[0].crop([None, sky, time])
 
 fig = plt.figure()
 ax = fig.add_subplot(111, projection=mg_ii_k_unflipped_spectra.wcs)

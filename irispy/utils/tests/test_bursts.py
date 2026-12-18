@@ -11,7 +11,7 @@ from astropy.time import Time
 
 from irispy.data.test import get_test_filepath
 from irispy.io.sji import read_sji_lvl2
-from irispy.io.spectrograph import _read_spectrograph_lvl2, read_spectrograph_lvl2
+from irispy.io.spectrograph import read_spectrograph_lvl2
 from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
 from irispy.tests.helpers import mark_saturated
 from irispy.utils.bursts import find_bright_image_events, find_bright_spectral_events, find_si_iv_bursts
@@ -55,9 +55,9 @@ def assert_si_iv_matches_idl(labels, events, idl, y_offset):
 def test_si_iv_matches_idl(bursts_si_iv_raster, idl_si_iv, threshold):
     # IDL ran with 40 DN/s on data not summed in wavelength, which is 80 DN/s here
     labels, events = find_si_iv_bursts(bursts_si_iv_raster, threshold=threshold)
-    assert isinstance(labels, SpectrogramCubeSequence)
+    assert isinstance(labels, SpectrogramCube)
     assert events.meta["threshold"].value == 40
-    assert_si_iv_matches_idl(labels.data[0].data, events, idl_si_iv, idl_si_iv.meta["y_offset"])
+    assert_si_iv_matches_idl(labels.data[0], events, idl_si_iv, idl_si_iv.meta["y_offset"])
     cube = bursts_si_iv_raster[0]
     step = events["step"]
     assert isinstance(events["time"], Time)
@@ -67,7 +67,7 @@ def test_si_iv_matches_idl(bursts_si_iv_raster, idl_si_iv, threshold):
 
 
 def test_raster_gwcs_burst_coordinates(bursts_si_iv_file, idl_si_iv):
-    cube = _read_spectrograph_lvl2(bursts_si_iv_file, use_gwcs=True)["Si IV 1403"][0]
+    cube = read_spectrograph_lvl2(bursts_si_iv_file)["Si IV 1403"][0]
     labels, events = find_si_iv_bursts(cube, threshold=80 * u.DN / u.s)
     assert_si_iv_matches_idl(labels.data, events, idl_si_iv, idl_si_iv.meta["y_offset"])
     step = events["step"]
@@ -76,7 +76,7 @@ def test_raster_gwcs_burst_coordinates(bursts_si_iv_file, idl_si_iv):
 
 
 def test_bursts_require_step_and_slit_axes(raster_sg_files):
-    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     for cut in (cube[:, 5], cube[:, :, 50]):
         with pytest.raises(ValueError, match="slice with a range"):
             find_si_iv_bursts(cut, threshold=80 * u.DN / u.s)
@@ -85,7 +85,7 @@ def test_bursts_require_step_and_slit_axes(raster_sg_files):
 
 
 def test_bursts_at_one_step_stay_separate_between_rasters(raster_sg_files):
-    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     # Row 50 is bright at step 5 on each visit. Index the cutout relative to its own origin.
     cut = cube[:, 5:6, 40:60]
     labels, events = find_si_iv_bursts(cut, threshold=80 * u.DN / u.s)
@@ -102,7 +102,7 @@ def test_bursts_at_one_step_stay_separate_between_rasters(raster_sg_files):
 
 
 def test_burst_window_uses_first_selected_scan(raster_sg_files):
-    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     labels, events = find_si_iv_bursts(cube[1:])
     _, first = find_si_iv_bursts(cube[1])
     assert events.meta["threshold"] == first.meta["threshold"]
@@ -114,7 +114,7 @@ def test_burst_window_uses_first_selected_scan(raster_sg_files):
 
 
 def test_spectral_events_keep_a_single_raster_axis(bursts_si_iv_file, idl_si_iv):
-    cube = _read_spectrograph_lvl2(bursts_si_iv_file, use_gwcs=True)["Si IV 1403"]
+    cube = read_spectrograph_lvl2(bursts_si_iv_file)["Si IV 1403"]
     labels, events = find_bright_spectral_events(cube, 40 * u.DN / u.s)
     assert labels.shape == cube.shape[:-1]
     assert_si_iv_matches_idl(labels.data[0], events, idl_si_iv, idl_si_iv.meta["y_offset"])
@@ -130,7 +130,6 @@ def test_si_iv_default_threshold(si_iv_cube, idl_si_iv):
 
 def test_si_iv_sequence_numbers_events_on(si_iv_cube):
     later = copy.deepcopy(si_iv_cube)
-    later.wcs.wcs.dateobs = "2013-09-02T18:40:00"  # its own obstime, as a separate read gives
     sequence = SpectrogramCubeSequence([si_iv_cube, later], meta={"OBSID": si_iv_cube.meta["OBSID"]})
     labels, events = find_si_iv_bursts(sequence, threshold=80 * u.DN / u.s)
     assert list(events["label"]) == [1, 2, 3, 4, 5, 6]
@@ -294,7 +293,7 @@ def test_si_iv_whole_file_matches_idl(idl_si_iv):
         known_hash="ac50a0255b73af1610702653e17d3b3b9c8fc37bc487a313e1c9fb3a2983428a",
     )
     labels, events = find_si_iv_bursts(read_spectrograph_lvl2(filename)["Si IV 1403"], threshold=80 * u.DN / u.s)
-    assert_si_iv_matches_idl(labels.data[0].data, events, idl_si_iv, 0)
+    assert_si_iv_matches_idl(labels.data[0], events, idl_si_iv, 0)
 
 
 @pytest.mark.remote_data

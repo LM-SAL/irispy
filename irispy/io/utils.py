@@ -283,6 +283,7 @@ def read_files(
     `irispy.sji.SJICube`, `irispy.sji.AIACube`, `irispy.sji.SOTCube`, `irispy.spectrograph.RasterCollection` or `ndcube.NDCollection`
         What the files hold, if they hold one product: an `~irispy.sji.SJICube` (or AIA or SOT cube) for a slit-jaw file,
         a `~irispy.spectrograph.RasterCollection` keyed by spectral window for the raster files of one observation.
+        Each window has axes (raster, step, slit row, wavelength), including for one file.
         Several products come back in an `~ndcube.NDCollection` keyed by band or measured quantity, with the
         filename added to repeated names; rasters are keyed by the file's first spectral window, such as
         ``"C II 1336"``, with the OBSID, then also STARTOBS, added to repeated names.
@@ -312,8 +313,8 @@ def read_files(
     ...     "sns/iris_l2_20210905_001833_3620258102_raster_t000_r00000_test.fits"
     ... )
     >>> raster = read_files(filename)
-    >>> len(raster), raster["Si IV 1403"][0].shape
-    (8, (187, 40, 29))
+    >>> len(raster), raster["Si IV 1403"].shape
+    (8, (1, 187, 40, 29))
 
     The same on the sample data, reading one spectral window of the rasters:
 

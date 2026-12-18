@@ -49,7 +49,7 @@ def test_raster_gwcs_sit_and_stare(sns_sg_file):
     cube, wcs = _raster_window(sns_sg_file)
     steps = np.arange(cube.shape[0])
     wavelength, sky, time = wcs.pixel_to_world(5, 10, steps)
-    reference, pointing = cube.wcs.pixel_to_world(5, 10, steps)
+    reference, pointing, _ = cube.wcs.pixel_to_world(5, 10, steps)
     assert_quantity_allclose(wavelength, reference)
     assert_quantity_allclose(sky.Tx, pointing.Tx, rtol=0, atol=1e-5 * u.arcsec)
     assert_quantity_allclose(sky.Ty, pointing.Ty, rtol=0, atol=1e-5 * u.arcsec)

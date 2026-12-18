@@ -12,9 +12,6 @@ import numpy as np
 import astropy.units as u
 from astropy.coordinates import SkyCoord, SpectralCoord
 from astropy.visualization import quantity_support
-from astropy.wcs.utils import wcs_to_celestial_frame
-
-from sunpy.coordinates.frames import Helioprojective
 
 from irispy.data import sample
 from irispy.io import read_files
@@ -48,11 +45,22 @@ mg_ii = raster["Mg II k 2796"]
 print(mg_ii)
 
 ###############################################################################
-# This is an `irispy.spectrograph.SpectrogramCubeSequence` which contains each
-# complete raster as one individual `irispy.spectrograph.SpectrogramCube` object.
-# In this case, there were five complete rasters, so the first axis has length 5.
-#
-# So we will index to get the first raster and work with that.
+# One `irispy.spectrograph.SpectrogramCube` holds all five rasters.
+# The axes are raster, step, slit row and wavelength. Select the fourth
+# step across the observation to follow one scan position over time.
+
+series = mg_ii[:, 3]
+print(series.shape, series.time)
+
+###############################################################################
+# The pointing can drift between scans. Compare the measured locations
+# at one slit row. Pixel coordinates are in the reverse order to array indices.
+
+_, positions, times = series.wcs.pixel_to_world(0, 200, np.arange(series.shape[0]))
+print(positions.Tx, positions.Ty, times)
+
+###############################################################################
+# Now select all steps of the first raster.
 
 mg_ii = mg_ii[0]
 print(mg_ii)
@@ -75,7 +83,7 @@ raster_animation = mg_ii.plot(fig=fig).get_animation()
 # starts on real data. We also set the vmin and vmax, as by default "plot" works them out
 # from the first slice only.
 
-mg_ii_k_line = mg_ii.crop([SpectralCoord(279.4, unit=u.nm), None], [SpectralCoord(279.9, unit=u.nm), None])
+mg_ii_k_line = mg_ii.crop([SpectralCoord(279.4, unit=u.nm), None, None], [SpectralCoord(279.9, unit=u.nm), None, None])
 fig = plt.figure()
 wavelength_animation = mg_ii_k_line.plot(fig=fig, plot_axes=["x", "y", None], vmin=0, vmax=100).get_animation()
 
@@ -102,12 +110,8 @@ ax.set_ylabel(f"Intensity [{mg_ii.unit}]")
 #
 # For example, which wavelength pixel corresponds to the Mg II k core (279.63 nm)?
 
-iris_observer = wcs_to_celestial_frame(mg_ii.wcs.celestial).observer
-iris_frame = Helioprojective(observer=iris_observer)
-wcs_loc = mg_ii.wcs.world_to_pixel(
-    SpectralCoord(279.63, unit=u.nm),
-    SkyCoord(0 * u.arcsec, 0 * u.arcsec, frame=iris_frame),
-)
+_, position, time = mg_ii.wcs.pixel_to_world(0, 200, 8)
+wcs_loc = mg_ii.wcs.world_to_pixel(SpectralCoord(279.63, unit=u.nm), position, time)
 mg_index = int(np.round(wcs_loc[0]))
 print(mg_index)
 
@@ -116,8 +120,8 @@ print(mg_index)
 # with a `~astropy.coordinates.SpectralCoord`.
 
 # The bounds are in world axis order and ``None`` means that axis is not cropped.
-lower_corner = [SpectralCoord(279.63, unit=u.nm), None]
-upper_corner = [SpectralCoord(279.63, unit=u.nm), None]
+lower_corner = [SpectralCoord(279.63, unit=u.nm), None, None]
+upper_corner = [SpectralCoord(279.63, unit=u.nm), None, None]
 mg_spec_crop = mg_ii.crop(lower_corner, upper_corner)
 
 fig = plt.figure()
@@ -136,12 +140,11 @@ ax = fig.add_subplot(111, projection=mg_ii_k_map.wcs)
 mg_ii_k_map.plot(axes=ax, plot_axes=["x", "y"])
 
 ###############################################################################
-# Imagine there's a really cool feature at (-320", 400"), how can you plot
-# the spectrum at that location?
+# To extract a spectrum at a sky location, leave the time unconstrained.
+# A point between measured slits raises a ``ValueError``.
 
-lower_corner = [None, SkyCoord(-320 * u.arcsec, 400 * u.arcsec, frame=iris_frame)]
-upper_corner = [None, SkyCoord(-320 * u.arcsec, 400 * u.arcsec, frame=iris_frame)]
-mg_ii_cut = mg_ii.crop(lower_corner, upper_corner)
+target = SkyCoord(-320 * u.arcsec, 400 * u.arcsec, frame=position.frame)
+mg_ii_cut = mg_ii.crop([None, target, None])
 
 fig = plt.figure()
 ax = fig.add_subplot(111, projection=mg_ii_cut.wcs)

@@ -12,36 +12,30 @@ from astropy.time import Time
 from sunpy.coordinates import Helioprojective
 
 from irispy.data.test import get_test_filepath
-from irispy.io.spectrograph import _nuv_t_obs_from_source_filenames, _read_spectrograph_lvl2, read_spectrograph_lvl2
+from irispy.io.spectrograph import _nuv_t_obs_from_source_filenames, read_spectrograph_lvl2
 from irispy.utils.constants import BAD_PIXEL_VALUE_SCALED, DN_UNIT, SATURATION_LIMIT
 
 
 @pytest.mark.parametrize("revert_v34", [False, True])
 def test_raster_gwcs_reader(v34_sg_file, revert_v34):
-    reference = read_spectrograph_lvl2(v34_sg_file, revert_v34=revert_v34, uncertainty=True)
-    raster = _read_spectrograph_lvl2(v34_sg_file, use_gwcs=True, revert_v34=revert_v34, uncertainty=True)
+    raster = read_spectrograph_lvl2(v34_sg_file, revert_v34=revert_v34, uncertainty=True)
     for window in ("C II 1336", "Mg II k 2796"):
-        cube, original = raster[window][0], reference[window][0]
-        np.testing.assert_array_equal(cube.data, original.data)
-        np.testing.assert_array_equal(cube.mask, original.mask)
-        np.testing.assert_array_equal(cube.uncertainty.array, original.uncertainty.array)
+        cube = raster[window][0]
         assert cube.extra_coords.is_empty
-        assert_quantity_allclose(cube.spectral_axis, original.spectral_axis)
-        assert_quantity_allclose((cube.time - original.time).to(u.s), 0 * u.s, atol=1 * u.ns)
         assert cube[1:5][-1].time == cube.time[4]
         start = cube.wcs.pixel_to_world(3, 8, 1)
         end = cube.wcs.pixel_to_world(7, 15, 4)
         cutout = cube.crop(start, end)
-        np.testing.assert_array_equal(cutout.data, original.data[1:5, 8:16, 3:8])
+        np.testing.assert_array_equal(cutout.data, cube.data[1:5, 8:16, 3:8])
         assert (cutout.time == cube.time[1:5]).all()
 
 
 def test_raster_window_cube(raster_sg_files):
     windows = ["Si IV 1403", "Mg II k 2796"]
-    rasters = _read_spectrograph_lvl2(raster_sg_files[::-1], use_gwcs=True, spectral_windows=windows, uncertainty=True)
+    rasters = read_spectrograph_lvl2(raster_sg_files[::-1], spectral_windows=windows, uncertainty=True)
     assert rasters["Si IV 1403"].data.shape == (3, 8, 109, 29)
     for i, filename in enumerate(raster_sg_files):
-        reference = _read_spectrograph_lvl2(filename, use_gwcs=True, spectral_windows=windows, uncertainty=True)
+        reference = read_spectrograph_lvl2(filename, spectral_windows=windows, uncertainty=True)
         for window in windows:
             cube, scan = rasters[window], reference[window][0]
             assert reference[window].shape == (1, *cube.shape[1:])
@@ -72,7 +66,7 @@ def test_raster_window_cube(raster_sg_files):
 @pytest.mark.parametrize("count", [1, 3])
 def test_saved_raster_cube_times(raster_sg_files, tmp_path, count):
     raster_sg_files = raster_sg_files[:count]
-    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     # FITS exposure midpoints have more precision than the default ASDF time format.
     raster, step = np.meshgrid(np.arange(count), [0, 2.5, 7])
     world = cube.wcs.pixel_to_world(4, 23, step, raster)
@@ -89,12 +83,12 @@ def test_raster_grid_mismatch(raster_sg_file):
     # Two cutouts of the same observation retain different numbers of slit rows.
     other = get_test_filepath("data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r00067_test.fits")
     with pytest.raises(ValueError, match=r"r00067_test.fits.*Si IV 1403.*NAXIS2.*110.*109"):
-        _read_spectrograph_lvl2([raster_sg_file, other], use_gwcs=True, spectral_windows="Si IV 1403")
+        read_spectrograph_lvl2([raster_sg_file, other], spectral_windows="Si IV 1403")
 
 
 def test_raster_observation_mismatch(raster_sg_file, sns_sg_file):
     with pytest.raises(ValueError, match=r"\.fits.*STARTOBS.*expected"):
-        _read_spectrograph_lvl2([raster_sg_file, sns_sg_file], use_gwcs=True)
+        read_spectrograph_lvl2([raster_sg_file, sns_sg_file])
 
 
 def test_raster_cube_starts_with_missing_pointing():
@@ -102,7 +96,7 @@ def test_raster_cube_starts_with_missing_pointing():
         get_test_filepath(f"data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r000{n}_test.fits")
         for n in (66, 67)
     ]
-    cube = _read_spectrograph_lvl2(files, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"]
+    cube = read_spectrograph_lvl2(files, spectral_windows="C II 1336")["C II 1336"]
     assert cube[0].mask.all()
     assert np.isfinite(cube.time.jd).all()
     sky = cube.wcs.pixel_to_world(0, 23, 2, [0, 1])[1]
@@ -111,7 +105,7 @@ def test_raster_cube_starts_with_missing_pointing():
     np.testing.assert_allclose(row, [np.nan, 23])
     np.testing.assert_allclose(step, 2)
     np.testing.assert_allclose(raster, [0, 1])
-    single = _read_spectrograph_lvl2(files[1], use_gwcs=True, spectral_windows="C II 1336")["C II 1336"][0]
+    single = read_spectrograph_lvl2(files[1], spectral_windows="C II 1336")["C II 1336"][0]
     assert_quantity_allclose(sky.Ty[1], single.wcs.pixel_to_world(0, 23, 2)[1].Ty)
 
 
@@ -126,16 +120,15 @@ def test_spectral_windows_order_read_spectrograph_lvl2(sns_sg_file, container):
 
 
 def test_each_window_has_the_spectral_axis_of_its_header(sns_sg_file):
-    # The windows of a file share one built WCS, each with its own spectral axis; the windows of the
-    # wavelength drift file have CRPIX1 -116, -61 and -243
+    # The windows of the wavelength drift file have CRPIX1 -116, -61 and -243.
     drift = get_test_filepath(
         "wavelength_drift/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift_test.fits"
     )
     for filename in (sns_sg_file, drift):
         with fits.open(filename) as hdulist:
-            for index, (cube,) in enumerate(read_spectrograph_lvl2(filename).values(), start=1):
+            for index, cube in enumerate(read_spectrograph_lvl2(filename).values(), start=1):
                 header = hdulist[index].header
-                assert cube.wcs.pixel_shape == cube.data.shape[::-1]
+                assert cube.wcs.low_level_wcs.pixel_shape == cube.data.shape[::-1]
                 expected = header["CRVAL1"] + header["CDELT1"] * (np.arange(header["NAXIS1"]) + 1 - header["CRPIX1"])
                 (wavelength,) = cube.axis_world_coords_values("em.wl")
                 np.testing.assert_allclose(wavelength.to_value(u.AA), expected, rtol=1e-12)
@@ -157,7 +150,7 @@ def test_read_spectrograph_orders_files_by_date_obs(raster_sg_files):
     assert [cube.meta["DATE_OBS"] for cube in unordered] == sorted(cube.meta["DATE_OBS"] for cube in ordered)
     for cube, reference in zip(unordered, ordered, strict=True):
         np.testing.assert_array_equal(cube.data, reference.data)
-        assert cube._fits_wcs.dateobs == reference._fits_wcs.dateobs
+        assert (cube.time == reference.time).all()
 
 
 def test_sns_read_spectrograph_lvl2(sns_sg_file):
@@ -181,14 +174,9 @@ def test_sns_read_spectrograph_lvl2(sns_sg_file):
     si_iv = raster_collection["Si IV 1403"]
     # Simple repr check
     assert str(si_iv)
-    # Test data only has a sequence of 1 long
-    assert len(si_iv) == 1
-    # The primary fits header is attached to the sequence
-    assert si_iv.meta is not None
-    # Meta is attached one level down to the individual cube for now.
-    assert si_iv[0].meta is not None
+    assert si_iv.shape == (1, 187, 40, 29)
+    assert np.all(si_iv.meta.data_shape == si_iv.shape)
     meta = si_iv[0].meta
-    assert si_iv[0].data.shape == (187, 40, 29)  # (lambda, y, x)
     assert np.all(si_iv[0].data.shape == meta.data_shape)
     # Meta is both a dict with the fits header keys but also provides
     # helper functions for specific values
@@ -203,7 +191,7 @@ def test_sns_read_spectrograph_lvl2(sns_sg_file):
     assert_quantity_allclose(meta.distance_to_sun, 1.00827638 * u.AU)
     assert meta.exposure_control_triggers_in_observation == 0
     assert meta.exposure_control_triggers_in_raster == 0
-    assert len(meta.fits_header) == 380 == (len(meta.keys()) + 13)  # History is missing
+    assert len(meta.fits_header) == 380
     assert meta.fov_center == SkyCoord(
         Tx=meta.get("XCEN"),
         Ty=meta.get("YCEN"),
@@ -251,14 +239,9 @@ def test_raster_all_files_read_spectrograph_lvl2(raster_sg_files):
     si_iv = raster_collection["Si IV 1403"]
     # Simple repr check
     assert str(si_iv)
-    # One raster per file.
-    assert len(si_iv) == len(raster_sg_files)
-    # The primary fits header is attached to the sequence
-    assert si_iv.meta is not None
-    # Meta is attached one level down to the individual cube for now.
-    assert si_iv[0].meta is not None
+    assert si_iv.shape == (len(raster_sg_files), 8, 109, 29)
+    assert np.all(si_iv.meta.data_shape == si_iv.shape)
     meta = si_iv[0].meta
-    assert si_iv[0].data.shape == (8, 109, 29)  # (lambda, y, x)
     assert np.all(si_iv[0].data.shape == meta.data_shape)
     # Meta is both a dict with the fits header keys but also provides
     # helper functions for specific values
@@ -273,7 +256,7 @@ def test_raster_all_files_read_spectrograph_lvl2(raster_sg_files):
     assert_quantity_allclose(meta.distance_to_sun, 0.99849015 * u.AU)
     assert meta.exposure_control_triggers_in_observation == 526
     assert meta.exposure_control_triggers_in_raster == 0
-    assert len(meta.fits_header) == 412 == (len(meta.keys()) + 12)  # History is missing
+    assert len(meta.fits_header) == 412
     assert meta.fov_center == SkyCoord(
         Tx=meta.get("XCEN"),
         Ty=meta.get("YCEN"),
@@ -312,18 +295,17 @@ def test_read_spectrograph_lvl2_uses_auxiliary_pointing(raster_sg_file):
         for window in windows:
             header = hdulist[window_indices[window]].header
             step_pixels = np.arange(header["NAXIS3"])
-            _, latitude, longitude = raster[window][0].wcs.pixel_to_world_values(
+            _, sky, _ = raster[window][0].wcs.pixel_to_world(
                 np.full_like(step_pixels, header["CRPIX1"] - 1, dtype=float),
                 np.full_like(step_pixels, header["CRPIX2"] - 1, dtype=float),
                 step_pixels,
             )
-            assert list(raster[window][0]._fits_wcs.ctype)[1:] == ["HPLT-TAB", "HPLN-TAB"]
-            assert raster[window][0]._fits_wcs.aux.dsun_obs > 1e11
-            np.testing.assert_allclose(latitude, expected_latitude)
-            np.testing.assert_allclose(longitude, expected_longitude)
+            assert sky.observer.radius > 1e11 * u.m
+            np.testing.assert_allclose(sky.Ty.deg, expected_latitude)
+            np.testing.assert_allclose(sky.Tx.deg, expected_longitude)
 
-    fuv_time = raster[windows[0]][0].axis_world_coords("time", wcs=raster[windows[0]][0].extra_coords)[0]
-    nuv_time = raster[windows[1]][0].axis_world_coords("time", wcs=raster[windows[1]][0].extra_coords)[0]
+    fuv_time = raster[windows[0]][0].time
+    nuv_time = raster[windows[1]][0].time
     assert fuv_time[0].isot == "2014-03-29T14:09:43.000"
     assert nuv_time[0].isot == "2014-03-29T14:09:42.940"
     assert raster[windows[0]][0].meta["auxiliary times"][0].isot == "2014-03-29T14:09:39.000"
@@ -337,9 +319,11 @@ def test_slit_direction_follows_each_exposure(sns_sg_file):
             cube = read_spectrograph_lvl2(hdulist, spectral_windows="C II 1336")["C II 1336"][0]
             header, aux = hdulist[1].header, hdulist[-2]
             steps, rows, _ = cube.shape
-            _, sky = cube.wcs.pixel_to_world(0, np.array([[0], [rows - 1]]), np.arange(steps))
-            dx = (sky.Tx[1] - sky.Tx[0]).to_value(u.arcsec) / (rows - 1)
-            dy = (sky.Ty[1] - sky.Ty[0]).to_value(u.arcsec) / (rows - 1)
+            _, sky, _ = cube.wcs.pixel_to_world(0, np.array([[0], [rows - 1]]), np.arange(steps))
+            # Measure the slit direction on the tangent plane at the reference row.
+            center = cube.wcs.pixel_to_world(0, header["CRPIX2"] - 1, np.arange(steps))[1]
+            offset = sky.transform_to(center.skyoffset_frame()).cartesian
+            dx, dy = np.diff([offset.y / offset.x, offset.z / offset.x], axis=1)[:, 0] * u.rad.to(u.arcsec) / (rows - 1)
             np.testing.assert_allclose(dx, header[x_scale] * aux.data[:, aux.header["PC3_2IX"]])
             np.testing.assert_allclose(dy, header["CDELT2"] * aux.data[:, aux.header["PC2_2IX"]])
 
@@ -352,7 +336,7 @@ def test_read_spectrograph_lvl2_reports_missing_spectral_window(sns_sg_file):
 def test_read_spectrograph_lvl2_reads_a_repeated_window_once(sns_sg_file):
     raster = read_spectrograph_lvl2(sns_sg_file, spectral_windows=["C II 1336", "Si IV 1394", "C II 1336"])
     assert list(raster) == ["C II 1336", "Si IV 1394"]
-    assert len(raster["C II 1336"]) == 1
+    assert raster["C II 1336"].shape[0] == 1
 
 
 def test_nuv_times_reject_invalid_source_filename(raster_sg_file):
@@ -391,7 +375,7 @@ def test_read_spectrograph_retains_missing_nuv_exposure(raster_sg_file, tmp_path
         raster = read_spectrograph_lvl2(filename, spectral_windows="Mg II k 2796")
 
     cube = raster["Mg II k 2796"][0]
-    times = cube.axis_world_coords("time", wcs=cube.extra_coords)[0]
+    times = cube.time
     assert str(filename) in caplog.text
     assert "EXPTIMEN is 0 s at row(s) [0]" in caplog.text
     assert cube.meta["exposure time"][0] == 0 * u.s
@@ -416,10 +400,10 @@ def test_read_spectrograph_reads_files_with_no_data_or_no_nuv_exposure(caplog):
     for window, has_data in [("C II 1336", True), ("2832", False)]:
         empty, after = raster[window]
         assert np.all(empty.mask)
-        empty_times = empty.axis_world_coords("time", wcs=empty.extra_coords)[0]
+        empty_times = empty.time
         assert_quantity_allclose((empty_times - times).to(u.s), 0 * u.s, atol=1 * u.us)
         assert empty.meta["DATE_OBS"] == times[0].isot < after.meta["DATE_OBS"]
-        assert np.all(np.isnan(empty.wcs.pixel_to_world_values(0, 0, np.arange(empty.shape[0]))[1:]))
+        assert np.all(np.isnan(empty.wcs.low_level_wcs.pixel_to_world_values(0, 0, np.arange(empty.shape[0]))[1:3]))
         assert np.all(np.isnan(empty.meta["exposure FOV center"].Tx))
         assert np.isnan(empty.meta.fov_center.Tx)
         assert np.isnan(empty.meta.satellite_rotation)
@@ -452,8 +436,8 @@ def test_read_spectrograph_flips_v34_mask_uncertainty_and_meta(raster_sg_file, t
         assert np.all(cube.mask[-1])
         assert not np.all(cube.mask[0])
         np.testing.assert_array_equal(cube.uncertainty.array, reference.uncertainty.array[::-1])
-        times = cube.axis_world_coords("time", wcs=cube.extra_coords)[0]
-        reference_times = reference.axis_world_coords("time", wcs=reference.extra_coords)[0]
+        times = cube.time
+        reference_times = reference.time
         np.testing.assert_array_equal(times.jd, reference_times[::-1].jd)
         np.testing.assert_array_equal(cube.meta["auxiliary times"].jd, reference.meta["auxiliary times"][::-1].jd)
         for key in ("exposure time", "observer radial velocity", "orbital phase"):
@@ -481,22 +465,19 @@ def test_read_spectrograph_flips_a_real_v34_raster(v34_sg_file):
         cube = flipped[window][0]
         np.testing.assert_array_equal(cube.data, data[::-1])
         np.testing.assert_array_equal(reverted[window][0].data, data)
-        times = cube.axis_world_coords("time", wcs=cube.extra_coords)[0]
+        times = cube.time
         assert np.all(np.diff(times.jd) < 0)
         assert_quantity_allclose(cube.meta["exposure FOV center"].Tx, x_center[::-1] * u.arcsec)
-        _, _, longitude = cube.wcs.pixel_to_world_values(np.zeros(len(steps)), np.full(len(steps), row), steps)
-        np.testing.assert_allclose(longitude, x_center[::-1] / 3600)
+        _, sky, _ = cube.wcs.pixel_to_world(np.zeros(len(steps)), np.full(len(steps), row), steps)
+        np.testing.assert_allclose(sky.Tx.deg, x_center[::-1] / 3600)
 
 
-def test_raster_wcs_steps_have_no_index_vector(raster_sg_file):
-    # wcslib searches a -TAB index vector linearly, so a 1..N step index made each lookup O(step)
+def test_fractional_step_roundtrip(raster_sg_file):
     cube = read_spectrograph_lvl2(raster_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
-    assert "PS3_2" not in cube._fits_wcs.to_header()
-
     steps = np.array([0, 0.5, 1, 6.25, 7])
-    world = cube.wcs.pixel_to_world_values(np.zeros(5), np.full(5, 50.0), steps)
-    np.testing.assert_allclose(world[2][1], (world[2][0] + world[2][2]) / 2)
-    np.testing.assert_allclose(cube.wcs.world_to_pixel_values(*world)[2], steps, atol=1e-6)
+    world = cube.wcs.low_level_wcs.pixel_to_world_values(np.zeros(5), np.full(5, 50.0), steps)
+    np.testing.assert_allclose(world[1][1], (world[1][0] + world[1][2]) / 2)
+    np.testing.assert_allclose(cube.wcs.low_level_wcs.world_to_pixel_values(*world)[2], steps, atol=1e-6)
 
 
 def test_read_spectrograph_memmap_has_no_uncertainty(raster_sg_file):
@@ -519,7 +500,7 @@ def test_read_spectrograph_masks_both_fill_values(tmp_path, sns_sg_file, memmap)
         raw = hdulist[1].data.copy()
         hdulist.writeto(filename)
 
-    cube = read_spectrograph_lvl2(filename, spectral_windows="C II 1336", memmap=memmap)["C II 1336"].data[0]
+    cube = read_spectrograph_lvl2(filename, spectral_windows="C II 1336", memmap=memmap)["C II 1336"][0]
 
     np.testing.assert_array_equal(cube.mask, expected_mask)
     if memmap:
@@ -538,7 +519,7 @@ def test_memmap_records_the_window_scaling():
     filename = get_test_filepath(
         "wavelength_drift/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift_test.fits"
     )
-    cube = read_spectrograph_lvl2(filename, memmap=True, spectral_windows="Mg II k 2796")["Mg II k 2796"].data[0]
+    cube = read_spectrograph_lvl2(filename, memmap=True, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
     assert np.issubdtype(cube.data.dtype, np.integer)
     with fits.open(filename) as hdulist:
         header = hdulist[3].header

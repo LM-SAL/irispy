@@ -14,35 +14,38 @@ The IRIS FITS files contain the per-exposure WCS metadata (reference coordinate 
 For example, OBS 4204700138 SJI file, ``CRVAL`` in the primary header is (1.93840, 1.96290), but the reference coordinate
 is actually (-3.56638378, 1.69258388), which is retrieved from the appropriate index in the ``XCENIX``/``YCENIX`` arrays in the extension.
 
-This was (and partially still is) a problem for the ``irispy`` package, which assumed that the reference coordinate is the same for all exposures.
-This has been addressed by the SJI reader but not fully by the spectrograph reader.
+The slit-jaw and spectrograph readers use the pointing and rotation of each exposure.
 
-In the future, the goal is to create a gWCS to account for this.
+Spectrogram coordinates
+=======================
 
-Spectrogram WCS
-===============
+The raster WCS uses detector time to distinguish repeated visits to the same position, including sit-and-stare observations.
+The time midpoint is in ``cube.time`` and is part of ``cube.wcs``.
+Pass wavelength, sky position and time to ``world_to_pixel``.
+A position outside the slit at that time gives an undefined slit row.
+The WCS interpolates between steps of one raster. Interpolation does not imply that a slit measured a position in a gap.
+Use `~irispy.utils.spectrograph.mask_raster_region` for the measured coverage of a sky box.
 
-For different programs that are run for the slit spectrograph, a sit-and-stare has the CDELT of 0 arcseconds in the X direction.
-This is not allowed by the WCS standard, so we set its value to 1e-10 arcsec in the X direction, which essentially tricks the WCS calculation to get it to work if there is no rotation.
-However, the PCij matrix used is derived from the SJI, with square pixels, so the PCij matrix is a pure rotation.
-This means that one gets the correct answer only if one does the matrix multiplication in the wrong order: first by PCij and then by CDELTs.
+Read files from different observations or with different detector grids separately.
+The reader does not resample spectra to make them fit a common grid.
 
-We work around this by modifying the PC_ij matrix to have the correct skew.
-Since the X CDELT is 1e-10 arcsec, the inverse is thankfully not infinity.
-Using equation 187 in :cite:t:`calabretta2002`, we correct for this.
+With ndcube 2.4.3, rebinning a single exposure can lose its time coordinate, including on the original slice.
+If you need that time, rebin wavelength while the step or raster axis is still present, then select the exposure.
 
-Note that since these pixels are extremely rectangular, with an aspect ratio of ~3e-10, the cross terms in the PCij matrix are quite small: -3.4e-12 and -3.8e-7.
-Hopefully, 64-bit floats have enough precision to enable this to work all of the time.
+SunRaster 0.7.0 expects exposure durations along one axis in ``apply_exposure_time_correction()``.
+Call it on a scan (``cube[0]``) or a fixed step (``cube[:, 3]``).
+`~irispy.utils.spectrograph.radiometric_calibration` handles the full four-dimensional window directly.
 
-Slit-jaw gWCS observation time
-==============================
+Observation time of the sky frame
+=================================
 
-The world coordinates from `irispy.sji.SJICube.wcs` (a gWCS) are in a `~sunpy.coordinates.Helioprojective` frame whose ``obstime`` is the time of the first exposure, whichever exposure they belong to.
-The coordinates themselves use the pointing of their own exposure, and the time returned with them is the time of their own exposure; only the frame's ``obstime``, and so the observer it implies, is fixed.
+The slit-jaw and raster WCSes each use a single `~sunpy.coordinates.Helioprojective` frame.
+The frame's ``obstime`` is fixed at the first exposure for slit-jaw data and the first raster's reference time for spectra.
+The sky coordinates use the pointing of each exposure, and the time returned with them is its own midpoint.
 This matters when transforming to frames that depend on the time, such as heliographic coordinates.
 A gWCS output frame cannot yet change its ``obstime`` from one pixel to the next (`#43 <https://github.com/LM-SAL/irispy/issues/43>`__).
 
-If you need a coordinate frame at the time of a given exposure, use the FITS WCS of that exposure, ``sji_cube.fits_wcs[i]`` (see `irispy.sji.SJICube.fits_wcs`), or its map, ``sji_cube.to_maps(i)`` (see `irispy.sji.SJICube.to_maps`); both use the time of that exposure.
+For slit-jaw data, if you need the frame at a given exposure, use the FITS WCS of that exposure, ``sji_cube.fits_wcs[i]`` (see `irispy.sji.SJICube.fits_wcs`), or its map, ``sji_cube.to_maps(i)`` (see `irispy.sji.SJICube.to_maps`); both use the time of that exposure.
 
 .. _irispy-known-issues-memory:
 
@@ -58,6 +61,7 @@ To use less memory:
 * Read only the spectral windows you need with ``spectral_windows``; the memory goes down in proportion.
 * Leave ``uncertainty=False`` (the default); ``uncertainty=True`` adds an array of the data's type and size.
 * Pass ``memmap=True``, which maps the raw, unscaled integers instead of allocating scaled data numbers (DN); AIA and Hinode/SOT data are stored unscaled and keep their units.
+  For multiple raster files, the data and mask are lazy Dask arrays.
   A lazy Dask mask marks both fill values without reading the mapped data at open.
   Only the mask slices that are used read data; computing the entire mask takes one byte per pixel.
   No uncertainty is computed in this mode.

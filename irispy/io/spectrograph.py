@@ -1,4 +1,3 @@
-from copy import copy, deepcopy
 from pathlib import Path
 from contextlib import nullcontext
 
@@ -9,18 +8,16 @@ from astropy.coordinates import SkyCoord
 from astropy.io import fits
 from astropy.nddata import StdDevUncertainty
 from astropy.time import Time, TimeDelta
-from astropy.wcs import WCS
 
 from sunpy import log as logger
 from sunpy.coordinates.ephemeris import get_body_heliographic_stonyhurst
 from sunpy.coordinates.frames import Helioprojective
-from sunpy.coordinates.wcs_utils import _set_wcs_aux_obs_coord
 
 from irispy._gwcs import _create_raster_gwcs
 from irispy.io._level2 import _check_level2
 from irispy.io._mask import _check_scaled, _memmap_data_and_mask
 from irispy.meta import SGMeta
-from irispy.spectrograph import RasterCollection, SpectrogramCube, SpectrogramCubeSequence
+from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.utils import calculate_uncertainty
 from irispy.utils.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
 
@@ -89,145 +86,6 @@ def _slit_geometry(header, auxiliary, steps):
     return x, y, dx, dy
 
 
-def _create_tabular_wcs(header, slit_geometry, *, date_obs):
-    """
-    Create a FITS-TAB WCS from the two ends of each exposure's slit.
-    """
-    header = copy(header)
-    # FITS-TAB does not convert table units, and celestial WCS values must be degrees.
-    arcsec_to_deg = u.arcsec.to(u.deg)
-    spatial_pixels = np.array([1, header["NAXIS2"]], dtype=float)
-    spatial_offsets = spatial_pixels - header["CRPIX2"]
-    x, y, dx, dy = slit_geometry
-    longitude = x[:, None] + dx[:, None] * spatial_offsets
-    latitude = y[:, None] + dy[:, None] * spatial_offsets
-    coordinates = np.stack((latitude, longitude), axis=-1) * arcsec_to_deg
-
-    spatial_index = (header["CRVAL2"] + header["CDELT2"] * (spatial_pixels - header["CRPIX2"])) * arcsec_to_deg
-    table_data = np.array(
-        [(coordinates, spatial_index)],
-        dtype=[
-            ("COORDS", float, coordinates.shape),
-            ("SPATIAL", float, spatial_index.shape),
-        ],
-    )
-    table = fits.BinTableHDU(table_data, name="WCS-TABLE")
-    table.header["TUNIT1"] = "deg"
-    table.header["TUNIT2"] = "deg"
-
-    header["CTYPE2"] = "HPLT-TAB"
-    header["CTYPE3"] = "HPLN-TAB"
-    header["CUNIT2"] = "deg"
-    header["CUNIT3"] = "deg"
-    header["DATE-OBS"] = date_obs
-    header["MJD-OBS"] = Time(date_obs).mjd
-    header["CRVAL2"] *= arcsec_to_deg
-    header["CDELT2"] *= arcsec_to_deg
-    header["CRPIX3"] = 1
-    header["CRVAL3"] = 1
-    header["CDELT3"] = 1
-    for row in range(1, 4):
-        for column in range(1, 4):
-            header[f"PC{row}_{column}"] = float(row == column)
-    for axis in (2, 3):
-        header[f"PS{axis}_0"] = table.name
-        header[f"PS{axis}_1"] = "COORDS"
-        header[f"PV{axis}_3"] = axis - 1
-    # The step axis has no index vector: FITS-TAB then indexes COORDS directly by the
-    # 1-based step. wcslib searches an index vector linearly, so an explicit 1..N index
-    # made every lookup cost O(step).
-    header["PS2_2"] = "SPATIAL"
-
-    return WCS(header, fits.HDUList([fits.PrimaryHDU(), table]))
-
-
-def _with_spectral_axis(wcs, header):
-    """
-    Return a copy of the FITS-TAB ``wcs`` of a window of the same file, with the
-    spectral axis of ``header``.
-    """
-    wcs = deepcopy(wcs)
-    # In the header's unit: wcslib converts them to SI, as it did those of the header the WCS was built from
-    wcs.wcs.cunit[0] = header["CUNIT1"]
-    wcs.wcs.crval[0], wcs.wcs.cdelt[0], wcs.wcs.crpix[0] = header["CRVAL1"], header["CDELT1"], header["CRPIX1"]
-    wcs.wcs.set()
-    wcs.pixel_shape = (header["NAXIS1"], *wcs.pixel_shape[1:])
-    return wcs
-
-
-def read_spectrograph_lvl2(
-    filenames,
-    *,
-    spectral_windows=None,
-    uncertainty=False,
-    memmap=False,
-    revert_v34=False,
-):
-    """
-    Reads either a SINGLE IRIS level 2 spectrograph FITs or a list of them.
-
-    Does not handle tar files.
-
-    Parameters
-    ----------
-    filenames: `str`, `pathlib.Path`, `astropy.io.fits.HDUList` or a `list` of them
-        Files to be read, or files already opened, which are left open. They must all be
-        associated with the same OBS number. They are read in order of their ``DATE_OBS``,
-        whatever their order here. Open files with ``do_not_scale_image_data=True`` when using
-        ``memmap=True``, and without it otherwise. Open gzipped files with ``decompress_in_memory=True``.
-    spectral_windows: iterable of `str` or `str`
-        Spectral windows to extract from files. Default=None, implies, extract all
-        spectral windows.
-    uncertainty : `bool`, optional
-        If `True` (not the default), will compute the uncertainty for the data (slower and
-        uses more memory). If ``memmap=True``, the uncertainty is never computed.
-    memmap : `bool`, optional
-        If `True` (not the default), will not load arrays into memory, and will only read from
-        the file into memory when needed. This option is faster and uses a
-        lot less memory. However, because FITS scaling is not done on-the-fly,
-        integer data stay unscaled, in ``DN_IRIS_FUV_UNSCALED`` or ``DN_IRIS_NUV_UNSCALED``,
-        not the usual data numbers (DN).
-        The ``-200`` DN fill value and the ``-199`` DN floor that lower samples are clipped to (the
-        raw integers ``-32768`` and ``-32764`` with ``memmap=True``) keep their value and are marked
-        in the mask in either mode; with ``memmap=True`` it is a lazy Dask array, computed only for
-        the slices that are used.
-        With ``memmap=False``, the samples at the level 2 ceiling,
-        `irispy.utils.constants.SATURATION_LIMIT`, keep their value and are marked in the mask
-        and, if there are any, in ``meta["saturated"]`` (see :ref:`irispy-tutorial-saturated-data`).
-    revert_v34 : `bool`, optional.
-        Will undo the flipping of the raster step axis made to V34 observations
-        (data, mask, uncertainty, WCS, times and per-step metadata).
-        Defaults to `False`.
-
-    Returns
-    -------
-    `irispy.spectrograph.RasterCollection`
-
-    Examples
-    --------
-    >>> from irispy.data.test import get_test_filepath
-    >>> from irispy.io import read_spectrograph_lvl2
-    >>> filename = get_test_filepath(
-    ...     "sns/iris_l2_20210905_001833_3620258102_raster_t000_r00000_test.fits"
-    ... )
-    >>> raster = read_spectrograph_lvl2(
-    ...     filename, spectral_windows=["Si IV 1403", "Mg II k 2796"]
-    ... )
-    >>> len(raster), raster["Si IV 1403"][0].shape, raster["Mg II k 2796"][0].shape
-    (2, (187, 40, 29), (187, 40, 52))
-    >>> raster["Si IV 1403"][0].unit, raster["Mg II k 2796"][0].unit
-    (Unit("DN_IRIS_FUV"), Unit("DN_IRIS_NUV"))
-    """
-    return _read_spectrograph_lvl2(
-        filenames,
-        spectral_windows=spectral_windows,
-        uncertainty=uncertainty,
-        memmap=memmap,
-        revert_v34=revert_v34,
-        use_gwcs=False,
-    )
-
-
 def _stack_raster_window(records, observer):
     """
     Combine aligned exposures in file order, with one WCS for the window.
@@ -282,9 +140,71 @@ def _stack_raster_window(records, observer):
     return SpectrogramCube(stack(data), wcs, meta=meta, unit=units[0], mask=stack(masks), uncertainty=uncertainty)
 
 
-def _read_spectrograph_lvl2(
-    filenames, *, use_gwcs, spectral_windows=None, uncertainty=False, memmap=False, revert_v34=False
+def read_spectrograph_lvl2(
+    filenames,
+    *,
+    spectral_windows=None,
+    uncertainty=False,
+    memmap=False,
+    revert_v34=False,
 ):
+    """
+    Read one IRIS Level 2 observation into a cube per spectral window.
+
+    Parameters
+    ----------
+    filenames: `str`, `pathlib.Path`, `astropy.io.fits.HDUList` or a `list` of them
+        Files to be read, or files already opened, which are left open. They must all be
+        from the same observation, with matching step counts and detector grids.
+        They are read in order of their ``DATE_OBS``,
+        whatever their order here. Open files with ``do_not_scale_image_data=True`` when using
+        ``memmap=True``, and without it otherwise. Open gzipped files with ``decompress_in_memory=True``.
+    spectral_windows: iterable of `str` or `str`
+        Spectral windows to extract from files. Default=None, implies, extract all
+        spectral windows.
+    uncertainty : `bool`, optional
+        If `True` (not the default), will compute the uncertainty for the data (slower and
+        uses more memory). If ``memmap=True``, the uncertainty is never computed.
+    memmap : `bool`, optional
+        If `True` (not the default), will not load arrays into memory, and will only read from
+        the file into memory when needed. This option is faster and uses a
+        lot less memory. However, because FITS scaling is not done on-the-fly,
+        integer data stay unscaled, in ``DN_IRIS_FUV_UNSCALED`` or ``DN_IRIS_NUV_UNSCALED``,
+        not the usual data numbers (DN).
+        The ``-200`` DN fill value and the ``-199`` DN floor that lower samples are clipped to (the
+        raw integers ``-32768`` and ``-32764`` with ``memmap=True``) keep their value and are marked
+        in the mask in either mode; with ``memmap=True`` it is a lazy Dask array, computed only for
+        the slices that are used.
+        With ``memmap=False``, the samples at the level 2 ceiling,
+        `irispy.utils.constants.SATURATION_LIMIT`, keep their value and are marked in the mask
+        and, if there are any, in ``meta["saturated"]`` (see :ref:`irispy-tutorial-saturated-data`).
+    revert_v34 : `bool`, optional.
+        Will undo the flipping of the raster step axis made to V34 observations
+        (data, mask, uncertainty, WCS, times and per-step metadata).
+        Defaults to `False`.
+
+    Returns
+    -------
+    `irispy.spectrograph.RasterCollection`
+        Each window is a `~irispy.spectrograph.SpectrogramCube` with axes
+        (raster, step, slit row, wavelength), even for a single file.
+
+    Examples
+    --------
+    >>> from irispy.data.test import get_test_filepath
+    >>> from irispy.io import read_spectrograph_lvl2
+    >>> filename = get_test_filepath(
+    ...     "sns/iris_l2_20210905_001833_3620258102_raster_t000_r00000_test.fits"
+    ... )
+    >>> raster = read_spectrograph_lvl2(
+    ...     filename, spectral_windows=["Si IV 1403", "Mg II k 2796"]
+    ... )
+    >>> cube = raster["Si IV 1403"]
+    >>> cube.shape, cube[0].shape, cube[:, 3].shape
+    ((1, 187, 40, 29), (187, 40, 29), (1, 40, 29))
+    >>> raster["Si IV 1403"][0].unit, raster["Mg II k 2796"][0].unit
+    (Unit("DN_IRIS_FUV"), Unit("DN_IRIS_NUV"))
+    """
     if isinstance(filenames, (str, bytes, Path, fits.HDUList)):
         filenames = [filenames]
     filenames = list(filenames)
@@ -292,7 +212,7 @@ def _read_spectrograph_lvl2(
         msg = "filenames is empty: give at least one raster file"
         raise ValueError(msg)
     if len(filenames) > 1:
-        # The sequence follows time whatever the order given, such as that of an unsorted glob.
+        # Rasters follow time whatever the order given, such as that of an unsorted glob.
         date_obs = []
         for filename in filenames:
             try:
@@ -371,7 +291,7 @@ def _read_spectrograph_lvl2(
                 base_time = Time(hdulist[0].header["DATE_OBS"] or aux_times[0])
                 observer = get_body_heliographic_stonyhurst("Earth", base_time)
                 start = hdulist[0].header.get("STARTOBS")
-            elif use_gwcs:
+            else:
                 if (actual := hdulist[0].header["STARTOBS"]) != start:
                     msg = f"{given}: STARTOBS is {actual}, expected {start}. Read each observation separately."
                     raise ValueError(msg)
@@ -393,7 +313,6 @@ def _read_spectrograph_lvl2(
             exposure_times_nuv = hdulist[-2].data[:, hdulist[-2].header["EXPTIMEN"]] * u.s
             t_obs_nuv = None
             slit_geometry = None
-            file_wcs = None
             # The meta of each window copies one dict of the primary header: walking its cards is slow
             primary = dict(hdulist[0].header.items())
             for i, window_name in enumerate(spectral_windows_req):
@@ -437,36 +356,17 @@ def _read_spectrograph_lvl2(
                 if memmap:  # the data stay the FITS integers, which these scale to DN
                     meta["BSCALE"], meta["BZERO"] = header.get("BSCALE", 1), header.get("BZERO", 0)
                 times = t_obs[steps]
-                try:
-                    if slit_geometry is None:
-                        slit_geometry = _slit_geometry(header, hdulist[-2], steps)
-                    if use_gwcs:
-                        meta["slit geometry"] = slit_geometry
-                        meta["slit reference pixel"] = header["CRPIX2"]
-                        meta["spectral dispersion"] = u.Quantity(header["CDELT1"], header["CUNIT1"])
-                        meta["slit pixel scale"] = header["CDELT2"] * u.arcsec
-                    else:
-                        # Building the FITS-TAB WCS is most of the read, and the windows of a raster file differ only in
-                        # NAXIS1, CRVAL1, CDELT1 and CRPIX1 (3374 files of 20 observations, 2013-2026, checked)
-                        if file_wcs is None:
-                            file_wcs = _create_tabular_wcs(header, slit_geometry, date_obs=base_time.utc.isot)
-                        wcs = _with_spectral_axis(file_wcs, header)
-                except Exception as e:
-                    if use_gwcs:
-                        raise
-                    msg = (
-                        f"WCS failed to load while reading one step of the raster due to {e}"
-                        "The loading will continue but this will be missing in the final cube. "
-                        f"Spectral window: {window_name}, step {i} in file: {given}"
-                    )
-                    logger.warning(msg)
-                    continue
+                if slit_geometry is None:
+                    slit_geometry = _slit_geometry(header, hdulist[-2], steps)
+                meta["slit geometry"] = slit_geometry
+                meta["spectral dispersion"] = u.Quantity(header["CDELT1"], header["CUNIT1"])
+                meta["slit pixel scale"] = header["CDELT2"] * u.arcsec
                 data = hdulist[window_fits_indices[i]].data[steps]
                 out_uncertainty = None
                 if memmap:
                     mapped, data_mask = _memmap_data_and_mask(data, header)
                     # Stacking NumPy views would copy every file into memory.
-                    if use_gwcs and len(filenames) > 1:
+                    if len(filenames) > 1:
                         data = mapped
                     if np.issubdtype(data.dtype, np.integer):  # the FITS integers, not DN
                         dn_unit = DN_UNIT[f"{meta.detector_band}_UNSCALED"]
@@ -479,29 +379,8 @@ def _read_spectrograph_lvl2(
                     # memmap data are unscaled integers, so the photon noise would be wrong
                     if uncertainty:
                         out_uncertainty = StdDevUncertainty(calculate_uncertainty(data, readout_noise, dn_unit))
-                if use_gwcs:
-                    data_dict[window_name].append(
-                        (data, data_mask, out_uncertainty, meta, times, header, dn_unit, given)
-                    )
-                    continue
-                _set_wcs_aux_obs_coord(wcs, observer)
-                cube = SpectrogramCube(
-                    data,
-                    wcs=wcs,
-                    uncertainty=out_uncertainty,
-                    unit=dn_unit,
-                    meta=meta,
-                    mask=data_mask,
-                )
-                cube.extra_coords.add("time", 0, times, physical_types="time")
-                data_dict[window_name].append(cube)
-    if use_gwcs:
-        return RasterCollection(
-            [(name, _stack_raster_window(records, observer)) for name, records in data_dict.items()],
-            aligned_axes=(0, 1, 2),
-        )
-    window_data_pairs = [
-        (window_name, SpectrogramCubeSequence(data_dict[window_name], common_axis=0, meta=hdulist[0].header))
-        for window_name in spectral_windows_req
-    ]
-    return RasterCollection(window_data_pairs, aligned_axes=(0, 1, 2))
+                data_dict[window_name].append((data, data_mask, out_uncertainty, meta, times, header, dn_unit, given))
+    return RasterCollection(
+        [(name, _stack_raster_window(records, observer)) for name, records in data_dict.items()],
+        aligned_axes=(0, 1, 2),
+    )

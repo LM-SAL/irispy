@@ -11,12 +11,12 @@ from astropy.tests.helper import assert_quantity_allclose
 from sunpy.time import parse_time
 
 from irispy.data.test import get_test_filepath
-from irispy.io.spectrograph import _read_spectrograph_lvl2
+from irispy.io.spectrograph import read_spectrograph_lvl2
 from irispy.io.utils import read_files
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
-from irispy.utils.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ, SLIT_WIDTH
+from irispy.utils.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
 from irispy.utils.response import get_latest_response
 from irispy.utils.spectrograph import (
     calculate_dn_to_radiance_factor,
@@ -28,9 +28,7 @@ from irispy.utils.spectrograph import (
 
 
 def test_mask_raster_region(raster_sg_files):
-    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403", uncertainty=True)[
-        "Si IV 1403"
-    ]
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403", uncertainty=True)["Si IV 1403"]
     lower = cube.wcs.pixel_to_world(0, 23, 2.45, 1)[1]
     upper = cube.wcs.pixel_to_world(0, 26, 3.55, 1)[1]
     time_range = cube.time[1, [2, 4]]
@@ -60,7 +58,7 @@ def test_mask_raster_region(raster_sg_files):
 
 
 def test_raster_region_binning(raster_sg_files):
-    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     sub = cube[1:, 3, 20:32, 1:]
     lower = cube.wcs.pixel_to_world(0, 23, 3, 1)[1]
     upper = cube.wcs.pixel_to_world(0, 26, 3, 1)[1]
@@ -102,9 +100,9 @@ def test_calculate_dn_to_radiance_factor(sns_sg_file, idl_input_rad_cal, idl_out
     idl_wavelength = idl_input_rad_cal["wavelength"] * u.Angstrom
     idl_factor_cgs = idl_output_rad_cal["factor"]
 
-    spectral_dispersion_per_pixel = cube.wcs.wcs.cdelt[0] * cube.wcs.wcs.cunit[0]
+    spectral_dispersion_per_pixel = cube.spectral_dispersion
     # The slit width is divided by 2 in the IDL code, unsure why.
-    solid_angle = cube.wcs.wcs.cdelt[1] * cube.wcs.wcs.cunit[1] * (SLIT_WIDTH / 2)
+    solid_angle = cube.solid_angle / 2
     iris_response = get_latest_response(parse_time("2025-01-01"))
     factor = calculate_dn_to_radiance_factor(
         iris_response=iris_response,
@@ -146,7 +144,7 @@ def test_radiometric_calibration(sns_sg_file):
     assert new_cube.unit == u.erg / (u.cm**2 * u.s * u.sr * u.AA)
     assert new_cube.data.shape == cube.data.shape
 
-    sequence = raster_collection["C II 1336"]
+    sequence = SpectrogramCubeSequence([cube])
     new_sequence = radiometric_calibration(sequence)
     assert isinstance(new_sequence, SpectrogramCubeSequence)
     assert new_sequence[0].unit == u.erg / (u.cm**2 * u.s * u.sr * u.AA)
@@ -168,12 +166,9 @@ def test_radiometric_calibration_with_a_data_gap(raster):
 
 
 @pytest.mark.parametrize("operation", [np.mean, np.sum])
-@pytest.mark.parametrize("use_gwcs", [False, True])
-def test_radiometric_calibration_after_slit_binning(sns_sg_file, operation, use_gwcs):
+def test_radiometric_calibration_after_slit_binning(sns_sg_file, operation):
     # The first exposure has bins with zero, one and two unmasked samples.
-    cube = _read_spectrograph_lvl2(sns_sg_file, use_gwcs=use_gwcs, spectral_windows="C II 1336", uncertainty=True)[
-        "C II 1336"
-    ][0]
+    cube = read_spectrograph_lvl2(sns_sg_file, spectral_windows="C II 1336", uncertainty=True)["C II 1336"][0]
     binned = cube.rebin((1, 2, 1), operation=operation, propagate_uncertainties=True)
     assert_quantity_allclose(binned.solid_angle, 2 * cube.solid_angle)
     actual = radiometric_calibration(binned[0])
@@ -185,9 +180,8 @@ def test_radiometric_calibration_after_slit_binning(sns_sg_file, operation, use_
     np.testing.assert_allclose(actual.uncertainty.array[valid], expected.uncertainty.array[valid], rtol=1e-6)
 
 
-@pytest.mark.parametrize("use_gwcs", [False, True])
-def test_calibrate_before_combining_slit_bins(sns_sg_file, use_gwcs):
-    cube = _read_spectrograph_lvl2(sns_sg_file, use_gwcs=use_gwcs, spectral_windows="C II 1336")["C II 1336"][0][:4]
+def test_calibrate_before_combining_slit_bins(sns_sg_file):
+    cube = read_spectrograph_lvl2(sns_sg_file, spectral_windows="C II 1336")["C II 1336"][0][:4]
     slit, wavelength = (1, 2, 1), (1, 1, 2)
     for binned in (
         cube.rebin((2, 2, 1)),
@@ -201,7 +195,7 @@ def test_calibrate_before_combining_slit_bins(sns_sg_file, use_gwcs):
 
 def test_calibrate_a_raster_series(raster_sg_files):
     window = "Si IV 1403"
-    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows=window, uncertainty=True)[window]
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows=window, uncertainty=True)[window]
     calibrated = radiometric_calibration(cube)
     series = radiometric_calibration(cube[:, 3])
     for i, file in enumerate(raster_sg_files):
@@ -213,7 +207,7 @@ def test_calibrate_a_raster_series(raster_sg_files):
 
 
 def test_calibrate_before_binning_raster_exposures(sns_sg_file):
-    raster = _read_spectrograph_lvl2(sns_sg_file, use_gwcs=True, spectral_windows="C II 1336")
+    raster = read_spectrograph_lvl2(sns_sg_file, spectral_windows="C II 1336")
     cube = raster["C II 1336"][0][:4, :4]
     binned = cube.rebin((4, 1, 1))
     # After dropping the step axis the four original durations broadcast onto the four slit rows.
@@ -245,8 +239,8 @@ def test_calculate_dn_to_radiance_factor_vs_peter_young(sns_sg_file):
     raster_collection = read_files(sns_sg_file)
     cube = raster_collection["C II 1336"][0]
 
-    solid_angle = cube.wcs.wcs.cdelt[1] * cube.wcs.wcs.cunit[1] * (SLIT_WIDTH)
-    spectral_dispersion_per_pixel = cube.wcs.wcs.cdelt[0] * cube.wcs.wcs.cunit[0]
+    solid_angle = cube.solid_angle
+    spectral_dispersion_per_pixel = cube.spectral_dispersion
     iris_response = get_latest_response(parse_time("2014-09-10"))
     factor = calculate_dn_to_radiance_factor(
         iris_response=iris_response,

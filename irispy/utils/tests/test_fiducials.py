@@ -6,7 +6,7 @@ import astropy.units as u
 
 from irispy.data.test import get_test_filepath
 from irispy.io import read_files
-from irispy.io.spectrograph import _read_spectrograph_lvl2
+from irispy.io.spectrograph import read_spectrograph_lvl2
 from irispy.spectrograph import SpectrogramCubeSequence
 from irispy.tests.helpers import make_test_spectrogram_cube
 from irispy.utils.fiducials import find_fiducials
@@ -92,7 +92,7 @@ def test_level2_marks():
 
 
 def test_fiducials_follow_the_slit_axis():
-    window = _read_spectrograph_lvl2(get_test_filepath(MG_FEATURES_FILE), use_gwcs=True)["Mg II k 2796"]
+    window = read_spectrograph_lvl2(get_test_filepath(MG_FEATURES_FILE))["Mg II k 2796"]
     for cube in (window, window[:, 1], window[0, 1]):
         np.testing.assert_allclose(find_fiducials(cube)[0], [81.0, 620.0], atol=0.1)
     with pytest.raises(ValueError, match="slit axis"):

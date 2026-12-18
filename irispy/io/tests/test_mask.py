@@ -6,7 +6,7 @@ from astropy.io import fits
 
 from irispy.io._mask import _MappedArray
 from irispy.io.sji import read_sji_lvl2
-from irispy.io.spectrograph import _read_spectrograph_lvl2, read_spectrograph_lvl2
+from irispy.io.spectrograph import read_spectrograph_lvl2
 
 
 @pytest.fixture
@@ -49,14 +49,14 @@ def test_memmap_mask_reads_only_the_requested_frame(reader, request, reads):
 def test_memmap_one_raster_keeps_the_fits_view(raster_sg_file):
     with fits.open(raster_sg_file, memmap=True, do_not_scale_image_data=True) as hdulist:
         window = hdulist[0].header["TDESC1"]
-        cube = _read_spectrograph_lvl2(hdulist, use_gwcs=True, memmap=True, spectral_windows=window)[window]
+        cube = read_spectrograph_lvl2(hdulist, memmap=True, spectral_windows=window)[window]
         assert isinstance(cube.data, np.ndarray)
         assert np.shares_memory(cube.data, hdulist[1].data)
 
 
 def test_memmap_reads_only_the_selected_step_across_rasters(raster_sg_files, reads):
     window = "Si IV 1403"
-    cube = _read_spectrograph_lvl2(raster_sg_files[::-1], use_gwcs=True, memmap=True, spectral_windows=window)[window]
+    cube = read_spectrograph_lvl2(raster_sg_files[::-1], memmap=True, spectral_windows=window)[window]
     series = cube[:, 3]
     assert isinstance(series.data, da.Array)
     assert isinstance(series.mask, da.Array)

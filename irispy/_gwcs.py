@@ -432,9 +432,10 @@ def _create_raster_gwcs(header, slit_geometry, t_obs, observer):
 
     # The VOUnit spelling used by gWCS deprecates Angstrom.
     unit = u.Quantity(1, header["CUNIT1"]).to(u.nm)
-    spectral = m.Linear1D(
+    # Shift in pixels first so cutouts sharing a wavelength grid give identical wavelengths.
+    spectral = m.Shift((1 - header["CRPIX1"]) * u.pix) | m.Linear1D(
         slope=header["CDELT1"] * unit / u.pix,
-        intercept=(header["CRVAL1"] - (header["CRPIX1"] - 1) * header["CDELT1"]) * unit,
+        intercept=header["CRVAL1"] * unit,
     )
     wavelength = cf.SpectralFrame(axes_order=(0,), unit=u.nm, axes_names=("wavelength",))
     frames = _sky_and_time_frames(observer, observer.obstime, start, (1, 2))

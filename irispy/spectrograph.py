@@ -29,13 +29,13 @@ class SpectrogramCube(SpecCube):
     """
     Class representing spectrogram data described by a single WCS.
 
-    Idea is that this class holds one complete raster scan or a sit and stare.
+    A spectral window holds all scans of an observation, including sit-and-stare data.
 
     Parameters
     ----------
     data: `numpy.ndarray`
         The array holding the actual data in this object.
-    wcs: `astropy.wcs.WCS`
+    wcs: `astropy.wcs.wcsapi.BaseHighLevelWCS`
         The WCS object containing the axes' information
     uncertainty : any type, optional
         Uncertainty in the dataset. Should have an attribute uncertainty_type
@@ -63,8 +63,8 @@ class SpectrogramCube(SpecCube):
 
     Examples
     --------
-    The array axes are raster step or time, slit position and wavelength; the exposure
-    times are an extra coordinate:
+    The array axes are raster, step, slit row and wavelength.
+    Index the first axis to select a complete scan.
 
     >>> from irispy.data.test import get_test_filepath
     >>> from irispy.io import read_files
@@ -113,8 +113,7 @@ class SpectrogramCube(SpecCube):
     @property
     def time(self):
         """
-        The time of each exposure, an `~astropy.time.Time`; a single time for one
-        exposure.
+        Exposure midpoints as an `~astropy.time.Time`, one per raster and step.
         """
         if "Time (UTC)" in self.global_coords:
             return self.global_coords["Time (UTC)"]
@@ -221,7 +220,7 @@ class SpectrogramCube(SpecCube):
                 pixel = list(low.world_to_pixel_values(*(0 if v is None else v for v in point[: low.world_n_dim])))
                 if "wavelength" in names and not spectral:
                     pixel[0] = None
-                if "slit row" in names and (not sky or point[-1] is None):
+                if "slit row" in names and not sky:
                     pixel[names.index("slit row")] = None
             pixels.append(pixel)
 
@@ -230,10 +229,10 @@ class SpectrogramCube(SpecCube):
             if points[0][-1] is None:
                 selected = covered.any(axis=1).reshape(selected.shape)
             if "slit row" in names:
+                # A box edge on a row boundary touches both pixels, even with two finite inverses.
                 axis = names.index("slit row")
-                if any(p[axis] is None or not np.isfinite(p[axis]) for p in pixels):
-                    rows = np.flatnonzero(covered.any(axis=0))
-                    pixels[0][axis], pixels[1][axis] = rows[0], rows[-1]
+                rows = np.flatnonzero(covered.any(axis=0))
+                pixels[0][axis], pixels[1][axis] = rows[0], rows[-1]
 
         # A rectangular slice spanning a scan boundary can include both ends of the step axis.
         for axis, indices in enumerate(np.nonzero(selected) if selected.ndim else (), start=1):
