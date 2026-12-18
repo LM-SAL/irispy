@@ -102,8 +102,8 @@ def calculate_wavelength_drift(raster):
     if not used:
         msg = f"The raster has no window with any of the reference lines {list(_LINES)}"
         raise ValueError(msg)
-    # The cubes of each window used, with their wavelengths
-    cubes = {key: [(cube, _wavelengths(cube)) for cube in raster[key].data] for key in used}
+    # Iterating over the window keeps each scan's coordinates and exposure metadata.
+    cubes = {key: [(cube, _wavelengths(cube)) for cube in raster[key]] for key in used}
     table = vstack(
         [
             QTable(
@@ -113,7 +113,7 @@ def calculate_wavelength_drift(raster):
                     "step": np.arange(len(cube.data)),
                 }
             )
-            for index, cube in enumerate(raster[used[0]].data)
+            for index, (cube, _) in enumerate(cubes[used[0]])
         ]
     )
     for name, key in windows.items():
@@ -139,7 +139,7 @@ def _window(raster, wavelength):
     The key of the first window whose wavelengths cover ``wavelength``, or None.
     """
     for key, window in raster.items():
-        grid = _wavelengths(window.data[0])
+        grid = _wavelengths(window[0])
         if grid.min() <= wavelength <= grid.max():
             return key
     return None
