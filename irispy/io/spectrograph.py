@@ -16,6 +16,7 @@ from sunpy.coordinates.ephemeris import get_body_heliographic_stonyhurst
 from sunpy.coordinates.frames import Helioprojective
 from sunpy.coordinates.wcs_utils import _set_wcs_aux_obs_coord
 
+from irispy._gwcs import _create_raster_gwcs
 from irispy.io._level2 import _check_level2
 from irispy.io._mask import _check_scaled, _memmap_fill_mask
 from irispy.meta import SGMeta
@@ -217,6 +218,19 @@ def read_spectrograph_lvl2(
     >>> raster["Si IV 1403"][0].unit, raster["Mg II k 2796"][0].unit
     (Unit("DN_IRIS_FUV"), Unit("DN_IRIS_NUV"))
     """
+    return _read_spectrograph_lvl2(
+        filenames,
+        spectral_windows=spectral_windows,
+        uncertainty=uncertainty,
+        memmap=memmap,
+        revert_v34=revert_v34,
+        use_gwcs=False,
+    )
+
+
+def _read_spectrograph_lvl2(
+    filenames, *, use_gwcs, spectral_windows=None, uncertainty=False, memmap=False, revert_v34=False
+):
     if isinstance(filenames, (str, bytes, Path, fits.HDUList)):
         filenames = [filenames]
     filenames = list(filenames)
@@ -315,6 +329,7 @@ def read_spectrograph_lvl2(
             exposure_times_fuv = hdulist[-2].data[:, hdulist[-2].header["EXPTIMEF"]] * u.s
             exposure_times_nuv = hdulist[-2].data[:, hdulist[-2].header["EXPTIMEN"]] * u.s
             t_obs_nuv = None
+            slit_geometry = None
             file_wcs = None
             # The meta of each window copies one dict of the primary header: walking its cards is slow
             primary = dict(hdulist[0].header.items())
@@ -358,13 +373,21 @@ def read_spectrograph_lvl2(
                 header = hdulist[window_fits_indices[i]].header
                 if memmap:  # the data stay the FITS integers, which these scale to DN
                     meta["BSCALE"], meta["BZERO"] = header.get("BSCALE", 1), header.get("BZERO", 0)
+                times = t_obs[steps]
                 try:
-                    # Building the FITS-TAB WCS is most of the read, and the windows of a raster file differ only in
-                    # NAXIS1, CRVAL1, CDELT1 and CRPIX1 (3374 files of 20 observations, 2013-2026, checked)
-                    if file_wcs is None:
+                    if slit_geometry is None:
                         slit_geometry = _slit_geometry(header, hdulist[-2], steps)
-                        file_wcs = _create_tabular_wcs(header, slit_geometry, date_obs=base_time.utc.isot)
-                    wcs = _with_spectral_axis(file_wcs, header)
+                    if use_gwcs:
+                        wcs = _create_raster_gwcs(header, slit_geometry, times, observer)
+                        meta["spectral dispersion"] = u.Quantity(header["CDELT1"], header["CUNIT1"])
+                        meta["slit pixel scale"] = header["CDELT2"] * u.arcsec
+                        meta["raster binning"] = dict.fromkeys(wcs.pixel_axis_names, 1)
+                    else:
+                        # Building the FITS-TAB WCS is most of the read, and the windows of a raster file differ only in
+                        # NAXIS1, CRVAL1, CDELT1 and CRPIX1 (3374 files of 20 observations, 2013-2026, checked)
+                        if file_wcs is None:
+                            file_wcs = _create_tabular_wcs(header, slit_geometry, date_obs=base_time.utc.isot)
+                        wcs = _with_spectral_axis(file_wcs, header)
                 except Exception as e:  # NOQA: BLE001
                     msg = (
                         f"WCS failed to load while reading one step of the raster due to {e}"
@@ -374,7 +397,6 @@ def read_spectrograph_lvl2(
                     logger.warning(msg)
                     continue
                 data = hdulist[window_fits_indices[i]].data[steps]
-                times = t_obs[steps]
                 out_uncertainty = None
                 if memmap:
                     data_mask = _memmap_fill_mask(data, header)
@@ -389,7 +411,8 @@ def read_spectrograph_lvl2(
                     # memmap data are unscaled integers, so the photon noise would be wrong
                     if uncertainty:
                         out_uncertainty = StdDevUncertainty(calculate_uncertainty(data, readout_noise, dn_unit))
-                _set_wcs_aux_obs_coord(wcs, observer)
+                if not use_gwcs:
+                    _set_wcs_aux_obs_coord(wcs, observer)
                 cube = SpectrogramCube(
                     data,
                     wcs=wcs,
@@ -398,7 +421,8 @@ def read_spectrograph_lvl2(
                     meta=meta,
                     mask=data_mask,
                 )
-                cube.extra_coords.add("time", 0, times, physical_types="time")
+                if not use_gwcs:
+                    cube.extra_coords.add("time", 0, times, physical_types="time")
                 data_dict[window_name].append(cube)
     window_data_pairs = [
         (window_name, SpectrogramCubeSequence(data_dict[window_name], common_axis=0, meta=hdulist[0].header))

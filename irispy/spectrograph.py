@@ -86,14 +86,12 @@ class SpectrogramCube(SpecCube):
         return f"{object.__repr__(self)}\n{self!s}"
 
     def __str__(self) -> str:
-        instance_start = None
-        instance_end = None
-        if self.global_coords and "time" in self.global_coords:
-            instance_start = self.global_coords["time"].min().isot
-            instance_end = self.global_coords["time"].max().isot
-        elif self.extra_coords and self.axis_world_coords("time", wcs=self.extra_coords):
-            instance_start = self.axis_world_coords("time", wcs=self.extra_coords)[0].min().isot
-            instance_end = self.axis_world_coords("time", wcs=self.extra_coords)[0].max().isot
+        try:
+            times = self.time
+        except ValueError:  # A derived spectrum can have no time coordinate.
+            instance_start = instance_end = None
+        else:
+            instance_start, instance_end = times.min().isot, times.max().isot
         return textwrap.dedent(
             f"""
             SpectrogramCube
@@ -113,6 +111,8 @@ class SpectrogramCube(SpecCube):
         The time of each exposure, an `~astropy.time.Time`; a single time for one
         exposure.
         """
+        if "Time (UTC)" in self.global_coords:
+            return self.global_coords["Time (UTC)"]
         # sunraster evaluates ndcube's gWCS of the extra coordinates for the times, about 1 ms a cube, and the
         # table of the "time" coordinate holds them; ndcube 2.4 has no public route to the table
         for _, coordinate in self.extra_coords._lookup_tables:
@@ -123,6 +123,20 @@ class SpectrogramCube(SpecCube):
             if coordinate.names == ["time"]:
                 return coordinate.table.copy()
         return super().time
+
+    @property
+    def _raster_binning(self):
+        return self.meta.get("raster binning") if isinstance(self.meta, SGMeta) else None
+
+    @property
+    def exposure_time(self):
+        """
+        The duration of each exposure, or a single duration for one exposure.
+        """
+        if self._raster_binning and self._raster_binning["step"] > 1:
+            msg = "Calibrate spectra before binning exposures. A bin has no single exposure duration."
+            raise ValueError(msg)
+        return super().exposure_time
 
     @property
     def _fits_wcs(self):
@@ -136,6 +150,8 @@ class SpectrogramCube(SpecCube):
         """
         Spectral dispersion per pixel along the wavelength axis.
         """
+        if self._raster_binning:
+            return self.meta["spectral dispersion"] * self._raster_binning["wavelength"]
         wcs = self._fits_wcs
         mask = np.array([ctype == "WAVE" for ctype in wcs.ctype])
         if not mask.any():
@@ -149,6 +165,8 @@ class SpectrogramCube(SpecCube):
         """
         Solid angle per spatial pixel (slit width x spatial pixel scale).
         """
+        if self._raster_binning:
+            return self.meta["slit pixel scale"] * self._raster_binning["slit row"] * SLIT_WIDTH
         wcs = self._fits_wcs
         mask = np.array(["HPLT" in ctype for ctype in wcs.ctype])
         if not mask.any():
@@ -165,14 +183,23 @@ class SpectrogramCube(SpecCube):
         if (
             binned is self
             or not isinstance(self.meta, SGMeta)
-            or not u.photon.is_equivalent(binned.unit)
             or native.pixel_n_dim != 3
             or "em.wl" not in native.world_axis_physical_types
         ):
             return binned
 
-        # FITS pixel scales retain earlier binning even after slicing away an axis.
-        wavelength, slit, exposure = binned._fits_wcs.cdelt != native.wcs.cdelt
+        if factors := binned._raster_binning:
+            # Accumulate by name so an integer slice between rebins cannot shift or lose a factor.
+            names = self.wcs.low_level_wcs.pixel_axis_names[::-1]
+            for name, factor in zip(names, np.array(self.shape) // binned.shape, strict=True):
+                factors[name] *= factor
+        if not u.photon.is_equivalent(binned.unit):
+            return binned
+        if factors:
+            wavelength, slit, exposure = (factors[name] != 1 for name in native.pixel_axis_names)
+        else:
+            # FITS pixel scales retain earlier binning even after slicing away an axis.
+            wavelength, slit, exposure = binned._fits_wcs.cdelt != native.wcs.cdelt
         if slit:
             key = "calibration solid angle"
             area = self.meta.get(key, self.solid_angle)

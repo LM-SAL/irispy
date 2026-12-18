@@ -11,8 +11,28 @@ from astropy.time import Time
 from sunpy.coordinates import Helioprojective
 
 from irispy.data.test import get_test_filepath
-from irispy.io.spectrograph import _nuv_t_obs_from_source_filenames, read_spectrograph_lvl2
+from irispy.io.spectrograph import _nuv_t_obs_from_source_filenames, _read_spectrograph_lvl2, read_spectrograph_lvl2
 from irispy.utils.constants import BAD_PIXEL_VALUE_SCALED, DN_UNIT, SATURATION_LIMIT
+
+
+@pytest.mark.parametrize("revert_v34", [False, True])
+def test_raster_gwcs_reader(v34_sg_file, revert_v34):
+    reference = read_spectrograph_lvl2(v34_sg_file, revert_v34=revert_v34, uncertainty=True)
+    raster = _read_spectrograph_lvl2(v34_sg_file, use_gwcs=True, revert_v34=revert_v34, uncertainty=True)
+    for window in ("C II 1336", "Mg II k 2796"):
+        cube, original = raster[window][0], reference[window][0]
+        np.testing.assert_array_equal(cube.data, original.data)
+        np.testing.assert_array_equal(cube.mask, original.mask)
+        np.testing.assert_array_equal(cube.uncertainty.array, original.uncertainty.array)
+        assert cube.extra_coords.is_empty
+        assert_quantity_allclose(cube.spectral_axis, original.spectral_axis)
+        assert_quantity_allclose((cube.time - original.time).to(u.s), 0 * u.s, atol=1 * u.ns)
+        assert cube[1:5][-1].time == cube.time[4]
+        start = cube.wcs.pixel_to_world(3, 8, 1)
+        end = cube.wcs.pixel_to_world(7, 15, 4)
+        cutout = cube.crop(start, end)
+        np.testing.assert_array_equal(cutout.data, original.data[1:5, 8:16, 3:8])
+        assert (cutout.time == cube.time[1:5]).all()
 
 
 @pytest.mark.parametrize("container", [list, np.array])

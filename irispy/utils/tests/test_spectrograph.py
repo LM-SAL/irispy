@@ -11,6 +11,7 @@ from astropy.tests.helper import assert_quantity_allclose
 from sunpy.time import parse_time
 
 from irispy.data.test import get_test_filepath
+from irispy.io.spectrograph import _read_spectrograph_lvl2
 from irispy.io.utils import read_files
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
@@ -120,9 +121,12 @@ def test_radiometric_calibration_with_a_data_gap(raster):
 
 
 @pytest.mark.parametrize("operation", [np.mean, np.sum])
-def test_radiometric_calibration_after_slit_binning(sns_sg_file, operation):
+@pytest.mark.parametrize("use_gwcs", [False, True])
+def test_radiometric_calibration_after_slit_binning(sns_sg_file, operation, use_gwcs):
     # The first exposure has bins with zero, one and two unmasked samples.
-    cube = read_files(sns_sg_file, spectral_windows="C II 1336", uncertainty=True)["C II 1336"][0]
+    cube = _read_spectrograph_lvl2(sns_sg_file, use_gwcs=use_gwcs, spectral_windows="C II 1336", uncertainty=True)[
+        "C II 1336"
+    ][0]
     binned = cube.rebin((1, 2, 1), operation=operation, propagate_uncertainties=True)
     assert_quantity_allclose(binned.solid_angle, 2 * cube.solid_angle)
     actual = radiometric_calibration(binned[0])
@@ -134,8 +138,9 @@ def test_radiometric_calibration_after_slit_binning(sns_sg_file, operation):
     np.testing.assert_allclose(actual.uncertainty.array[valid], expected.uncertainty.array[valid], rtol=1e-6)
 
 
-def test_calibrate_before_combining_slit_bins(sns_sg_file):
-    cube = read_files(sns_sg_file, spectral_windows="C II 1336")["C II 1336"][0][:4]
+@pytest.mark.parametrize("use_gwcs", [False, True])
+def test_calibrate_before_combining_slit_bins(sns_sg_file, use_gwcs):
+    cube = _read_spectrograph_lvl2(sns_sg_file, use_gwcs=use_gwcs, spectral_windows="C II 1336")["C II 1336"][0][:4]
     slit, wavelength = (1, 2, 1), (1, 1, 2)
     for binned in (
         cube.rebin((2, 2, 1)),
@@ -145,6 +150,16 @@ def test_calibrate_before_combining_slit_bins(sns_sg_file):
     ):
         with pytest.raises(ValueError, match="Calibrate spectra before binning"):
             radiometric_calibration(binned)
+
+
+def test_calibrate_before_binning_raster_exposures(sns_sg_file):
+    raster = _read_spectrograph_lvl2(sns_sg_file, use_gwcs=True, spectral_windows="C II 1336")
+    cube = raster["C II 1336"][0][:4, :4]
+    binned = cube.rebin((4, 1, 1))
+    # After dropping the step axis the four original durations broadcast onto the four slit rows.
+    with pytest.raises(ValueError, match="Calibrate spectra before binning exposures"):
+        radiometric_calibration(binned[0])
+    assert radiometric_calibration(cube).rebin((4, 1, 1)).shape == binned.shape
 
 
 def test_radiometric_calibration_single_sliced_raster_cube(sns_sg_file):
