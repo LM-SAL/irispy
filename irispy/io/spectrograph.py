@@ -272,7 +272,9 @@ def _stack_raster_window(records, observer):
             ]
         )
         meta.add("saturated", saturated, axes=(0, 1, 2, 3), overwrite=True)
-    meta["slit geometry"] = geometry
+    # Keep each exposure and detector row aligned through slicing and wavelength rebinning.
+    meta.add("slit geometry", np.rec.fromarrays(geometry, names="x,y,dx,dy"), axes=(0, 1), overwrite=True)
+    meta.add("slit row", np.arange(header["NAXIS2"]), axes=2)
     meta["slit reference pixel"] = header["CRPIX2"]
     meta["raster binning"] = dict.fromkeys(wcs.pixel_axis_names, 1)
 

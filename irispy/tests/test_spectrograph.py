@@ -143,6 +143,12 @@ def test_raster_crop_between_slits(raster_sg_files):
     with pytest.raises(ValueError, match="No exposure"):
         cube.crop(start, end)
     end = [None, *cube.wcs.pixel_to_world(0, 26, 3.55)[1:]]
+    sky = ([None, start[1], None], [None, end[1], None])
+    np.testing.assert_array_equal(cube.crop(*sky).data, cube.data[3, 23:27])
+    binned = cube[1:7, 20:32, 1:].rebin((1, 1, 2))
+    np.testing.assert_array_equal(binned.crop(*sky).data, binned.data[2, 3:7])
+    with pytest.raises(ValueError, match="before rebinning"):
+        binned.rebin((1, 2, 1)).crop(*sky)
     cutout = cube.crop(start, end)
     np.testing.assert_array_equal(cutout.data, cube.data[2:5, 23:27])
     np.testing.assert_array_equal(cutout.mask, cube.mask[2:5, 23:27])
