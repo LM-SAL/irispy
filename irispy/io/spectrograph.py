@@ -237,17 +237,19 @@ def _stack_raster_window(records, observer):
         # A single file needs only a view, which also preserves memory mapping.
         return arrays[0][None] if len(arrays) == 1 else np.stack(arrays)
 
-    data, masks, errors, metas, times, headers, units = zip(*records, strict=True)
+    data, masks, errors, metas, times, headers, units, filenames = zip(*records, strict=True)
     first = metas[0]
     grid = ("NAXIS1", "NAXIS2", "NAXIS3", "CRPIX1", "CRVAL1", "CUNIT1", "CDELT1", "CDELT2")
     # Files without pointing have a placeholder slit reference pixel.
-    observed = [h for h, m in zip(headers, metas, strict=True) if m.fits_header["DATE_OBS"]]
-    header = observed[0] if observed else headers[0]
-    if any(h[key] != header[key] for h in headers for key in grid) or any(
-        h["CRPIX2"] != header["CRPIX2"] for h in observed
-    ):
-        msg = f"Rasters have different shapes or detector grids for {first.spectral_window}."
-        raise ValueError(msg)
+    header = next((h for h, m in zip(headers, metas, strict=True) if m.fits_header["DATE_OBS"]), headers[0])
+    for current, meta, filename in zip(headers, metas, filenames, strict=True):
+        for key in (*grid, "CRPIX2") if meta.fits_header["DATE_OBS"] else grid:
+            if current[key] != header[key]:
+                msg = (
+                    f"{filename}, window {first.spectral_window}: {key} is {current[key]}, "
+                    f"expected {header[key]}. Read rasters with different detector grids separately."
+                )
+                raise ValueError(msg)
     geometry = tuple(np.stack(component) for component in zip(*(m["slit geometry"] for m in metas), strict=True))
     wcs = _create_raster_gwcs(header, geometry, np.stack(times), observer)
     meta = SGMeta(dict(first), first.spectral_window, data_shape=wcs.array_shape)
@@ -367,15 +369,14 @@ def _read_spectrograph_lvl2(
                 base_time = Time(hdulist[0].header["DATE_OBS"] or aux_times[0])
                 observer = get_body_heliographic_stonyhurst("Earth", base_time)
                 start = hdulist[0].header.get("STARTOBS")
-            elif use_gwcs and (
-                hdulist[0].header["STARTOBS"] != start
-                or any(
-                    hdulist[0].header[f"TDESC{idx}"] != name
-                    for idx, name in zip(window_fits_indices, spectral_windows_req, strict=True)
-                )
-            ):
-                msg = "Raster files must be from the same observation and have matching spectral windows."
-                raise ValueError(msg)
+            elif use_gwcs:
+                if (actual := hdulist[0].header["STARTOBS"]) != start:
+                    msg = f"{given}: STARTOBS is {actual}, expected {start}. Read each observation separately."
+                    raise ValueError(msg)
+                for idx, name in zip(window_fits_indices, spectral_windows_req, strict=True):
+                    if (actual := hdulist[0].header.get(f"TDESC{idx}")) != name:
+                        msg = f"{given}: spectral window {idx} is {actual!r}, expected {name!r}."
+                        raise ValueError(msg)
             # Extract axis-aligned metadata.
             fov_center = SkyCoord(
                 *_exposure_pointing(hdulist[-2].data, hdulist[-2].header),
@@ -477,7 +478,9 @@ def _read_spectrograph_lvl2(
                     if uncertainty:
                         out_uncertainty = StdDevUncertainty(calculate_uncertainty(data, readout_noise, dn_unit))
                 if use_gwcs:
-                    data_dict[window_name].append((data, data_mask, out_uncertainty, meta, times, header, dn_unit))
+                    data_dict[window_name].append(
+                        (data, data_mask, out_uncertainty, meta, times, header, dn_unit, given)
+                    )
                     continue
                 _set_wcs_aux_obs_coord(wcs, observer)
                 cube = SpectrogramCube(

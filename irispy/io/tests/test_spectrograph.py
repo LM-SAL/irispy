@@ -85,6 +85,18 @@ def test_saved_raster_cube_times(raster_sg_files, tmp_path, count):
             np.testing.assert_allclose(actual, expected, atol=1e-9)
 
 
+def test_raster_grid_mismatch(raster_sg_file):
+    # Two cutouts of the same observation retain different numbers of slit rows.
+    other = get_test_filepath("data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r00067_test.fits")
+    with pytest.raises(ValueError, match=r"r00067_test.fits.*Si IV 1403.*NAXIS2.*110.*109"):
+        _read_spectrograph_lvl2([raster_sg_file, other], use_gwcs=True, spectral_windows="Si IV 1403")
+
+
+def test_raster_observation_mismatch(raster_sg_file, sns_sg_file):
+    with pytest.raises(ValueError, match=r"\.fits.*STARTOBS.*expected"):
+        _read_spectrograph_lvl2([raster_sg_file, sns_sg_file], use_gwcs=True)
+
+
 def test_raster_cube_starts_with_missing_pointing():
     files = [
         get_test_filepath(f"data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r000{n}_test.fits")
