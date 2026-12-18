@@ -10,6 +10,7 @@ import pytest
 import astropy.units as u
 from astropy.io import fits
 from astropy.tests.helper import assert_quantity_allclose
+from astropy.time import Time
 from astropy.wcs import WCS
 
 from ndcube import NDCubeSequence
@@ -51,6 +52,68 @@ def test_spectrogram_cube_slice_preserves_coordinates(sns_sg_file):
     assert "time" in tuple(sliced_sequence.extra_coords.keys())
 
 
+def test_time_between_rasters(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    wave, sky, _ = cube.wcs.pixel_to_world(4, 23, 7, 0)
+    # The last midpoint is 14:10:48.560. The shutter closes at 52.559 and reopens at 53.960.
+    exposed, closed, reopened = Time(["2014-03-29T14:10:51", "2014-03-29T14:10:53", "2014-03-29T14:10:55"])
+    for time in (exposed, closed, reopened):
+        wavelength, *position = cube.wcs.world_to_pixel(wave, sky, time)
+        np.testing.assert_allclose(wavelength, 4)
+        assert np.isnan(position).all()
+
+    def point(t):
+        return [None, None, t]
+
+    with pytest.raises(ValueError, match="No exposure"):
+        cube.crop(point(closed), point(closed + 0.5 * u.s))
+    first = cube.crop(point(closed), point(exposed))
+    np.testing.assert_array_equal(first.data, cube.data[0, 7])
+    assert first.time == cube.time[0, 7]
+    second = cube.crop(point(closed), point(reopened), keepdims=True)
+    np.testing.assert_array_equal(second.data, cube.data[1:2, :1])
+    # The rectangle between successive scans spans both ends of the step axis.
+    both = cube.crop(point(exposed), point(reopened))
+    np.testing.assert_array_equal(both.data, cube.data[:2])
+    np.testing.assert_array_equal(both.mask, cube.mask[:2])
+
+
+def test_time_crop_at_fixed_step(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    series = cube[1:, 3, 20:30, 2:12]
+    lower, upper = series.time[1] - [3, 2] * u.s
+    w0, w1 = series.spectral_axis[[1, 4]]
+    cutout = series.crop([w0, None, lower], [w1, None, upper])
+    expected = cube.data[2, 3, 20:30, 3:7]
+    np.testing.assert_array_equal(cutout.data, expected)
+    epoch = cube[0].meta.date_reference
+    values = [[w.to(u.AA), None, None, (t - epoch).to(u.min)] for w, t in ((w1, upper), (w0, lower))]
+    np.testing.assert_array_equal(series.crop_by_values(*values).data, expected)
+    with pytest.raises(ValueError, match="No exposure"):
+        series.crop([None, None, cube.time[2, 4]], [None, None, cube.time[2, 5]])
+
+
+def test_slit_coverage_during_an_exposure(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    start, end = cube.wcs.pixel_to_world(3, 23, 7, 0), cube.wcs.pixel_to_world(6, 26, 7, 0)
+    start[-1] += 2 * u.s
+    end[-1] += 3 * u.s
+    for sub in (cube, cube[0], cube[:, 7], cube[:2, 5:, 20:30, 1:8]):
+        np.testing.assert_array_equal(sub.crop(start, end).data, cube.data[0, 7, 23:27, 3:7])
+    # The next scan's first exposure sees the other end of the field.
+    start[-1] = end[-1] = cube.time[1, 0]
+    with pytest.raises(ValueError, match="No exposure"):
+        cube.crop(start, end)
+
+
+def test_time_crop_at_shutter_edges(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Mg II k 2796")["Mg II k 2796"]
+    for edge in (cube.time - cube.exposure_time / 2, cube.time + cube.exposure_time / 2):
+        for index in np.ndindex(edge.shape):
+            cutout = cube.crop([None, None, edge[index]])
+            assert cutout.time == cube.time[index]
+
+
 def test_raster_crop_independent_sky_and_time_bounds(raster_sg_file):
     cube = _read_spectrograph_lvl2(raster_sg_file, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"][0]
     start = cube.wcs.pixel_to_world(3, 23, 2)
@@ -71,8 +134,9 @@ def test_raster_crop_independent_sky_and_time_bounds(raster_sg_file):
         cube[4:].crop(start, end)
 
 
-def test_raster_crop_between_slits(raster_sg_file):
-    cube = _read_spectrograph_lvl2(raster_sg_file, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"][0]
+def test_raster_crop_between_slits(raster_sg_files):
+    stack = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"]
+    cube = stack[0]
     start = [None, *cube.wcs.pixel_to_world(0, 23, 2.45)[1:]]
     end = [None, *cube.wcs.pixel_to_world(0, 26, 2.55)[1:]]
     with pytest.raises(ValueError, match="No exposure"):
@@ -81,6 +145,7 @@ def test_raster_crop_between_slits(raster_sg_file):
     cutout = cube.crop(start, end)
     np.testing.assert_array_equal(cutout.data, cube.data[2:5, 23:27])
     np.testing.assert_array_equal(cutout.mask, cube.mask[2:5, 23:27])
+    np.testing.assert_array_equal(stack.crop(start, end).data, cutout.data)
 
 
 def test_raster_crop_missing_pointing_at_both_times():

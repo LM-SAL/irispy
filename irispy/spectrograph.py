@@ -5,7 +5,7 @@ from functools import wraps
 import numpy as np
 
 import astropy.units as u
-from astropy.coordinates import SkyCoord, SpectralCoord
+from astropy.coordinates import SkyCoord
 from astropy.wcs import WCS
 from astropy.wcs.wcsapi import high_level_objects_to_values
 
@@ -136,30 +136,34 @@ class SpectrogramCube(SpecCube):
     def _is_raster_box(self, points, wcs, ncoords):
         return (
             self._raster_binning
-            and tuple(self.wcs.low_level_wcs.pixel_axis_names) == ("wavelength", "slit row", "step")
             and (wcs is None or wcs is self.wcs)
-            and len(points) == 2
-            and all(
-                isinstance(p, (tuple, list)) and len(p) == ncoords and all(c is not None for c in p[1:]) for p in points
-            )
+            and "time" in self.wcs.world_axis_physical_types
+            and len(points) in (1, 2)
+            and all(isinstance(p, (tuple, list)) and len(p) == ncoords and p[-1] is not None for p in points)
         )
 
     @override
     def _get_crop_item(self, *points, wcs=None, keepdims=False):
-        if not self._is_raster_box(points, wcs, 3):
+        if not self._is_raster_box(points, wcs, self.wcs.world_n_dim - 1):
             return super()._get_crop_item(*points, wcs=wcs, keepdims=keepdims)
+        # Astropy converts a complete coordinate. Restore the unconstrained axes afterwards.
+        reference = self.wcs.pixel_to_world(*([0] * self.data.ndim))
         values = []
-        for wave, sky, time in points:
-            spectral = wave if wave is not None else SpectralCoord(0 * u.nm)
-            w, x, y, t = high_level_objects_to_values(spectral, sky, time, low_level_wcs=self.wcs.low_level_wcs)
-            values.append((None if wave is None else w, x, y, t))
+        for point in points:
+            full = [ref if v is None else v for v, ref in zip(point, reference, strict=True)]
+            converted = high_level_objects_to_values(*full, low_level_wcs=self.wcs.low_level_wcs)
+            if point[-2] is None:
+                converted[-3:-1] = [None, None]
+            if len(point) == 3 and point[0] is None:
+                converted[0] = None
+            values.append(converted)
         return self._raster_crop(values, keepdims)
 
     @override
     def _get_crop_by_values_item(self, *points, units=None, wcs=None, keepdims=False):
-        if not self._is_raster_box(points, wcs, 4):
+        if not self._is_raster_box(points, wcs, self.wcs.world_n_dim):
             return super()._get_crop_by_values_item(*points, units=units, wcs=wcs, keepdims=keepdims)
-        units = (None,) * 4 if units is None else units
+        units = (None,) * self.wcs.world_n_dim if units is None else units
         values = [
             [
                 None if v is None else u.Quantity(v, unit).to_value(target)
@@ -169,45 +173,87 @@ class SpectrogramCube(SpecCube):
         ]
         return self._raster_crop(values, keepdims)
 
+    def _exposure_overlap(self, start, stop):
+        """
+        Select open shutters overlapping the interval in WCS seconds.
+        """
+        lower, upper = sorted((start, stop))
+        epoch = _root_wcs(self).output_frame.frames[-1].reference_frame
+        middle, half = self.time, self.exposure_time / 2
+        # Form the edges in Time before converting to WCS seconds, as for the crop points.
+        opened = (middle - half - epoch).to_value(u.s)
+        closed = (middle + half - epoch).to_value(u.s)
+        return (half > 0 * u.s) & (closed >= lower) & (opened <= upper)
+
     def _raster_crop(self, points, keepdims):
-        # A box describes an interval and a sky region. Its corners need not be on the slit at those times.
-        pixels = []
-        for wave, x, y, t in points:
-            w, row, step = self.wcs.low_level_wcs.world_to_pixel_values(0 if wave is None else wave, x, y, t)
-            pixels.append([None if wave is None else w, row, step])
-        need_rows = not np.isfinite([p[1] for p in pixels]).all()
-        if need_rows:
-            pixels[0][1] = pixels[1][1] = None
-        # Let ndcube round and clip the already transformed pixel coordinates.
-        identity = WCS(naxis=3)
-        identity.wcs.crpix = [1, 1, 1]
-
-        def bounds(keepdims):
-            return get_crop_item_from_points(
-                pixels, identity, crop_by_values=True, keepdims=keepdims, original_shape=self.shape
-            )
-
-        item = bounds(keepdims or need_rows)
-        (_, x0, y0, _), (_, x1, y1, _) = points
-        corners = SkyCoord([x0, x1, x1, x0], [y0, y0, y1, y1], unit=u.arcsec, frame=_celestial_frame_from_cube(self))
-        covered = self._slit_coverage(corners, steps=item[0])[:, item[1]]
-        if not covered.any():
-            msg = "No exposure covers the requested sky region in this time interval."
+        low = self.wcs.low_level_wcs
+        names = low.pixel_axis_names
+        points = (points[0], points[-1])
+        selected = self._exposure_overlap(points[0][-1], points[1][-1])
+        if not selected.any():
+            msg = "No exposure overlaps the requested time interval."
             raise ValueError(msg)
-        if need_rows:
+        sky = any(x is not None for p in points for x in p[-3:-1])
+        pixels = []
+        for point in points:
+            pixel = [None] * self.data.ndim
+            spectral = len(point) == 4 and point[0] is not None
+            if sky or spectral:
+                pixel = list(low.world_to_pixel_values(*(0 if v is None else v for v in point)))
+                if "wavelength" in names and not spectral:
+                    pixel[0] = None
+                if "slit row" in names and not sky:
+                    pixel[names.index("slit row")] = None
+            pixels.append(pixel)
+
+        # A rectangular slice spanning a scan boundary can include both ends of the step axis.
+        for axis, indices in enumerate(np.nonzero(selected), start=1):
+            first, last = indices.min(), indices.max()
+            if sky and names[-axis] == "step":
+                # Keep ndcube's larger spatial cutout for fractional step bounds.
+                for pixel in pixels:
+                    first, last = np.fmin(first, pixel[-axis]), np.fmax(last, pixel[-axis])
+            pixels[0][-axis], pixels[1][-axis] = first, last
+
+        if sky:
+            (x0, y0), (x1, y1) = (p[-3:-1] for p in points)
+            if any(v is None for v in (x0, y0, x1, y1)):
+                msg = "Give both sky coordinates at each corner or leave the sky unconstrained."
+                raise ValueError(msg)
+            corners = SkyCoord(
+                [x0, x1, x1, x0], [y0, y0, y1, y1], unit=u.arcsec, frame=_celestial_frame_from_cube(self)
+            )
+            covered = self._slit_coverage(corners, steps=selected)
             rows = np.flatnonzero(covered.any(axis=0))
-            pixels[0][1], pixels[1][1] = rows[0], rows[-1]
-            return bounds(keepdims)
-        return item
+            if not rows.size:
+                msg = "No exposure covers the requested sky region in this time interval."
+                raise ValueError(msg)
+            if "slit row" in names:
+                axis = names.index("slit row")
+                if not np.isfinite([p[axis] for p in pixels]).all():
+                    pixels[0][axis], pixels[1][axis] = rows[0], rows[-1]
+
+        # Let ndcube round and clip the already transformed pixel coordinates.
+        identity = WCS(naxis=self.data.ndim)
+        identity.wcs.crpix = [1] * self.data.ndim
+        return get_crop_item_from_points(
+            pixels, identity, crop_by_values=True, keepdims=keepdims, original_shape=self.shape
+        )
 
     def _slit_coverage(self, corners, *, steps=slice(None)):
         if any(factor != 1 for factor in self._raster_binning.values()):
             msg = "Crop the sky region before rebinning a raster."
             raise ValueError(msg)
-        _, (*scan, rows, _) = _root_and_item(self)
-        header = {"NAXIS2": self.shape[1], "CRPIX2": self.meta["slit reference pixel"] - (rows.start or 0)}
-        geometry = tuple(np.atleast_1d(values[tuple(scan)][steps]) for values in self.meta["slit geometry"])
-        return _slit_coverage(header, geometry, np.atleast_1d(self.exposure_time[steps]), corners)
+        root, (*scan, rows, _) = _root_and_item(self)
+        if isinstance(rows, slice):
+            rows = range(root.array_shape[-2])[rows]
+            first, count = rows.start, len(rows)
+        else:
+            first, count = rows, 1
+        header = {"NAXIS2": count, "CRPIX2": self.meta["slit reference pixel"] - first}
+        geometry = tuple(values[tuple(scan)][steps].ravel() for values in self.meta["slit geometry"])
+        duration = self.exposure_time[steps]
+        return _slit_coverage(header, geometry, duration.ravel(), corners).reshape(*duration.shape, count)
 
     @property
     def exposure_time(self):
