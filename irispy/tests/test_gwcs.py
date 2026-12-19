@@ -11,7 +11,7 @@ from astropy.wcs import WCS
 from ndcube import NDCube
 from sunpy.coordinates import Helioprojective
 
-from irispy._gwcs import _create_raster_gwcs, _slit_coverage, _table_lookup
+from irispy._gwcs import _create_raster_gwcs, _slit_coverage, _table_lookup, _time_to_raster
 from irispy.data.test import get_test_filepath
 from irispy.io.spectrograph import _slit_geometry, read_spectrograph_lvl2
 
@@ -27,6 +27,19 @@ def test_table_lookup_reaches_the_outer_pixel_edges_and_no_further():
     assert np.isnan(_table_lookup(values)(beyond)).all()
     # A held table is for world to pixel, where a NaN pixel breaks a crop
     assert_quantity_allclose(_table_lookup(values, hold=True)(beyond), [5, 50] * u.s)
+
+
+def test_fractional_step_in_fourth_raster():
+    # Mg II k steps 2 and 3 in sample.RASTER_TAR, in seconds from the first DATE_OBS.
+    times = [[3.71, 5.31], [31.62, 33.21], [59.53, 61.15], [87.46, 89.09]] * u.s
+    inverse = _time_to_raster(times)
+    step, raster = inverse([87.46, 87.949, 89.09] * u.s)
+    assert_quantity_allclose(step, [0, 0.3, 1] * u.pix)
+    assert_quantity_allclose(raster, [3, 3, 3] * u.pix)
+    # Even the closest representable times inside the gap have no pixel.
+    gap = np.nextafter([61.15, 87.46], [87.46, 61.15]) * u.s
+    for axis in inverse(gap):
+        assert np.isnan(axis).all()
 
 
 def _raster_inputs(filename, extension=1):

@@ -155,13 +155,16 @@ def _time_to_raster(seconds):
         msg = "Detector times must uniquely identify exposures in non-overlapping rasters."
         raise ValueError(msg)
 
-    def lookup(indices, method="linear"):
-        return m.Tabular1D(times, indices * u.pix, method=method, bounds_error=False, fill_value=np.nan)
+    def lookup(values, method="nearest"):
+        return m.Tabular1D(times, values, method=method, bounds_error=False, fill_value=np.nan)
 
-    # A fractional raster would interpolate across the slit returning to the start of a scan.
-    scan = lookup(raster, "nearest")
-    within = (lookup(raster) - scan) | _within([0] * u.pix)
-    return m.Mapping((0, 0)) | (lookup(step) + within) & (scan + within)
+    # Test the nearest scan's time bounds because even a constant raster index can round off during interpolation.
+    first = lookup(seconds.min(axis=1)[raster])
+    last = lookup(seconds.max(axis=1)[raster])
+    after_start = (m.Identity(1) - first) | _within([0, np.inf] * u.s)
+    before_end = (last - m.Identity(1)) | _within([0, np.inf] * u.s)
+    within = after_start + before_end
+    return m.Mapping((0, 0)) | (lookup(step * u.pix, "linear") + within) & (lookup(raster * u.pix) + within)
 
 
 def _create_sji_gwcs(pc_table, crval_table, crpix, cdelt, t_obs):
