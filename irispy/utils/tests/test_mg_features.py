@@ -104,6 +104,15 @@ def test_output(raster):
     assert set(features.aligned_axes.values()) == {(0, 1)}
 
 
+def test_fixed_step_across_rasters(raster_sg_files):
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Mg II k 2796")["Mg II k 2796"]
+    series = calculate_mg_features(cube[:, 3], lines=("k",))["k3_velocity"]
+    assert (series.time == cube.time[:, 3]).all()
+    for i in range(cube.shape[0]):
+        scan = calculate_mg_features(cube[i], lines=("k",))["k3_velocity"]
+        np.testing.assert_array_equal(series.data[i], scan.data[3])
+
+
 @pytest.fixture(scope="module")
 def both_lines(raster):
     # The two windows put back at their place in the file's Mg II window, with zeros between them.
@@ -228,12 +237,13 @@ def test_rejects_unscaled_data():
 
 
 def test_rejects_other_input(raster):
+    cube = raster["Mg II k 2796"]
     with pytest.raises(ValueError, match="step, slit, wavelength"):
-        calculate_mg_features(raster["Mg II k 2796"])
-    with pytest.raises(ValueError, match="slice it with ranges"):
-        calculate_mg_features(raster["Mg II k 2796"][0][:, 300])
-    cube = raster["Mg II k 2796"][0]
-    reversed_cube = make_test_spectrogram_cube(cube.data[..., ::-1], cube.spectral_axis[::-1], unit=cube.unit)
+        calculate_mg_features(cube)
+    for row in (cube[:, :, 450], cube[0, :, 450]):
+        with pytest.raises(ValueError, match="slit axis"):
+            calculate_mg_features(row, lines=("k",))
+    reversed_cube = make_test_spectrogram_cube(cube[0].data[..., ::-1], cube.spectral_axis[::-1], unit=cube.unit)
     with pytest.raises(ValueError, match="wavelengths must increase"):
         calculate_mg_features(reversed_cube, lines=("k",))
 
