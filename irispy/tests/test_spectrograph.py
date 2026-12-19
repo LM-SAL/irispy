@@ -21,6 +21,7 @@ from irispy.io.utils import read_files
 from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube
 from irispy.utils.constants import SLIT_WIDTH
+from irispy.utils.spectrograph import mask_raster_region
 from irispy.visualization import _registered_colormap
 
 
@@ -126,6 +127,37 @@ def test_time_crop_at_shutter_edges(raster_sg_files):
         for index in np.ndindex(edge.shape):
             cutout = cube.crop([None, None, edge[index]])
             assert cutout.time == cube.time[index]
+
+
+def _delayed_raster(raster_sg_files, hours):
+    # Move the second FUV scan later in the observation, in memory only.
+    with fits.open(raster_sg_files[1], memmap=False) as later:
+        aux = later[-2]
+        aux.data[:, aux.header["TIME"]] += hours * 3600
+        return read_spectrograph_lvl2([raster_sg_files[0], later], spectral_windows="Si IV 1403")["Si IV 1403"]
+
+
+@pytest.mark.parametrize("hours", [11, 13])
+def test_midpoints_after_long_delay(raster_sg_files, hours):
+    cube = _delayed_raster(raster_sg_files, hours)
+    detector = cube.meta["auxiliary times"] + cube.exposure_time / 2
+    steps = np.arange(cube.shape[1])
+    wave, sky, time = cube.wcs.pixel_to_world(4, 23, steps, 1)
+    for midpoints in (detector[1], time):
+        _, row, step, raster = cube.wcs.world_to_pixel(wave, sky, midpoints)
+        np.testing.assert_allclose(row, 23)
+        np.testing.assert_array_equal(step, steps)
+        np.testing.assert_array_equal(raster, 1)
+
+
+def test_shutter_edge_after_half_a_day(raster_sg_files):
+    # Beyond 12 hours Astropy splits the elapsed time into a day and a fraction.
+    cube = _delayed_raster(raster_sg_files, 13)
+    sky = cube.wcs.pixel_to_world(4, 23, 3, 1)[1]
+    opened = cube.time[1, 3] - cube.exposure_time[1, 3] / 2
+    assert cube.crop([None, None, opened]).time == cube.time[1, 3]
+    region = mask_raster_region(cube, sky, sky, time_range=(opened, opened))
+    assert not region.mask[1, 3, 23, 4]
 
 
 def test_raster_crop_independent_sky_and_time_bounds(raster_sg_file):

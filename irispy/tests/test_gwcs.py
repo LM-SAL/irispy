@@ -6,10 +6,11 @@ import astropy.units as u
 from astropy.coordinates import SkyCoord
 from astropy.io import fits
 from astropy.tests.helper import assert_quantity_allclose
+from astropy.time import Time
 from astropy.wcs import WCS
 
 from ndcube import NDCube
-from sunpy.coordinates import Helioprojective
+from sunpy.coordinates import Helioprojective, get_body_heliographic_stonyhurst
 
 from irispy._gwcs import _create_raster_gwcs, _slit_coverage, _table_lookup, _time_to_raster
 from irispy.data.test import get_test_filepath
@@ -32,7 +33,7 @@ def test_table_lookup_reaches_the_outer_pixel_edges_and_no_further():
 def test_fractional_step_in_fourth_raster():
     # Mg II k steps 2 and 3 in sample.RASTER_TAR, in seconds from the first DATE_OBS.
     times = [[3.71, 5.31], [31.62, 33.21], [59.53, 61.15], [87.46, 89.09]] * u.s
-    inverse = _time_to_raster(times)
+    inverse = _time_to_raster(times, Time("2021-10-01T06:09:25"))
     step, raster = inverse([87.46, 87.949, 89.09] * u.s)
     assert_quantity_allclose(step, [0, 0.3, 1] * u.pix)
     assert_quantity_allclose(raster, [3, 3, 3] * u.pix)
@@ -56,6 +57,29 @@ def _raster_window(filename, extension=1):
     cube, header, geometry = _raster_inputs(filename, extension)
     wcs = _create_raster_gwcs(header, geometry, cube.time, cube.meta["exposure FOV center"].observer)
     return cube, wcs
+
+
+def test_saved_midpoint_roundoff_does_not_extend_a_scan(raster_sg_file, tmp_path):
+    # At 233 and 322 seconds on this leap-second day, UTC roundoff spans many floats.
+    scan, header, geometry = _raster_inputs(raster_sg_file)
+    start = Time("2015-06-30T10:01:56")
+    observer = get_body_heliographic_stonyhurst("earth", start)
+    times = start + (233 + 89 * np.arange(scan.shape[0]))[None, :] * u.s
+    wcs = _create_raster_gwcs(header, [v[None, :] for v in geometry], times, observer)
+    path = tmp_path / "raster.asdf"
+    asdf.AsdfFile({"wcs": wcs}).write_to(path)
+    with asdf.open(path) as saved:
+        restored = saved["wcs"]
+        point = restored.pixel_to_world_values(4, 23, [0, 1], 0)
+        detector = point[-1]
+        returned = (restored.pixel_to_world(4, 23, [0, 1], 0)[-1] - start).sec
+        between = np.nextafter(returned, detector)
+        assert np.all((returned < between) & (between < detector))
+        world = (*point[:-1], np.stack([detector, returned, between]))
+        step, raster = restored.world_to_pixel_values(*world)[-2:]
+        np.testing.assert_array_equal(step[:2], [[0, 1], [0, 1]])
+        # The intermediate value is outside the scan at step zero and inside it at step one.
+        np.testing.assert_array_equal(raster, [[0, 0], [0, 0], [np.nan, 0]])
 
 
 def test_raster_gwcs_sit_and_stare(sns_sg_file):

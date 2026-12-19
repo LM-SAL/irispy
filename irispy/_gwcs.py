@@ -143,7 +143,7 @@ def _time_models(t_obs):
     return temporal, to_frame
 
 
-def _time_to_raster(seconds):
+def _time_to_raster(seconds, start):
     """
     Return the step and raster of a detector time within a scan's measured midpoints.
     """
@@ -164,7 +164,22 @@ def _time_to_raster(seconds):
     after_start = (m.Identity(1) - first) | _within([0, np.inf] * u.s)
     before_end = (last - m.Identity(1)) | _within([0, np.inf] * u.s)
     within = after_start + before_end
-    return m.Mapping((0, 0)) | (lookup(step * u.pix, "linear") + within) & (lookup(raster * u.pix) + within)
+    inverse = m.Mapping((0, 0)) | (lookup(step * u.pix, "linear") + within) & (lookup(raster * u.pix) + within)
+
+    # A midpoint converted to Time and back by TemporalFrame can move by a few picoseconds.
+    returned = (start + times - start).sec
+    changed = returned != times.value
+    if not changed.any():
+        return inverse
+    # Put zero correction at the adjacent floats so only the exact returned value moves.
+    other = returned[changed]
+    points = np.column_stack((np.nextafter(other, -np.inf), other, np.nextafter(other, np.inf)))
+    offsets = np.zeros_like(points)
+    offsets[:, 1] = times.value[changed] - other
+    correction = m.Tabular1D(
+        points.ravel() * u.s, offsets.ravel() * u.s, method="nearest", bounds_error=False, fill_value=0
+    )
+    return (m.Identity(1) + correction) | inverse
 
 
 def _create_sji_gwcs(pc_table, crval_table, crpix, cdelt, t_obs):
@@ -401,8 +416,9 @@ def _create_raster_gwcs(header, slit_geometry, t_obs, observer):
     if n == 1:
         temporal, to_step = _time_models(t_obs)
     else:
-        seconds = (t_obs - start).to(u.s)
-        temporal, to_step = _table_lookup(seconds.T), _time_to_raster(seconds)
+        # Match TemporalFrame's TimeDelta.sec, which converts the two parts of the date separately.
+        seconds = (t_obs - start).sec * u.s
+        temporal, to_step = _table_lookup(seconds.T), _time_to_raster(seconds, start)
     missing = np.isnan(x) | np.isnan(y)
     # A NaN in a linear table also spoils the preceding valid center. Mask the step
     # separately wherever either endpoint of the interpolation is missing.
