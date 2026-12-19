@@ -233,9 +233,9 @@ class SpectrogramCube(SpecCube):
         lower, upper = sorted((start, stop))
         epoch = _root_wcs(self).output_frame.frames[-1].reference_frame
         middle, half = self.time, self.exposure_time / 2
-        # Form the edges in Time before converting to WCS seconds, as for the crop points.
-        opened = (middle - half - epoch).to_value(u.s)
-        closed = (middle + half - epoch).to_value(u.s)
+        # Match the TimeDelta.sec conversion used by gWCS, including at shutter edges.
+        opened = (middle - half - epoch).sec
+        closed = (middle + half - epoch).sec
         starts_in_time = opened <= upper
         ends_in_time = closed >= lower
         if self.meta.detector_band == "FUV":
