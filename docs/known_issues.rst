@@ -27,6 +27,10 @@ At a fractional scan index, ``cube.wcs.pixel_to_world_values`` returns the wavel
 For pixel corners, select a scan first, for example ``cube[0].axis_world_coords(pixel_corners=True)``.
 
 The WCS interpolates between steps within a scan, even across gaps between slits.
+For a fixed step such as ``series = cube[:, 3]``, ``series.wcs.world_to_pixel`` accepts the detector midpoint or the same midpoint returned by the WCS.
+Use ``series.time`` directly to avoid rounding. At any other time the wavelength pixel is preserved and the slit row and raster are ``NaN``.
+For ``cube[0]``, times between the first and last midpoints of that scan still give fractional steps.
+Time intervals in crops and masks use the full exposure duration.
 Use `~irispy.utils.spectrograph.mask_raster_region` to keep only spectra that overlap a sky region.
 
 Read files from different observations or with different detector grids separately.
