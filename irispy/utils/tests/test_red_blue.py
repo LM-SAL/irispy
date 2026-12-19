@@ -268,6 +268,15 @@ def test_raster_gwcs_red_blue_profile_times(sns_sg_file):
             assert_quantity_allclose((product.time - spectra.time).to(u.s), 0 * u.s, atol=1 * u.ns)
 
 
+def test_red_blue_profile_times_follow_raster_and_step(raster_sg_files):
+    cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:23]
+    result = calculate_red_blue_asymmetry(cube, velocity_range=(10, 30) * u.km / u.s)
+    for item in (np.s_[:, 3], np.s_[1, 3], np.s_[1:, 2:5]):
+        profile = result[item]["interpolated_profile"]
+        np.testing.assert_array_equal(profile.time, cube.time[item])
+        assert_quantity_allclose(profile.exposure_time, cube.exposure_time[item])
+
+
 def test_calculate_red_blue_asymmetry_can_skip_profile_outputs():
     velocity = np.arange(-200, 201, 10) * u.km / u.s
     wavelengths = _wavelengths_from_velocity(velocity)
