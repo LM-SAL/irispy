@@ -24,6 +24,10 @@ The time midpoint is in ``cube.time`` and is part of ``cube.wcs``.
 Pass wavelength, sky position and time to ``world_to_pixel``.
 A position outside the slit at that time gives an undefined slit row.
 The WCS interpolates between steps of one raster. Interpolation does not imply that a slit measured a position in a gap.
+For a fixed step such as ``series = cube[:, 3]``, ``series.wcs.world_to_pixel`` accepts the detector midpoint or the same midpoint returned by the WCS.
+Use ``series.time`` directly to avoid rounding. At any other time the wavelength pixel is preserved and the slit row and raster are ``NaN``.
+For ``cube[0]``, times between the first and last midpoints of that scan still give fractional steps.
+Time intervals in crops and masks use the full exposure duration.
 Use `~irispy.utils.spectrograph.mask_raster_region` for the measured coverage of a sky box.
 
 Read files from different observations or with different detector grids separately.

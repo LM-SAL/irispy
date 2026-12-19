@@ -1,13 +1,13 @@
 import textwrap
 from typing import override
-from functools import wraps
+from functools import wraps, cached_property
 
 import numpy as np
 
 import astropy.units as u
 from astropy.coordinates import SkyCoord
 from astropy.wcs import WCS
-from astropy.wcs.wcsapi import high_level_objects_to_values
+from astropy.wcs.wcsapi import HighLevelWCSWrapper, SlicedLowLevelWCS, high_level_objects_to_values
 
 from ndcube import NDCollection
 from ndcube.utils.cube import get_crop_item_from_points
@@ -23,6 +23,47 @@ from irispy.utils.constants import SLIT_WIDTH
 from irispy.visualization import IRISPlotter, IRISSequencePlotter, _make_map
 
 __all__ = ["MosaicCube", "RasterCollection", "SpectrogramCube", "SpectrogramCubeSequence"]
+
+
+class _RasterSlice(SlicedLowLevelWCS):
+    """
+    Check detector time before Astropy discards a fixed step or raster pixel.
+
+    Slice the cube to retain this check. A plain SlicedLowLevelWCS flattens nested
+    slices onto the original WCS, bypassing this inverse.
+    """
+
+    def __init__(self, cube, item):
+        super().__init__(cube.wcs.low_level_wcs, item)
+        self._epoch = _root_wcs(cube).output_frame.frames[-1].reference_frame
+
+    @cached_property
+    def _midpoints(self):
+        # Use the full remaining axis so range slices still give off-array pixels.
+        raster, step = self._slices_array[:2]
+        if isinstance(raster, slice):
+            raster = np.arange(self._wcs.array_shape[0])
+        else:
+            step = np.array([0, self._wcs.array_shape[1] - 1])
+        # ndcube's rebinned WCS needs pixel arrays of the same shape.
+        pixels = np.broadcast_arrays(*([0] * (self._wcs.pixel_n_dim - 2)), step, raster)
+        seconds = self._wcs.pixel_to_world_values(*pixels)[-1]
+        return seconds, (self._epoch + seconds * u.s - self._epoch).sec
+
+    @override
+    def world_to_pixel_values(self, *world_arrays):
+        raster, step = self._slices_array[:2]
+        if isinstance(raster, slice) != isinstance(step, slice):
+            time = np.asanyarray(world_arrays[-1])
+            seconds, returned = self._midpoints
+            valid = np.isin(time, returned)
+            if isinstance(step, slice):
+                valid |= (seconds.min() <= time) & (time <= seconds.max())
+            else:
+                valid |= np.isin(time, seconds)
+            # An undefined time leaves the independent wavelength inverse intact.
+            world_arrays = (*world_arrays[:-1], np.where(valid, time, np.nan))
+        return super().world_to_pixel_values(*world_arrays)
 
 
 class SpectrogramCube(SpecCube):
@@ -131,6 +172,18 @@ class SpectrogramCube(SpecCube):
     @property
     def _raster_binning(self):
         return self.meta.get("raster binning") if isinstance(self.meta, SGMeta) else None
+
+    @override
+    def _slice_wcs(self, item):
+        if self.wcs is None:
+            return None
+        low = self.wcs.low_level_wcs
+        if not isinstance(low, _RasterSlice) and tuple(low.pixel_axis_names[-2:]) != ("step", "raster"):
+            return super()._slice_wcs(item)
+        try:
+            return HighLevelWCSWrapper(_RasterSlice(self, item))
+        except (IndexError, TypeError, ValueError) as err:
+            self._handle_wcs_slicing_error(err, item)
 
     def _is_raster_box(self, points, wcs, ncoords):
         return (

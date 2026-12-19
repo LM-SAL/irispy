@@ -15,6 +15,7 @@ from sunpy.coordinates import Helioprojective, get_body_heliographic_stonyhurst
 from irispy._gwcs import _create_raster_gwcs, _slit_coverage, _table_lookup, _time_to_raster
 from irispy.data.test import get_test_filepath
 from irispy.io.spectrograph import _slit_geometry, read_spectrograph_lvl2
+from irispy.spectrograph import SpectrogramCube
 
 
 def test_table_lookup_reaches_the_outer_pixel_edges_and_no_further():
@@ -80,6 +81,9 @@ def test_saved_midpoint_roundoff_does_not_extend_a_scan(raster_sg_file, tmp_path
         np.testing.assert_array_equal(step[:2], [[0, 1], [0, 1]])
         # The intermediate value is outside the scan at step zero and inside it at step one.
         np.testing.assert_array_equal(raster, [[0, 0], [0, 0], [np.nan, 0]])
+        series = SpectrogramCube(scan.data[None, :], restored)[:, 1]
+        pixels = series.wcs.low_level_wcs.world_to_pixel_values(*world)
+        np.testing.assert_array_equal(pixels[-1][:, 1], [0, 0, np.nan])
 
 
 def test_raster_gwcs_sit_and_stare(sns_sg_file):

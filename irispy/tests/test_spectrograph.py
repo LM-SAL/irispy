@@ -76,6 +76,48 @@ def test_time_between_rasters(raster_sg_files):
     np.testing.assert_array_equal(both.mask, cube.mask[:2])
 
 
+def test_inverse_at_fixed_step(raster_sg_files):
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    series = cube[:, 3]
+    world = cube.wcs.pixel_to_world(4, 23, [3, 4, 3.05, 3], [0, 0, 0, 1])
+    wave, row, raster = series.wcs.world_to_pixel(*world)
+    np.testing.assert_allclose(wave, 4)
+    np.testing.assert_allclose(row, [23, np.nan, np.nan, 23])
+    np.testing.assert_allclose(raster, [0, np.nan, np.nan, 1])
+
+    # Step 3.05 is inside the slit while the shutter is open, but misses the midpoint.
+    wavelength, sky, time = world
+    point = [wavelength, sky[2], time[2]]
+    np.testing.assert_array_equal(series.crop(point, keepdims=True).data, series.data[:1, 23:24, 4:5])
+    np.testing.assert_array_equal(series.crop([None, None, time[2]]).data, series.data[0])
+    assert np.isnan(series[:, 23, 4].wcs.world_to_pixel(*point[1:]))
+
+
+def test_inverse_at_fixed_raster(raster_sg_files):
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    scan = cube[1:][0]
+    world = cube.wcs.pixel_to_world(4, 23, 3.05, [0, 1])
+    wave, row, step = scan.wcs.world_to_pixel(*world)
+    np.testing.assert_allclose(wave, 4)
+    np.testing.assert_allclose(row, [np.nan, 23])
+    np.testing.assert_allclose(step, [np.nan, 3.05])
+
+    # The last step of the previous scan must not expand the cutout to all eight steps.
+    start = cube.wcs.pixel_to_world(1, 23, 7, 0)
+    end = cube.wcs.pixel_to_world(3, 25, 0, 1)
+    np.testing.assert_array_equal(scan.crop(start, end, keepdims=True).data, scan.data[:1, 23:26, 1:4])
+
+
+def test_fixed_step_inverse_after_wavelength_rebin(raster_sg_files):
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][..., :28]
+    world = cube.wcs.pixel_to_world(4.5, 23, [3, 4], 1)
+    for series in (cube.rebin((1, 1, 1, 2))[:, 3], cube[:, 3].rebin((1, 1, 2))):
+        wave, row, raster = series.wcs.world_to_pixel(*world)
+        np.testing.assert_allclose(wave, 2)
+        np.testing.assert_allclose(row, [23, np.nan])
+        np.testing.assert_allclose(raster, [1, np.nan])
+
+
 def test_time_crop_at_fixed_step(raster_sg_files):
     cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     series = cube[1:, 3, 20:30, 2:12]
@@ -148,6 +190,19 @@ def test_midpoints_after_long_delay(raster_sg_files, hours):
         np.testing.assert_allclose(row, 23)
         np.testing.assert_array_equal(step, steps)
         np.testing.assert_array_equal(raster, 1)
+        np.testing.assert_array_equal(cube[1].wcs.world_to_pixel(wave, sky, midpoints)[-1], steps)
+        for k in steps:
+            np.testing.assert_allclose(cube[:, k].wcs.world_to_pixel(wave, sky[k], midpoints[k]), [4, 23, 1])
+
+    # Neither side of the two exact encodings is another midpoint.
+    epoch = cube[0].meta.date_reference
+    seconds = ((detector[1, 0] - epoch).sec, (time[0] - epoch).sec)
+    outside = [np.nextafter(min(seconds), -np.inf), np.nextafter(max(seconds), np.inf)]
+    low = cube[:, 0].wcs.low_level_wcs
+    point = low.pixel_to_world_values(4, 23, 1)
+    wave, row, raster = low.world_to_pixel_values(*point[:-1], outside)
+    np.testing.assert_allclose(wave, 4)
+    assert np.isnan([row, raster]).all()
 
 
 def test_shutter_edge_after_half_a_day(raster_sg_files):
