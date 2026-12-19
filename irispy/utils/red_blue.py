@@ -13,6 +13,8 @@ from astropy import constants
 from astropy.nddata import StdDevUncertainty
 from astropy.wcs import WCS
 
+from ndcube import NDMeta
+
 from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.utils._spectral import (
     _QualityFlag,
@@ -85,18 +87,24 @@ def _make_velocity_wcs(array_shape, velocity_axis, velocity_grid):
 
 
 def _make_profile_cube(cube, *, data, velocity_grid, wavelength_axis, meta, uncertainty=None, mask=None):
+    # The velocity grid replaces the wavelength samples but leaves the other axes in place.
+    axes = {key: dims for key, dims in getattr(cube.meta, "axes", {}).items() if wavelength_axis not in dims}
     profile = SpectrogramCube(
         data,
         wcs=_make_velocity_wcs(data.shape, wavelength_axis, velocity_grid),
         uncertainty=uncertainty,
         unit=cube.unit,
-        meta=meta,
+        meta=NDMeta(meta, axes=axes, data_shape=data.shape),
         mask=mask,
         extra_coords=drop_extra_coords_dependent_on_axis(cube.extra_coords, wavelength_axis, reindex=False),
     )
-    # The velocity WCS replaces the wavelength WCS, including its detector times.
     if "time" in cube.wcs.world_axis_physical_types:
-        profile.extra_coords.add("time", 0, cube.time, physical_types="time")
+        times = cube.time
+        if times.ndim == 2:
+            # ndcube time lookup tables support only one axis.
+            profile.meta.add("time", times, axes=(0, 1))
+        else:
+            profile.extra_coords.add("time", 0, times, physical_types="time")
     elif "Time (UTC)" in cube.global_coords:
         profile.global_coords.add("Time (UTC)", "time", cube.time)
     return profile
@@ -161,18 +169,19 @@ def calculate_red_blue_asymmetry(
         Pixels below this threshold are assigned quality flag
         `~irispy.utils.red_blue.RBAQualityFlag.LOW_SIGNAL`. ``u.DN`` stands for the data's DN.
     return_profiles : `bool`, optional
-        If `True`, include the 3D ``"interpolated_profile"`` cube in the output.
+        If `True`, include the ``"interpolated_profile"`` cube in the output.
 
     Returns
     -------
     `irispy.spectrograph.RasterCollection`
-        Always contains ``"red_blue_asymmetry"`` and ``"quality"`` 2D maps. The asymmetry is NaN and
-        masked wherever ``"quality"`` is not `~irispy.utils.red_blue.RBAQualityFlag.OK`.
+        The ``"red_blue_asymmetry"`` and ``"quality"`` maps retain all axes except wavelength.
+        The asymmetry is NaN and masked wherever ``"quality"`` is not
+        `~irispy.utils.red_blue.RBAQualityFlag.OK`.
         When the input cube has uncertainty, the ``"red_blue_asymmetry"`` map carries
         its error as a `~astropy.nddata.StdDevUncertainty`.
-        The ``"interpolated_profile"`` 3D cube is added when ``return_profiles=True``;
-        its velocity axis is measured from the peak of each profile. Slicing the
-        collection slices the spatial axes of every cube.
+        With ``return_profiles=True``, ``"interpolated_profile"`` replaces wavelength with
+        velocity measured from the peak of each profile. Its ``time`` follows the
+        raster and step axes when slicing the cube or collection.
 
     Raises
     ------
