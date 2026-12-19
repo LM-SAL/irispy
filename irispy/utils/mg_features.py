@@ -35,7 +35,9 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     Parameters
     ----------
     cube : `~irispy.spectrograph.SpectrogramCube`
-        One raster of a Mg II window, read with ``memmap=False``, with axes (step, slit, wavelength).
+        One raster (``cube[0]``) or one step across rasters (``cube[:, 3]``) of a Mg II window
+        read with ``memmap=False``. To use neighboring slit rows, select individual rows
+        from the feature maps after fitting.
     velocity_range : `~astropy.units.Quantity`, optional
         ``(lower, upper)`` Doppler velocities from each line's rest wavelength within which to search.
     lines : `tuple` of `str`, optional
@@ -44,7 +46,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     Returns
     -------
     `~irispy.spectrograph.RasterCollection`
-        (step, slit) maps keyed ``"{feature}_velocity"`` (km/s) and ``"{feature}_intensity"`` (the
+        (step, slit) or (raster, slit) maps keyed ``"{feature}_velocity"`` (km/s) and ``"{feature}_intensity"`` (the
         unit of ``cube``) for the blue peak, line center and red peak of each measured line:
         ``"k2v"``, ``"k3"``, ``"k2r"`` and ``"h2v"``, ``"h3"``, ``"h2r"``. Features that are not
         found are NaN and masked. ``"{line}_saturated"`` is `True` where a sample searched over
@@ -84,8 +86,11 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     if not isinstance(cube, SpectrogramCube):
         msg = f"cube must be a SpectrogramCube, not a {type(cube).__name__}; index it, e.g. raster['Mg II k 2796'][0]"
         raise TypeError(msg)
+    if cube._raster_binning and "slit row" not in cube.wcs.low_level_wcs.pixel_axis_names:
+        msg = "Mg II features require the slit axis. Select individual rows from the feature maps after fitting."
+        raise ValueError(msg)
     if cube.data.ndim != 3 or cube.wavelength_axis != 2:
-        msg = "cube must have axes (step, slit, wavelength); slice it with ranges, e.g. cube[:, 300:301]"
+        msg = "Expected (step, slit, wavelength) or (raster, slit, wavelength). Use cube[0] or cube[:, 3]."
         raise ValueError(msg)
     check_scaled(cube)
     check_velocity_range(velocity_range)
