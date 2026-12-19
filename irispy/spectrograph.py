@@ -217,7 +217,8 @@ class SpectrogramCube(SpecCube):
             pixel = [None] * self.data.ndim
             spectral = len(point) == 4 and point[0] is not None
             if (sky and point[-1] is not None) or spectral:
-                pixel = list(low.world_to_pixel_values(*(0 if v is None else v for v in point[: low.world_n_dim])))
+                coords = low.world_to_pixel_values(*(0 if v is None else v for v in point[: low.world_n_dim]))
+                pixel = [coords] if low.pixel_n_dim == 1 else list(coords)
                 if "wavelength" in names and not spectral:
                     pixel[0] = None
                 if "slit row" in names and not sky:

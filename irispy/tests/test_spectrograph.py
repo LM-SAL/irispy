@@ -90,6 +90,23 @@ def test_time_crop_at_fixed_step(raster_sg_files):
         series.crop([None, None, cube.time[2, 4]], [None, None, cube.time[2, 5]])
 
 
+def test_sky_and_time_crop_on_one_axis(raster_sg_files):
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    steps = cube[0, :, 50, 5]
+    for series in (steps, cube[:, 3, 50, 5]):
+        point = series.wcs.pixel_to_world(1)
+        values = series.wcs.low_level_wcs.pixel_to_world_values(1)
+        for cutout in (
+            series.crop(point, keepdims=True),
+            series.crop_by_values(values, units=series.wcs.world_axis_units, keepdims=True),
+        ):
+            np.testing.assert_array_equal(cutout.data, series.data[1:2])
+            np.testing.assert_array_equal(cutout.time, series.time[1:2])
+    between = steps.wcs.pixel_to_world(2.5)[0]
+    with pytest.raises(ValueError, match="No exposure covers"):
+        steps.crop([between, steps.time[2]], keepdims=True)
+
+
 def test_slit_coverage_during_an_exposure(raster_sg_files):
     cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     start, end = cube.wcs.pixel_to_world(3, 23, 7, 0), cube.wcs.pixel_to_world(6, 26, 7, 0)
