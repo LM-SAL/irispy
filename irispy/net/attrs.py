@@ -9,7 +9,7 @@ import astropy.units as u
 
 from sunpy.net.attr import Range, SimpleAttr
 
-__all__ = ["Description", "ObsID", "Product", "Target", "XCen", "YCen"]
+__all__ = ["Description", "NearRealTime", "ObsID", "Product", "Target", "XCen", "YCen"]
 
 
 class ObsID(SimpleAttr):
@@ -53,6 +53,21 @@ class Target(SimpleAttr):
     def __init__(self, value):
         # The HCR matches the target case-sensitively: target=ar finds nothing.
         super().__init__(value.upper())
+
+
+class NearRealTime(SimpleAttr):
+    """
+    Whether to also find the near-real-time files of the observations that have no final
+    files yet.
+
+    The archive lists an observation's near-real-time files for its first few days and its final
+    files after that. The ``NRT`` column of a search marks the near-real-time files, which are
+    downloaded to a folder of their own, the observation's with ``_nrt`` added.
+
+    Parameters
+    ----------
+    value : `bool`
+    """
 
 
 class XCen(Range):

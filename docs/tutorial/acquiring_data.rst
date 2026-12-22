@@ -57,6 +57,11 @@ The other search attributes are:
 * `a.iris.Target <irispy.net.attrs.Target>`: the target, such as ``"AR"`` or ``"QS"``.
 * `a.iris.XCen <irispy.net.attrs.XCen>` and `a.iris.YCen <irispy.net.attrs.YCen>`: a range of the pointing.
 * `a.iris.Product <irispy.net.attrs.Product>`: other files in place of the raster tarball and slit-jaw files, such as the co-aligned AIA cubes (``"sdo"``).
+* `a.iris.NearRealTime <irispy.net.attrs.NearRealTime>`: also the near-real-time files of the last few days.
+
+The archive lists an observation's near-real-time files for its first few days and its final files after that.
+A search finds only final files unless it has ``a.iris.NearRealTime(True)``, and its ``NRT`` column marks the near-real-time ones.
+They have the names of the final files and nothing in their headers tells the two apart, so ``Fido.fetch`` puts them in a folder of their own, the observation's with ``_nrt`` added; search again a few days later for the final files.
 
 The Virtual Solar Observatory lists the same files under the same instrument and provider, so a search without an ``a.iris`` attribute returns its table too; fetch ``result["iris"]`` to download the IRIS archive's files only.
 A search of a month takes about a minute and finds at most 5000 observations; ``ObsID``, ``Target``, ``XCen`` and ``YCen`` make it faster.

@@ -37,6 +37,7 @@ class IRISQueryResponseTable(QueryResponseTable):
         "SDO",
         "SOT",
         "Product",
+        "NRT",
         "Wavelength",
         "Filename",
         "Size",
@@ -66,6 +67,11 @@ def _tarball_size(event, key):
     return _quantity(event, f"{key}_compsize_mb", u.Mibyte) if f"{key}_compurl" in event else _Missing(0 * u.Mibyte)
 
 
+def _near_real_time(url):
+    # Only the archive's folder tells a near-real-time file from the final one: their names and headers match.
+    return "/level2_nrt" in url
+
+
 def _row(event, product, group, url, size):
     """
     The table row of one file.
@@ -89,6 +95,7 @@ def _row(event, product, group, url, size):
         "SDO": "martinaia_compurl" in event,
         "SOT": "martinsot_compurl" in event or "martinsp_compurl" in event,
         "Product": product,
+        "NRT": _near_real_time(url),
         # The HCR's spectral_window_names lists the lines in a raster's windows, not the
         # windows, so it does not give the wavelength range of the raster.
         "Wavelength": _quantity(group, "wavelnth", u.AA),
@@ -139,7 +146,8 @@ class IRISClient(BaseClient):
     ``a.Provider("LMSAL")``, and narrow the search with the `irispy.net.attrs` (``a.iris``).
     The results are in ``result["iris"]``, one row per file: the raster tarball and the
     slit-jaw files of each observation, or the files of the products asked for with
-    ``a.iris.Product``. ``result["iris"].keys()`` lists its columns, of which
+    ``a.iris.Product``. Only final files are found unless ``a.iris.NearRealTime(True)`` is given.
+    ``result["iris"].keys()`` lists its columns, of which
     ``result["iris"].show(...)`` shows the hidden ones.
 
     `Fido.fetch <sunpy.net.fido_factory.UnifiedDownloaderFactory.fetch>` puts the files of each
@@ -215,6 +223,10 @@ class IRISClient(BaseClient):
                     text = attr.value.lower()
                 case iris_attrs.Product():
                     products = {attr.value}
+                case iris_attrs.NearRealTime():
+                    if attr.value:
+                        # Without hasData the HCR also returns the observations that have only near-real-time files.
+                        del params["hasData"]
         # A search of three months takes about 200 seconds.
         response = requests.get(HCR_URL, params=params, timeout=600)
         response.raise_for_status()
@@ -281,6 +293,10 @@ class IRISClient(BaseClient):
         for row in query_results:
             # The archive keeps each observation in a folder named after it.
             observation = row["URL"].rsplit("/", 2)[-2]
+            # From the URL, as a selection of columns need not hold the NRT column.
+            if _near_real_time(row["URL"]):
+                # A near-real-time file has the name of the final file, which would not be downloaded over it.
+                observation += "_nrt"
             filename = str(path).format(file=Path(observation, row["Filename"]), **row.response_block_map)
             downloader.enqueue_file(row["URL"], filename=filename)
 
@@ -295,6 +311,7 @@ class IRISClient(BaseClient):
             iris_attrs.XCen,
             iris_attrs.YCen,
             iris_attrs.Product,
+            iris_attrs.NearRealTime,
         }
         # As sunpy's GOES XRSClient does, the client's own attrs only refine a search for the
         # instrument or the provider.
