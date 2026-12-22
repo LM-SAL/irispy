@@ -1,0 +1,36 @@
+Test data for test_moffat_fit_matches_iris_mpfitpeak in irispy/utils/tests/test_fitting.py.
+The whole level 2 file is in
+https://www.lmsal.com/solarsoft/irisa/data_lmsal/level2_compressed/2013/09/02/
+The "Made:" command writes the FITS file byte for byte from it.
+
+iris_l2_20130902_182935_4000005156_raster_t000_r00000_moffat_test.fits
+----------------------------------------------------------------------
+
+Cut from iris_l2_20130902_182935_4000005156_raster_t000_r00000.fits (in
+20130902_182935_4000005156/iris_l2_20130902_182935_4000005156_raster.tar.gz).
+OBS 4000005156: Large coarse raster 126"x120" 64s, no summing.
+
+Kept:   raster step 46 (of 64), slit rows 522-535 (of 771) and wavelength pixels 223-344
+        (of 536) of the Si IV 1403 window (extension 6), 1402.01-1403.55 A or about
+        -163 to +166 km/s. Indices are 0-based. The data values and the rows of the
+        auxiliary and level 1 filename tables for this step are unchanged.
+        The 14 spectra hold a Si IV line of 60 to 90 DN with its wings, which a Moffat
+        needs: the fits give its alpha, 0.9 to 2.0, to about 10%. In the 43 pixels of
+        the bursts/ cut of this file, alpha is not constrained.
+Header: NWIN = 1 and the window keywords of Si IV 1403 are numbered 1. NEXP = NRASTERP = 1.
+        NAXIS1/2/3, CRPIX1/2 and TWMIN1/TWMAX1 describe the cut. The filename table
+        declares TFIELDS = 9 for its 9 columns (the whole file says 7, see tools/compress.py).
+        TSR1/TER1/TSC1/TEC1, the statistics keywords (DATA*, TD*1) and CRPIX3/CDELT3 still
+        describe the whole window or file.
+Made:   python tools/cut.py iris_l2_20130902_182935_4000005156_raster_t000_r00000.fits \
+            iris_l2_20130902_182935_4000005156_raster_t000_r00000_moffat_test.fits \
+            --exposures 46 --rows 522:536 --window "Si IV 1403" 223:345
+
+iris_mpfitpeak_moffat.ecsv
+--------------------------
+
+make_idl_references.pro (IDL 9.3, SolarSoft of 2026-11-18) writes it from the cut; see its
+header for the setup. One row per slit row: iris_mpfitpeak (iris/idl/uio/utils) with /moffat
+and nterms=5, a Moffat on a constant background, unweighted and from the routine's own
+starting values. The columns are its a[0] to a[4], the sum of squared residuals (bestnorm)
+and its status, 1 or 2 for a converged fit.
