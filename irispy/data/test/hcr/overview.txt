@@ -1,11 +1,12 @@
 Test data for irispy/net/tests/test_client.py.
 
 They are responses of the Heliophysics Coverage Registry (HCR) at LMSAL to the searches irispy.net.IRISClient
-makes, recorded on 2026-10-22 (hcr_20200303.json) and 2026-10-28 (hcr_20141024.json) and stored
-as the server sent them (JSON in ISO-8859-1):
+makes, recorded on 2026-10-22 (hcr_20200303.json), 2026-10-28 (hcr_20141024.json) and 2026-12-22
+(hcr_20261218.json) and stored as the server sent them (JSON in ISO-8859-1):
 
 curl -o hcr_20200303.json 'https://www.lmsal.com/hek/hcr?cmd=search-events3&outputformat=json&instrument=IRIS&hasData=true&limit=5000&startTime=2020-03-03T00:00:00.000&stopTime=2020-03-03T05:00:00.000'
 curl -o hcr_20141024.json 'https://www.lmsal.com/hek/hcr?cmd=search-events3&outputformat=json&instrument=IRIS&hasData=true&limit=5000&startTime=2014-10-24T01:00:00.000&stopTime=2014-10-24T02:00:00.000'
+curl -o hcr_20261218.json 'https://www.lmsal.com/hek/hcr?cmd=search-events3&outputformat=json&instrument=IRIS&limit=5000&startTime=2026-12-18T23:30:00.000&stopTime=2026-12-19T00:30:00.000'
 
 hcr_20200303.json
 -----------------
@@ -25,3 +26,15 @@ One observation of AR 12192, which the HCR gives the NOAA number of, from 00:39:
 
 20141024_003952_3860261353  Flare watch at AR12192 (AR), raster, SJI 1330 2796 and 2796 deconvolved,
                             SDO, SOTFG, SOTSP
+
+hcr_20261218.json
+-----------------
+
+A search without hasData, as a.iris.NearRealTime(True) makes, three days after the observations:
+one with final files (in level2_compressed) and one that had only near-real-time files (in
+level2_nrt_compressed) on the day of the recording. The archive lists the final files of an
+observation after a few days, so the same search does not return this response again.
+
+20261218_230651_3460259102  Sit-and-stare study of ribbons and hot plasma (AR), final: raster,
+                            SJI 1330 1400 2796 and 2796 deconvolved
+20261219_000025_3465103329  SUIT coordination (AR), near-real-time: raster, SJI 1330 2796

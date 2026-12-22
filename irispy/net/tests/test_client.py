@@ -20,6 +20,10 @@ from irispy.io import read_files
 from irispy.net import IRISClient, client
 
 TIME = a.Time("2020-03-03 00:00", "2020-03-03 05:00")
+# hcr_20261218.json: an observation with final files and one that had only near-real-time files
+NRT_TIME = a.Time("2026-12-18 23:30", "2026-12-19 00:30")
+FINAL_OBSERVATION, NRT_OBSERVATION = "20261218_230651_3460259102", "20261219_000025_3465103329"
+NEAR_REAL_TIME = a.iris.NearRealTime(True)  # NOQA: FBT003
 
 
 def test_missing_net_dependencies_name_the_extra(monkeypatch):
@@ -88,6 +92,7 @@ def test_search(hcr):
     assert "Cadence" not in header
     # No observation has a NOAA active region number
     assert table["NOAA AR"].mask.all()
+    assert not table["NRT"].any()
 
 
 def test_search_attrs(hcr):
@@ -148,6 +153,18 @@ def test_search_deconvolved(hcr):
         "iris_l2_20200303_041957_3882010194_SJI_2832_t000_deconvolved.fits.gz",
     ]
     assert list(table["Product"]) == ["deconvolved", "deconvolved"]
+
+
+def test_search_near_real_time(hcr):
+    get = hcr("hcr_20261218.json")
+    Fido.search(NRT_TIME, a.Instrument.iris, a.iris.NearRealTime(False))  # NOQA: FBT003
+    assert get.call_args.kwargs["params"]["hasData"] == "true"
+    table = Fido.search(NRT_TIME, a.Instrument.iris, NEAR_REAL_TIME)["iris"]
+    # Without hasData the HCR also returns the observations that have only near-real-time files.
+    assert "hasData" not in get.call_args.kwargs["params"]
+    assert {name[8:34] for name in table["Filename"][table["NRT"]]} == {NRT_OBSERVATION}
+    assert {name[8:34] for name in table["Filename"][~table["NRT"]]} == {FINAL_OBSERVATION}
+    assert "NRT" in str(table).splitlines()[0]
 
 
 def test_search_nothing(monkeypatch):
@@ -232,6 +249,21 @@ def test_fetch_path(hcr, tmp_path):
     assert downloader.enqueue_file.call_args.kwargs["filename"] == str(
         tmp_path / "level2/2020/03/03" / obs / f"iris_l2_{obs}_raster.tar.gz"
     )
+
+
+def test_fetch_near_real_time(hcr, tmp_path):
+    hcr("hcr_20261218.json")
+    result = Fido.search(NRT_TIME, a.Instrument.iris, NEAR_REAL_TIME, a.iris.Product("raster"))
+    downloader = mock.create_autospec(parfive.Downloader, instance=True)
+    # A table without the NRT column, as a selection of columns is, downloads to the same folders.
+    for table in [result["iris"], result["iris"]["URL", "Filename"]]:
+        downloader.reset_mock()
+        Fido.fetch(table, path=tmp_path, downloader=downloader)
+        # A near-real-time file has the name of the final file that replaces it, so it gets a folder of its own.
+        assert [call.kwargs["filename"] for call in downloader.enqueue_file.call_args_list] == [
+            str(tmp_path / FINAL_OBSERVATION / f"iris_l2_{FINAL_OBSERVATION}_raster.tar.gz"),
+            str(tmp_path / f"{NRT_OBSERVATION}_nrt" / f"iris_l2_{NRT_OBSERVATION}_raster.tar.gz"),
+        ]
 
 
 @pytest.mark.remote_data
