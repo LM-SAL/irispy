@@ -1,5 +1,9 @@
+from functools import partial
+
 import numpy as np
 import pytest
+from scipy.integrate import quad
+from scipy.optimize import brentq
 
 import astropy.units as u
 from astropy import constants
@@ -21,6 +25,7 @@ SHAPE = (20, 20)
 WAVELENGTH = (1402.0 + 0.026 * np.arange(60)) * u.AA
 MG_FEATURES_FILE = "mg_features/iris_l2_20130902_182935_4000005156_raster_t000_r00000_mg_features_test.fits"
 V34_FILE = "v34/iris_l2_20260206_210853_3460104433_raster_t000_r00000_test.fits"
+MOFFAT_FILE = "moffat/iris_l2_20130902_182935_4000005156_raster_t000_r00000_moffat_test.fits"
 C_KMS = constants.c.to_value(u.km / u.s)
 
 
@@ -162,7 +167,7 @@ def _line_cube(rng, *, amplitudes=(100, 300), background="constant", background_
     return truth, make_test_spectrogram_cube(data, WAVELENGTH)
 
 
-@pytest.mark.parametrize("profile", [models.Gaussian1D, models.Lorentz1D])
+@pytest.mark.parametrize("profile", [models.Gaussian1D, models.Lorentz1D, partial(models.Moffat1D, alpha=2.5)])
 @pytest.mark.parametrize("background", ["constant", "linear"])
 def test_starts_from_model_follows_each_spectrum(profile, background):
     truth, cube = _line_cube(np.random.default_rng(5), background=background, profile=profile)
@@ -182,7 +187,7 @@ def test_starts_from_model_follows_each_spectrum(profile, background):
         np.testing.assert_allclose(starts.intercept_0.value + starts.slope_0.value * WAVELENGTH.mean().value, level)
     # Each line starts at its brightest sample, the nearest to its center, its height above the started background
     # there, with the model's width.
-    center, width = truth.param_names[-2:]
+    center, width = (name + "_1" for name in truth[1].param_names[1:3])
     spacing = np.diff(WAVELENGTH.value)[0]
     assert np.all(np.abs(getattr(starts, center).value - getattr(truth, center).value) < spacing / 2)
     background_at_peak = starts[0](getattr(starts, center).quantity).value
@@ -552,6 +557,71 @@ def test_maps_from_fit_formulas(profile, width, fwhm, area):
     np.testing.assert_allclose(maps["integrated_intensity_1"].data, area)
 
 
+def test_maps_from_fit_moffat_width_and_integral():
+    alpha = np.array([[0.4, 1, 1.5], [2.5, 4, 8]])
+    gamma = [[0.3, -0.1, 0.1], [0.1, -0.15, 0.2]] * u.AA
+    truth = models.Const1D(5 * u.DN) + models.Moffat1D(
+        np.full((2, 3), 300) * u.DN, np.full((2, 3), 1402.77) * u.AA, gamma, alpha
+    )
+    data, sigma = _observe(truth, np.random.default_rng(11), unit=u.DN)
+    fitted, fitter = _fit(truth, data, sigma, unit=u.DN)
+    maps = maps_from_fit(fitted, make_test_spectrogram_cube(data, WAVELENGTH), fitter=fitter)
+    assert maps["alpha_1"].unit == u.dimensionless_unscaled
+    derived = ["fwhm_1", "integrated_intensity_1"]
+    # The integral of a Moffat with alpha up to 1/2 is not finite.
+    for name in [*derived, "fwhm_velocity_1"]:
+        assert np.isnan(maps[name].data[0, 0])
+        assert np.isnan(maps[name].uncertainty.array[0, 0])
+
+    def measure(amplitude, gamma, alpha):
+        """
+        The width at half maximum and the integral of a profile, both found numerically.
+        """
+        profile = models.Moffat1D(amplitude, 0, gamma, alpha)
+        half = brentq(lambda x: profile(x) - amplitude / 2, 0, 100 * abs(gamma), xtol=1e-14)
+        return np.array([2 * half, quad(profile, -np.inf, np.inf, epsabs=0, epsrel=1e-11)[0]])
+
+    names = ["amplitude_1", "gamma_1", "alpha_1"]
+    columns = [fitted.param_names.index(name) for name in names]
+    covariance = fitter.fit_info.get_property_as_array("param_cov")
+    for spectrum in [*np.ndindex(2, 3)][1:]:
+        point = np.array([getattr(fitted, name).value[spectrum] for name in names])
+        np.testing.assert_allclose([maps[name].data[spectrum] for name in derived], measure(*point), rtol=1e-9)
+        # The errors against the covariance of the fit, propagated through numerical gradients of the two.
+        steps = np.diag(1e-5 * point)
+        gradient = np.array(
+            [(measure(*(point + step)) - measure(*(point - step))) / (2 * step.sum()) for step in steps]
+        )
+        variance = np.einsum("ik,ij,jk->k", gradient, covariance[spectrum][np.ix_(columns, columns)], gradient)
+        np.testing.assert_allclose(
+            [maps[name].uncertainty.array[spectrum] for name in derived], np.sqrt(variance), rtol=1e-5
+        )
+    speed = C_KMS / 1402.77
+    np.testing.assert_allclose(maps["fwhm_velocity_1"].data, maps["fwhm_1"].data * speed)
+    np.testing.assert_allclose(maps["fwhm_velocity_1"].uncertainty.array, maps["fwhm_1"].uncertainty.array * speed)
+
+
+def test_moffat_fit_matches_iris_mpfitpeak():
+    idl = QTable.read(get_test_filepath("moffat/iris_mpfitpeak_moffat.ecsv"))
+    cube = read_spectrograph_lvl2(get_test_filepath(MOFFAT_FILE))["Si IV 1403"][0]
+    wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
+    # IDL's a[0] to a[4] are the parameters of astropy's profile, as they give IDL's sum of squared residuals.
+    profile = models.Const1D(idl["background"]) + models.Moffat1D(*(idl[name].value for name in idl.colnames[1:5]))
+    residual = cube.data[0] - profile(wavelength.value[:, np.newaxis]).T
+    np.testing.assert_allclose(np.sum(residual**2, axis=-1), idl["chisq"], rtol=1e-9)
+    start = starts_from_model(
+        models.Const1D(0 * cube.unit) + models.Moffat1D(50 * cube.unit, 1402.77 * u.AA, 0.08 * u.AA, 1), cube
+    )
+    # With equal weights, as iris_mpfitpeak fits without ERROR or WEIGHTS.
+    fitted, fitter = _fit(start, cube.data, np.ones(cube.data.shape), wavelength, cube.unit)
+    maps = maps_from_fit(fitted, cube, fitter=fitter)
+    assert np.all(maps["quality"].data == FitQualityFlag.OK)
+    names = {"amplitude_1": "amplitude", "x_0_1": "center", "gamma_1": "gamma", "alpha_1": "alpha"}
+    for name, column in {**names, "amplitude_0": "background"}.items():
+        # Each fitter stops at its own tolerance: they differ by 3e-5 at most, a ten-thousandth of the fit's 1 sigma.
+        np.testing.assert_allclose(maps[name].data[0], idl[column].value, rtol=1e-3, err_msg=name)
+
+
 def test_maps_from_fit_takes_absolute_widths():
     # A Lorentzian is even in its width, so a fit started at a negative one ends at a negative one.
     _, cube = _si_iv_cube(np.random.default_rng(3), models.Lorentz1D)
@@ -844,7 +914,8 @@ def test_maps_from_fit_needs_a_rest_wavelength_for_each_component():
             maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength=rest_wavelength)
     for key in ("H", None):
         with pytest.raises(
-            ValueError, match=rf"no Gaussian or Lorentzian component named {key!r}; those are 'k2v', 'k2r', 'h'\.$"
+            ValueError,
+            match=rf"no Gaussian, Lorentzian or Moffat component named {key!r}; those are 'k2v', 'k2r', 'h'\.$",
         ):
             maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength={key: 2803.53 * u.AA, "k2v": 2796.352 * u.AA})
     with pytest.raises(TypeError, match=r"rest_wavelength\['h'\] must be an astropy Quantity"):
