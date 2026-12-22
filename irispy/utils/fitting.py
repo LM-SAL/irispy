@@ -5,7 +5,7 @@ Starting models for fitting IRIS spectral lines with astropy.
 import warnings
 
 import numpy as np
-from scipy.special import digamma, gammaln
+from scipy.special import beta, digamma
 
 import astropy.units as u
 from astropy import constants
@@ -156,7 +156,8 @@ def line_model(lines):
 
 def _moffat_fwhm(alpha):
     # The full width at half maximum of a Moffat profile, in units of its gamma.
-    return 2 * np.sqrt(2 ** (1 / alpha) - 1)
+    # expm1, as 2 ** (1 / alpha) - 1 rounds to zero at the large alpha of a profile near a Gaussian.
+    return 2 * np.sqrt(np.expm1(np.log(2) / alpha))
 
 
 def starts_from_model(model, cube):
@@ -202,8 +203,8 @@ def starts_from_model(model, cube):
     others are clipped to their bounds. Masked and non-finite samples are left out of the starts.
     A line with no samples left within two widths, or none above the background (below it for a
     negative amplitude), keeps the center and amplitude of ``model``, and a spectrum with no
-    samples at all gets a NaN background. A line centered outside the wavelengths of ``cube``
-    raises a `ValueError`.
+    samples at all gets a NaN background. A line centered outside the wavelengths of ``cube``,
+    or a Moffat line with an ``alpha`` of zero or less, raises a `ValueError`.
     """
     check_scaled(cube)
     if any(np.ndim(getattr(model, name).value) for name in model.param_names):
@@ -241,6 +242,14 @@ def starts_from_model(model, cube):
             f"{wavelength.min():.2f}-{wavelength.max():.2f} Å; leave them out of the model or crop the cube to them."
         )
         raise ValueError(msg)
+    for leaf, leaf_names in zip(leaves, names, strict=True):
+        # A fit can end at such an alpha, which has no width to search within.
+        if isinstance(leaf, models.Moffat1D) and not fitted[leaf_names[3]] > 0:
+            msg = (
+                f"model has a Moffat line with an alpha of {fitted[leaf_names[3]]:g}, which is not a peak; "
+                "pass one with a positive alpha."
+            )
+            raise ValueError(msg)
     shape = np.zeros_like(wavelength)  # The started background less its value at the middle of the wavelengths.
     constants = {}  # The constant term of each background, and the rest of it at the middle of the wavelengths.
     for leaf, leaf_names in zip(leaves, names, strict=True):
@@ -559,8 +568,8 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
             alpha = values["alpha" + suffix].value
             alpha = np.where(alpha > 0.5, alpha, np.nan)
             to_fwhm = _moffat_fwhm(alpha)
-            # gammaln, as the gamma function overflows at the large alpha of a profile near a Gaussian.
-            to_area = np.sqrt(np.pi) * np.exp(gammaln(alpha - 0.5) - gammaln(alpha))
+            # sqrt(pi) gamma(alpha - 1/2) / gamma(alpha), which the gamma function overflows at a large alpha.
+            to_area = beta(alpha - 0.5, 0.5)
         else:
             to_fwhm = 2 * np.sqrt(2 * np.log(2)) if gaussian else 1
             to_area = np.sqrt(2 * np.pi) if gaussian else np.pi / 2

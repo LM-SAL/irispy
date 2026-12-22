@@ -186,13 +186,14 @@ def test_starts_from_model_follows_each_spectrum(profile, background):
         np.testing.assert_allclose(starts.slope_0.value, 0.5)
         np.testing.assert_allclose(starts.intercept_0.value + starts.slope_0.value * WAVELENGTH.mean().value, level)
     # Each line starts at its brightest sample, the nearest to its center, its height above the started background
-    # there, with the model's width.
-    center, width = (name + "_1" for name in truth[1].param_names[1:3])
+    # there, with the model's width and, for a Moffat, alpha.
+    center = truth[1].param_names[1] + "_1"
     spacing = np.diff(WAVELENGTH.value)[0]
     assert np.all(np.abs(getattr(starts, center).value - getattr(truth, center).value) < spacing / 2)
     background_at_peak = starts[0](getattr(starts, center).quantity).value
     np.testing.assert_allclose(starts.amplitude_1.value, cube.data.max(axis=-1) - background_at_peak)
-    np.testing.assert_array_equal(getattr(starts, width).value, getattr(model, width).value)
+    for name in truth[1].param_names[2:]:
+        np.testing.assert_array_equal(getattr(starts, f"{name}_1").value, getattr(model, f"{name}_1").value)
 
 
 @pytest.mark.parametrize(
@@ -247,6 +248,14 @@ def test_starts_from_model_rejects_lines_outside_the_cube():
     _, cube = _line_cube(np.random.default_rng(13))
     with pytest.raises(ValueError, match=r"lines at 1401\.16 Å, outside the cube's 1402\.00-1403\.53 Å"):
         starts_from_model(line_model(["Si IV 1403", "O IV 1401"]), cube)
+
+
+def test_starts_from_model_rejects_a_moffat_that_is_not_a_peak():
+    _, cube = _line_cube(np.random.default_rng(13))
+    # An alpha that a fit of a spectrum too short for its wings can end at.
+    model = models.Const1D(0 * cube.unit) + models.Moffat1D(50 * cube.unit, 1402.77 * u.AA, 0.08 * u.AA, -0.01)
+    with pytest.raises(ValueError, match=r"Moffat line with an alpha of -0\.01, which is not a peak"):
+        starts_from_model(model, cube)
 
 
 def test_starts_from_model_takes_absolute_widths():
@@ -619,7 +628,9 @@ def test_moffat_fit_matches_iris_mpfitpeak():
     names = {"amplitude_1": "amplitude", "x_0_1": "center", "gamma_1": "gamma", "alpha_1": "alpha"}
     for name, column in {**names, "amplitude_0": "background"}.items():
         # Each fitter stops at its own tolerance: they differ by 3e-5 at most, a ten-thousandth of the fit's 1 sigma.
-        np.testing.assert_allclose(maps[name].data[0], idl[column].value, rtol=1e-3, err_msg=name)
+        # The center is within 2e-7 Å; a relative tolerance on a wavelength would pass any center in the window.
+        tolerance = {"rtol": 0, "atol": 1e-5} if column == "center" else {"rtol": 1e-3}
+        np.testing.assert_allclose(maps[name].data[0], idl[column].value, **tolerance, err_msg=name)
 
 
 def test_maps_from_fit_takes_absolute_widths():
