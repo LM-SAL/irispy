@@ -239,6 +239,17 @@ Things to know
 * **Uncertainties**
   With weights of 1/σ, the uncertainties of the maps are those of the parameters given the uncertainties of the cube, and only as good as them.
   Without weights, astropy scales the covariance of the parameters by the variance of the residuals, as `scipy.optimize.curve_fit` does with ``absolute_sigma=False``.
+* **A weighted fit puts the background slightly too low**
+  ``irispy`` works out the uncertainty of each pixel from its measured counts, so a pixel that noise happened to push up gets a larger uncertainty and counts for less in the fit.
+  The fit leans towards the pixels that noise pushed down, and the fitted background comes out too low: by about 0.1 DN in the FUV and 0.04 DN in the NUV when the true background is close to zero.
+
+  The fitted line is hardly affected.
+  Fitting again, as described next, changes its amplitude and intensity by about 1% on average for a line with a signal-to-noise ratio of 5, and by less for brighter lines.
+
+  If you need the background level itself, fit a second time.
+  Start from ``fitted`` and take the uncertainty from the fitted model instead of the data: the model is ``cube.data - maps["residual"].data``, and `~irispy.utils.calculate_uncertainty` turns it into an uncertainty with the `~irispy.utils.constants.READOUT_NOISE` of the detector.
+  This needs a cube in DN.
+  If you averaged n pixels with ``rebin``, divide the result by √n.
 * **Bounds**
   `~astropy.modeling.fitting.TRFLSQFitter` keeps the parameters within their bounds while it fits;
   `~astropy.modeling.fitting.LMLSQFitter`, which is faster, clips them to the bounds at each step.
