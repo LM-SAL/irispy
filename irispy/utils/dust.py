@@ -20,6 +20,9 @@ from .utils import _boolean_mask
 
 __all__ = ["calculate_dust_mask", "remove_dust"]
 
+# The slit center of every level 1.5 image, a 1-based FITS pixel: cpx1_1p5 and cpx2_1p5 of iris_mk_pointdb (SolarSoft)
+_TARGET_SLIT = (521, 509)
+
 
 @functools.cache
 def _badpix_table():
@@ -70,30 +73,42 @@ def calculate_dust_mask(cube):
     if not all(isinstance(axis, slice) for axis in spatial):
         msg = "The bad pixels can be placed only in an image, not in a 1-D cut of one."
         raise ValueError(msg)
-    # IRIS_DUSTBUSTER (SolarSoft): a bad pixel's summed detector pixel relative to the slit center
-    # (the pointing database's 1-based FITS pixel, at the center of its summed pixel), rotated by
-    # the detector's roll against the slit and scaled from the detector's plate scale to the
-    # level 2 one; -0.5 is the routine's default y adjustment.
     detector_x, detector_y = pixels[channel]
     cpx1, cpx2, cdelt, roll = pointing[channel]
     sum_x, sum_y = cube.meta["SUMSPTRL"], cube.meta["SUMSPAT"]
-    dx = detector_x // sum_x - ((cpx1 - 1) / sum_x + (sum_x - 1) / (2 * sum_x))
-    dy = detector_y // sum_y - 0.5 - ((cpx2 - 1) / sum_y + (sum_y - 1) / (2 * sum_y))
-    distance = np.hypot(dx, dy) * cdelt / level2_cdelt
-    angle = np.arctan2(dx, dy) - np.deg2rad(roll)
-    offset_x = distance * np.sin(angle) - (spatial[1].start or 0)
-    offset_y = distance * np.cos(angle) - (spatial[0].start or 0)
-    if cube.data.ndim == 2:
-        slit_x = np.atleast_1d(cube.global_coords["slit x position"].to_value(u.pix))
-        slit_y = np.atleast_1d(cube.global_coords["slit y position"].to_value(u.pix))
-    else:
-        slit_x = cube.axis_world_coords(wcs=cube.extra_coords["slit x position"])[0].to_value(u.pix)
-        slit_y = cube.axis_world_coords(wcs=cube.extra_coords["slit y position"])[0].to_value(u.pix)
+
+    def per_frame(name, unit=u.pix):
+        if cube.data.ndim == 2:
+            return np.atleast_1d(cube.global_coords[name].to_value(unit))
+        return cube.axis_world_coords(wcs=cube.extra_coords[name])[0].to_value(unit)
+
+    def to_level2(dx, dy):
+        # From detector pixels to the cube's: rotated by the detector's roll against the slit, scaled from the
+        # detector's plate scale to the level 2 one, and summed
+        distance = np.hypot(dx, dy) * cdelt / level2_cdelt
+        angle = np.arctan2(dx, dy) - np.deg2rad(roll)
+        return distance * np.sin(angle) / sum_x, distance * np.cos(angle) / sum_y
+
+    # A bad pixel's summed pixel relative to the slit center (the pointing database's 1-based FITS pixel), in detector
+    # pixels as iris_prep_align_image (SolarSoft) has it: the center of a summed pixel is (sum - 1) / 2 pixels in
+    offset_x, offset_y = to_level2(
+        detector_x // sum_x * sum_x + (sum_x - 1) / 2 - (cpx1 - 1),
+        detector_y // sum_y * sum_y + (sum_y - 1) / 2 - (cpx2 - 1),
+    )
+    # iris_prep shifted each image to bring the slit to its target, and the bad pixels it had zeroed moved along.
+    # The recorded shift, in summed pixels, also holds the nominal one, from the channel's slit center to the target,
+    # when it came from the fiducial trend (bit 32) and that did not fail in x (bit 4) or in y (bit 64): iris_prep.pro
+    flag = per_frame("pofffsji", u.one).astype(int)
+    shift_x, shift_y = to_level2(
+        per_frame("poffxsji") * sum_x - ((flag & 36) == 32) * (_TARGET_SLIT[0] - cpx1),
+        per_frame("poffysji") * sum_y - ((flag & 96) == 32) * (_TARGET_SLIT[1] - cpx2),
+    )
+    slit_x, slit_y = per_frame("slit x position"), per_frame("slit y position")
     ny, nx = cube.data.shape[-2:]
     # One pixel of margin, so a bad pixel just outside a crop still dilates into it
     mask = np.zeros((len(slit_x), ny + 2, nx + 2), dtype=bool)
-    x = offset_x + slit_x[:, np.newaxis] + 1
-    y = offset_y + slit_y[:, np.newaxis] + 1
+    x = offset_x - (spatial[1].start or 0) + (slit_x + shift_x)[:, np.newaxis] + 1
+    y = offset_y - (spatial[0].start or 0) + (slit_y + shift_y)[:, np.newaxis] + 1
     frame = np.broadcast_to(np.arange(len(slit_x))[:, np.newaxis], x.shape)
     # Floor and ceil in both axes, as the IDL routine does, so the mapped mask has no gaps
     for xi in (np.floor(x), np.ceil(x)):

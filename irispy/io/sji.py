@@ -251,6 +251,13 @@ def read_sji_lvl2(filename, *, uncertainty=False, memmap=False):
                 0,
                 hdulist[1].data[:, hdulist[1].header["OPHASEIX"]] * u.one,
             ),
+            # The shift iris_prep recorded for each image, in summed pixels, and the flag of what it includes; an AIA
+            # or SOT cube has none
+            *(
+                (key.lower(), 0, hdulist[1].data[:, hdulist[1].header[key]] * unit)
+                for key, unit in (("POFFFSJI", u.one), ("POFFXSJI", u.pix), ("POFFYSJI", u.pix))
+                if key in hdulist[1].header
+            ),
             ("pztx", 0, hdulist[1].data[:, hdulist[1].header["PZTX"]] * u.arcsec),
             ("pzty", 0, hdulist[1].data[:, hdulist[1].header["PZTY"]] * u.arcsec),
             # SLTPX1IX and SLTPX2IX are 1-based FITS pixels (the level 1 CRPIX); the cube's pixels are 0-based
