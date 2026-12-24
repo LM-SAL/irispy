@@ -1,4 +1,4 @@
-Test data for irispy/utils/tests/test_fiducials.py. The whole level 2 files are in
+Test data for irispy/utils/tests/test_fiducials.py. The whole Level 2 files are in
 https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2014/07/08/ and
 https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2022/10/20/
 The "Made:" commands write the FITS files byte for byte from them.
@@ -39,7 +39,7 @@ along the slit and in wavelength.
 
 Kept:   the 2832 window (extension 5), steps 30 to 33 (of 64), all 548 slit rows and
         wavelength pixels 20-29 (of 59), 2832.36-2832.82 A. Indices are 0-based. The data
-        values (raw int16 with BSCALE/BZERO) are unchanged, and the auxiliary and level 1
+        values (raw int16 with BSCALE/BZERO) are unchanged, and the auxiliary and Level 1
         filename tables keep the rows of those steps.
         Both marks show, at rows 118.49 and 388.09: 269.6 summed rows, or 89.7 arcsec, apart.
 Header: NWIN = 1 and the window keywords of 2832 are numbered 1. NAXIS1/3, CRPIX1/3 and
