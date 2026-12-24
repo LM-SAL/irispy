@@ -60,8 +60,8 @@ def density_diagnostic(intensity_numerator, intensity_denominator, density_grid,
         O IV 1399.78 / 1401.16 Å table in SolarSoft's ``iris_ne_oiv.pro``.
         Where the curve turns, the branch that holds the most observed ratios is used.
         Sample the curve finely: the density is interpolated linearly between its points, which reads it too
-        high where they are far apart, for that O IV ratio by up to 18% at four points per decade and by less
-        than 1% at twenty.
+        high where they are far apart.
+        For that O IV ratio it is up to 18% too high at four points per decade and less than 1% at twenty.
 
     Returns
     -------
