@@ -705,6 +705,17 @@ def test_maps_from_fit_without_residual():
             np.testing.assert_array_equal(without[name].uncertainty.array, maps[name].uncertainty.array)
 
 
+def test_maps_from_fit_residual_of_a_line_fitted_to_zero_width():
+    _, cube = _si_iv_cube(np.random.default_rng(3))
+    model = starts_from_model(line_model(["Si IV 1403"]), cube)
+    fitted, fitter = _fit(model, cube.data, cube.uncertainty.array, unit=cube.unit)
+    width = fitted.stddev_1.quantity.copy()
+    width[0, 0] = 0  # Where a fit ends at a lower bound of 0
+    fitted.stddev_1 = width
+    residual = maps_from_fit(fitted, cube, fitter=fitter)["residual"]
+    np.testing.assert_allclose(residual.data[0, 0], cube.data[0, 0] - fitted.amplitude_0.value[0, 0])
+
+
 def test_maps_from_fit_flags_masked_input():
     _, cube = _si_iv_cube(np.random.default_rng(3))
     fitted, fitter = _fit(

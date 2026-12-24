@@ -596,7 +596,10 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     map_axes = tuple(range(len(shape)))
     if not residual:
         return RasterCollection(cubes, aligned_axes=(map_axes,) * len(cubes))
-    model_values = np.moveaxis(fitted_model(wavelength.reshape((-1,) + (1,) * len(shape))), 0, cube.wavelength_axis)
+    # A line fitted to zero width divides by zero and is zero, or NaN at a sample on its center.
+    with np.errstate(divide="ignore", invalid="ignore"):
+        model_values = fitted_model(wavelength.reshape((-1,) + (1,) * len(shape)))
+    model_values = np.moveaxis(model_values, 0, cube.wavelength_axis)
     residual_values = np.asarray(cube.data) - model_values.to_value(cube.unit)
     cubes.append(("residual", make_map_cube(cube, residual_values, cube.unit, uncertainty=cube.uncertainty)))
     residual_axes = tuple(axis for axis in range(cube.data.ndim) if axis != cube.wavelength_axis)
