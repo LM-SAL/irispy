@@ -9,7 +9,12 @@ from matplotlib import animation
 
 import astropy.units as u
 
+from irispy.data.test import get_test_filepath
+from irispy.io import read_files
 from irispy.utils.wobble import generate_wobble_movie
+
+# Frames 2, 3 and 4 of 8 hold no data
+DATA_GAP_FILE = "data_gap/iris_l2_20150622_212524_3620104038_SJI_2832_t000_test.fits"
 
 
 @pytest.fixture
@@ -19,6 +24,17 @@ def figures(monkeypatch):
     figure = plt.figure
     monkeypatch.setattr(plt, "figure", lambda: figures.append(figure()) or figures[-1])
     return figures
+
+
+def count_frames(movie):
+    ffmpeg = shutil.which(animation.FFMpegWriter.bin_path())
+    decoded = subprocess.run(  # noqa: S603 - decode a movie created in this test's temporary directory.
+        [ffmpeg, "-v", "error", "-i", str(movie), "-vf", "scale=1:1", "-pix_fmt", "gray", "-f", "rawvideo", "-"],
+        capture_output=True,
+        check=True,
+    )
+    # Each decoded frame is one grayscale pixel, so one byte represents one frame.
+    return len(decoded.stdout)
 
 
 # The wobble cadence as a number of frames: a half rounds up, 2.2 down, and less than one frame shows every frame
@@ -34,27 +50,7 @@ def test_generate_wobble_movie(sns_sjicube_2832, tmp_path, figures, trim, spatia
     )
 
     assert movie.parent == tmp_path
-    ffmpeg = shutil.which(animation.FFMpegWriter.bin_path())
-    decoded = subprocess.run(  # noqa: S603 - decode a movie created in this test's temporary directory.
-        [
-            ffmpeg,
-            "-v",
-            "error",
-            "-i",
-            str(movie),
-            "-vf",
-            "scale=1:1",
-            "-pix_fmt",
-            "gray",
-            "-f",
-            "rawvideo",
-            "-",
-        ],
-        capture_output=True,
-        check=True,
-    )
-    # Each decoded frame is one grayscale pixel, so one byte represents one frame.
-    assert len(decoded.stdout) == len(frames)
+    assert count_frames(movie) == len(frames)
     (figure,) = figures
     ax = figure.axes[0]
     assert ax.texts[0].get_text() == sns_sjicube_2832.time[frames[-1]].isot
@@ -80,7 +76,36 @@ def test_generate_wobble_movie_without_ffmpeg(sns_sjicube_2832, tmp_path):
 
 
 def test_generate_wobble_movie_trim_without_common_data(sns_sjicube_2832, tmp_path):
-    # A frame without data leaves no pixel with data in every frame
-    sns_sjicube_2832.mask[0] = True
+    # The frames share no pixel, as when the field of view moves
+    half = sns_sjicube_2832.shape[1] // 2
+    sns_sjicube_2832.mask[::2, :half] = True
+    sns_sjicube_2832.mask[1::2, half:] = True
     with pytest.raises(ValueError, match="No pixel has data in every frame"):
         generate_wobble_movie(sns_sjicube_2832, outdir=tmp_path, trim=True)
+
+
+@pytest.mark.parametrize(("trim", "spatial"), [(False, np.s_[:, :]), (True, np.s_[7:60, 23:80])])
+def test_generate_wobble_movie_leaves_out_frames_without_data(tmp_path, figures, trim, spatial):
+    # SolarSoft's read_iris_l2.pro drops the three frames, and iris_check_wobble.pro trims the other five to the
+    # same rows and columns
+    cube = read_files(get_test_filepath(DATA_GAP_FILE))
+
+    movie = generate_wobble_movie(cube, outdir=tmp_path, trim=trim, wobble_cadence=1 * u.s)
+
+    assert count_frames(movie) == 5
+    (figure,) = figures
+    assert figure.axes[0].texts[0].get_text() == cube.time[7].isot
+    np.testing.assert_array_equal(figure.axes[0].images[0].get_array(), cube[(7, *spatial)].data)
+
+
+def test_generate_wobble_movie_takes_its_coordinates_from_the_first_frame_with_data(tmp_path, figures):
+    cube = read_files(get_test_filepath(DATA_GAP_FILE))[2:7]
+    generate_wobble_movie(cube, outdir=tmp_path)
+    np.testing.assert_allclose(
+        figures[0].axes[0].wcs.pixel_to_world_values(0, 0), cube[3].wcs.low_level_wcs.pixel_to_world_values(0, 0)
+    )
+
+
+def test_generate_wobble_movie_trim_without_data(tmp_path):
+    with pytest.raises(ValueError, match="No pixel has data in every frame"):
+        generate_wobble_movie(read_files(get_test_filepath(DATA_GAP_FILE))[2:5], outdir=tmp_path, trim=True)
