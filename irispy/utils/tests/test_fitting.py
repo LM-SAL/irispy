@@ -354,6 +354,28 @@ def test_starts_from_model_leaves_out_missing_samples():
         np.testing.assert_array_equal(getattr(starts, name).value[1:], getattr(expected, name).value[1:])
 
 
+# TRFLSQFitter rejects a start outside its bounds, and the fit of every spectrum is then NaN. It reads the bounds
+# in Å here, so a width of 0.06 Å that is given in nm is inside them and stays.
+@pytest.mark.parametrize(
+    ("width", "lower", "start"), [(0.06 * u.AA, 0.08, 0.08 * u.AA), (0.006 * u.nm, 0.05, 0.006 * u.nm)]
+)
+def test_starts_from_model_clips_a_width_to_its_bounds(width, lower, start):
+    _, cube = _line_cube(np.random.default_rng(7))
+    line = models.Gaussian1D(150 * u.DN, 1402.77 * u.AA, width, bounds={"stddev": (lower, None)})
+    starts = starts_from_model(models.Const1D(5 * u.DN) + line, cube)
+    np.testing.assert_array_equal(starts.stddev_1.quantity, start)
+
+
+def test_starts_from_model_starts_the_background_from_a_clipped_slope():
+    truth, cube = _line_cube(np.random.default_rng(7))
+    background = models.Linear1D(1 * u.DN / u.AA, 5 * u.DN, bounds={"slope": (-0.1, 0.1)})
+    starts = starts_from_model(background + models.Gaussian1D(150 * u.DN, 1402.77 * u.AA, 0.06 * u.AA), cube)
+    np.testing.assert_array_equal(starts.slope_0.value, 0.1)
+    # The level at the middle of the wavelengths is the spectrum's, not the one an unclipped slope gives
+    level = starts.intercept_0.value + 0.1 * WAVELENGTH.value.mean()
+    np.testing.assert_allclose(level, truth.amplitude_0.value, atol=0.2)
+
+
 def test_starts_from_model_units():
     _, cube = _line_cube(np.random.default_rng(9))
     in_angstrom = models.Const1D(5 * u.DN) + models.Gaussian1D(150 * u.DN, 1402.75 * u.AA, 0.06 * u.AA)

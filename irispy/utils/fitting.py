@@ -191,8 +191,11 @@ def starts_from_model(model, cube):
     share the peak, less the amplitudes of fixed ones, in the ratio of their amplitudes in
     ``model``; where that leaves nothing, they keep the amplitudes of ``model``.
 
-    Fixed and tied parameters and those of other components keep the values of ``model``, and the
-    others are clipped to their bounds. Masked and non-finite samples are left out of the starts.
+    Fixed and tied parameters keep the values of ``model``, and the started ones are clipped to
+    their bounds. A width, a slope or a parameter of another component keeps its value too, unless
+    ``model`` holds it outside its bounds: it then starts on the bound, if the parameters of
+    ``model`` are in Å and the unit of ``cube``, or have no unit. Masked and non-finite samples
+    are left out of the starts.
     A line with no samples left within two widths, or none above the background (below it for a
     negative amplitude), keeps the center and amplitude of ``model``, and a spectrum with no
     samples at all gets a NaN background. A line centered outside the wavelengths of ``cube``
@@ -212,14 +215,33 @@ def starts_from_model(model, cube):
     # The values of model in Å and the unit of cube, a tied one where its tie puts it: the fitter evaluates the ties
     # without units, in those of the wavelengths and data it is given. Like the fitter, convert only a model with
     # units, as other components, such as a custom model, need not support the conversion.
-    if any(getattr(model, name).unit is not None for name in model.param_names):
-        untied = model.without_units_for_data(x=1 * u.AA, y=1 * cube.unit)
-    else:
-        untied = model.copy()
-    for name in model.param_names:
-        if model.tied[name]:
-            setattr(untied, name, model.tied[name](untied))
-    fitted = dict(zip(model.param_names, untied.parameters, strict=True))
+    has_units = any(getattr(model, name).unit is not None for name in model.param_names)
+    untied = model.without_units_for_data(x=1 * u.AA, y=1 * cube.unit) if has_units else model.copy()
+
+    def with_ties():
+        for name in model.param_names:
+            if model.tied[name]:
+                setattr(untied, name, model.tied[name](untied))
+        return dict(zip(model.param_names, untied.parameters, strict=True))
+
+    fitted = with_ties()
+    # A free parameter that model holds outside its bounds, on the bound: a fitter rejects a start outside them. It
+    # reads the bounds in the units it works in, which are those of the values above only if every parameter of
+    # model is in them: the first component with a unit sets the fitter's unit of wavelength.
+    units = untied.with_units_from_data(x=1 * u.AA, y=1 * cube.unit) if has_units else untied
+    moved = {}
+    if all(
+        getattr(model, name).unit is None or getattr(model, name).unit == (getattr(units, name).unit or u.one)
+        for name in model.param_names
+    ):
+        for name, value in fitted.items():
+            lower, upper = model.bounds[name]
+            inside = np.clip(value, -np.inf if lower is None else lower, np.inf if upper is None else upper)
+            if inside != value and not (model.fixed[name] or model.tied[name]):
+                moved[name] = inside
+                setattr(untied, name, inside)
+    # The values of what is not started below, slopes and widths, a tied one where its tie puts it now.
+    bounded = with_ties()
 
     starts = {}
     leaves = [model[index] for index in range(model.n_submodels)] if compound else [model]
@@ -244,13 +266,13 @@ def starts_from_model(model, cube):
             x = np.append(wavelength, wavelength.mean())
             if isinstance(leaf, models.Linear1D):
                 slope, constant = leaf_names
-                terms = fitted[slope] * x
+                terms = bounded[slope] * x
             else:
                 constant, *powers = leaf_names
                 # In the polynomial's own variable, for one with a domain.
                 x = poly_map_domain(x, leaf.domain, leaf.window)
                 terms = sum(
-                    (fitted[term] * x**power for power, term in enumerate(powers, 1)),
+                    (bounded[term] * x**power for power, term in enumerate(powers, 1)),
                     np.zeros_like(x),
                 )
             constants[constant] = terms[-1]
@@ -277,7 +299,7 @@ def starts_from_model(model, cube):
     for group in groups:
         sign = signs[group[0]]
         distances = [np.abs(wavelength - centers[index]) for index in group]
-        within = [d <= 2 * abs(fitted[line_names[index][2]]) for index, d in zip(group, distances, strict=True)]
+        within = [d <= 2 * abs(bounded[line_names[index][2]]) for index, d in zip(group, distances, strict=True)]
         # In a blend, each line searches only the samples nearer its own center than any other line's.
         distance = np.min(distances, axis=0)
         near = np.any(within, axis=0) & np.all(
@@ -306,6 +328,8 @@ def starts_from_model(model, cube):
             value = starts[name].value if parameter.unit is None else starts[name].to_value(parameter.unit)
             lower, upper = model.bounds[name]
             value = np.clip(value, -np.inf if lower is None else lower, np.inf if upper is None else upper)
+        elif name in moved:
+            value = moved[name]
         value = np.broadcast_to(value, background.shape)
         values[name] = value if parameter.unit is None else value * parameter.unit
     seeded = model.copy()
