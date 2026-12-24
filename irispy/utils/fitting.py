@@ -157,7 +157,9 @@ def line_model(lines):
 def _moffat_fwhm(alpha):
     # The full width at half maximum of a Moffat profile, in units of its gamma.
     # expm1, as 2 ** (1 / alpha) - 1 rounds to zero at the large alpha of a profile near a Gaussian.
-    return 2 * np.sqrt(np.expm1(np.log(2) / alpha))
+    # Infinite at the alpha near zero a fit bounded at zero can end at, where the profile is all wing.
+    with np.errstate(over="ignore"):
+        return 2 * np.sqrt(np.expm1(np.log(2) / alpha))
 
 
 def starts_from_model(model, cube):

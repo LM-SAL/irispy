@@ -258,6 +258,15 @@ def test_starts_from_model_rejects_a_moffat_that_is_not_a_peak():
         starts_from_model(model, cube)
 
 
+def test_starts_from_model_searches_every_sample_for_a_moffat_that_is_all_wing():
+    truth, cube = _line_cube(np.random.default_rng(13))
+    # An alpha that a fit bounded at zero can end at: the full width at half maximum is beyond any float.
+    model = models.Const1D(0 * cube.unit) + models.Moffat1D(50 * cube.unit, 1402.1 * u.AA, 0.08 * u.AA, 1e-10)
+    starts = starts_from_model(model, cube)
+    # Far from the center of the model, each line is still found at its sample nearest its center.
+    assert np.all(np.abs(starts.x_0_1.value - truth.mean_1.value) < np.diff(WAVELENGTH.value)[0] / 2)
+
+
 def test_starts_from_model_takes_absolute_widths():
     # A Lorentzian fit can end with a negative fwhm; reused as a start, it still finds each spectrum's peak.
     truth, cube = _line_cube(np.random.default_rng(14), profile=models.Lorentz1D)
