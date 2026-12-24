@@ -119,10 +119,14 @@ ax.errorbar(
     xerr=[log_density - log_bounds[0], log_bounds[1] - log_density],
     yerr=observed["ratio_uncertainty"][good].value,
     color="tab:red",
+    # Faint bars and outlined points, so that 107 of each leave the curves and one another visible
+    ecolor=("tab:red", 0.25),
     marker="o",
-    markersize=3,
+    markersize=4.5,
+    markeredgecolor="white",
+    markeredgewidth=0.5,
+    elinewidth=1,
     linestyle="none",
-    elinewidth=0.5,
     label=f"{good.sum()} pixels with SNR > 10",
 )
 ax.set_title("O IV 1399.78 / 1401.16 Å")
