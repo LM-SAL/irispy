@@ -1,0 +1,2 @@
+``irispy.utils.wobble.generate_wobble_movie`` now leaves the frames that hold no data out of the movie and of its trim.
+With ``trim=True`` it raised an error for a slit-jaw file that holds such a frame.
