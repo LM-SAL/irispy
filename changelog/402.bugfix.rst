@@ -1,0 +1,2 @@
+``irispy.utils.dust.remove_dust`` now fills dust that has no valid pixel within its ``spatial_box`` from a median over a box of about twice, then four times that size.
+Such dust, the core of a speck in images where the slit does not move between frames, stayed dark and masked.
