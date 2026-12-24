@@ -193,9 +193,9 @@ def starts_from_model(model, cube):
     two widths of the center of ``model``, its center at the peak's wavelength and its amplitude
     at the peak's height, below the background for a line with a negative amplitude. Here the
     width is the standard deviation of a Gaussian and the full width at half maximum of a
-    Lorentzian or Moffat, and the line keeps the width, and for a Moffat the ``alpha``, of
-    ``model``. In a blend, such as the Mg II k2v and k2r peaks, each line
-    searches only the samples nearer its own center in ``model`` than any other line's, so the lines start at
+    Lorentzian or Moffat. The line keeps the width of ``model`` and, for a Moffat, its
+    ``alpha``. In a blend, such as the Mg II k2v and k2r peaks, each line searches only
+    the samples nearer its own center in ``model`` than any other line's, so the lines start at
     their own peaks. Lines on the same side of the background whose centers in ``model``, a tied
     one where its tie puts it, lie within a sample of each other, such as a narrow core and a
     broad component with one center, search the samples within two widths of any of them and

@@ -259,7 +259,7 @@ def test_starts_from_model_rejects_a_moffat_that_is_not_a_peak(gamma, alpha):
         starts_from_model(model, cube)
 
 
-def test_starts_from_model_searches_every_sample_for_a_moffat_that_is_all_wing():
+def test_starts_from_model_searches_every_pixel_for_a_moffat_that_is_all_wing():
     truth, cube = _line_cube(np.random.default_rng(13))
     # A fit bounded at zero can return such an alpha: the full width at half maximum is too large for a float.
     model = models.Const1D(0 * cube.unit) + models.Moffat1D(50 * cube.unit, 1402.1 * u.AA, 0.08 * u.AA, 1e-10)
@@ -606,7 +606,7 @@ def test_maps_from_fit_moffat_width_and_integral():
     for spectrum in [*np.ndindex(2, 3)][1:]:
         point = np.array([getattr(fitted, name).value[spectrum] for name in names])
         np.testing.assert_allclose([maps[name].data[spectrum] for name in derived], measure(*point), rtol=1e-9)
-        # The errors against the covariance of the fit, propagated through numerical gradients of the two.
+        # The uncertainties against the covariance of the fit, propagated through numerical gradients of the two.
         steps = np.diag(1e-5 * point)
         gradient = np.array(
             [(measure(*(point + step)) - measure(*(point - step))) / (2 * step.sum()) for step in steps]
