@@ -176,19 +176,6 @@ def test_slit_coverage_during_an_exposure(raster_sg_files):
         cube.crop(start, end)
 
 
-def test_raster_crop_keeps_the_rows_of_its_corners_on_a_rolled_slit():
-    filename = get_test_filepath("unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits")
-    cube = read_spectrograph_lvl2(filename, spectral_windows="C II 1336")["C II 1336"][0]
-    # At a roll of 70°, only rows 5 and 6 overlap the box. The first eight wavelength pixels are masked.
-    corners = cube.wcs.pixel_to_world(20, 3, 0.4), cube.wcs.pixel_to_world(24, 6, 1)
-    expected = cube.data[1, 3:7, 20:25]
-    np.testing.assert_array_equal(cube.crop(*corners).data, expected)
-    # The first corner still sets a row when the other is off the slit.
-    corners[1][-1] += 1 * u.s
-    for lower, upper in (corners, corners[::-1]):
-        np.testing.assert_array_equal(cube.crop(lower, upper).data, expected)
-
-
 @pytest.mark.parametrize(("first", "last", "step"), [(3.49, 4, 4), (3, 3.51, 3)])
 def test_sky_crop_does_not_add_a_closed_exposure(raster_sg_files, first, last, step):
     cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][0]
@@ -465,6 +452,19 @@ def test_raster_crop_before_first_exposure_with_gap_at_end(raster_sg_file, tmp_p
     cropped = cube.crop([None, edge, before], [None, sky, time])
     np.testing.assert_array_equal(cropped.data, cube.data[:4, 23:27])
     assert np.isnan(cube.wcs.low_level_wcs.pixel_to_world_values(3, 23, -1)[1:]).all()
+
+
+def test_raster_crop_keeps_the_rows_of_its_corners_on_a_rolled_slit():
+    filename = get_test_filepath("unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits")
+    cube = read_spectrograph_lvl2(filename, spectral_windows="C II 1336")["C II 1336"][0]
+    # At a roll of 70°, only rows 5 and 6 overlap the box. The first eight wavelength pixels are masked.
+    corners = cube.wcs.pixel_to_world(20, 3, 0.4), cube.wcs.pixel_to_world(24, 6, 1)
+    expected = cube.data[1, 3:7, 20:25]
+    np.testing.assert_array_equal(cube.crop(*corners).data, expected)
+    # The first corner still sets a row when the other is off the slit.
+    corners[1][-1] += 1 * u.s
+    for lower, upper in (corners, corners[::-1]):
+        np.testing.assert_array_equal(cube.crop(lower, upper).data, expected)
 
 
 def test_raster_crop_missing_pointing_at_both_times():
