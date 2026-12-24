@@ -38,7 +38,7 @@ OUTPUT = Path(__file__).resolve().parents[1] / "irispy" / "data" / "iris_lines.e
 NIST_URL = "https://physics.nist.gov/cgi-bin/ASD/lines1.pl"
 NIST_VERSION_URL = "https://physics.nist.gov/PhysRefData/ASD/Html/verhist.shtml"
 USER_AGENT = {"User-Agent": "Mozilla/5.0 (irispy line database generator)"}
-# Vacuum Angstrom limits from De Pontieu et al. (2014), Table 2; the FUV2 readout below 1389 A is outside them.
+# Vacuum limits in Å from De Pontieu et al. (2014), Table 2; the FUV2 readout below 1389 Å is outside them.
 PASSBANDS = {band: limits.to_value(u.angstrom).tolist() for band, limits in PASSBAND_LIMITS.items()}
 # Reference models: the CHIANTI DEM file and the electron pressure n_e T in K cm^-3. The flare DEM is run at the
 # 3e15 of the other models and at 1e16.
@@ -51,7 +51,7 @@ MODELS = {
 ABUNDANCES = {"coronal": "sun_coronal_2021_chianti", "photospheric": "sun_photospheric_2021_asplund"}
 # Neutral and singly ionized ions are ranked like the others, with this caveat recorded per line.
 COOL_ION_CAVEAT = "optically thin estimate for a neutral or singly ionized ion"
-# Ion, vacuum wavelength (Angstrom), and docs/references.bib key.
+# Ion, vacuum wavelength (Å), and docs/references.bib key.
 DOCUMENTED = [
     ("C II", 1334.5323, "depontieu2014"),
     ("C II", 1335.6628, "rathore2015"),
@@ -89,7 +89,7 @@ ENERGY_TOLERANCE = 5.0
 # O I: Lin & Carlsson (2015); C I: Lin et al. (2017); Cl I: IRIS Technical Note 38.
 CHROMOSPHERIC_IONS = {"Mg II", "C II", "O I", "C I", "Cl I"}
 COOL_METALS = {"Li", "Be", "Na", "Mg", "Al", "Si", "K", "Ca", "Sc", "Ti", "V", "Cr", "Mn", "Fe", "Co", "Ni", "Cu", "Zn"}
-# Vacuum wavelengths in Angstrom for all spectra, with levels, A-values, and references.
+# Vacuum wavelengths in Å for all spectra, with levels, A-values, and references.
 NIST_PARAMETERS = {
     "spectra": "",
     "unit": 0,
@@ -303,7 +303,7 @@ def _predict_ion(name):
         unranked = str(exc)
         intensity = {column: np.full(len(indices), np.nan) for column in INTENSITY_COLUMNS}
     caveat = COOL_ION_CAVEAT if ion.ionization_stage <= 2 and unranked is None else ""
-    # CHIANTI level identifiers can be non-contiguous (e.g. S II).
+    # CHIANTI level identifiers can be non-contiguous (for example S II).
     level_index = {int(level): index for index, level in enumerate(levels.level)}
     energy = levels.energy.to_value(u.cm**-1, equivalencies=u.spectral())
     j = levels.total_angular_momentum.value
@@ -354,7 +354,7 @@ def predict_lines():
 
 
 def _identity(row):
-    # Wavelength identifies NIST lines lacking complete level data (e.g. Ca II 1341.89).
+    # Wavelength identifies NIST lines lacking complete level data (such as Ca II 1341.89).
     if np.isfinite(row["lower_energy"]) and np.isfinite(row["upper_energy"]):
         return tuple(row[key] for key in LEVELS)
     return row["wavelength"]
@@ -364,10 +364,10 @@ def _same_transition(nist, model):
     if nist["ion"] != model["ion"] or nist["passband"] != model["passband"]:
         return False
     if np.isnan(nist["lower_energy"]) and np.isnan(nist["upper_energy"]):
-        # Twice NIST's 0.01 A precision for lines lacking levels, or 3 sigma.
+        # Twice NIST's 0.01 Å precision for lines lacking levels, or 3 sigma.
         return abs(nist["wavelength"] - model["wavelength"]) <= np.fmax(0.02, 3 * nist["wavelength_uncertainty"])
     window = np.fmax(ENERGY_TOLERANCE, 3e8 * nist["wavelength_uncertainty"] / nist["wavelength"] ** 2)
-    # NIST can leave one level energy unparsed (e.g. Si X 1344.09); compare the known one.
+    # NIST can leave one level energy unparsed (for example Si X 1344.09); compare the known one.
     return abs(1e8 / nist["wavelength"] - 1e8 / model["wavelength"]) <= window and all(
         nist[f"{level}_j"] == model[f"{level}_j"]
         and (

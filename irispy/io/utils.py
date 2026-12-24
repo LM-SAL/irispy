@@ -58,7 +58,7 @@ def _get_simple_metadata(header):
 
 def _extract_tarfile(filenames, extract_dir=None):
     """
-    Extracts tar files, each into its own folder under ``extract_dir``.
+    Extract tar files, each into its own folder under ``extract_dir``.
 
     The folder is named after the tar file with a suffix from its absolute path, so two
     archives with the same name in different folders never share one.
@@ -158,7 +158,7 @@ def _get_spec_return_key(group_key, describe, returns):
 
 def fits_info(filename: str) -> None:
     """
-    Prints what each extension of a level 2 raster, slit-jaw, AIA or SOT file holds.
+    Print what each extension of a Level 2 raster, slit-jaw, AIA or SOT file holds.
 
     Parameters
     ----------
@@ -234,7 +234,7 @@ def read_files(
     """
     Read raster, SJI, AIA, or Hinode/SOT data supplied with IRIS observations.
 
-    The goal is be able to download an entire IRIS observation and read it
+    The goal is to be able to download an entire IRIS observation and read it
     in one go, without having to worry about the type of file.
 
     Parameters
@@ -246,29 +246,29 @@ def read_files(
         extracted from them, not both: with both, each slit-jaw, AIA and SOT cube comes back twice and
         each raster scan appears twice in its raster.
         A file given more than once, by any path or symlink, is read once.
-        Tar files are extracted first. Full-disk mosaics are not read here, use `irispy.io.read_mosaic`.
+        Tar files are extracted first. Full-disk mosaics are not read here: use `irispy.io.read_mosaic`.
     spectral_windows : iterable of `str` or `str`, optional
         Spectral windows to extract from the raster files; slit-jaw, AIA and SOT files have none.
         Defaults to `None`, which extracts all spectral windows.
     uncertainty : `bool`, optional
-        If `True` (not the default), will compute the uncertainty for the data (slower and
-        uses more memory). If ``memmap=True``, the uncertainty is never computed.
+        If `True`, compute the uncertainty for the data (slower and uses more memory).
+        If ``memmap=True``, the uncertainty is never computed. Defaults to `False`.
     memmap : `bool`, optional
-        If `True` (not the default), FITS data are opened using Astropy/NumPy
+        If `True`, FITS data are opened using Astropy/NumPy
         memory mapping rather than being fully read into memory at once. This
         can keep memory usage low when working with many files, since array
         data are accessed from disk on demand. In this mode FITS image scaling
         is disabled, so IRIS data are the raw integers of the file, in the
         ``DN_IRIS_*_UNSCALED`` units, which the analysis functions refuse; AIA and
-        Hinode/SOT data are stored unscaled and keep their units. If ``memmap=True``,
-        the uncertainty is never computed.
+        Hinode/SOT data are stored unscaled and keep their units.
+        Defaults to `False`.
     allow_errors : `bool`, optional
         If `True`, log a warning and skip a file or archive that fails to load.
         An unreadable primary header affects only that file. Once raster files
         are grouped by observation, a read error skips the entire group.
         Defaults to `False`.
     revert_v34 : `bool`, optional
-        Will undo the flipping of the raster step axis made to V34 observations.
+        Undo the flipping of the raster step axis made to V34 observations.
         Passed to `irispy.io.read_spectrograph_lvl2` only; slit-jaw, AIA and SOT files are not affected.
         Defaults to `False`.
     extract_dir : `str` or `pathlib.Path`, optional
@@ -276,7 +276,7 @@ def read_files(
         Defaults to the ``irispy`` cache folder, ``astropy.config.paths.get_cache_dir("irispy")``
         (``~/.cache/irispy`` unless ``XDG_CACHE_HOME`` is set), so the archive's own folder
         can be read-only. An archive extracted there before is not extracted again. The extracted
-        files stay until you delete them; see :ref:`irispy-known-issues-extracted-archives`.
+        files stay until deleted; see :ref:`irispy-known-issues-extracted-archives`.
 
     Returns
     -------
@@ -371,7 +371,7 @@ def read_files(
                 try:
                     header = _primary_header(file) if file.name.endswith((".fits", ".fits.gz")) else None
                 except (OSError, EOFError, ValueError, TypeError):
-                    # A file that is not FITS: raises the level 2 error, chained to this one
+                    # A file that is not FITS: raises the Level 2 error, chained to this one
                     _check_level2(file, None)
                 product = _check_level2(file, header)
                 _, describe = _get_simple_metadata(header)

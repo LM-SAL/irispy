@@ -7,7 +7,7 @@ The Mg II h and k lines each have two emission peaks, such as k2v and k2r, on ei
 a central reversal, such as k3. They form at different heights in the chromosphere, so their
 positions and intensities trace its velocities and how these change with height.
 
-In this example, we will measure them and attempt to reproduce Figure 3 of
+In this example we measure them and attempt to reproduce Figure 3 of
 :cite:t:`long2024`.
 """
 
@@ -23,9 +23,9 @@ from irispy.spectrograph import SpectrogramCube
 from irispy.utils.mg_features import calculate_mg_features
 
 ###############################################################################
-# `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20200402_224709_3610108077_2020-04-02T22%3A47%3A092020-04-02T22%3A47%3A09.xml>`__.
+# We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20200402_224709_3610108077_2020-04-02T22%3A47%3A092020-04-02T22%3A47%3A09.xml>`__
+# that only has the Mg II k 2796 window, to keep the download small.
 # The full observation is available as a `Level 2 raster tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2020/04/02/20200402_224709_3610108077/iris_l2_20200402_224709_3610108077_raster.tar.gz>`__.
-# To keep the download small, we use a cutout with only the Mg II k 2796 window.
 
 raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20200402_224709_3610108077_cutout_2796_raster.fits.gz",
@@ -67,9 +67,9 @@ inside = {name: (np.abs(solar_x - x) <= 5) & (np.abs(solar_y - y) <= 5) for name
 
 ###############################################################################
 # The top row shows the maps with the regions outlined, and the bottom row the
-# distribution of each quantity within each region, drawn as in the paper: each
-# curve is scaled by its share of the pixels, so the three integrate to one together,
-# and spans the full range of its sample, which is why the k-h separation, whose
+# distribution of each quantity within each region, drawn as in the paper. Each
+# curve is scaled by its share of the pixels, so the three together integrate to one.
+# It spans the full range of its sample, which is why the k-h separation, whose
 # range is set by a few outliers, is drawn in straight segments.
 # The k2 peaks are furthest apart in the emerging flux and closest in the
 # leading polarity, and the k3 velocities, k-h separations and asymmetries

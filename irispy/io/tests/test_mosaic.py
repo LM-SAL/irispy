@@ -53,8 +53,8 @@ def _write_mosaic(filename, **keywords):
     data = np.arange(60, dtype=np.float32).reshape(5, 4, 3) + 0.25
     data[:, 0, 0] = 0  # no raster covered this position
     data[1, 2, 1] = -199  # Level 2 fill value
-    data[:, 3, 2] = 0  # covered, with zero counts
-    data[4, 1, 2] = 16182  # clipped at the level 2 ceiling
+    data[:, 3, 2] = 0  # covered, with zero DN
+    data[4, 1, 2] = 16182  # clipped at the Level 2 ceiling
     primary = fits.PrimaryHDU(data, fits.Header({**HEADER, **keywords}))
     primary.scale("int16", bscale=0.25, bzero=7992)
     time_offsets = np.arange(12, dtype=np.float32).reshape(4, 3) * 100
@@ -81,17 +81,17 @@ def test_read_mosaic(mosaic_file):
     cube = read_mosaic(mosaic_file)
     assert isinstance(cube, MosaicCube)
     assert str(cube)
-    # Solar X, solar Y and wavelength, as in level 2 rasters
+    # Solar X, solar Y and wavelength, as in Level 2 rasters
     assert cube.data.shape == (3, 4, 5)
     assert cube.wavelength_axis == 2
     assert cube.data.dtype == np.float32
     assert cube.data[1, 1, 2] == 28.25
-    # The uncovered position, the fill value and the clipped sample are masked, the covered zeros are not.
+    # The uncovered position, the fill value and the clipped pixel are masked, the covered zeros are not.
     assert cube.mask.sum() == 7
     assert cube.mask[0, 0].all()
     assert cube.mask[1, 2, 1]
     np.testing.assert_array_equal(cube.data[2, 3], 0)
-    # The clipped sample keeps its value, as in level 2 cubes, and is marked saturated; the others are NaN
+    # The clipped pixel keeps its value, as in Level 2 cubes, and is marked saturated; the others are NaN
     saturated = np.zeros(cube.shape, dtype=bool)
     saturated[2, 1, 4] = True
     np.testing.assert_array_equal(cube.meta["saturated"], saturated)
@@ -192,7 +192,7 @@ def test_mosaic_to_map(mosaic_file):
     assert np.isnan(band.data[0, 0])
     assert (cube / (2 * u.s)).to_map([2796.30, 2796.40] * u.AA).unit == u.DN / u.s
     np.testing.assert_array_equal(band.mask, np.isnan(band.data))
-    # A position with a saturated sample is NaN, as in average_window.
+    # A position with a saturated pixel is NaN, as in average_window.
     assert np.isnan(cube.to_map([2796.38, 2796.43] * u.AA).data[1, 2])
     with pytest.raises(ValueError, match="No wavelengths between"):
         cube.to_map([2700, 2701] * u.AA)

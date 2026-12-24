@@ -1,4 +1,4 @@
-Test data for irispy/utils/tests/test_wavelength_drift.py. The whole level 2 files are in
+Test data for irispy/utils/tests/test_wavelength_drift.py. The whole Level 2 files are in
 https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/
 
 iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift_test.fits
@@ -15,7 +15,7 @@ Kept:   steps 0, 57, ..., 399 (every 57th, 8 of 400), all 1095 slit rows and thr
           Si IV 1394    (extension 4) pixels  62-91  of 209, 1392.47-1393.21 A: Fe II
           Mg II k 2796  (extension 8) pixels 244-272 of 537, 2799.20-2799.91 A: Ni I
         Indices are 0-based. The data values (raw int16 with BSCALE/BZERO) are unchanged, and
-        the auxiliary and level 1 filename tables keep the same 8 rows. IDL's Ni I shifts at
+        the auxiliary and Level 1 filename tables keep the same 8 rows. IDL's Ni I shifts at
         these steps span 34 mA.
 Header: NWIN = 3 and the kept windows' keywords are numbered 1-3 in file order. NAXIS1/3,
         CRPIX1 and TWMINn/TWMAXn describe the cut, and CDELT3/CRPIX3 the stride of 57 steps,

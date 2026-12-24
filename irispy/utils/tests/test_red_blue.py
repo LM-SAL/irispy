@@ -212,8 +212,8 @@ def test_calculate_red_blue_asymmetry_centers_profiles_on_peak():
 
 
 @pytest.mark.parametrize("velocity_range", [(25, 75), (50, 150)])
-def test_calculate_red_blue_asymmetry_symmetric_line_between_samples(velocity_range):
-    # The 5.44 km/s samples of the Si IV gallery cutout, and lines shifted across one sample
+def test_calculate_red_blue_asymmetry_symmetric_line_between_pixels(velocity_range):
+    # The 5.44 km/s pixels of the Si IV gallery cutout, and lines shifted across one pixel
     velocity = np.arange(-80, 81) * 5.44
     shift = 30 + 5.44 * np.linspace(0, 1, 5)[:, None, None]
     width = np.array([20, 30, 40])[:, None]
@@ -386,7 +386,7 @@ def test_calculate_red_blue_asymmetry_flags_saturated():
     mask[0, 1, 5] = True  # masked, but not marked, so not saturated
     cube = make_test_spectrogram_cube(data, wavelengths, mask=mask)
     saturated = np.zeros(data.shape, dtype=bool)
-    saturated[0, 0, 20] = True  # the peak, marked as the readers mark clipped samples
+    saturated[0, 0, 20] = True  # the peak, marked as the readers mark clipped pixels
     mark_saturated(cube, saturated)
     result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH, spline_degree=1)
     assert RBAQualityFlag(result["quality"].data[0, 0]) is RBAQualityFlag.SATURATED
@@ -396,8 +396,8 @@ def test_calculate_red_blue_asymmetry_flags_saturated():
 
 def _varied_cube():
     """
-    Six noisy Gaussians at different velocities, with gaps, a masked sample and a
-    missing error.
+    Six noisy Gaussians at different velocities, with gaps, a masked pixel and a missing
+    uncertainty.
     """
     velocity = np.arange(-200, 201, 10) * u.km / u.s
     rng = np.random.default_rng(1)
@@ -415,8 +415,8 @@ def _varied_cube():
 
 
 def test_calculate_red_blue_asymmetry_pixels_are_independent():
-    # Profiles without gaps share one spline per peak sample and those with gaps get their own,
-    # so each pixel must come out as it does alone.
+    # Profiles without gaps share one spline per peak pixel and those with gaps get their own,
+    # so each profile must come out as it does alone.
     cube = _varied_cube()
     result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH)
     assert set(np.unique(result["quality"].data)) == {RBAQualityFlag.OK}
@@ -434,7 +434,7 @@ def test_calculate_red_blue_asymmetry_pixels_are_independent():
 @pytest.mark.parametrize("return_profiles", [True, False])
 def test_calculate_red_blue_asymmetry_chunks_give_the_same_results(monkeypatch, return_profiles):
     cube = _varied_cube()
-    # A peak at 120 km/s has no full red wing (fixture check below), so one pixel is flagged in its chunk
+    # A peak at 120 km/s has no full red wing (fixture check below), so one profile is flagged in its chunk
     cube.data[0, 2] = 100 * np.exp(-(((np.arange(-200, 201, 10) - 120) / 25) ** 2)) + 1
     kwargs = {"rest_wavelength": REST_WAVELENGTH, "return_profiles": return_profiles}
     expected = calculate_red_blue_asymmetry(cube, **kwargs)
@@ -490,7 +490,7 @@ def test_calculate_red_blue_asymmetry_default_rest_wavelength(raster_sg_file):
 
 def test_calculate_red_blue_asymmetry_rejects_rest_wavelength_outside_cube(raster_sg_file):
     """
-    A wing crop of the Mg II k window, which defaults to Mg II k, has no sample to take
+    A wing crop of the Mg II k window, which defaults to Mg II k, has no pixel to take
     the peak from.
     """
     cube = _crop(read_files(raster_sg_file)["Mg II k 2796"][0], (2800, 2802))
@@ -567,7 +567,7 @@ def test_calculate_red_blue_asymmetry_wings_do_not_depend_on_dv(v34_sg_file, vel
 
 def test_calculate_red_blue_asymmetry_flags_saturated_near_peak(v34_sg_file):
     """
-    A saturated sample flags a pixel within velocity_range[1] of rest_wavelength, where
+    A saturated pixel flags a profile within velocity_range[1] of rest_wavelength, where
     the peak is looked for, or within velocity_range[1] + dv of the peak: one at Mg II h
     does not flag the Mg II k measurement.
     """
@@ -579,9 +579,9 @@ def test_calculate_red_blue_asymmetry_flags_saturated_near_peak(v34_sg_file):
     saturated = np.zeros(cube.shape, dtype=bool)
     saturated[0, 10, np.argmin(np.abs(velocity - 766))] = True  # Mg II h
     saturated[0, 20, np.argmin(np.abs(velocity))] = True  # Mg II k
-    # Pixel 30 peaks at -15.8 km/s, more than 30 + 10 km/s from its last sample within 30 km/s of rest
+    # Profile 30 peaks at -15.8 km/s, more than 30 + 10 km/s from its last pixel within 30 km/s of rest
     saturated[0, 30, np.flatnonzero(velocity <= 30)[-1]] = True
-    # Pixel 40 peaks at -15.8 km/s: its sample at -32 km/s, beyond the search range, is within 30 + 10 km/s of the peak
+    # Profile 40 peaks at -15.8 km/s: its pixel at -32 km/s, beyond the search range, is within 30 + 10 km/s of the peak
     saturated[0, 40, np.flatnonzero(velocity >= -30)[0] - 1] = True
     expected = calculate_red_blue_asymmetry(cube, **kwargs)["quality"].data
     assert np.all(expected[0, [10, 20, 30, 40]] == RBAQualityFlag.OK)
@@ -593,8 +593,8 @@ def test_calculate_red_blue_asymmetry_flags_saturated_near_peak(v34_sg_file):
 
 def test_calculate_red_blue_asymmetry_flags_saturated_one_sample_beyond_the_wing(v34_sg_file):
     """
-    With dv finer than the samples, a saturated sample within one sample of the end of a
-    wing, which the spline there depends on, flags the pixel.
+    With dv finer than the pixels, a saturated pixel within one pixel of the end of a
+    wing, which the spline there depends on, flags the profile.
     """
     cube = read_files(v34_sg_file)["Mg II k 2796"][0]
     velocity = cube.axis_world_coords("em.wl")[0].to_value(
@@ -604,8 +604,8 @@ def test_calculate_red_blue_asymmetry_flags_saturated_one_sample_beyond_the_wing
     expected = calculate_red_blue_asymmetry(cube, **kwargs)["quality"].data
     assert expected[0, 0] == RBAQualityFlag.OK
     expected[0, 0] = RBAQualityFlag.SATURATED
-    # Pixel 0 peaks at 16.3 km/s: its sample at 49.8 km/s is beyond 30 + 1 km/s of the peak, but
-    # within 30 km/s and one of the 5.5 km/s samples
+    # Profile 0 peaks at 16.3 km/s: its pixel at 49.8 km/s is beyond 30 + 1 km/s of the peak, but
+    # within 30 km/s and one of the 5.5 km/s pixels
     saturated = np.zeros(cube.shape, dtype=bool)
     saturated[0, 0, np.argmin(np.abs(velocity - 49.8))] = True
     mark_saturated(cube, saturated)
@@ -615,7 +615,7 @@ def test_calculate_red_blue_asymmetry_flags_saturated_one_sample_beyond_the_wing
 def test_calculate_red_blue_asymmetry_bin_in_both_wings_has_no_error(v34_sg_file):
     """
     Within dv / 2 of the peak, the center bin alone is in both wings, so the asymmetry
-    and its error are 0.
+    and its uncertainty are 0.
     """
     cube = read_files(v34_sg_file, uncertainty=True)["Mg II k 2796"][0]
     result = calculate_red_blue_asymmetry(cube, velocity_range=(1, 2) * u.km / u.s, return_profiles=False)
@@ -627,9 +627,9 @@ def test_calculate_red_blue_asymmetry_bin_in_both_wings_has_no_error(v34_sg_file
 
 def test_calculate_red_blue_asymmetry_peak_at_edge_of_velocity_range(v34_sg_file):
     """
-    A peak sample at the first or last sample within velocity_range[1] of rest_wavelength is
-    measured where the next sample beyond it is lower and flagged where the profile still rises:
-    within 10 km/s of Mg II k, profiles have either. A crop to those samples flags them all, as
+    A peak pixel at the first or last pixel within velocity_range[1] of rest_wavelength is
+    measured where the next pixel beyond it is lower and flagged where the profile still rises:
+    within 10 km/s of Mg II k, profiles have either. A crop to those pixels flags them all, as
     the window ends there.
     """
     cube = read_files(v34_sg_file)["Mg II k 2796"][0]
@@ -678,7 +678,7 @@ def test_calculate_red_blue_asymmetry_rejects_bad_arguments(kwargs, message):
     ("kind", "flag"),
     [
         ("rising", RBAQualityFlag.PEAK_AT_EDGE),
-        ("two-samples", RBAQualityFlag.TOO_FEW_POINTS),
+        ("two-pixels", RBAQualityFlag.TOO_FEW_POINTS),
         ("zero", RBAQualityFlag.PEAK_IS_ZERO),
     ],
 )
@@ -686,8 +686,8 @@ def test_calculate_red_blue_asymmetry_flags_unusable_profiles(kind, flag):
     velocity = np.arange(-200, 201, 10) * u.km / u.s
     center = velocity.size // 2
     if kind == "rising":
-        profile = np.linspace(1, 10, velocity.size)  # the peak is the last sample
-    elif kind == "two-samples":
+        profile = np.linspace(1, 10, velocity.size)  # the peak is the last pixel
+    elif kind == "two-pixels":
         profile = np.full(velocity.size, np.nan)
         profile[center], profile[center + 1] = 10, 1  # fewer than the cubic spline's four points
     else:

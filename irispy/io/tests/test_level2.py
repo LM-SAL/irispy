@@ -12,7 +12,7 @@ from irispy.io._level2 import _classify
 from irispy.io.spectrograph import read_spectrograph_lvl2
 from irispy.io.tests.test_mosaic import HEADER as MOSAIC_HEADER
 
-# The cards of a level 3 file made by iris_make_fits_level3: INSTRUME stays "IRIS", the level is 3.
+# The cards of a Level 3 file made by iris_make_fits_level3: INSTRUME stays "IRIS", the level is 3.
 LEVEL3_CARDS = {"INSTRUME": "IRIS", "DATA_LEV": 3.0, "LVL_NUM": 3.0, "OBSID": "3630104144"}
 
 
@@ -47,7 +47,7 @@ def test_read_files_rejects_what_is_not_level_2(tmp_path, level3_file, kind):
     if kind == "text file":
         path.write_text("not a FITS file")
 
-    with pytest.raises(ValueError, match=re.escape(f"{path} is not an IRIS level 2 file")):
+    with pytest.raises(ValueError, match=re.escape(f"{path} is not an IRIS Level 2 file")):
         read_files(path)
     with pytest.raises(ValueError, match="No supported IRIS files were loaded"):
         read_files(path, allow_errors=True)
@@ -61,7 +61,7 @@ def test_read_files_rejects_what_is_not_level_2(tmp_path, level3_file, kind):
 def test_readers_reject_other_products_and_levels(request, level3_file, reader, product, wrong_fixture):
     wrong_file = request.getfixturevalue(wrong_fixture)
     for path in (wrong_file, level3_file):
-        message = re.escape(f"{path} is not an IRIS level 2 {product} file")
+        message = re.escape(f"{path} is not an IRIS Level 2 {product} file")
         with pytest.raises(ValueError, match=message):
             reader(path)
         with fits.open(path) as hdulist, pytest.raises(ValueError, match=message):
@@ -77,13 +77,13 @@ def test_readers_reject_other_products_and_levels(request, level3_file, reader, 
 def test_readers_name_the_data_they_reject_without_a_filename(
     request, level3_file, reader, product, level2_fixture, kind
 ):
-    # Bytes are refused even when they hold a level 2 file
+    # Bytes are refused even when they hold a Level 2 file
     if kind == "bytes":
         data = Path(request.getfixturevalue(level2_fixture)).read_bytes()
     else:
         data = fits.HDUList.fromstring(level3_file.read_bytes())
 
-    with pytest.raises(ValueError, match=re.escape(f"The data given ({kind}) is not an IRIS level 2 {product} file")):
+    with pytest.raises(ValueError, match=re.escape(f"The data given ({kind}) is not an IRIS Level 2 {product} file")):
         reader(data)
 
 
@@ -122,7 +122,7 @@ def test_readers_reject_what_is_not_fits_despite_its_suffix(tmp_path, sns_sg_fil
         path.mkdir()
     else:
         path.write_text("not a FITS file")
-    message = re.escape(f"{path} is not an IRIS level 2 {product}")
+    message = re.escape(f"{path} is not an IRIS Level 2 {product}")
 
     with pytest.raises(ValueError, match=message) as excinfo:
         reader(path)
@@ -156,5 +156,5 @@ def test_readers_raise_the_os_error_for_a_path_they_cannot_read(tmp_path, sns_sg
 
 
 def test_read_spectrograph_lvl2_names_the_wrong_file_in_a_list(sns_sg_file, sns_sji_1330_file):
-    with pytest.raises(ValueError, match=re.escape(f"{sns_sji_1330_file} is not an IRIS level 2 raster file")):
+    with pytest.raises(ValueError, match=re.escape(f"{sns_sji_1330_file} is not an IRIS Level 2 raster file")):
         read_spectrograph_lvl2([sns_sg_file, sns_sji_1330_file])

@@ -13,7 +13,7 @@ from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
 from irispy.utils._spectral import _fit_background, check_scaled, make_map_cube, standard_deviation
 from irispy.utils.constants import RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
 from irispy.utils.response import get_interpolated_effective_area, get_latest_response
-from irispy.utils.utils import _saturated_samples
+from irispy.utils.utils import _saturated_pixels
 
 __all__ = [
     "calculate_dn_to_radiance_factor",
@@ -30,7 +30,7 @@ def radiometric_calibration(
     line: u.AA = None,
 ) -> SpectrogramCube | SpectrogramCubeSequence | SJICube:
     """
-    Converts a cube or cube sequence from DN to radiance.
+    Convert a cube or cube sequence from DN to radiance.
 
     The data are divided by their exposure times and converted with the effective areas at the
     observation time (`~irispy.utils.response.get_latest_response`).
@@ -53,7 +53,7 @@ def radiometric_calibration(
     `irispy.spectrograph.SpectrogramCube`, `irispy.spectrograph.SpectrogramCubeSequence` or `irispy.sji.SJICube`
         New cube with the data type and mask of ``cube``, in :math:`erg s^{-1} sr^{-1} cm^{-2} Å^{-1}`,
         or :math:`erg s^{-1} sr^{-1} cm^{-2}` for a slit-jaw cube with ``line``.
-        Samples with zero exposure time have NaN radiance and uncertainty.
+        Pixels with zero exposure time have NaN radiance and uncertainty.
         Spectra are NaN, but not masked, where the response has no effective area: outside
         1331-1359 Å and 1388-1408 Å in the FUV and 2782-2835 Å in the NUV, as at the blue end of a
         full-CCD Si IV 1394 window.
@@ -147,7 +147,7 @@ def radiation_temperature(
     cube: SpectrogramCube | SpectrogramCubeSequence,
 ) -> SpectrogramCube | SpectrogramCubeSequence:
     r"""
-    Converts a radiometrically calibrated cube or cube sequence to radiation temperature.
+    Convert a radiometrically calibrated cube or cube sequence to radiation temperature.
 
     The radiation (or brightness) temperature is the temperature of the blackbody whose
     Planck function equals the observed specific intensity, :math:`I_\nu = B_\nu(T_\mathrm{rad})`
@@ -163,7 +163,7 @@ def radiation_temperature(
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube` | `irispy.spectrograph.SpectrogramCubeSequence`
-        Cube in radiance per unit wavelength or frequency, e.g. the output of
+        Cube in radiance per unit wavelength or frequency, such as the output of
         `~irispy.utils.spectrograph.radiometric_calibration`.
 
     Returns
@@ -179,7 +179,7 @@ def radiation_temperature(
       radiation whose source function is the Planck function (:cite:t:`rybicki1985`, Sections 1.4
       and 1.5), which holds only approximately for Mg II h & k :cite:p:`leenaarts2013` and not at
       all for optically thin lines.
-    * Samples with zero, negative or NaN radiance are NaN and masked, and +Inf samples are +Inf and
+    * Pixels with zero, negative or NaN radiance are NaN and masked, and +Inf pixels are +Inf and
       masked; the input mask is kept.
       Noise just above zero still gives several thousand kelvin.
     * The uncertainty is propagated to first order, so it is unreliable where it is comparable to the radiance.
@@ -220,7 +220,7 @@ def calculate_dn_to_radiance_factor(
     solid_angle,
 ):
     """
-    Calculates the factor that multiplies photons/s to give radiance at the given
+    Calculate the factor that multiplies photons/s to give radiance at the given
     wavelengths.
 
     ``cube.unit.to(u.photon)`` gives the photons per DN of a Level 2 spectrograph cube.
@@ -232,7 +232,7 @@ def calculate_dn_to_radiance_factor(
     wavelength: `astropy.units.Quantity`
         Wavelengths for which the factor is to be calculated.
     detector_type: `str`
-        Detector type: 'FUV' or 'NUV'.
+        Detector type: ``"FUV"`` or ``"NUV"``.
     spectral_dispersion_per_pixel: scalar `astropy.units.Quantity`
         Spectral dispersion (wavelength width) of a pixel.
     solid_angle: scalar `astropy.units.Quantity`
@@ -266,7 +266,7 @@ def subtract_background(cube, windows, *, degree=1):
     r"""
     Fit a polynomial to line-free wavelength windows of each spectrum and subtract it.
 
-    Only unmasked, finite samples within ``windows`` determine the polynomial.
+    Only unmasked, finite pixels within ``windows`` determine the polynomial.
     The fitted background is then evaluated and subtracted at every wavelength in the spectrum.
 
     Parameters
@@ -276,28 +276,28 @@ def subtract_background(cube, windows, *, degree=1):
     windows : `astropy.units.Quantity`
         A ``(lower, upper)`` wavelength window, or an ``(n, 2)`` array of them, holding no line.
     degree : `int`, optional
-        Degree of the polynomial in wavelength, fitted to the unmasked, finite samples in the
-        windows by unweighted least squares. Defaults to 1, a straight line.
+        Degree of the polynomial in wavelength, fitted by unweighted least squares.
+        Defaults to 1, a straight line.
 
     Returns
     -------
     `irispy.spectrograph.SpectrogramCube`
         ``cube`` minus the fitted background, with the same mask, uncertainty and coordinates, in
         the floating-point type of the data: float32 for Level 2 data.
-        Spectra with no more than ``degree`` samples to fit are NaN, except their saturated samples.
+        Spectra with no more than ``degree`` pixels to fit are NaN, except their saturated pixels.
 
     Notes
     -----
-    The error of the fitted background is shared by all the samples of a spectrum, so it adds
+    The uncertainty of the fitted background is shared by all the pixels of a spectrum, so it adds
     up coherently in a sum over wavelength, which a
-    `~astropy.nddata.StdDevUncertainty` of independent samples cannot hold. For a constant
-    (``degree=0``) fitted to :math:`n` samples of error :math:`\sigma`, it is :math:`\sigma / \sqrt{n}`.
+    `~astropy.nddata.StdDevUncertainty` of independent pixels cannot hold. For a constant
+    (``degree=0``) fitted to :math:`n` pixels of uncertainty :math:`\sigma`, it is :math:`\sigma / \sqrt{n}`.
 
-    Saturated samples (see :ref:`irispy-tutorial-saturated-data`) are left out of the fit and stay marked.
+    Saturated pixels (see :ref:`irispy-tutorial-saturated-data`) are left out of the fit and stay marked.
     """
     check_scaled(cube)
     background = _fit_background(cube, windows, degree)
     # Their value minus NaN would be NaN
-    background[np.isnan(background) & _saturated_samples(cube)] = 0
+    background[np.isnan(background) & _saturated_pixels(cube)] = 0
     values = np.subtract(cube.data, background, out=background)
     return make_map_cube(cube, values, cube.unit, uncertainty=cube.uncertainty)

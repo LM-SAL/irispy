@@ -3,7 +3,7 @@
 Manipulate spectrograph data
 ============================
 
-In this example, we will showcase how to open, crop and plot IRIS spectrograph data.
+In this example we open, crop and plot IRIS spectrograph data.
 """
 
 import matplotlib.pyplot as plt
@@ -32,7 +32,7 @@ raster_filename = sample.RASTER_TAR
 raster = read_files(raster_filename)
 
 ###############################################################################
-# Let us now explore what was returned. Printing gives an overview of the raster collection.
+# Printing gives an overview of the raster collection.
 
 print(raster)
 
@@ -42,7 +42,7 @@ print(raster)
 print(raster.keys())
 
 ###############################################################################
-# We can get the Mg II k window:
+# We select the Mg II k window with its key:
 
 mg_ii = raster["Mg II k 2796"]
 print(mg_ii)
@@ -52,27 +52,27 @@ print(mg_ii)
 # complete raster as one individual `irispy.spectrograph.SpectrogramCube` object.
 # In this case, there were five complete rasters, so the first axis has length 5.
 #
-# So we will index to get the first raster and work with that.
+# We index to get the first raster and work with that.
 
 mg_ii = mg_ii[0]
 print(mg_ii)
 
 ###############################################################################
-# Now we have more information about the data, including the OBS ID and description.
+# This shows more information about the data, including the OBS ID and description.
 #
-# Let's plot it:
+# We plot it:
 
 fig = plt.figure()
 # ``get_animation`` lets Sphinx Gallery render the sequence as an animation.
 raster_animation = mg_ii.plot(fig=fig).get_animation()
 
 ###############################################################################
-# If we want to "raster" over wavelength, we can do the following.
+# To "raster" over wavelength, we do the following.
 #
-# This will also "transpose" the data but this is only for visualization purposes.
+# This also "transposes" the data, but only for visualization.
 # The first wavelength pixels of this window hold almost no data (they are fill values,
 # which are masked), so we crop to the Mg II k line (279.4 to 279.9 nm) and the animation
-# starts on real data. We also set the vmin and vmax, as by default "plot" works them out
+# starts on real data. We also set ``vmin`` and ``vmax``, as by default ``plot`` works them out
 # from the first slice only.
 
 mg_ii_k_line = mg_ii.crop([SpectralCoord(279.4, unit=u.nm), None], [SpectralCoord(279.9, unit=u.nm), None])
@@ -80,9 +80,9 @@ fig = plt.figure()
 wavelength_animation = mg_ii_k_line.plot(fig=fig, plot_axes=["x", "y", None], vmin=0, vmax=100).get_animation()
 
 ###############################################################################
-# We can plot a spectrum at raster step 8 and slit pixel 200 using the data directly.
+# We plot a spectrum at raster step 8 and slit pixel 200 using the data directly.
 # We read the wavelengths of the Mg window by calling
-# `ndcube.NDCube.axis_world_coords` for "wl" (wavelength).
+# `ndcube.NDCube.axis_world_coords` for ``"wl"`` (wavelength).
 
 (mg_wave,) = mg_ii.axis_world_coords("wl")
 
@@ -112,7 +112,7 @@ mg_index = int(np.round(wcs_loc[0]))
 print(mg_index)
 
 ###############################################################################
-# Now we will plot a spectroheliogram at the Mg II k core wavelength, by cropping
+# We plot a spectroheliogram at the Mg II k core wavelength, by cropping
 # with a `~astropy.coordinates.SpectralCoord`.
 
 # The bounds are in world axis order and ``None`` means that axis is not cropped.
@@ -126,7 +126,7 @@ ax = fig.add_subplot(111, projection=mg_spec_crop.wcs)
 mg_spec_crop.plot(axes=ax, plot_axes=["x", "y"])
 
 ###############################################################################
-# `~irispy.utils.moments.average_window` averages the samples in a wavelength window
+# `~irispy.utils.moments.average_window` averages the pixels in a wavelength window
 # into a map; here 279.4 to 279.9 nm around the Mg II k core.
 
 mg_ii_k_map = average_window(mg_ii, [279.4, 279.9] * u.nm)
@@ -136,7 +136,7 @@ ax = fig.add_subplot(111, projection=mg_ii_k_map.wcs)
 mg_ii_k_map.plot(axes=ax, plot_axes=["x", "y"])
 
 ###############################################################################
-# Imagine there's a really cool feature at (-320", 400"), how can you plot
+# Imagine there's a cool feature at (-320", 400"). How can you plot
 # the spectrum at that location?
 
 lower_corner = [None, SkyCoord(-320 * u.arcsec, 400 * u.arcsec, frame=iris_frame)]

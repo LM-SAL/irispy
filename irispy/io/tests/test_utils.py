@@ -295,7 +295,7 @@ def test_read_files_skips_a_bad_tar_member_with_allow_errors(tmp_path, raster_sg
         info.size = 3
         tar.addfile(info, io.BytesIO(b"abc"))
 
-    with pytest.raises(ValueError, match=r"corrupt\.fits is not an IRIS level 2 file"):
+    with pytest.raises(ValueError, match=r"corrupt\.fits is not an IRIS Level 2 file"):
         read_files(tar_path)
     returns = read_files(tar_path, allow_errors=True)
 

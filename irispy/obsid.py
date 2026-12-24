@@ -11,7 +11,7 @@ __all__ = ["ObsID"]
 
 class ObsID(dict):
     """
-    A class to convert the IRIS OBS ID to human-readable format.
+    A class to convert the IRIS OBS ID to a human-readable format.
 
     Parameters
     ----------
@@ -46,7 +46,7 @@ class ObsID(dict):
 
     Examples
     --------
-    Quickly show OBS ID parameters
+    Quickly show OBS ID parameters:
 
     >>> from irispy import obsid
     >>> obsid.ObsID(3675508564)
@@ -107,7 +107,7 @@ class ObsID(dict):
     @staticmethod
     def _exptime_to_quant(exptime):
         """
-        Converts an 'exptime' string (used in IRIS tables and OBS_DESC) to a Quantity
+        Convert an 'exptime' string (used in IRIS tables and OBS_DESC) to a Quantity
         instance in seconds.
         """
         if exptime == "Exposure 1s":
@@ -116,7 +116,7 @@ class ObsID(dict):
 
     def _read_obsid(self, obsid):
         """
-        Reads different fields from OBS ID number.
+        Read different fields from the OBS ID.
         """
         options = {}
         data = {"obsid": obsid}
@@ -183,7 +183,7 @@ class ObsID(dict):
                     obsid -= tmp
                     break
             desc = table["Size + description"].tolist()
-            # Save values for attributes but also table options as function of OBS ID
+            # Save values for attributes and also table options as a function of OBS ID
             if desc[0] in field_keys:
                 attr_name = field_keys[desc[0]]
                 if attr_name == "exptime":

@@ -9,21 +9,23 @@
 
 .. warning::
 
-    This documentation is for a development version of ``irispy``. It may contain features that are not yet released, and may be unstable. For the latest stable release, please refer to the `latest stable documentation <https://irispy.readthedocs.io/en/stable/>`__.
+    This documentation is for a development version of ``irispy``.
+    It may contain features that are not yet released, and may be unstable.
+    For the latest stable release, see the `latest stable documentation <https://irispy.readthedocs.io/en/stable/>`__.
 
 {% endif %}
 
 ``irispy`` is an open-source Python package that provides tools to read, manipulate, and visualize `Interface Region Imaging Spectrograph (IRIS) <https://iris.lmsal.com/>`__ data.
 `The data is publicly available and provides access to co-aligned SDO/AIA data and more. <https://iris.lmsal.com/search/>`__
 
-The goal of ``irispy`` is to provide a set of classes for handling both imaging (slit-jaw) and spectral observations (spectrograph).
+The goal of ``irispy`` is to provide a set of classes for handling both imaging (slit-jaw) and spectral (spectrograph) observations.
 The classes link the observations with various forms of supporting data including: measurement uncertainties; units; a data mask to mark pixels with unreliable or unphysical data values; WCS (World Coordinate System) transformations that describe the position, wavelengths, and times represented by the pixels; and general metadata.
-These classes also provide methods for applying a number of calibration routines including exposure time correction and conversion between data number, photons, and energy units, referred to as radiometric calibration.
+These classes also provide methods for applying several calibration routines, including exposure time correction and conversion between data numbers (DN), photons, and energy units, referred to as radiometric calibration.
 
 .. warning::
 
-    Please be aware that the package name on pypi and conda-forge is `irispy-lmsal <https://pypi.org/project/irispy-lmsal/>`__ to avoid name clashes with other packages.
-    However, the package is imported as ``irispy`` and is referred to as ``irispy`` in the documentation.
+    The package name on PyPI and conda-forge is `irispy-lmsal <https://pypi.org/project/irispy-lmsal/>`__, to avoid name clashes with other packages.
+    The package is imported as ``irispy`` and is referred to as ``irispy`` in the documentation.
 
 .. grid:: 1 2 2 2
     :gutter: 3
@@ -58,7 +60,7 @@ These classes also provide methods for applying a number of calibration routines
 Citing irispy
 =============
 
-If you use ``irispy`` in your work, please cite the Zenodo record of the version you used.
+If you use ``irispy`` in your work, cite the Zenodo record of the version you used.
 Every release is archived on Zenodo, and `10.5281/zenodo.10443678 <https://doi.org/10.5281/zenodo.10443678>`__ resolves to the latest version and lists all of them.
 
 Getting help

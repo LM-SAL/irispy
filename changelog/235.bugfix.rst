@@ -1,1 +1,1 @@
-``irispy.utils.moments.calculate_moments`` now masks every map, ``"intensity"`` included, at pixels with no unmasked, finite sample within ``velocity_range``, where ``"intensity"`` was 0.
+``irispy.utils.moments.calculate_moments`` now masks every map, ``"intensity"`` included, for spectra with no unmasked, finite pixel within ``velocity_range``, where ``"intensity"`` was 0.

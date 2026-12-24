@@ -24,7 +24,7 @@ class SpectrogramCube(SpecCube):
     """
     Class representing spectrogram data described by a single WCS.
 
-    Idea is that this class holds one complete raster scan or a sit and stare.
+    The idea is that this class holds one complete raster scan or a sit-and-stare.
 
     Parameters
     ----------
@@ -139,7 +139,7 @@ class SpectrogramCube(SpecCube):
         wcs = self._fits_wcs
         mask = np.array([ctype == "WAVE" for ctype in wcs.ctype])
         if not mask.any():
-            msg = "Cannot determine spectral axis (no WAVE ctype in WCS) for spectral_dispersion"
+            msg = "Cannot determine wavelength axis (no WAVE ctype in WCS) for spectral_dispersion"
             raise ValueError(msg)
         idx = np.argmax(mask)
         return wcs.cdelt[idx] * u.Unit(wcs.cunit[idx])
@@ -191,7 +191,7 @@ class SpectrogramCube(SpecCube):
     @property
     def wavelength_axis(self):
         """
-        Index of the spectral (wavelength) axis.
+        Index of the wavelength axis.
         """
         try:
             return next(
@@ -210,7 +210,7 @@ def _wavelength_indices(wavelengths, wavelength_range, *, allow_empty=False):
 
     The bounds are widened by 1e-6 Å, so that a wavelength typed from the grid is kept
     despite the rounding of the WCS unit conversion. With ``allow_empty=True``, a range
-    without samples returns an empty array.
+    that holds no wavelength returns an empty array.
     """
     wavelength_range = u.Quantity(wavelength_range)
     if wavelength_range.shape != (2,):
@@ -256,7 +256,7 @@ class MosaicCube(SpectrogramCube):
         Return a `sunpy.map.Map` at one wavelength or averaged over a range.
 
         As in `~irispy.utils.moments.average_window`, masked values are left out of the mean
-        and positions with a saturated sample (see :ref:`irispy-tutorial-saturated-data`) are NaN.
+        and positions with a saturated pixel (see :ref:`irispy-tutorial-saturated-data`) are NaN.
         The color map is that of the nearest
         slit-jaw passband.
 
@@ -269,7 +269,7 @@ class MosaicCube(SpectrogramCube):
         Returns
         -------
         `sunpy.map.GenericMap`
-            In the cube's unit, with DN for the IRIS data numbers, and masked where it is NaN.
+            In the cube's unit, with DN for the IRIS DN units, and masked where it is NaN.
 
         Raises
         ------
@@ -315,7 +315,7 @@ class SpectrogramCubeSequence(SpecSeq):
     """
     Class representing spectrogram data described by a collection of separate WCSes.
 
-    So each individual `SpectrogramCube` within represents a single complete raster scan.
+    Each individual `SpectrogramCube` within represents a single complete raster scan.
     The sequence contains multiple such cubes till the end of the observation.
 
     Parameters
@@ -334,7 +334,7 @@ class SpectrogramCubeSequence(SpecSeq):
         # Check that all spectrograms are from same spectral window and OBS ID.
         # NDCubeSequence slices into an empty sequence first.
         if data_list and len(np.unique([cube.meta["OBSID"] for cube in data_list])) != 1:
-            msg = "Constituent SpectrogramCube objects must have same value of 'OBSID' in its meta."
+            msg = "Constituent SpectrogramCube objects must have the same value of 'OBSID' in their meta."
             raise ValueError(msg)
         super().__init__(data_list, meta=meta, common_axis=common_axis, **kwargs)
 

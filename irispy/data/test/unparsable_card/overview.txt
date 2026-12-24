@@ -1,4 +1,4 @@
-Test data for level 2 files whose primary header writes a NaN as an unquoted NAN, which is
+Test data for Level 2 files whose primary header writes a NaN as an unquoted NAN, which is
 neither a number nor a string in FITS, so astropy cannot parse the card. Files made before
 June 2018 write it so; SolarSoft's gen/idl/fits/sxaddpar.pro notes "Jun 2018 W. Thompson,
 for backward compatibility, save non-finite values (e.g. NaN) as strings".
@@ -15,7 +15,7 @@ Source: the L12-2017-04-23 processing (DATE 2017-06-15), downloaded before the a
         sha256 3538f4c26c875e186980292a7a0315100329d53f827a87e48e4620318488afc7
 
 Kept:   all 9 windows and both steps, slit rows 269-278 (of 548, 0-based), whole
-        spectra. The data values, the auxiliary table and the level 1 filename table
+        spectra. The data values, the auxiliary table and the Level 1 filename table
         are unchanged.
 Header: the primary header is byte for byte that of the source, STEPT_DV included.
         NAXIS2 and CRPIX2 of the windows describe the cut. The filename table declares

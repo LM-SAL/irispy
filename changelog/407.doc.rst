@@ -1,0 +1,2 @@
+The documentation, docstrings and examples spell each term one way, such as Level 2, OBS ID, slit-jaw and spectral window, and say "pixel" for the data at one element of a cube where they said "sample".
+Seven error and warning messages are reworded to match.

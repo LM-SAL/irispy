@@ -1,1 +1,1 @@
-The red-blue asymmetry example now explains how irispy and SolarSoft's ``gen_rb_profile`` weight samples at the edges of each wing. It shows how to compare velocity bands using the spacing of the returned profile.
+The red-blue asymmetry example now explains how irispy and SolarSoft's ``gen_rb_profile`` weight pixels at the edges of each wing. It shows how to compare velocity bands using the spacing of the returned profile.

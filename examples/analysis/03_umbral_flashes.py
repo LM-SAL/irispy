@@ -3,7 +3,7 @@
 Study umbral flashes
 ====================
 
-In this tutorial, we are going to work with IRIS data to study umbral flashes :cite:p:`moore1973`.
+In this example we study umbral flashes :cite:p:`moore1973` in a sit-and-stare observation of a sunspot.
 """
 
 import matplotlib.dates as mdates
@@ -16,9 +16,9 @@ from astropy.coordinates import SpectralCoord
 from irispy.io import read_files
 
 ###############################################################################
-# `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20130902_163935_4000255147_2013-09-02T16%3A39%3A352013-09-02T16%3A39%3A35.xml>`__.
+# We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20130902_163935_4000255147_2013-09-02T16%3A39%3A352013-09-02T16%3A39%3A35.xml>`__
+# that only has the Mg II k 2796 and C II 1336 windows, to keep the download small.
 # The full observation is available as a `Level 2 raster tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2013/09/02/20130902_163935_4000255147/iris_l2_20130902_163935_4000255147_raster.tar.gz>`__.
-# To keep the download small, we use a cutout of it that only has the Mg II k 2796 and C II 1336 windows.
 
 raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20130902_163935_4000255147_cutout_raster.tar.gz",
@@ -32,7 +32,7 @@ sji_filename = pooch.retrieve(
 )
 
 ###############################################################################
-# Since this is a large dataset, we will use memory mapping to read the data values
+# Since this is a large dataset, we use memory mapping to read the data values
 # directly from the FITS files without loading them into memory.
 # The values are then the raw integers of the files, not DN, which is enough to see
 # how they vary in time.
@@ -41,8 +41,8 @@ raster = read_files(raster_filename, memmap=True, spectral_windows=["Mg II k 279
 sji_1400 = read_files(sji_filename, memmap=True)
 
 ###############################################################################
-# We are after the Mg II k and C II lines, which we can select using keys.
-# Then we will produce a space-time image of the Mg II k3 line.
+# We select the Mg II k and C II lines with their keys.
+# Then we produce a space-time image of the Mg II k3 line.
 
 mg_ii = raster["Mg II k 2796"][0]
 c_ii = raster["C II 1336"][0]
@@ -59,14 +59,14 @@ mg_crop.plot(axes=ax, aspect="auto")
 
 ###############################################################################
 # This is a sit-and-stare observation, so the slit stays in almost the same place and
-# the vertical axis is really time: the small change in longitude along it is the slit
+# the vertical axis is time: the small change in longitude along it is the slit
 # following the solar rotation.
 #
-# The middle section between 60"-75" is on the umbra of a sunspot, even though it is
+# The middle section between 60" and 75" is on the umbra of a sunspot, even though it is
 # not obvious from this image. The umbral oscillations show as a regular pattern of
 # dark and bright streaks.
 #
-# Let us now load the 1400 SJI for context.
+# The 1400 SJI gives the context.
 
 plt.figure()
 sji_1400[0].plot(vmin=-32000, vmax=-30000)
@@ -74,7 +74,7 @@ plt.title("1400 SJI")
 
 ###############################################################################
 # Slit pixel 220 is on the sunspot's umbra.
-# We will compare the k3 intensity (spectral pixel 103 of ``mg_ii``), the
+# We compare the k3 intensity (spectral pixel 103 of ``mg_ii``), the
 # core of the brightest C II line (spectral pixel 90 of ``c_ii``), and the
 # SJI intensity against time (showing the first ~10 minutes only).
 
@@ -86,13 +86,13 @@ c_ii_times = c_ii.time[:200].datetime64
 # The SJI images are typically taken at a different cadence, so we also
 # need the corresponding times for the 1400 SJI.
 #
-# We will take the first 50 to cut down on the size of the data for this example.
+# We take the first 50 to cut down on the size of the data for this example.
 
 times_sji = sji_1400.time[:50].datetime64
 
 ###############################################################################
-# Now we can plot both spectral lines and SJI for a pixel close to the slit
-# at the same Y position (pre-worked out to be row 220 and column 190 of the SJI).
+# We plot both spectral lines and the SJI for a pixel close to the slit
+# at the same Y position (worked out beforehand to be row 220 and column 190 of the SJI).
 
 plt.figure()
 plt.plot(mg_ii_times, mg_ii.data[:200, 220, 103], label="Mg II k3")
@@ -102,7 +102,7 @@ plt.legend()
 plt.ylabel("Raw file value (unscaled, not DN)")
 plt.xlabel("Time (UTC)")
 ax.axes.xaxis.set_major_formatter(mdates.ConciseDateFormatter(ax.axes.xaxis.get_major_locator()))
-# Rotates and right-aligns the x labels so they don't crowd each other.
+# Rotate and right-align the x labels so they don't crowd each other.
 for label in ax.axes.get_xticklabels(which="major"):
     label.set(rotation=30, horizontalalignment="right")
 

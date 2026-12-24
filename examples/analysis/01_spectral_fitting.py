@@ -3,15 +3,15 @@
 Fit Spectral Models to Spectra
 ==============================
 
-In this example, we are going to fit Si IV 1403 from IRIS with a single Gaussian, starting
-from `~irispy.utils.fitting.line_model`. Then we will use the fitted values to make
+In this example we fit Si IV 1403 from IRIS with a single Gaussian, starting
+from `~irispy.utils.fitting.line_model`. Then we use the fitted values to make
 maps of the line's flux, Doppler shift, width and non-thermal velocity.
 
 :ref:`irispy-tutorial-fitting` explains the fitting call and what to watch out for.
 For a model-independent alternative, the spectral moments, see
 :ref:`sphx_glr_generated_gallery_analysis_04_spectral_moments.py`.
 
-If you want to see a similar example but with a double Gaussian fit to the Mg II k line,
+For a similar example with a double Gaussian fit to the Mg II k line,
 see :ref:`sphx_glr_generated_gallery_analysis_07_mg_ii_two_gaussian_fitting.py`.
 """
 
@@ -31,9 +31,9 @@ from irispy.utils.fitting import line_model, maps_from_fit, non_thermal_velocity
 from irispy.utils.lines import get_lines
 
 ###############################################################################
-# `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20180102_153155_3610108077_2018-01-02T15%3A31%3A552018-01-02T15%3A31%3A55.xml>`__.
+# We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20180102_153155_3610108077_2018-01-02T15%3A31%3A552018-01-02T15%3A31%3A55.xml>`__
+# that only has the Si IV 1403 and Mg II k 2796 windows, to keep the download small.
 # The full observation is available as a `Level 2 raster tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2018/01/02/20180102_153155_3610108077/iris_l2_20180102_153155_3610108077_raster.tar.gz>`__.
-# To keep the download small, we use a cutout of it that only has the Si IV 1403 and Mg II k 2796 windows.
 
 raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20180102_153155_3610108077_cutout_raster.tar.gz",
@@ -48,8 +48,8 @@ raster = read_files(raster_filename, spectral_windows="Si IV 1403", uncertainty=
 si_iv_1403 = raster["Si IV 1403"][0]
 
 ###############################################################################
-# Before we get to fitting, we will shrink the data cube to make it easier to work with.
-# This is done primarily to speed up the fitting process on the online documentation build.
+# Before fitting, we shrink the data cube to make it easier to work with.
+# This is primarily to speed up the fitting in the online documentation build.
 
 iris_observer = wcs_to_celestial_frame(si_iv_1403.wcs.celestial).observer
 iris_frame = Helioprojective(observer=iris_observer)
@@ -74,7 +74,7 @@ upper_corner = [SpectralCoord((si_iv_core + red) / 2), None]
 si_iv_1403 = si_iv_1403.crop(lower_corner, upper_corner)
 
 ###############################################################################
-# Let us just get the full field of view at the line core.
+# We get the full field of view at the line core.
 
 si_iv_spec_crop = si_iv_1403.crop([SpectralCoord(si_iv_core), None], [SpectralCoord(si_iv_core), None])
 
@@ -120,7 +120,7 @@ ax.set_title("Si IV 1403 profile")
 plt.legend()
 
 ###############################################################################
-# Now we plot the intensity, Doppler shift and width maps next to the line-core image.
+# We plot the intensity, Doppler shift and width maps next to the line-core image.
 
 fig, ax_dict = plt.subplot_mosaic(
     [["fov", "intensity"], ["velocity", "width"]],

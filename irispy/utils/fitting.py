@@ -83,8 +83,8 @@ def _named_rest_wavelength(name):
 
 def _spectra(cube):
     """
-    The data of ``cube`` with masked and non-finite samples set to NaN, its spectra
-    along the last axis.
+    The data of ``cube`` with masked and non-finite pixels set to NaN, its spectra along
+    the last axis.
     """
     data = np.asarray(cube.data, dtype=float)
     kept = np.isfinite(data) & ~_boolean_mask(cube)
@@ -181,21 +181,21 @@ def starts_from_model(model, cube):
     ``model``, and passes through the 10th percentile of the spectrum less those terms at the
     middle of the wavelengths, so that a steep slope does not lower it. A Gaussian or Lorentzian
     line starts at the spectrum's peak above that background, at each wavelength, within two
-    widths of the center of ``model``, its center at the peak's wavelength and its amplitude at
-    the peak's height, below the background for a line with a negative amplitude. Its width is
+    widths of the center of ``model``. Its center starts at the peak's wavelength and its amplitude
+    at the peak's height, below the background for a line with a negative amplitude. Its width is
     that of ``model``. In a blend, such as the Mg II k2v and k2r peaks, each line searches only
-    the samples nearer its own center in ``model`` than any other line's, so the lines start at
+    the pixels nearer its own center in ``model`` than any other line's, so the lines start at
     their own peaks. Lines on the same side of the background whose centers in ``model``, a tied
-    one where its tie puts it, lie within a sample of each other, such as a narrow core and a
-    broad component with one center, search the samples within two widths of any of them and
+    one where its tie puts it, lie within a pixel of each other, such as a narrow core and a
+    broad component with one center, search the pixels within two widths of any of them. They
     share the peak, less the amplitudes of fixed ones, in the ratio of their amplitudes in
     ``model``; where that leaves nothing, they keep the amplitudes of ``model``.
 
     Fixed and tied parameters and those of other components keep the values of ``model``, and the
-    others are clipped to their bounds. Masked and non-finite samples are left out of the starts.
-    A line with no samples left within two widths, or none above the background (below it for a
+    others are clipped to their bounds. Masked and non-finite pixels are left out of the starts.
+    A line with no pixels left within two widths, or none above the background (below it for a
     negative amplitude), keeps the center and amplitude of ``model``, and a spectrum with no
-    samples at all gets a NaN background. A line centered outside the wavelengths of ``cube``
+    pixels at all gets a NaN background. A line centered outside the wavelengths of ``cube``
     raises a `ValueError`.
     """
     check_scaled(cube)
@@ -263,12 +263,12 @@ def starts_from_model(model, cube):
     line_names = [leaf_names for leaf, leaf_names in zip(leaves, names, strict=True) if isinstance(leaf, lines)]
     amplitudes = [fitted[amplitude] for amplitude, _, _ in line_names]
     signs = [np.sign(amplitude) or 1 for amplitude in amplitudes]  # Negative for an absorption line.
-    # Lines on the same side of the background with centers within a sample of each other, such as a narrow core
-    # and a broad component of one line, share one peak rather than split the samples at the midpoint of their centers.
+    # Lines on the same side of the background with centers within a pixel of each other, such as a narrow core
+    # and a broad component of one line, share one peak rather than split the pixels at the midpoint of their centers.
     spacing = np.min(np.abs(np.diff(wavelength)), initial=np.inf)
     groups = []
     for index in sorted(range(len(centers)), key=lambda index: (signs[index], centers[index])):
-        # Against the group's lowest center, so that a group spans less than a sample.
+        # Against the group's lowest center, so that a group spans less than a pixel.
         first = groups[-1][0] if groups else None
         if first is not None and signs[first] == signs[index] and centers[index] - centers[first] < spacing:
             groups[-1].append(index)
@@ -278,7 +278,7 @@ def starts_from_model(model, cube):
         sign = signs[group[0]]
         distances = [np.abs(wavelength - centers[index]) for index in group]
         within = [d <= 2 * abs(fitted[line_names[index][2]]) for index, d in zip(group, distances, strict=True)]
-        # In a blend, each line searches only the samples nearer its own center than any other line's.
+        # In a blend, each line searches only the pixels nearer its own center than any other line's.
         distance = np.min(distances, axis=0)
         near = np.any(within, axis=0) & np.all(
             [distance <= np.abs(wavelength - other) for index, other in enumerate(centers) if index not in group],
@@ -287,7 +287,7 @@ def starts_from_model(model, cube):
         excess = np.where(near & ~np.isnan(spectra), sign * (spectra - level), -np.inf)
         peak = np.argmax(excess, axis=-1)
         height = np.take_along_axis(excess, peak[..., np.newaxis], axis=-1)[..., 0]
-        found = height > 0  # Otherwise no sample lies beyond the background on the side of the line.
+        found = height > 0  # Otherwise no pixel lies beyond the background on the side of the line.
         # Fixed amplitudes stay, and the others share what they leave of the peak, so that the starts add up to it.
         free = [index for index in group if not model.fixed[line_names[index][0]]]
         left = height - sum(abs(amplitudes[index]) for index in group if index not in free)
@@ -324,10 +324,10 @@ class FitQualityFlag(_QualityFlag):
     """
 
     OK = (0, "ok")
-    NO_FIT = (1, "no fit: the fit failed or the spectrum has no usable sample")
+    NO_FIT = (1, "no fit: the fit failed or the spectrum has no usable pixel")
     NOT_CONVERGED = (2, "the fitter reports no success")
     AT_BOUND = (3, "a parameter stopped at one of its bounds")
-    MASKED_INPUT = (4, "the spectrum has masked samples")
+    MASKED_INPUT = (4, "the spectrum has masked pixels")
 
 
 def _fit_property(fit_info, name, fill):
@@ -371,7 +371,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         The rest wavelength for the Doppler velocities of every Gaussian and Lorentzian component,
         or a `dict` of rest wavelengths by component name, such as ``{"broad": 1402.77 * u.AA}``.
         Unless overridden, a component named after a documented line by `line_model` or the
-        user (e.g. ``"Si IV 1403"`` or ``"k2v"``) uses that line's wavelength. Other components
+        user (such as ``"Si IV 1403"`` or ``"k2v"``) uses that line's wavelength. Other components
         use the cube's :ref:`default rest wavelength <irispy-default-rest-wavelength>`.
     residual : `bool`, optional
         Whether to return the ``"residual"`` cube. `False` leaves it out, which saves memory and
@@ -395,7 +395,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     Raises
     ------
     ValueError
-        If every fit of a spectrum with a usable sample failed, as when a model with bounds is
+        If every fit of a spectrum with a usable pixel failed, as when a model with bounds is
         fitted against wavelengths that are not in Å; see :ref:`irispy-tutorial-fitting`. If a key
         of ``rest_wavelength`` is not the name of a Gaussian or Lorentzian component of the model, or
         if a component using the cube's default has a median fitted center closer to another
@@ -415,7 +415,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     :math:`\sqrt{2\pi}\,A|\sigma|` for a Gaussian and :math:`\pi A\,|\mathrm{FWHM}|/2` for a Lorentzian.
 
     A spectrum is `FitQualityFlag.NO_FIT`, and NaN in the parameter and derived maps, where its
-    fit failed or where it has no usable sample, one that is finite and not masked.
+    fit failed or where it has no usable pixel, one that is finite and not masked.
     A spectrum is `FitQualityFlag.AT_BOUND` where a free parameter is at or beyond one of its
     bounds, to within 1e-8 times the larger of their magnitudes in that spectrum, or where the
     fitter reports the bound as active (the ``active_mask`` of `scipy.optimize.least_squares`).
@@ -433,9 +433,9 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     shape = np.broadcast_shapes(*(getattr(fitted_model, name).shape for name in names))
     values = {name: np.broadcast_to(value, shape, subok=True) for name, value in values.items()}
     usable = np.any(np.isfinite(cube.data) & ~_boolean_mask(cube), axis=cube.wavelength_axis)
-    # A spectrum without usable samples, given zero weights, "converges" at its start with a zero covariance.
+    # A spectrum without usable pixels, given zero weights, "converges" at its start with a zero covariance.
     failed = ~usable | np.any([np.isnan(value.value) for value in values.values()], axis=0)
-    # A cube with no usable samples at all, such as a slab of missing steps, still gives its maps.
+    # A cube with no usable pixels at all, such as a slab of missing steps, still gives its maps.
     if usable.any() and failed.all():
         msg = (
             "Every fit of a spectrum with data failed, giving NaN parameters; see Things to know in the fitting "

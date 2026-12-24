@@ -41,7 +41,7 @@ POINTING = {
     "SJI_2832": (506.47, 502.22, 0.16790, 0.286),
     "SJI_5000W": (505.2, 504.7, 0.16790, 0.28),
 }
-# cdlt_1p5 in iris_mk_pointdb.pro: the level 2 plate scale of an unsummed pixel.
+# cdlt_1p5 in iris_mk_pointdb.pro: the Level 2 plate scale of an unsummed pixel.
 LEVEL2_CDELT = 0.16635
 
 

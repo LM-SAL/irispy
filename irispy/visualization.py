@@ -193,8 +193,8 @@ class _IRISPlotMixin:
         given. Maps of a sit-and-stare keep square pixels.
 
         By default the colors run linearly from the minimum to the maximum of the image,
-        or of the first frame of an animation, which the other frames keep, so a few
-        bright pixels, such as cosmic-ray hits, can leave little contrast.
+        or of the first frame of an animation, which the other frames keep. A few bright
+        pixels, such as cosmic-ray hits, can then leave little contrast.
 
         ``clip_interval=(1, 99.5) * u.percent`` sets them to those percentiles of the
         image, or of each frame.

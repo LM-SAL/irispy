@@ -4,15 +4,15 @@
 Data Idiosyncrasies
 *******************
 
-This page describes some of the particularities of IRIS data that users should be aware of when working with the data.
+This page describes some of the particularities of IRIS data that you should be aware of when working with it.
 
 Background in FUV data
 ======================
 
 FUV spectra with longer exposure times show a faint background most likely caused by a light leak from wavelengths significantly longer than the FUV.
-This means that the light leak is absorbed at a different CCD depth than the FUV light and thus does not show the same CCD flat-field (which for the FUV is quite prominent and dominated by the CCD annealing pattern).
-The light leak effectively acts as an extra "dark current" although it appears to have varying intensity levels for different pointings on the Sun.
-This background has been characterized and is automatically removed by ``iris_prep.pro``, and therefore subtracted in level 1.5 and level 2 data.
+This means that the light leak is absorbed at a different CCD depth than the FUV light, so it does not show the same CCD flat-field (which for the FUV is prominent and dominated by the CCD annealing pattern).
+The light leak effectively acts as an extra "dark current", although it appears to have varying intensity levels for different pointings on the Sun.
+This background has been characterized and is automatically removed by ``iris_prep.pro``, so it is subtracted in Level 1.5 and Level 2 data.
 
 A background or continuum left under a line can be removed with `~irispy.utils.spectrograph.subtract_background`.
 The windows are your choice: take them from the spectra of your observation, clear of the lines, their wings and any weaker lines.
@@ -20,7 +20,7 @@ For example, for the C II 1334.53 and 1335.71 Å lines the windows could be 150 
 
 The plot compares one spectrum from the first raster step before and after a straight-line background is subtracted.
 The shaded regions on either side of the C II lines are the background fit windows.
-Only unmasked, finite samples in these windows determine the straight-line background.
+Only unmasked, finite pixels in these windows determine the straight-line background.
 The fitted background is then evaluated and subtracted at every wavelength, including the C II lines.
 
 .. plot::
@@ -54,30 +54,30 @@ The fitted background is then evaluated and subtracted at every wavelength, incl
     ax.legend()
     plt.show()
 
-Coalignment between channels and SJI & spectra
-==============================================
+Co-alignment between passbands and SJI & spectra
+================================================
 
-In level 2 data the slit-jaw images from different filters and detectors are automatically co-aligned.
-This automatic approach is not failsafe, and for precise analysis one should always check if they match.
-There are two spectral marks on the slit that are called fiducials and block the light from entering.
+In Level 2 data, the slit-jaw images from different filters and detectors are automatically co-aligned.
+This automatic approach is not failsafe, and for precise analysis you should always check if they match.
+Two spectral marks on the slit, called fiducials, block the light from entering.
 They are used for calibration, and their position should match between slit-jaw images.
 With smaller fields of view only one of the fiducials is visible.
 
 .. note::
 
-    The position of the slit in different slit-jaw channels is not necessarily the same.
+    The position of the slit in different slit-jaw passbands is not necessarily the same.
     Depending on the observing program, different slit-jaw filters may be exposed at different parts of a raster.
-    This is particularly true for two or four step rasters.
-    In such cases the alignment should have in mind the header coordinates from ``CRPIX`` and ``CRVAL``.
+    This is particularly true for two- or four-step rasters.
+    In such cases, the alignment should take into account the header coordinates from ``CRPIX`` and ``CRVAL``.
 
 .. figure:: ../_static/images/tutorial/sji_fiducials.jpg
     :align: center
 
     Position of fiducial marks on a slit-jaw image.
 
-As in the slit-jaw images, so too the NUV and FUV spectrograms are co-aligned in level 2 data.
-These too should be checked for the alignment, both between FUV, NUV and slit-jaws.
-In spectrograms the fiducial marks appear as solid black lines along the wavelength direction, and they should appear in the same exact spatial position for the NUV and FUV channels.
+Like the slit-jaw images, the NUV and FUV spectrograms are co-aligned in Level 2 data.
+Their alignment should be checked too, between FUV, NUV and slit-jaw images.
+In spectrograms the fiducial marks appear as solid black lines along the wavelength direction, and they should appear in exactly the same spatial position for the NUV and FUV passbands.
 
 .. figure:: ../_static/images/tutorial/sp_fiducials.jpg
     :align: center
@@ -96,32 +96,32 @@ If the alignment of the windows matters to your analysis, compare the rows `~iri
 Cosmic rays
 ===========
 
-IRIS passes through the South Atlantic Anomaly (SAA) on a regular basis.
+IRIS passes through the South Atlantic Anomaly (SAA) regularly.
 The impact of energetic particles on the CCD camera causes bright hits/pixels.
-These can be removed with any of the multitude of cosmic ray removal procedures available in Python.
+These can be removed with any of the many cosmic-ray removal procedures available in Python.
 ``irispy`` includes `~irispy.utils.cosmic_rays.remove_cosmic_rays` for SJI and raster cubes.
-It supports sliding sigma clipping via `rsliding <https://git.ias.u-psud.fr/avoyeux/rsliding>`__ and `astroscrappy <https://astroscrappy.readthedocs.io/>`__.
-There are two examples: :ref:`sphx_glr_generated_gallery_calibration_01_remove_spikes_sg.py` showcases how to remove spikes from IRIS spectrogram data, and :ref:`sphx_glr_generated_gallery_calibration_02_remove_spikes_sji.py` details how to remove spikes from IRIS SJI data.
+It supports sliding sigma clipping through `rsliding <https://git.ias.u-psud.fr/avoyeux/rsliding>`__ and `astroscrappy <https://astroscrappy.readthedocs.io/>`__.
+:ref:`sphx_glr_generated_gallery_calibration_01_remove_spikes_sg.py` shows how to remove spikes from IRIS spectrogram data, and :ref:`sphx_glr_generated_gallery_calibration_02_remove_spikes_sji.py` how to remove them from IRIS SJI data.
 Cosmic rays are **not removed** from the IRIS data during normal calibration/pipeline processing to avoid introducing artifacts.
 
 Particles on slit-jaw images
 ============================
 
-The slit-jaw CCD contains some particles that cause dark regions of order up to a few arcseconds in size in the slit.
+The slit-jaw CCD contains some particles that cause dark regions of order up to a few arcsec in size in the slit.
 The particles are stable in position.
 ``iris_prep`` sets the pixels that the IRIS pipeline lists as bad to zero before it warps the images to the Level 2 grid, so in Level 2 data the dust is zero, or close to it, inside and blends into the measured values at its edges.
 The warp shifts each image by up to a few pixels to hold the slit in place, so the dust moves against the slit from one observation to the next.
 Faint images have zeros elsewhere too, so find the dust with `~irispy.utils.dust.calculate_dust_mask`, not by its value.
-They are most prominent in the FUV images (1400 Å and 1330 Å) and much less visible in the NUV images (2796 Å and 2832 Å).
+The particles are most prominent in the FUV images (1400 Å and 1330 Å) and much less visible in the NUV images (2796 Å and 2832 Å).
 
 CCD camera readout noise
 ========================
 
 When both spectrograph cameras are read out simultaneously, a read interference noise pattern is superimposed on the resulting data, which can impact the weakest lines in the FUV.
-The readout noise is only present when the last two digits of the OBSID are less than 50 (for the OBSID generations starting with 38,40 or 41 numbers).
-This can be avoided altogether by reading the cameras sequentially, and most of the data is now observed using the sequential read (last two digits in OBSID larger than 50 for OBSID).
-For OBSIDs starting with 36, those whose 4th digit are 0-4 are sequential read and those with 5-9 are simultaneous readout (3624103603 is sequential and 3629103603 is simultaneous).
-Also the high-cadence flare OBSIDS 4204700126-4204700143 are simultaneous readout.
+The readout noise is only present when the last two digits of the OBS ID are less than 50 (for the OBS ID generations starting with 38, 40 or 41).
+This can be avoided altogether by reading the cameras sequentially, and most of the data is now observed using the sequential read (last two digits of the OBS ID larger than 50).
+For OBS IDs starting with 36, those whose 4th digit is 0-4 are sequential read and those with 5-9 are simultaneous readout (3624103603 is sequential and 3629103603 is simultaneous).
+The high-cadence flare OBS IDs 4204700126-4204700143 are also simultaneous readout.
 
 .. _irispy-tutorial-saturated-data:
 
@@ -129,31 +129,31 @@ How to interpret the saturation mask
 ====================================
 
 Strong signals can saturate the CCD or the analog-to-digital converter, especially when data are summed.
-A saturated sample and a bright unsaturated sample can both be stored at the Level 2 clipping ceiling of 16182 DN (`irispy.utils.constants.SATURATION_LIMIT`).
+A saturated pixel and a bright unsaturated pixel can both be stored at the Level 2 clipping ceiling of 16182 DN (`irispy.utils.constants.SATURATION_LIMIT`).
 The stored value alone cannot tell them apart.
 
-With ``memmap=False``, the IRIS slit-jaw and raster readers mask samples at or above this ceiling and keep their values.
+With ``memmap=False``, the IRIS slit-jaw and raster readers mask pixels at or above this ceiling and keep their values.
 The mosaic reader does the same.
-If any samples meet this limit, ``cube.meta["saturated"]`` marks them so you can distinguish them from missing data.
+If any pixels meet this limit, ``cube.meta["saturated"]`` marks them so you can distinguish them from missing data.
 The mark survives slicing, `~irispy.utils.spectrograph.subtract_background`, exposure time correction and calibration, but not rebinning.
-`~irispy.utils.moments.calculate_moments`, `~irispy.utils.mg_features.calculate_mg_features` and `~irispy.utils.red_blue.calculate_red_blue_asymmetry` flag the pixels where a sample they use is both masked and marked, and give them no values.
-`~irispy.utils.moments.average_window` masks such pixels, the burst finders use the samples at their value, as IDL does, and the other utilities leave them out like any masked sample.
-To use the values, unmask the samples; for a stricter limit, mask and mark more samples yourself.
-To fit such spectra, give the samples no weight, as :ref:`irispy-tutorial-fitting` does with ``~cube.mask``.
+`~irispy.utils.moments.calculate_moments`, `~irispy.utils.mg_features.calculate_mg_features` and `~irispy.utils.red_blue.calculate_red_blue_asymmetry` flag the spectra where a pixel they use is both masked and marked, and give them no values.
+`~irispy.utils.moments.average_window` masks such spectra, the burst finders use the pixels at their value, as IDL does, and the other utilities leave them out like any masked pixel.
+To use the values, unmask the pixels; for a stricter limit, mask and mark more pixels yourself.
+To fit such spectra, give the pixels no weight, as :ref:`irispy-tutorial-fitting` does with ``~cube.mask``.
 
 .. dropdown:: Why does irispy use 16182 DN when ``iris_prep`` uses 16000 DN?
 
-    * **Level 1.** `JSOC <https://github.com/JSOC-SDP/proj/blob/0cf0b90d354705ed866fdba040772b0d712de785/lev0/apps/do_flat_iris.c#L195-L233>`__ counts samples above 15000 DN in ``NSATPIX``.
-      Before dark subtraction and flat-field correction, `iris_prep <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/lmsal/calibration/iris_prep.pro>`__ sets samples at or above ``sat_thresh`` (16000 DN by default) to positive infinity.
+    * **Level 1.** `JSOC <https://github.com/JSOC-SDP/proj/blob/0cf0b90d354705ed866fdba040772b0d712de785/lev0/apps/do_flat_iris.c#L195-L233>`__ counts pixels above 15000 DN in ``NSATPIX``.
+      Before dark subtraction and flat-field correction, `iris_prep <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/lmsal/calibration/iris_prep.pro>`__ sets pixels at or above ``sat_thresh`` (16000 DN by default) to positive infinity.
       The IRIS instrument log records the 16000 DN threshold in October 2013 without explaining how the team chose it.
     * **Level 2.** The `FITS writers <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/uio/level1to2/>`__ clip finite values at 16182 DN and reserve 16183 DN for infinities.
       Only infinities reaching the writers count towards ``NSATPIX`` and the per-window ``TSATPXn``.
 
-    Interpolation can turn a flagged sample back into a finite value, even below 16000 DN.
-    This explains how a file can have ``NSATPIX=0`` and still contain clipped samples.
+    Interpolation can turn a flagged pixel back into a finite value, even below 16000 DN.
+    This explains how a file can have ``NSATPIX=0`` and still contain clipped pixels.
     Applying the Level 1 threshold to Level 2 data cannot recover the original flags.
 
-    SolarSoft's ``read_iris_l2`` keeps samples at 16182 DN.
+    SolarSoft's ``read_iris_l2`` keeps pixels at 16182 DN.
     By default, `iris_getwindata <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/nrl/iris_getwindata.pro>`__ treats 16183 DN as missing and keeps 16182 DN.
     See `#383 <https://github.com/LM-SAL/irispy/pull/383>`__ for the processing history and comparisons with IDL.
 
@@ -161,14 +161,14 @@ Cosmetic finishing in quicklook movies
 ======================================
 
 The quicklook movies on the IRIS website use a standard set of color tables and intensity scales that have been designed to give a consistent, recognizable and generally pleasing appearance to IRIS observations of a range of solar features.
-For users who wish to replicate the appearance of off-the-shelf IRIS movies with their own processed data, you will need to do some work.
+To replicate the appearance of off-the-shelf IRIS movies with your own processed data, you need to do some work.
 
 Color Tables
 ------------
 
 The color tables are stored within `sunpy` and can be loaded with the `sunpy.visualization.colormaps` module.
-The IRIS color tables are named 'irissji1330', 'irissji1400', 'irissji1600', 'irissji2796', 'irissji2832', 'irissji5000', 'irissjiFUV', 'irissjiNUV' and 'irissjiSJI_NUV'.
-Reddish color tables are defined for the IRIS FUV slit-jaw images and spectra (the 1330 Å SJI channel uses a more yellowish-red than the 1400); yellowish tables are defined for the NUV images and spectra.
+The IRIS color tables are named ``irissji1330``, ``irissji1400``, ``irissji1600``, ``irissji2796``, ``irissji2832``, ``irissji5000``, ``irissjiFUV``, ``irissjiNUV`` and ``irissjiSJI_NUV``.
+Reddish color tables are defined for the IRIS FUV slit-jaw images and spectra (the 1330 Å SJI passband uses a more yellowish-red than the 1400); yellowish tables are defined for the NUV images and spectra.
 
 The color tables can be used in plotting routines, for example:
 
@@ -187,9 +187,9 @@ This is used by default for plotting IRIS slit-jaw images with ``irispy`` plotti
 Intensity Scaling
 -----------------
 
-The IRIS data consists of 14-bit pixel values (DN in level 0 data can range from 0-16383; corrections applied during processing to level 2 can move the data values somewhat outside this range).
+The IRIS data consists of 14-bit pixel values (DN in Level 0 data can range from 0 to 16383; corrections applied during processing to Level 2 can move the data values somewhat outside this range).
 
-There is no Python code to automatically determine the best scaling for a given observation, but `astropy.visualization.AsymmetricPercentileInterval` can be used to determine good values for ``vmin`` and ``vmax`` for scaling the data in a plot, by clipping the darkest and brightest pixels.
+No Python code automatically determines the best scaling for a given observation, but `astropy.visualization.AsymmetricPercentileInterval` can be used to determine good values for ``vmin`` and ``vmax`` for scaling the data in a plot, by clipping the darkest and brightest pixels.
 
 Cleaning Up
 -----------

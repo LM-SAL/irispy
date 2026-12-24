@@ -53,7 +53,7 @@ def calculate_wavelength_drift(raster):
         not one window; the windows with the reference lines are found in it. They may be read with
         ``memmap=True``: only the fit ranges are read, and scaled to DN. The spectra are averaged
         along the whole slit; to leave out rows with flows, such as in a flare, slice the collection
-        along the slit first, such as ``raster[:, :, 300:700]``.
+        along the slit first, for example ``raster[:, :, 300:700]``.
 
     Returns
     -------
@@ -79,12 +79,12 @@ def calculate_wavelength_drift(raster):
 
     * The drift is fitted by linear least squares, which needs no starting guess, and exposures
       still without a shift after the running mean are left out. IDL's MPFIT keeps them and then
-      silently returns its starting guess, as on OBSID 4000005156, whose IDL drift is
+      silently returns its starting guess, as on OBS ID 4000005156, whose IDL drift is
       0.1 + 0.01 sin(2πt/5856 s + 1) Å.
     * IDL fits the sine and polynomial however short the observation.
     * IDL drops only outliers above the median, and its ``MEDIAN`` of an even number of shifts
       is the upper middle value, where `numpy.median` averages the two.
-    * The Gaussians are fitted to convergence. IDL's ``CURVEFIT`` stops early: on OBSID
+    * The Gaussians are fitted to convergence. IDL's ``CURVEFIT`` stops early: on OBS ID
       3824262996 its Ni I shifts differ by 1.3 ± 0.3 mÅ and its NUV drift by up to 1.7 mÅ.
       Fits to faint profiles, and to the weak Fe II line, can differ by tens of mÅ.
     * A fit range of fewer than 5 pixels is extended to 5 from its first pixel. Past the end of
@@ -93,7 +93,7 @@ def calculate_wavelength_drift(raster):
     * Masked pixels count as zero in the slit average, as IDL counts bad pixels.
     * On rasters rolled by 90° or 270°, IDL divides the slit sum by the number of raster steps
       instead of the number of slit pixels.
-    * irispy flips rasters that step backwards together with their times; IDL pairs flipped
+    * irispy flips rasters that step backward together with their times; IDL pairs flipped
       data with unflipped times.
     * IDL's ``/nosmooth`` and ``/nosine`` options are not ported.
     """

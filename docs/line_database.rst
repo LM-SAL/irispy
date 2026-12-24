@@ -5,7 +5,7 @@ IRIS spectral line database
 ***************************
 
 ``irispy`` includes an offline catalog of the atomic lines in the three IRIS spectrograph passbands, taken from the NIST Atomic Spectra Database and CHIANTI, with predicted strengths in a few reference solar atmospheres.
-One can query it with `irispy.utils.lines.get_lines`.
+Query it with `irispy.utils.lines.get_lines`.
 
 These are the five strongest predicted FUV2 lines in the quiet Sun with coronal abundances:
 

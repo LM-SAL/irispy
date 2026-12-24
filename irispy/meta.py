@@ -38,7 +38,7 @@ class BaseMeta(NDMeta):
     (see `ndcube.meta.NDMeta`), and a set of properties that give the common keywords
     names, units and types. A property that reads one keyword is `None` when the header lacks it;
     a property derived from a keyword needs that keyword.
-    You do not create it yourself: the cubes from `irispy.io.read_files` carry it as ``cube.meta``.
+    It is not created by hand: the cubes from `irispy.io.read_files` carry it as ``cube.meta``.
 
     Parameters
     ----------
@@ -201,7 +201,7 @@ class BaseMeta(NDMeta):
     @property
     def observing_campaign_end(self):
         """
-        End time of observing mode.
+        End time of observing campaign.
         """
         return self._construct_time("ENDOBS")
 
@@ -398,7 +398,7 @@ class BaseMeta(NDMeta):
     @property
     def data_type(self):
         """
-        Type of data, e.g. ``'Intensity'``.
+        Type of data, such as ``'Intensity'``.
         """
         return self.get("BTYPE")
 
@@ -540,8 +540,8 @@ class SJIMeta(BaseMeta):
     """
     Metadata of an IRIS slit-jaw image file (also AIA and Hinode/SOT files).
 
-    It has the properties of `~irispy.meta.BaseMeta`; `spectral_window` is the channel
-    name without the ``SJI_`` prefix, e.g. ``"1330"``. Printing it gives a summary of the file.
+    It has the properties of `~irispy.meta.BaseMeta`; `spectral_window` is the passband
+    name without the ``SJI_`` prefix, such as ``"1330"``. Printing it gives a summary of the file.
 
     Parameters
     ----------
@@ -594,7 +594,7 @@ class SGMeta(BaseMeta):
     header : `astropy.io.fits.Header` or `dict`
         The primary header of the file.
     spectral_window : `str`
-        Name, or part of the name, of the spectral window, e.g. ``"Mg II k"``.
+        Name, or part of the name, of the spectral window, such as ``"Mg II k"``.
         It must match exactly one window of the header.
     **kwargs
         Passed to `ndcube.meta.NDMeta`.

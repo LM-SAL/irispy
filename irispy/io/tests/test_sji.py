@@ -190,7 +190,7 @@ def test_read_sji_lvl2_uncertainty_uses_the_photons_per_dn_of_the_passband(reque
     cube = read_sji_lvl2(request.getfixturevalue(file_fixture), uncertainty=True)
     assert cube.unit.to(u.photon) == photons_per_dn
     brightest = np.unravel_index(np.nanargmax(cube.data), cube.shape)
-    # Photon noise and 1.2 DN of read noise
+    # Photon noise and 1.2 DN of readout noise
     photons = cube.data[brightest] * photons_per_dn
     expected = np.sqrt(photons + (1.2 * photons_per_dn) ** 2) / photons_per_dn
     assert cube.uncertainty.array[brightest] == pytest.approx(expected, rel=1e-6)
@@ -270,7 +270,7 @@ def test_read_sji_lvl2_fills_dropped_pointing_rows(tmp_path, sns_sji_1330_file):
 # The pixels of the SOT SP map are not square, so its PC matrix must be scaled by rows
 @pytest.mark.parametrize("file", ["sns_sji_1400_file", "sot_sp_file"])
 def test_sji_gwcs_matches_the_fits_pointing(request, file):
-    # CRVAL is at the 1-based FITS CRPIX, i.e. the 0-based pixel CRPIX - 1
+    # CRVAL is at the 1-based FITS CRPIX, that is, the 0-based pixel CRPIX - 1
     file = request.getfixturevalue(file)
     cube = read_sji_lvl2(file)
     with fits.open(file) as hdulist:
