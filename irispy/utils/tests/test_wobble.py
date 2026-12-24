@@ -73,6 +73,12 @@ def test_generate_wobble_movie_one_frame(sns_sjicube_2832, tmp_path, figures):
     np.testing.assert_array_equal(figures[0].axes[0].images[0].get_array(), sns_sjicube_2832[0].data)
 
 
+def test_generate_wobble_movie_is_named_after_the_observation(sns_sjicube_2832, tmp_path):
+    # The observation started at 00:18:33, and this cube's only frame was taken at 01:53:35
+    movie = generate_wobble_movie(sns_sjicube_2832[3:4], outdir=tmp_path)
+    assert movie == tmp_path / "iris_l2_20210905_001833_3620258102_SJI_2832_wobble.mp4"
+
+
 def test_generate_wobble_movie_without_ffmpeg(sns_sjicube_2832, tmp_path):
     with mpl.rc_context({"animation.ffmpeg_path": str(tmp_path / "ffmpeg")}), pytest.raises(FileNotFoundError):
         generate_wobble_movie(sns_sjicube_2832[:1], outdir=tmp_path)

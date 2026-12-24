@@ -1,0 +1,2 @@
+``irispy.utils.wobble.generate_wobble_movie`` now names its movie after the start of the observation, its OBS ID and the passband, as the Level 2 files are: ``iris_l2_20210905_001833_3620258102_SJI_2832_wobble.mp4`` instead of ``SJI_2832_2021-09-05T00_19_05_wobble.mp4``.
+Use the path it returns instead of building the name, and give movies of two parts of one file their own ``outdir``, as they now get the same name.

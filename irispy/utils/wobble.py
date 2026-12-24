@@ -6,6 +6,7 @@ import numpy as np
 from matplotlib import animation, patheffects
 
 import astropy.units as u
+from astropy.time import Time
 from astropy.visualization import AsinhStretch, AsymmetricPercentileInterval, ImageNormalize
 
 from sunpy.visualization.colormaps.color_tables import iris_sji_color_table
@@ -53,7 +54,9 @@ def generate_wobble_movie(
     Returns
     -------
     `pathlib.Path`
-        The movie created.
+        The movie created, named after the start of the observation, its OBS ID and the passband, as the
+        Level 2 files are: ``iris_l2_20210905_001833_3620258102_SJI_2832_wobble.mp4``.
+        Movies of two parts of one file get the same name.
 
     Raises
     ------
@@ -120,8 +123,10 @@ def generate_wobble_movie(
         return image, title
 
     anim = animation.FuncAnimation(fig, func=update, frames=frames, blit=True, repeat=False)
-    clean_filename = re.sub(r"[^\w\-_\. ]", "_", f"{cube.meta['TDESC1']}_{times[0].isot.split('.')[0]}_wobble.mp4")
-    filename = Path(outdir) / clean_filename
+    start = Time(cube.meta["STARTOBS"]).strftime("%Y%m%d_%H%M%S")
+    name = f"iris_l2_{start}_{cube.meta['OBSID']}_{cube.meta['TDESC1']}_wobble.mp4"
+    # Header values go into the name, and must not lead out of outdir
+    filename = Path(outdir) / re.sub(r"[^\w\-_\. ]", "_", name)
     try:
         anim.save(filename, writer=animation.FFMpegWriter(fps=12))
     finally:
