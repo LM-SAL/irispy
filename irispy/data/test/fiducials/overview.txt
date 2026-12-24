@@ -1,6 +1,7 @@
-Test data for irispy/utils/tests/test_fiducials.py. The whole level 2 file is in
-https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2014/07/08/
-The "Made:" command writes the FITS file byte for byte from it.
+Test data for irispy/utils/tests/test_fiducials.py. The whole level 2 files are in
+https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2014/07/08/ and
+https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2022/10/20/
+The "Made:" commands write the FITS files byte for byte from them.
 
 iris_l2_20140708_114109_3824262996_raster_t000_r00000_fiducials_test.fits
 -------------------------------------------------------------------------
@@ -27,3 +28,24 @@ Header: NWIN = 1 and the window keywords of Si IV 1403 are numbered 1. NAXIS1/3,
 Made:   python tools/cut.py iris_l2_20140708_114109_3824262996_raster_t000_r00000.fits \
             iris_l2_20140708_114109_3824262996_raster_t000_r00000_fiducials_test.fits \
             --exposures 225 --window "Si IV 1403" 150:170
+
+iris_l2_20221020_204531_3400109162_raster_t000_r00000_fiducials_test.fits
+-------------------------------------------------------------------------
+
+Cut from iris_l2_20221020_204531_3400109162_raster_t000_r00000.fits (in
+20221020_204531_3400109162/iris_l2_20221020_204531_3400109162_raster.tar.gz).
+OBS 3400109162: Very large coarse 64-step raster 126x175 64s near the east limb, summed by 2
+along the slit and in wavelength.
+
+Kept:   the 2832 window (extension 5), steps 30 to 33 (of 64), all 548 slit rows and
+        wavelength pixels 20-29 (of 59), 2832.36-2832.82 A. Indices are 0-based. The data
+        values (raw int16 with BSCALE/BZERO) are unchanged, and the auxiliary and level 1
+        filename tables keep the rows of those steps.
+        Both marks show, at rows 118.49 and 388.09: 269.6 summed rows, or 89.7 arcsec, apart.
+Header: NWIN = 1 and the window keywords of 2832 are numbered 1. NAXIS1/3, CRPIX1/3 and
+        TWMIN1/TWMAX1 describe the cut; NEXP = NRASTERP = 4. TSR1/TER1 (1 and 548) still
+        describe the whole window, which the cut keeps along the slit, as do TSC1/TEC1,
+        DATE_OBS, DATE_END and the statistics keywords (DATA*, TD*1).
+Made:   python tools/cut.py iris_l2_20221020_204531_3400109162_raster_t000_r00000.fits \
+            iris_l2_20221020_204531_3400109162_raster_t000_r00000_fiducials_test.fits \
+            --exposures 30:34 --window "2832" 20:30

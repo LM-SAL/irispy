@@ -90,6 +90,14 @@ def test_level2_marks():
         assert np.all(depths > 0.85)
 
 
+def test_level2_marks_in_summed_rows():
+    # OBS 3400109162 is summed by 2 along the slit, so the marks are 269.6 rows apart
+    raster = read_files(
+        get_test_filepath("fiducials/iris_l2_20221020_204531_3400109162_raster_t000_r00000_fiducials_test.fits")
+    )
+    np.testing.assert_allclose(find_fiducials(raster["2832"])[0], [118.5, 388.1], atol=0.1)
+
+
 def test_level2_fuv_without_marks():
     # OBS 3824262996 near the limb: the upper mark is off the disk and these FUV cuts are too noisy
     raster = read_files(
