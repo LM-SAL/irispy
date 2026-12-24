@@ -179,7 +179,8 @@ def starts_from_model(model, cube):
     percentile. A `~astropy.modeling.functional_models.Linear1D` or
     `~astropy.modeling.polynomial.Polynomial1D` one keeps the slope or the higher terms of
     ``model``, and passes through the 10th percentile of the spectrum less those terms at the
-    middle of the wavelengths, so that a steep slope does not lower it. A Gaussian or Lorentzian
+    middle of the wavelengths, so that a steep slope does not lower it. A background whose constant
+    term is fixed is the one of ``model``. A Gaussian or Lorentzian
     line starts at the spectrum's peak above that background, at each wavelength, within two
     widths of the center of ``model``, its center at the peak's wavelength and its amplitude at
     the peak's height, below the background for a line with a negative amplitude. Its width is
@@ -255,8 +256,12 @@ def starts_from_model(model, cube):
                 )
             constants[constant] = terms[-1]
             shape += terms[:-1] - terms[-1]
-    # The level of each spectrum with the shape of the background removed, which a steep slope would lower.
-    background = _background_level(spectra - shape)
+    if constants and all(model.fixed[constant] for constant in constants):
+        # A background that the fit holds is the level itself. A tied one can move with the line that is started.
+        background = np.full(spectra.shape[:-1], sum(fitted[constant] + rest for constant, rest in constants.items()))
+    else:
+        # The level of each spectrum with the shape of the background removed, which a steep slope would lower.
+        background = _background_level(spectra - shape)
     for constant, rest in constants.items():
         starts[constant] = (background - rest) * cube.unit
     level = background[..., np.newaxis] + shape  # The started background at each wavelength.

@@ -327,6 +327,14 @@ def test_starts_from_model_keeps_constraints():
     assert np.any(starts.mean_1.value == 1402.76)
 
 
+def test_starts_from_model_measures_lines_from_a_fixed_background():
+    _, cube = _line_cube(np.random.default_rng(11))
+    line = models.Gaussian1D(150 * u.DN, 1402.77 * u.AA, 0.06 * u.AA)
+    model = models.Const1D(0 * u.DN, fixed={"amplitude": True}) + line
+    # The 10th percentile of these spectra is 5 to 10 DN, which the fit does not subtract
+    np.testing.assert_array_equal(starts_from_model(model, cube).amplitude_1.value, cube.data.max(axis=-1))
+
+
 def test_starts_from_model_leaves_out_missing_samples():
     _, cube = _line_cube(np.random.default_rng(8))
     # Without units, the model is in Å and the unit of the cube.
