@@ -277,6 +277,19 @@ def test_calculate_dust_mask_covers_the_dust_of_images_summed_by_8(dust_sji_2796
         assert _dark_fraction(cube.data[frame], valid & ~dust_mask[frame]) == 0
 
 
+@pytest.mark.parametrize("fixture", ["bursts_sji_1400_file", "dust_sji_2796_summed_file"])
+def test_remove_dust_fills_specks_wider_than_the_box(request, fixture):
+    # The slit hardly moves in these files, so the frames before and after have dust at the core of a speck too
+    cube = read_files(request.getfixturevalue(fixture))
+    dust_mask = calculate_dust_mask(cube)
+    own_frame = remove_dust(cube, fallback=None).mask & dust_mask
+    cleaned = remove_dust(cube)
+    assert not cleaned.mask[dust_mask].any()
+    for frame in range(cube.shape[0]):
+        assert _dark_fraction(cube.data[frame], own_frame[frame]) > 0.1
+        assert _dark_fraction(cleaned.data[frame], own_frame[frame]) == 0
+
+
 @pytest.mark.remote_data
 def test_calculate_dust_mask_follows_slicing():
     from irispy.data import sample  # NOQA: PLC0415
