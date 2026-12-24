@@ -3,12 +3,11 @@
 Reproject IRIS SJI (rolled) to SDO/AIA
 ======================================
 
-In this example we will show how to reproject a rolled IRIS dataset to SDO/AIA.
+In this example we show how to reproject a rolled IRIS dataset to SDO/AIA.
 
-The IRIS team at LMSAL provides AIA data cubes which are co-aligned to the IRIS FOV for
-each observation via the `IRIS data search page <https://iris.lmsal.com/search/>`__.
-
-Therefore this example is more of a showcase of functionality.
+The IRIS team at LMSAL provides AIA data cubes that are co-aligned to the IRIS field of view for
+each observation through the `IRIS data search page <https://iris.lmsal.com/search/>`__,
+so this example is more of a showcase of functionality.
 """
 
 import matplotlib.pyplot as plt
@@ -28,7 +27,8 @@ from irispy.io import read_files
 from irispy.obsid import ObsID
 
 ###############################################################################
-# `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20140919_051712_3860608353_2014-09-19T05%3A17%3A122014-09-19T05%3A17%3A12.xml>`__.
+# We use data of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20140919_051712_3860608353_2014-09-19T05%3A17%3A122014-09-19T05%3A17%3A12.xml>`__
+# from the IRIS data archive.
 
 sji_filename = pooch.retrieve(
     "https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2014/09/19/20140919_051712_3860608353/iris_l2_20140919_051712_3860608353_SJI_2832_t000.fits.gz",
@@ -38,18 +38,18 @@ sji_filename = pooch.retrieve(
 sji_2832 = read_files(sji_filename)
 
 ###############################################################################
-# Printing will give us an overview of the file.
+# Printing gives an overview of the file.
 
 print(sji_2832)
 # ``.meta`` holds the full primary FITS header, which is too long to print here.
 
 ###############################################################################
-# Can't remember what OBSID 3860608353 is? ``irispy.obsid.ObsID`` describes it.
+# Can't remember what OBS ID 3860608353 is? ``irispy.obsid.ObsID`` describes it.
 
 print(ObsID(sji_2832.meta["OBSID"]))
 
 ###############################################################################
-# We will want to align the data to AIA, so we pick one frame of the observation:
+# To align the data to AIA, we pick one frame of the observation:
 # the one closest to 06:00 on 2014-09-19.
 
 (time_sji,) = sji_2832.axis_world_coords("time")
@@ -65,7 +65,7 @@ sji_cut = sji_2832[time_index]
 print(sji_cut)
 
 ###############################################################################
-# We will need the coordinate frame of the IRIS data, which the cube provides as
+# We need the coordinate frame of the IRIS data, which the cube provides as
 # ``celestial_frame``.
 
 sji_frame = sji_cut.celestial_frame
@@ -100,7 +100,7 @@ ax.coords.grid(grid_type="contours")
 #
 # To keep this example independent of the VSO, we download the file this search
 # returns from `irispy-data <https://github.com/LM-SAL/irispy-data>`__ instead.
-# Once we have it, we will need to use **aiapy** to prep this image.
+# Once we have it, we use **aiapy** to prep this image.
 
 aia_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/aia.lev1.1700A_2014_09_19T05_59_18.71Z.image_lev1.fits",
@@ -116,7 +116,7 @@ aia_map = update_pointing(aia_map, pointing_table=pointing_table)
 # align AIA images with each other and resamples the data.
 
 ###############################################################################
-# Now let us draw the IRIS field of view on the AIA image with
+# We draw the IRIS field of view on the AIA image with
 # `sunpy.visualization.drawing.extent`. This IRIS file has no observer information, so
 # ``irispy`` places the observer at Earth, which lets us transform to other observers.
 

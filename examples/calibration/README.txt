@@ -1,4 +1,4 @@
 Cleaning and calibration
 ========================
 
-These tutorials provide common workflows for users to clean and calibrate their IRIS data.
+These tutorials show common workflows to clean and calibrate IRIS data.

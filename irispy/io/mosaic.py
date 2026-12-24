@@ -18,7 +18,7 @@ __all__ = ["read_mosaic"]
 @u.quantity_input
 def read_mosaic(filename, *, wavelength_range: u.AA = None):
     """
-    Reads an IRIS full-disk mosaic of one spectral window.
+    Read an IRIS full-disk mosaic of one spectral window.
 
     The mosaics are the ``IRISMosaic_<date>_<window>.fits.gz`` files listed on the
     `IRIS mosaic page <https://iris.lmsal.com/mosaic.html>`__ :cite:p:`irismosaics`.
@@ -36,7 +36,7 @@ def read_mosaic(filename, *, wavelength_range: u.AA = None):
     `irispy.spectrograph.MosaicCube`
         The mosaic in DN, with array axes solar X, solar Y and wavelength, as in a Level 2
         raster. Positions no raster covered, and the Level 2 fill values, are masked and NaN.
-        Pixels at the level 2 ceiling, `irispy.utils.constants.SATURATION_LIMIT`, keep
+        Pixels at the Level 2 ceiling, `irispy.utils.constants.SATURATION_LIMIT`, keep
         their value and are marked in the mask and, if there are any, in ``meta["saturated"]``
         (see :ref:`irispy-tutorial-saturated-data`).
 

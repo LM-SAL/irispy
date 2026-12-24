@@ -95,7 +95,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     low, high = velocity_range.to_value(u.km / u.s)
     wavelength = cube.axis_world_coords(cube.wavelength_axis)[0]
     if not np.all(np.diff(wavelength) > 0):
-        msg = "The wavelengths must increase along the cube, as in level 2 data"
+        msg = "The wavelengths must increase along the cube, as in Level 2 data"
         raise ValueError(msg)
     template = make_spatial_template(cube, cube.wavelength_axis)
     maps, skipped = [], []

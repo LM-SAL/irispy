@@ -3,9 +3,9 @@
 Produce Mg II Dopplergrams
 ==========================
 
-In this example, we are going to produce a Dopplergram for the Mg II k line from a
+In this example we produce a Dopplergram for the Mg II k line from a
 400-step raster. The Dopplergram is obtained by subtracting the intensities at
-symmetrical velocity shifts from the line core (e.g., ±50 km/s), so every step needs
+symmetrical velocity shifts from the line core (such as ±50 km/s), so every step needs
 the same wavelength scale. We measure and correct its drift with
 `~irispy.utils.wavelength_drift.calculate_wavelength_drift`, as the
 `IDL tutorial <https://iris.lmsal.com/itn26/tutorials.html#mg-ii-dopplergrams>`__ does
@@ -27,9 +27,9 @@ from irispy.utils.constants import BAD_PIXEL_VALUE_UNSCALED
 from irispy.utils.wavelength_drift import calculate_wavelength_drift
 
 ###############################################################################
-# `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20140708_114109_3824262996_2014-07-08T11%3A41%3A092014-07-08T11%3A41%3A09.xml>`__.
+# We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20140708_114109_3824262996_2014-07-08T11%3A41%3A092014-07-08T11%3A41%3A09.xml>`__
+# that only has the Mg II k 2796 window, to keep the download small.
 # The full observation is available as a `Level 2 raster tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2014/07/08/20140708_114109_3824262996/iris_l2_20140708_114109_3824262996_raster.tar.gz>`__.
-# To keep the download small, we use a cutout of it that only has the Mg II k 2796 window.
 
 iris_raster_tar = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20140708_114109_3824262996_cutout_raster.tar.gz",
@@ -37,13 +37,13 @@ iris_raster_tar = pooch.retrieve(
 )
 
 ###############################################################################
-# Since this is a large dataset, we will use memory mapping to read the data values
+# Since this is a large dataset, we use memory mapping to read the data values
 # directly from the FITS files without loading them into memory.
 
 raster = read_files(iris_raster_tar, memmap=True, spectral_windows="Mg II k 2796")
 
 ###############################################################################
-# We are after the Mg II k window, which we can select using a key.
+# We select the Mg II k window with its key.
 
 mg_ii = raster["Mg II k 2796"][0]
 (mg_wave,) = mg_ii.axis_world_coords("wl")
@@ -61,15 +61,15 @@ mg_ii.mask = mg_ii.mask.compute()
 # spacecraft's orbital velocity and the temperature of the spectrograph
 # change, and both move the spectra in wavelength.
 #
-# To see the effect, we will compare the intensity in the core of a strong
-# Mn I line at 280.19 nm, in between the Mg II k and h lines, before and
+# To see the effect, we compare the intensity in the core of a strong
+# Mn I line at 280.19 nm, between the Mg II k and h lines, before and
 # after the correction. We crop in wavelength space.
 
 lower_corner = [SpectralCoord(280.19, unit=u.nm), None]
 upper_corner = [SpectralCoord(280.19, unit=u.nm), None]
 mg_crop = mg_ii.crop(lower_corner, upper_corner)
 # Save the on-disk part of the slit (roughly its first 600 pixels) before modifying
-# the data, with the masked pixels as NaN. We will compare this below.
+# the data, with the masked pixels as NaN. We compare this below.
 before = np.where(mg_crop.mask[:, :600], np.nan, mg_crop.data[:, :600])
 vmin, vmax = np.nanpercentile(before, [1, 99])
 
@@ -86,7 +86,7 @@ drift = calculate_wavelength_drift(raster)
 drift[:5]
 
 ###############################################################################
-# Let us plot the measured shifts and the fitted NUV drift against time, with
+# We plot the measured shifts and the fitted NUV drift against time, with
 # the Doppler shift of the spacecraft's orbital velocity alone, which the Level
 # 2 files record in their auxiliary data. The difference between the two curves
 # is the thermal drift of the spectrograph.
@@ -147,13 +147,11 @@ for ax in axes:
 axes[0].set_ylabel("Position along the slit (pixel)")
 
 ###############################################################################
-# We can use the corrected data, for example, to calculate Dopplergrams. A
-# Dopplergram is here defined as the difference between the intensities at
-# two wavelength positions at the same (and opposite) distance from the
-# line core. For example, at ±50 km/s from the Mg II k3 core. To do
-# this, let us first calculate a velocity scale for the k line and find
-# the indices of the -50 and +50 km/s velocity positions (here using the
-# convention of negative velocities for upflows):
+# We use the corrected data to calculate a Dopplergram: the difference between
+# the intensities at two wavelength positions at the same (and opposite) distance
+# from the line core, here ±50 km/s from the Mg II k3 core. We first calculate a
+# velocity scale for the k line and find the indices of the -50 and +50 km/s
+# velocity positions (using the convention of negative velocities for upflows):
 
 mg_k_center = 279.6351 * u.nm
 pos = 50 * u.km / u.s  # Around the line center
@@ -165,8 +163,8 @@ wings = np.where(mg_ii.mask[..., [index_m, index_p]], np.nan, mg_ii.data[..., [i
 doppler = wings[..., 0] - wings[..., 1]
 
 ###############################################################################
-# And now we can plot this as before (intensity units are again arbitrary
-# because of the unscaled DNs).
+# We plot this as before (intensity units are again arbitrary
+# because of the unscaled DN).
 
 vmin, vmax = AsymmetricPercentileInterval(0.15, 99.85).get_limits(doppler)
 # A diverging color map needs limits centered on zero.

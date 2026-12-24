@@ -1,5 +1,5 @@
 """
-This module provides general utility functions for IRIS Responses.
+This module provides general utility functions for IRIS responses.
 """
 
 import warnings
@@ -25,7 +25,7 @@ def get_latest_response(
     observation_time=None,
 ):
     """
-    Returns the IRIS response, with the effective areas at the observation time.
+    Return the IRIS response, with the effective areas at the observation time.
 
     The response comes from the newest SolarSoft response file, version 9
     (``iris_sra_c_20231106.geny``), which ships with irispy; nothing is downloaded.
@@ -36,7 +36,7 @@ def get_latest_response(
     observation_time : `astropy.time.Time`, `str` or `datetime.datetime`, optional
         The observation time, in any format `sunpy.time.parse_time` accepts.
         One time only; call this function once for each time.
-        If not provided, the current time is used.
+        Defaults to the current time.
 
     Returns
     -------
@@ -49,11 +49,11 @@ def get_latest_response(
             Wavelength grid of the effective areas, shape ``(3601,)``.
         ``AREA_SG``, ``AREA_SJI`` : `astropy.units.Quantity`
             Effective areas in square centimeters at the observation time, shape ``(2, 3601)`` for the
-            spectrograph (FUV, NUV) and ``(4, 3601)`` for the slit-jaw channels.
+            spectrograph (FUV, NUV) and ``(4, 3601)`` for the slit-jaw passbands.
         ``NAME_SG``, ``NAME_SJI`` : `numpy.ndarray`
-            Names of the spectrograph and slit-jaw channels.
+            Names of the spectrograph and slit-jaw passbands.
         ``DN2PHOT_SG``, ``DN2PHOT_SJI`` : `numpy.ndarray`
-            Photons per DN for each of those channels.
+            Photons per DN for each of those passbands.
         ``COEFFS_FUV``, ``COEFFS_NUV``, ``COEFFS_SJI`` : `numpy.ndarray`
             Coefficients of the best-fit throughput function of time, one set per interval of
             ``C_F_TIME``, ``C_N_TIME`` and ``C_S_TIME`` (`astropy.time.Time`) and, for the spectrograph, per
@@ -61,7 +61,7 @@ def get_latest_response(
         ``GEOM_AREA`` : `astropy.units.Quantity`
             Geometric collecting area.
         ``ELEMENTS``, ``INDEX_EL_SG``, ``INDEX_EL_SJI`` : `numpy.recarray`, `numpy.ndarray`
-            The optical elements and which of them each channel uses.
+            The optical elements and which of them each passband uses.
         ``COMMENT`` : `bytes`
             Comment of the response file.
         ``VERSION`` : `int`
@@ -113,19 +113,19 @@ def get_latest_response(
     # FUV SG effective areas
     lambda_range_fuv = np.array([[133.1, 135.9], [138.8, 140.8]])
     # Rough SG spectral ranges.
-    # Setting effective area to 0 outside of these.
+    # The effective area is set to 0 outside of these.
     # Time-dependent response at each of the 3 wavelengths of C_F_LAMBDA
     iris_fit_fuv = np.array(
         [_fit_xput_lite(observation_time, iris_response["C_F_TIME"], coeffs) for coeffs in iris_response["COEFFS_FUV"]]
     )
-    # Interpolate onto lambda grid, separately for each of the two FUV CCD's.
+    # Interpolate onto lambda grid, separately for each of the two FUV CCDs.
     for j in range(2):
         w_fuv = np.logical_and(
             iris_response["LAMBDA"].value >= lambda_range_fuv[j, 0],
             iris_response["LAMBDA"].value <= lambda_range_fuv[j, 1],
         )
-        # For some reason in Python the above for Si IV misses the last point
-        # so I add an extra True value in the mask
+        # For some reason, in Python the mask above misses the last point for Si IV,
+        # so an extra True value is added to it
         if j == 1:
             idx = np.argwhere(w_fuv)[-1] + 1
             w_fuv[idx] = True
@@ -141,8 +141,8 @@ def get_latest_response(
         iris_response["LAMBDA"].value >= lambda_range_fuv[1, 0],
         iris_response["LAMBDA"].value <= lambda_range_fuv[1, 1],
     )
-    # For some reason in Python the above for Si IV misses the last point
-    # so I add an extra True value in the mask
+    # For some reason, in Python the mask above misses the last point for Si IV,
+    # so an extra True value is added to it
     idx = np.argwhere(w_fuv_si_iv)[-1] + 1
     w_fuv_si_iv[idx] = True
     iris_response["AREA_SG"][0, w_fuv_si_iv] = np.mean(iris_response["AREA_SG"][0, w_fuv_si_iv])
@@ -150,7 +150,7 @@ def get_latest_response(
     # NUV SG effective areas
     lambda_range_nuv = np.array([278.2, 283.5])
     # Rough SG spectral ranges.
-    # Setting effective area to 0 outside of these.
+    # The effective area is set to 0 outside of these.
     # Time-dependent response at each wavelength of C_N_LAMBDA
     iris_fit_nuv = np.array(
         [_fit_xput_lite(observation_time, iris_response["C_N_TIME"], coeffs) for coeffs in iris_response["COEFFS_NUV"]]
@@ -173,7 +173,7 @@ def get_latest_response(
         for m in range(len(iris_response["INDEX_EL_SJI"][nuv * 2])):
             index_values1 = iris_response["INDEX_EL_SJI"][nuv * 2 : nuv * 2 + 2, m]
             area_sji = area_sji * iris_response["ELEMENTS"][index_values1].trans
-        # Apply time dependent profile shape adjustment to FUV SJI
+        # Apply time-dependent profile shape adjustment to FUV SJI
         if nuv == 0:
             # FUV: apply FUV SG "slant", then normalize so that a weighted (2.4:1)
             # sum at C II and Si IV gives constant response
@@ -207,7 +207,7 @@ def get_latest_response(
                 )
                 area_sj2[:, m] = interpol_sji(wavelength)
             # Calculate the normalized slant function scal, apply to area_sji
-            # Best-estimate slant, i.e., eff.area @ wavelength / baseline SG @ wavelength
+            # Best-estimate slant, that is, eff.area @ wavelength / baseline SG @ wavelength
             interpol_sg2 = make_interp_spline(
                 iris_response["LAMBDA"],
                 iris_response["AREA_SG"][0],
@@ -233,7 +233,7 @@ def get_latest_response(
             # NUV is not processed
             iris_response["AREA_SJI"][2:4] = list(area_sji)
     for j in range(4):
-        # SJI specific time dependency
+        # SJI-specific time dependency
         iris_response["AREA_SJI"][j] *= _fit_xput_lite(
             observation_time,
             iris_response["C_S_TIME"][j, :],
@@ -294,7 +294,7 @@ def _fit_xput_lite(observation_time, time_cal_coeffs, cal_coeffs):
 @u.quantity_input
 def get_interpolated_effective_area(iris_response, detector_type, obs_wavelength: u.AA):
     """
-    To compute the interpolated time-dependent effective area.
+    Compute the interpolated time-dependent effective area.
 
     It will generalize to the time of the observation.
 
@@ -303,7 +303,7 @@ def get_interpolated_effective_area(iris_response, detector_type, obs_wavelength
     iris_response : dict
         The IRIS response data loaded from `irispy.utils.response.get_latest_response`.
     detector_type : `str`
-        Detector type: 'FUV' or 'NUV'.
+        Detector type: ``"FUV"`` or ``"NUV"``.
     obs_wavelength : `astropy.units.Quantity`
         The wavelengths at which to give the effective area.
 
@@ -317,7 +317,7 @@ def get_interpolated_effective_area(iris_response, detector_type, obs_wavelength
     Notes
     -----
     The response file only defines the effective area within the nominal
-    spectral ranges of each band (e.g., ~1388-1408 Å for FUV2); outside of
+    spectral ranges of each band (for example, ~1388-1408 Å for FUV2); outside of
     these, the upstream IDL code (``iris_get_response.pro``) sets it to zero.
     Some observations read out spectral windows wider than these nominal
     ranges, and dividing by a zero (or partially interpolated near-zero)

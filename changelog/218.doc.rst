@@ -1,1 +1,2 @@
-Documented where the fiducial marks are in Level 2 data, that they are often not visible in the FUV windows and how well the FUV windows line up with the NUV windows along the slit, and added a gallery example that finds the marks.
+Documented where the fiducial marks are in Level 2 data, that they are often not visible in the FUV windows and how well the FUV windows line up with the NUV windows along the slit.
+Added a gallery example that finds the marks.

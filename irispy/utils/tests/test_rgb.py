@@ -188,7 +188,7 @@ def test_plot_rgb_rejects_a_singleton_spatial_axis(shape):
     wavelengths = 1402.77 * u.AA + np.linspace(-2, 2, 41) * u.AA
     data = np.random.default_rng(0).uniform(1, 100, size=(*shape, wavelengths.size))
     cube = make_test_spectrogram_cube(data, wavelengths)
-    # The colors are still well defined, only the cell edges are not.
+    # The colors are still well defined; only the cell edges are not.
     rgb, _ = calculate_rgb(cube)
     assert rgb.shape == (*shape, 3)
     with pytest.raises(ValueError, match=r"only one pixel.*calculate_rgb"):

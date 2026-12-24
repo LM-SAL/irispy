@@ -3,10 +3,10 @@
 Find UV bursts
 ==============
 
-UV bursts are compact, short-lived brightening of transition region lines, such as
+UV bursts are compact, short-lived brightenings of transition region lines, such as
 Si IV, that are often much broader than the surrounding emission.
 
-In this example, we will find them following
+In this example we find them following
 :cite:t:`young2018`.
 """
 
@@ -24,9 +24,9 @@ from irispy.io import read_files
 from irispy.utils.bursts import find_bright_image_events, find_si_iv_bursts
 
 ###############################################################################
-# `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20130902_182935_4000005156_2013-09-02T18%3A29%3A352013-09-02T18%3A29%3A35.xml>`__.
+# We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20130902_182935_4000005156_2013-09-02T18%3A29%3A352013-09-02T18%3A29%3A35.xml>`__
+# that only has the first raster scan of the Si IV 1403, Mg II k 2796 and C II 1336 windows, to keep the download small.
 # The full observation is available as a `Level 2 raster tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2013/09/02/20130902_182935_4000005156/iris_l2_20130902_182935_4000005156_raster.tar.gz>`__.
-# To keep the download small, we use a cutout of it that only has the first raster scan of the Si IV 1403, Mg II k 2796 and C II 1336 windows.
 
 raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20130902_182935_4000005156_cutout_raster.tar.gz",

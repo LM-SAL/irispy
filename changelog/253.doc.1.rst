@@ -1,1 +1,2 @@
-The contributing guide documents the release process, from ``towncrier build`` and the ``vX.Y.Z`` tag that CI publishes to PyPI to the GitHub release, Zenodo, Read the Docs and conda-forge checks, and how to run the tests and the figure tests, whose baseline images are public.
+The contributing guide documents the release process, from ``towncrier build`` and the ``vX.Y.Z`` tag that CI publishes to PyPI to the GitHub release, Zenodo, Read the Docs and conda-forge checks.
+It also documents how to run the tests and the figure tests, whose baseline images are public.

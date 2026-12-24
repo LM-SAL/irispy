@@ -30,7 +30,7 @@ def _nuv_t_obs_from_source_filenames(source_data, exposure_times, auxiliary_time
     """
     Return NUV exposure midpoints (T_OBS).
 
-    The midpoints are parsed from the level 1 source filenames, which encode the
+    The midpoints are parsed from the Level 1 source filenames, which encode the
     exposure midpoint. Rows with an exposure time of 0 s have no usable source filename,
     so they fall back to their planned ``auxiliary_times``.
     """
@@ -143,7 +143,7 @@ def _create_tabular_wcs(header, slit_geometry, *, date_obs):
 def _with_spectral_axis(wcs, header):
     """
     Return a copy of the FITS-TAB ``wcs`` of a window of the same file, with the
-    spectral axis of ``header``.
+    wavelength axis of ``header``.
     """
     wcs = deepcopy(wcs)
     # In the header's unit: wcslib converts them to SI, as it did those of the header the WCS was built from
@@ -163,7 +163,7 @@ def read_spectrograph_lvl2(
     revert_v34=False,
 ):
     """
-    Reads either a SINGLE IRIS level 2 spectrograph FITs or a list of them.
+    Read either a single IRIS Level 2 spectrograph FITS file or a list of them.
 
     Does not handle tar files.
 
@@ -171,30 +171,30 @@ def read_spectrograph_lvl2(
     ----------
     filenames: `str`, `pathlib.Path`, `astropy.io.fits.HDUList` or a `list` of them
         Files to be read, or files already opened, which are left open. They must all be
-        associated with the same OBS number. They are read in order of their ``DATE_OBS``,
+        associated with the same OBS ID. They are read in order of their ``DATE_OBS``,
         whatever their order here. Open files with ``do_not_scale_image_data=True`` when using
         ``memmap=True``, and without it otherwise. Open gzipped files with ``decompress_in_memory=True``.
     spectral_windows: iterable of `str` or `str`
-        Spectral windows to extract from files. Default=None, implies, extract all
-        spectral windows.
+        Spectral windows to extract from files.
+        Defaults to `None`, which extracts all spectral windows.
     uncertainty : `bool`, optional
-        If `True` (not the default), will compute the uncertainty for the data (slower and
-        uses more memory). If ``memmap=True``, the uncertainty is never computed.
+        If `True`, compute the uncertainty for the data (slower and uses more memory).
+        If ``memmap=True``, the uncertainty is never computed. Defaults to `False`.
     memmap : `bool`, optional
-        If `True` (not the default), will not load arrays into memory, and will only read from
-        the file into memory when needed. This option is faster and uses a
-        lot less memory. However, because FITS scaling is not done on-the-fly,
-        integer data stay unscaled, in ``DN_IRIS_FUV_UNSCALED`` or ``DN_IRIS_NUV_UNSCALED``,
-        not the usual data numbers (DN).
+        If `True`, do not load arrays into memory, and only read from the file into memory when
+        needed. This option is faster and uses a lot less memory. Because FITS scaling is not done
+        on the fly, integer data stay unscaled, in ``DN_IRIS_FUV_UNSCALED`` or
+        ``DN_IRIS_NUV_UNSCALED``, not the usual DN.
         The ``-200`` DN fill value and the ``-199`` DN floor that lower pixels are clipped to (the
         raw integers ``-32768`` and ``-32764`` with ``memmap=True``) keep their value and are marked
         in the mask in either mode; with ``memmap=True`` it is a lazy Dask array, computed only for
         the slices that are used.
-        With ``memmap=False``, the pixels at the level 2 ceiling,
+        With ``memmap=False``, the pixels at the Level 2 ceiling,
         `irispy.utils.constants.SATURATION_LIMIT`, keep their value and are marked in the mask
         and, if there are any, in ``meta["saturated"]`` (see :ref:`irispy-tutorial-saturated-data`).
+        Defaults to `False`.
     revert_v34 : `bool`, optional.
-        Will undo the flipping of the raster step axis made to V34 observations
+        Undo the flipping of the raster step axis made to V34 observations
         (data, mask, uncertainty, WCS, times and per-step metadata).
         Defaults to `False`.
 
@@ -231,7 +231,7 @@ def read_spectrograph_lvl2(
                 header = filename[0].header if isinstance(filename, fits.HDUList) else fits.getheader(filename)
                 date_obs.append(header["DATE_OBS"])
             except (OSError, ValueError, TypeError):
-                # A directory or a file that is not FITS: raises the level 2 error, chained to this one
+                # A directory or a file that is not FITS: raises the Level 2 error, chained to this one
                 _check_level2(filename, None, "raster")
             if not date_obs[-1]:  # a file with no data
                 with nullcontext(filename) if isinstance(filename, fits.HDUList) else fits.open(filename) as hdulist:
@@ -245,7 +245,7 @@ def read_spectrograph_lvl2(
                 # The extensions are read out of order, which rewinds a gzip stream: inflate it once instead.
                 context = fits.open(filename, memmap=memmap, do_not_scale_image_data=memmap, decompress_in_memory=True)
             except (OSError, ValueError, TypeError):
-                # A directory or a file that is not FITS: raises the level 2 error, chained to this one
+                # A directory or a file that is not FITS: raises the Level 2 error, chained to this one
                 _check_level2(filename, None, "raster")
         with context as hdulist:
             # An HDU list made in memory has no filename, so name what was given
@@ -266,15 +266,15 @@ def read_spectrograph_lvl2(
                 }
                 logger.warning(f"{given} has no data: its exposures are masked and its pointing and roll are NaN.")
             if file_index == 0:
-                # After a discussion with the IRIS team, it was decided that instead of the
-                # OBSID, we will use STEPS_AV less than -0.01 to identify V34 observations.
+                # After a discussion with the IRIS team, it was decided that STEPS_AV less than
+                # -0.01, instead of the OBS ID, identifies V34 observations.
                 v34 = hdulist[0].header["STEPS_AV"] < -0.01
                 # V34 rasters are flipped along the step axis: everything indexed by step must follow.
                 steps = slice(None, None, -1) if v34 and not revert_v34 else slice(None)
                 windows_in_obs = np.array(
                     [hdulist[0].header[f"TDESC{i}"] for i in range(1, hdulist[0].header["NWIN"] + 1)],
                 )
-                # If spectral_window is not set then get every window.
+                # If spectral_windows is not set then get every window.
                 # Else take the appropriate windows
                 if spectral_windows is not None and not isinstance(spectral_windows, str):
                     # A NumPy array has no truth value
@@ -367,7 +367,7 @@ def read_spectrograph_lvl2(
                     wcs = _with_spectral_axis(file_wcs, header)
                 except Exception as e:  # NOQA: BLE001
                     msg = (
-                        f"WCS failed to load while reading one step of the raster due to {e}"
+                        f"WCS failed to load while reading one step of the raster due to {e}. "
                         "The loading will continue but this will be missing in the final cube. "
                         f"Spectral window: {window_name}, step {i} in file: {given}"
                     )

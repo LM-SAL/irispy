@@ -3,7 +3,7 @@
 Crop IRIS SJI
 =============
 
-In this example we will show how to crop an IRIS dataset, and a particularity of the crop
+In this example we crop an IRIS dataset and show a particularity of the crop
 operation.
 """
 
@@ -17,7 +17,8 @@ from irispy.io import read_files
 from irispy.obsid import ObsID
 
 ###############################################################################
-# `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20140919_051712_3860608353_2014-09-19T05%3A17%3A122014-09-19T05%3A17%3A12.xml>`__.
+# We use data of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20140919_051712_3860608353_2014-09-19T05%3A17%3A122014-09-19T05%3A17%3A12.xml>`__
+# from the IRIS data archive.
 
 sji_filename = pooch.retrieve(
     "https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2014/09/19/20140919_051712_3860608353/iris_l2_20140919_051712_3860608353_SJI_2832_t000.fits.gz",
@@ -27,25 +28,24 @@ sji_filename = pooch.retrieve(
 sji_2832 = read_files(sji_filename)
 
 ###############################################################################
-# Printing will give us an overview of the file.
+# Printing gives an overview of the file.
 
 print(sji_2832)
 # ``.meta`` holds the full primary FITS header, which is too long to print here.
 
 ###############################################################################
-# Can't remember what OBSID 3860608353 is? ``irispy.obsid.ObsID`` describes it.
+# Can't remember what OBS ID 3860608353 is? ``irispy.obsid.ObsID`` describes it.
 
 print(ObsID(sji_2832.meta["OBSID"]))
 
 ###############################################################################
-# Now, we will plot the SJI. By default, **irispy** will
-# color the spatial axes.
+# We plot the SJI. By default, **irispy** colors the spatial axes.
 
 # ``get_animation`` lets Sphinx Gallery render the sequence as an animation.
 animation = sji_2832.plot().get_animation()
 
 ###############################################################################
-# We also have the option of going directly to an individual frame.
+# We can also go directly to an individual frame.
 
 sji_45 = sji_2832[45]
 print(sji_45)
@@ -67,7 +67,7 @@ bbox = [
 # shows the data as they are stored in the file, so we add a coordinate grid to make
 # the roll clear.
 #
-# Now, let us cut out the top sunspot. ``crop`` takes the corners of the region as
+# We cut out the top sunspot. ``crop`` takes the corners of the region as
 # ``SkyCoord`` objects (longitude first, then latitude) and returns the smallest pixel
 # box that contains them all. As the data are rotated with respect to the solar
 # north-south frame, we give all four corners, and the result is larger than the box

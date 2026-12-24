@@ -2,15 +2,15 @@
 irispy
 ======
 
-``irispy`` is a library that provides the tools to read in and analyze data from Interface Region Imaging Spectrograph (IRIS).
+``irispy`` is a library that provides the tools to read in and analyze data from the Interface Region Imaging Spectrograph (IRIS).
 
 .. image:: https://raw.githubusercontent.com/LM-SAL/irispy/refs/heads/main/iris_full.jpg
   :width: 400
   :align: center
   :alt: Image of the IRIS spacecraft
 
-IRIS is a NASA-funded Small Explorer which uses a high-frame-rate ultraviolet imaging spectrometer to make observations of the Sun.
-For more information see the instrument paper which is available `online for free <https://www.lmsal.com/iris_science/doc?cmd=dcur&proj_num=IS0196&file_type=pdf>`__.
+IRIS is a NASA-funded Small Explorer that uses a high-frame-rate ultraviolet imaging spectrometer to observe the Sun.
+For more information, see the instrument paper, which is available `online for free <https://www.lmsal.com/iris_science/doc?cmd=dcur&proj_num=IS0196&file_type=pdf>`__.
 
 `The data is publicly available <https://iris.lmsal.com/data.html>`__.
 
@@ -24,17 +24,17 @@ Install it with ``pip install irispy-lmsal`` or ``conda install -c conda-forge i
     raster = read_files("iris_l2_20211001_060925_3683602040_raster.tar.gz")
     sji.plot(clip_interval=(1, 99.5) * u.percent)
 
-`Documentation is hosted on Read the Docs <https://irispy.readthedocs.io/en/stable/>`__
+`Documentation is hosted on Read the Docs <https://irispy.readthedocs.io/en/stable/>`__.
 
 .. warning::
 
-    Please be aware that the package name on pypi and conda-forge is ``irispy-lmsal`` to avoid name clashes with other packages.
-    However, the package is imported as ``irispy`` and is referred to as ``irispy`` in the documentation.
+    The package name on PyPI and conda-forge is ``irispy-lmsal``, to avoid name clashes with other packages.
+    The package is imported as ``irispy`` and is referred to as ``irispy`` in the documentation.
 
 Citing irispy
 -------------
 
-If you use ``irispy`` in your work, please cite the Zenodo record of the version you used.
+If you use ``irispy`` in your work, cite the Zenodo record of the version you used.
 Every release is archived on Zenodo, and `10.5281/zenodo.10443678 <https://doi.org/10.5281/zenodo.10443678>`__ resolves to the latest version and lists all of them.
 
 Usage of Generative AI

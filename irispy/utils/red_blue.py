@@ -35,7 +35,7 @@ __all__ = ["RBAQualityFlag", "calculate_red_blue_asymmetry"]
 _MIN_WING_COVERAGE = 0.8
 # Spatial pixels whose profiles are interpolated at a time: without return_profiles only one
 # chunk of interpolated profiles is held. 1000 is about 1.5 times faster per profile than 20000
-# on one thread, and below the about 8192 / k profiles from which OpenBLAS solves the spline of
+# on one thread, and below the roughly 8192 / k profiles from which OpenBLAS solves the spline of
 # degree k >= 2 on several threads, for two to three times the CPU time and no faster.
 _CHUNK_ROWS = 1000
 
@@ -98,7 +98,7 @@ def _make_profile_cube(cube, *, data, velocity_grid, wavelength_axis, meta, unce
 
 def _prepare_data(cube, wavelength_axis):
     """
-    Data and errors, negatives masked, spectral axis last.
+    Data and uncertainties, negatives masked, wavelength axis last.
     """
     data = np.asarray(cube.data, dtype=float)
     # Negative pixels are left out
@@ -162,8 +162,8 @@ def calculate_red_blue_asymmetry(
     `irispy.spectrograph.RasterCollection`
         Always contains ``"red_blue_asymmetry"`` and ``"quality"`` 2D maps. The asymmetry is NaN and
         masked wherever ``"quality"`` is not `~irispy.utils.red_blue.RBAQualityFlag.OK`.
-        When the input cube has uncertainty, the ``"red_blue_asymmetry"`` map carries
-        its error as a `~astropy.nddata.StdDevUncertainty`.
+        When the input cube has an uncertainty, the ``"red_blue_asymmetry"`` map carries
+        its uncertainty as a `~astropy.nddata.StdDevUncertainty`.
         The ``"interpolated_profile"`` 3D cube is added when ``return_profiles=True``;
         its velocity axis is measured from the peak of each profile. Slicing the
         collection slices the spatial axes of every cube.
@@ -195,7 +195,7 @@ def calculate_red_blue_asymmetry(
     and ``I_p`` is the interpolated profile at the peak. ``I_R`` and ``I_B`` are its means over
     ``velocity_range`` either side of the peak, each of its velocities weighted by how much of the
     ``dv``-wide band centered on it lies in the range, so that they change little with ``dv`` for
-    a range several ``dv`` wide; use a smaller ``dv`` for a narrower range.
+    a range several ``dv`` wide. Use a smaller ``dv`` for a narrower range.
 
     Profiles with a saturated pixel (see :ref:`irispy-tutorial-saturated-data`) within
     ``velocity_range[1]`` of ``rest_wavelength``, where the peak is looked for, or within
@@ -308,9 +308,9 @@ def calculate_red_blue_asymmetry(
 
     # The pixels the peak is looked for in, as a masked saturated peak leaves a fainter one to be
     # found, and those the wings and I_p are interpolated from, with dv or a pixel to spare, as the
-    # spline at the end of a wing depends on the next pixel, measured from the peak pixel where a
-    # flag leaves the center meaningless. A saturated line elsewhere in the window, as C II 1334 is
-    # for C II 1336, does not flag the profile.
+    # spline at the end of a wing depends on the next pixel. The latter are measured from the peak
+    # pixel where a flag leaves the center meaningless. A saturated line elsewhere in the window, as
+    # C II 1334 is for C II 1336, does not flag the profile.
     saturated = np.moveaxis(_saturated_pixels(cube), wavelength_axis, -1).reshape(profiles.shape)
     rows = np.flatnonzero(saturated.any(axis=-1))
     anchor = np.where(todo, center, velocity[peak_index])
@@ -338,8 +338,8 @@ def calculate_red_blue_asymmetry(
 
     def asymmetries(profiles, profile_errors, center, points, todo, quality):
         """
-        The asymmetries and errors of a chunk of rows, flagging ``quality`` in place,
-        with their interpolated profiles and errors.
+        The asymmetries and uncertainties of a chunk of rows, flagging ``quality`` in
+        place, with their interpolated profiles and uncertainties.
         """
         interpolated = np.full((len(profiles), interp_velocity.size), np.nan)
         interpolated_errors = None if profile_errors is None else np.full_like(interpolated, np.nan)
@@ -369,7 +369,7 @@ def calculate_red_blue_asymmetry(
             finite_errors = None if row_errors is None else np.isfinite(row_errors)
             try:
                 if row_errors is not None and finite_errors.all():
-                    # Errors on the same grid: one spline through both
+                    # Uncertainties on the same grid: one spline through both
                     interpolated[row], interpolated_errors[row] = interpolate(x, [values, row_errors])
                 else:
                     interpolated[row] = interpolate(x, values)

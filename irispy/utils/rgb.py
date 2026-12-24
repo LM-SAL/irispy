@@ -45,8 +45,8 @@ def _colorbar_axes(ax, fraction, pad):
 
 def _wavelength_limits(wavelength, rest_wavelength, velocity_range):
     """
-    The wavelengths ``velocity_range`` from ``rest_wavelength`` maps to the ends of the
-    visible range, or the ends of ``wavelength`` if it is `None`.
+    The wavelengths that ``velocity_range`` from ``rest_wavelength`` maps to the ends of
+    the visible range, or the ends of ``wavelength`` if it is `None`.
     """
     if rest_wavelength is None:
         msg = "The cube metadata has no usable TWAVE value. Pass rest_wavelength explicitly."
@@ -86,7 +86,7 @@ def calculate_rgb(
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
-        A three dimensional cube with one spectral axis.
+        A three dimensional cube with one wavelength axis.
     velocity_range : `astropy.units.Quantity` or `None`, optional
         ``(lower, upper)`` Doppler velocities from ``rest_wavelength`` mapped to the blue
         and red ends of the visible range, or `None` to map the whole window. Wavelengths
@@ -143,7 +143,7 @@ def calculate_rgb(
     doppler = u.doppler_optical(rest_wavelength)
 
     def wavelength_norm(w):
-        # A SpectralCoord will not convert to velocity without its own Doppler settings.
+        # A SpectralCoord does not convert to velocity without its own Doppler settings.
         return velocity_norm(u.Quantity(w).to(u.km / u.s, equivalencies=doppler))
 
     shape = [1] * data.ndim
@@ -197,7 +197,7 @@ def plot_rgb(
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
-        A three dimensional cube with one spectral axis.
+        A three dimensional cube with one wavelength axis.
     ax : `matplotlib.axes.Axes`, optional
         Axes to draw on. A new figure is created if not given.
     cax : `matplotlib.axes.Axes`, optional

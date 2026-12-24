@@ -62,7 +62,7 @@ def calculate_moments(
         * ``"saturated"`` — `True` where a pixel used is saturated
 
         Each moment map has a `~astropy.nddata.StdDevUncertainty` if ``cube`` has an uncertainty
-        (e.g. read with ``uncertainty=True``). With velocity maps, ``meta["moments_rest_wavelength"]``
+        (for example, read with ``uncertainty=True``). With velocity maps, ``meta["moments_rest_wavelength"]``
         of each map is the rest wavelength they are measured from.
 
     Notes
@@ -75,15 +75,15 @@ def calculate_moments(
     * Every map is masked where no pixel within ``velocity_range`` is unmasked and not NaN, or
       saturated.
     * Uncertainties are propagated to first order, treating an `~astropy.nddata.UnknownUncertainty`
-      as a standard deviation. They are NaN where undefined: the intensity error where no pixel is
-      left, the centroid and velocity errors where fewer than two are left, and the width and velocity
-      width errors where the width is 0.
+      as a standard deviation. They are NaN where undefined: for the intensity where no pixel is left,
+      for the centroid and velocity where fewer than two are left, and for the width and velocity width
+      where the width is 0.
     * The uncertainties are statistical only and unreliable below a signal-to-noise ratio of about 5.
       They leave out the wavelength calibration and orbital drift (several km/s, see
       `#198 <https://github.com/LM-SAL/irispy/pull/198>`__) and the bias from zeroing negative pixels,
       which can widen faint lines several times (see ``min_intensity``). Where the background is near
       zero they are conservative, up to about 25% too large.
-    * Pixels are taken as independent, but the level 2 resampling correlates neighbors, which
+    * Pixels are taken as independent, but the Level 2 resampling correlates neighbors, which
       changes the intensity uncertainty of a line 15 pixels wide by 2 to 15%.
 
     References
@@ -151,7 +151,7 @@ def calculate_moments(
 
     errors = {}
     if sigma is not None:
-        # First-order propagation of independent pixel errors.
+        # First-order propagation of independent pixel uncertainties.
         weight_sigma = np.moveaxis(np.where(dropped, 0, sigma), wavelength_axis, -1)
         weight_variance = weight_sigma**2
         kept = (~dropped).sum(axis=wavelength_axis)
@@ -206,13 +206,13 @@ def average_window(cube, wavelength_range: u.AA, *, method="mean"):
     wavelength_range : `astropy.units.Quantity`
         The two wavelengths, in either order, at the ends of the window, which are included.
     method : `str`, optional
-        ``"mean"`` (the default) or ``"sum"`` of the pixels in the window.
+        ``"mean"`` or ``"sum"`` of the pixels in the window. Defaults to ``"mean"``.
 
     Returns
     -------
     `irispy.spectrograph.SpectrogramCube`
         Map in ``cube.unit`` with the spatial WCS of ``cube``. It has a `~astropy.nddata.StdDevUncertainty`
-        if ``cube`` has an uncertainty (e.g. read with ``uncertainty=True``).
+        if ``cube`` has an uncertainty (for example, read with ``uncertainty=True``).
 
     Notes
     -----

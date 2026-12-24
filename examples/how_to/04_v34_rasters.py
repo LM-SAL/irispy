@@ -3,8 +3,8 @@
 Deal with IRIS v34 rasters
 ==========================
 
-In this example we will show how ``irispy`` deals with a v34 dataset by default and how
-to undo that if you so desire.
+In this example we show how ``irispy`` deals with a v34 dataset by default and how
+to undo that.
 
 v34 observations raster from west to east instead of the default east to west.
 """
@@ -21,11 +21,11 @@ from sunpy.coordinates.frames import Helioprojective
 from irispy.io import read_files
 
 ###############################################################################
-# `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20250328_225628_3400109360_2025-03-28T22%3A56%3A282025-03-28T22%3A56%3A28.xml>`__.
+# We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20250328_225628_3400109360_2025-03-28T22%3A56%3A282025-03-28T22%3A56%3A28.xml>`__
+# that only has the first raster scan of the Mg II k 2796 window, to keep the download small.
 # The full observation is available as a `Level 2 raster tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2025/03/28/20250328_225628_3400109360/iris_l2_20250328_225628_3400109360_raster.tar.gz>`__.
-# To keep the download small, we use a cutout of it that only has the first raster scan of the Mg II k 2796 window.
 #
-# This is a very large sparse 64-step raster with a FOV of 63"x175" for
+# This is a very large sparse 64-step raster with a field of view of 63"x175" for
 # a total of 8 complete raster scans.
 
 raster_filename = pooch.retrieve(
@@ -38,21 +38,21 @@ raster_filename = pooch.retrieve(
 # and adjusts the WCS to match.
 
 raster = read_files(raster_filename, spectral_windows="Mg II k 2796")
-# We will also undo the v34 handling and read the data as is.
+# We also undo the v34 handling and read the data as is.
 raster_unflipped = read_files(raster_filename, revert_v34=True, spectral_windows="Mg II k 2796")
 
-# Printing will give us an overview of the file.
+# Printing gives an overview of the file.
 print(raster)
 
 ###############################################################################
-# We will now pull the 'Mg II k 2796' spectral line data from the raster.
+# We select the Mg II k 2796 window with its key.
 
 mg_ii_k = raster["Mg II k 2796"]
 mg_ii_k_unflipped = raster_unflipped["Mg II k 2796"]
 print(mg_ii_k)
 
 ###############################################################################
-# To see the effect of the v34 handling, we will plot a spectroheliogram at the
+# To see the effect of the v34 handling, we plot a spectroheliogram at the
 # Mg II k core wavelength, by cropping with a `~astropy.coordinates.SpectralCoord`.
 
 # ``None`` means that axis is not cropped, and the same bound twice selects a single wavelength.
@@ -72,7 +72,7 @@ mg_spec_unflipped_crop.plot(axes=ax2, plot_axes=["x", "y"])
 fig.tight_layout()
 
 ###############################################################################
-# As you can see, the v34 data is flipped along the x-axis (the raster steps, which run
+# The v34 data are flipped along the x-axis (the raster steps, which run
 # in longitude) and the WCS is adjusted accordingly.
 #
 # The same is true for the times in the raster:

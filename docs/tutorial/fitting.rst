@@ -4,7 +4,7 @@
 Fitting spectral lines
 **********************
 
-``irispy`` does not provide line fitting as astropy already handles this.
+``irispy`` does not provide line fitting, as astropy already handles this.
 What ``irispy`` adds, in `irispy.utils.fitting`, are starting models for IRIS lines and maps of the results:
 
 * `~irispy.utils.fitting.line_model`: a Gaussian for each documented line you name, on a constant background, with two for the emission peaks of Mg II k and h.
@@ -18,7 +18,7 @@ The gallery examples :ref:`sphx_glr_generated_gallery_analysis_01_spectral_fitti
 Fitting a cube
 ==============
 
-We use the Si IV 1394 window of the sample raster, which is the sample data of the other tutorials, and a small part of its field of view; ``[0]`` picks its first, and only, raster scan:
+The fits below use the Si IV 1394 window of the sample raster, which is the sample data of the other tutorials, and a small part of its field of view; ``[0]`` picks its first, and only, raster scan:
 
 .. code-block:: python
 
@@ -36,7 +36,7 @@ We use the Si IV 1394 window of the sample raster, which is the sample data of t
 `~irispy.utils.fitting.line_model` names the lines by their ion and wavelength in Å, as in the :doc:`line catalog </line_database>`.
 The model has only the lines that you name, so the cube has to be cropped to them.
 The Si IV 1394 window holds Fe II, Ni II and O IV lines as well as Si IV 1393.76 Å; the catalog lists them.
-Here we keep the wavelengths halfway to the Ni II and O IV lines on either side of Si IV:
+This crop keeps the wavelengths halfway to the Ni II and O IV lines on either side of Si IV:
 
 .. code-block:: python
 
@@ -59,7 +59,7 @@ Here we keep the wavelengths halfway to the Ni II and O IV lines on either side 
     ('amplitude_0', 'amplitude_1', 'mean_1', 'stddev_1')
 
 The background is component 0 and the line component 1.
-Now we fit every spectrum:
+Now fit every spectrum:
 
 .. code-block:: python
 
@@ -119,7 +119,8 @@ Judging the fits
 `~irispy.utils.fitting.FitQualityFlag.OK` only says that the fitter converged, not at a bound, on a spectrum without masked pixels.
 A fit to noise converges just as well, so it does not say that there is a line.
 Two checks, both from quantities above, tell more.
-The signal-to-noise ratio of the line is the fitted amplitude over its 1σ error, and the reduced chi-square is the sum of the squared residuals over the uncertainties of the unmasked pixels, divided by their number minus the number of free parameters, those neither fixed nor tied:
+The signal-to-noise ratio of the line is the fitted amplitude over its 1σ uncertainty.
+The reduced chi-square is the sum of the squared residuals over the uncertainties of the unmasked pixels, divided by their number minus the number of free parameters, those neither fixed nor tied:
 
 .. code-block:: python
 
@@ -146,7 +147,7 @@ Fitting the mean spectrum of a region
 
 A line too faint to fit in each spectrum, like Si IV in most of the spectra above, can be fitted in the mean spectrum of a region, as ``iris_sum_spec`` and ``dgf_1lp`` do in IDL, and that fit can start the fits of every spectrum.
 Here the region is the whole raster.
-Cosmic rays are not removed from Level 2 data and a mean takes them in, so we remove them first with `~irispy.utils.cosmic_rays.remove_cosmic_rays`, which needs the ``cosmic-rays`` extra (see :ref:`irispy-install-extras`).
+Cosmic rays are not removed from Level 2 data and a mean takes them in, so remove them first with `~irispy.utils.cosmic_rays.remove_cosmic_rays`, which needs the ``cosmic-rays`` extra (see :ref:`irispy-install-extras`).
 The mean leaves out masked and missing pixels, and its uncertainty at each wavelength is :math:`\sqrt{\sum \sigma^2} / n` for the :math:`n` pixels averaged:
 
 .. code-block:: python
@@ -178,8 +179,8 @@ The fit may return them in either order, so the narrower one is the core:
     >>> print(f"{mean_fit[core].stddev.quantity:.2f}, {mean_fit[broad].stddev.quantity:.2f}")  # doctest: +REMOTE_DATA
     0.03 Angstrom, 0.10 Angstrom
 
-We remove the cosmic rays from the cube as well, and `~irispy.utils.fitting.starts_from_model` starts each of its spectra from its own background and peak, keeping the widths, fixed parameters and ties of this fit.
-These spectra are too faint to fit all seven parameters, so we fix the widths at those of the mean spectrum and give both components one center.
+Remove the cosmic rays from the cube as well; `~irispy.utils.fitting.starts_from_model` starts each of its spectra from its own background and peak, keeping the widths, fixed parameters and ties of this fit.
+These spectra are too faint to fit all seven parameters, so fix the widths at those of the mean spectrum and give both components one center.
 Those widths also hold the spread of Doppler shifts over the region, so they describe the region and not each spectrum.
 Both components then start at the peak of each spectrum, shared in the ratio of their amplitudes in this fit:
 
@@ -202,7 +203,7 @@ Both components then start at the peak of each spectrum, shared in the ratio of 
     >>> cube_fit[core].amplitude.shape  # doctest: +REMOTE_DATA
     (16, 60)
 
-Fixing the widths lets almost every fit converge, but it does not make the line brighter: judged as above, about half of the core amplitudes are still within their errors.
+Fixing the widths lets almost every fit converge, but it does not make the line brighter: judged as above, about half of the core amplitudes are still within their uncertainties.
 The fit of the mean spectrum describes the region; to map a line this faint, average neighboring spectra first, as the Si IV gallery example does.
 
 Non-thermal velocities

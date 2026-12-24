@@ -30,7 +30,7 @@ def radiometric_calibration(
     line: u.AA = None,
 ) -> SpectrogramCube | SpectrogramCubeSequence | SJICube:
     """
-    Converts a cube or cube sequence from DN to radiance.
+    Convert a cube or cube sequence from DN to radiance.
 
     The data are divided by their exposure times and converted with the effective areas at the
     observation time (`~irispy.utils.response.get_latest_response`).
@@ -147,7 +147,7 @@ def radiation_temperature(
     cube: SpectrogramCube | SpectrogramCubeSequence,
 ) -> SpectrogramCube | SpectrogramCubeSequence:
     r"""
-    Converts a radiometrically calibrated cube or cube sequence to radiation temperature.
+    Convert a radiometrically calibrated cube or cube sequence to radiation temperature.
 
     The radiation (or brightness) temperature is the temperature of the blackbody whose
     Planck function equals the observed specific intensity, :math:`I_\nu = B_\nu(T_\mathrm{rad})`
@@ -163,7 +163,7 @@ def radiation_temperature(
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube` | `irispy.spectrograph.SpectrogramCubeSequence`
-        Cube in radiance per unit wavelength or frequency, e.g. the output of
+        Cube in radiance per unit wavelength or frequency, such as the output of
         `~irispy.utils.spectrograph.radiometric_calibration`.
 
     Returns
@@ -220,7 +220,7 @@ def calculate_dn_to_radiance_factor(
     solid_angle,
 ):
     """
-    Calculates the factor that multiplies photons/s to give radiance at the given
+    Calculate the factor that multiplies photons/s to give radiance at the given
     wavelengths.
 
     ``cube.unit.to(u.photon)`` gives the photons per DN of a Level 2 spectrograph cube.
@@ -232,7 +232,7 @@ def calculate_dn_to_radiance_factor(
     wavelength: `astropy.units.Quantity`
         Wavelengths for which the factor is to be calculated.
     detector_type: `str`
-        Detector type: 'FUV' or 'NUV'.
+        Detector type: ``"FUV"`` or ``"NUV"``.
     spectral_dispersion_per_pixel: scalar `astropy.units.Quantity`
         Spectral dispersion (wavelength width) of a pixel.
     solid_angle: scalar `astropy.units.Quantity`
@@ -276,8 +276,8 @@ def subtract_background(cube, windows, *, degree=1):
     windows : `astropy.units.Quantity`
         A ``(lower, upper)`` wavelength window, or an ``(n, 2)`` array of them, holding no line.
     degree : `int`, optional
-        Degree of the polynomial in wavelength, fitted to the unmasked, finite pixels in the
-        windows by unweighted least squares. Defaults to 1, a straight line.
+        Degree of the polynomial in wavelength, fitted by unweighted least squares.
+        Defaults to 1, a straight line.
 
     Returns
     -------
@@ -288,10 +288,10 @@ def subtract_background(cube, windows, *, degree=1):
 
     Notes
     -----
-    The error of the fitted background is shared by all the pixels of a spectrum, so it adds
+    The uncertainty of the fitted background is shared by all the pixels of a spectrum, so it adds
     up coherently in a sum over wavelength, which a
     `~astropy.nddata.StdDevUncertainty` of independent pixels cannot hold. For a constant
-    (``degree=0``) fitted to :math:`n` pixels of error :math:`\sigma`, it is :math:`\sigma / \sqrt{n}`.
+    (``degree=0``) fitted to :math:`n` pixels of uncertainty :math:`\sigma`, it is :math:`\sigma / \sqrt{n}`.
 
     Saturated pixels (see :ref:`irispy-tutorial-saturated-data`) are left out of the fit and stay marked.
     """

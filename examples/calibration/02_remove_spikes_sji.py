@@ -3,10 +3,8 @@
 Remove Cosmic Rays from IRIS SJI data
 =====================================
 
-This example illustrates how to remove cosmic ray hits from IRIS SJI data.
-
-We will use the ``astroscrappy`` backend, which has to be installed separately with ``pip`` or ``conda``
-and is the better choice for imaging data. See the
+This example removes cosmic-ray hits from IRIS SJI data with the ``astroscrappy`` backend, which has to be
+installed separately with ``pip`` or ``conda`` and is the better choice for imaging data. See the
 `astroscrappy documentation <https://astroscrappy.readthedocs.io/en/latest/>`__ for how it works and its parameters.
 """
 
@@ -22,10 +20,11 @@ from irispy.utils.cosmic_rays import remove_cosmic_rays
 quantity_support()
 
 ###############################################################################
-# `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20260206_210853_3460104433_2026-02-06T21%3A08%3A532026-02-06T21%3A08%3A53.xml>`__.
+# We use data of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20260206_210853_3460104433_2026-02-06T21%3A08%3A532026-02-06T21%3A08%3A53.xml>`__
+# from the IRIS data archive.
 #
 # This dataset was taken during a South Atlantic Anomaly (SAA) passage, so it has many
-# cosmic ray hits: a worst case, good for testing the algorithm but not ideal for science.
+# cosmic-ray hits: a worst case, good for testing the algorithm but not ideal for science.
 
 sji_filename = pooch.retrieve(
     "https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2026/02/06/20260206_210853_3460104433/iris_l2_20260206_210853_3460104433_SJI_2832_t000.fits.gz",
@@ -37,7 +36,7 @@ sji_frame = sji_2832[5]
 del sji_2832
 
 ###############################################################################
-# Now we use `~irispy.utils.cosmic_rays.remove_cosmic_rays` with the ``astroscrappy`` backend, a
+# We use `~irispy.utils.cosmic_rays.remove_cosmic_rays` with the ``astroscrappy`` backend, a
 # general-purpose algorithm widely used for imaging data; it is not the default. As with
 # ``rsliding``, its defaults are not tuned for IRIS, so read its documentation and experiment.
 # On spectra, it does not remove the small negative dips that often flank positive spikes,

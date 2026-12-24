@@ -17,10 +17,10 @@ from astropy.coordinates import SkyCoord
 from irispy.io import read_files
 
 ###############################################################################
-# `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20130902_182935_4000005156_2013-09-02T18%3A29%3A352013-09-02T18%3A29%3A35.xml>`__:
-# the 2796 slit-jaw images and the raster.
+# We use the 2796 slit-jaw images of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20130902_182935_4000005156_2013-09-02T18%3A29%3A352013-09-02T18%3A29%3A35.xml>`__
+# and a cutout of its raster that only has the first raster scan of the Si IV 1403, Mg II k 2796 and C II 1336 windows,
+# to keep the download small.
 # The full observation is available as a `Level 2 raster tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2013/09/02/20130902_182935_4000005156/iris_l2_20130902_182935_4000005156_raster.tar.gz>`__.
-# To keep the download small, we use a cutout of it that only has the first raster scan of the Si IV 1403, Mg II k 2796 and C II 1336 windows.
 
 raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20130902_182935_4000005156_cutout_raster.tar.gz",
@@ -32,15 +32,15 @@ sji_filename = pooch.retrieve(
 )
 
 ###############################################################################
-# Now to open the files using ``irispy``.
+# We open the files with ``irispy``.
 
 raster = read_files(raster_filename, spectral_windows=["Mg II k 2796", "C II 1336"])
 sji_2796 = read_files(sji_filename)
 
 ###############################################################################
-# Now we will find the closest SJI time to the 56th raster step.
+# We find the closest SJI time to the 56th raster step.
 # The goal is to compare an NUV and an FUV spectrograph window, using the
-# NUV time to find the closest 2796 SJI exposure.
+# NUV time to find the closest 2796 SJI frame.
 
 mg_ii = raster["Mg II k 2796"][0]
 c_ii = raster["C II 1336"][0]
@@ -56,7 +56,7 @@ time_stamp_2796 = time_2796[time_idx_2796].isot
 print(time_stamp_2796, "\n", time_target, "\n", time_idx_2796)
 
 ###############################################################################
-# We will require the slit location from the SJI auxiliary data later on.
+# We need the slit location from the SJI auxiliary data later on.
 # The cube carries it as the ``slit x position`` and ``slit y position`` extra
 # coordinates, in the 0-based pixels that ``pixel_to_world`` expects.
 
@@ -64,7 +64,7 @@ sji_slit_location_pixel_x = sji_2796.axis_world_coords(wcs=sji_2796.extra_coords
 sji_slit_location_pixel_y = sji_2796.axis_world_coords(wcs=sji_2796.extra_coords["slit y position"])[0][time_idx_2796]
 
 ###############################################################################
-# We can now get the slit locations from the raster FITS WCSes.
+# We get the slit locations from the raster FITS WCSes.
 
 sji_2796_closest = sji_2796[time_idx_2796]
 sji_2796_frame = sji_2796_closest.celestial_frame
@@ -83,7 +83,7 @@ nuv_slit = SkyCoord(Tx=nuv_lon_coords, Ty=nuv_lat_coords, frame=sji_2796_frame)
 fuv_slit = SkyCoord(Tx=fuv_lon_coords, Ty=fuv_lat_coords, frame=sji_2796_frame)
 
 ###############################################################################
-# Finally, we can compare the locations to see how it all lines up.
+# Finally, we compare the locations to see how they line up.
 
 fig = plt.figure(figsize=(9, 9))
 ax = fig.add_subplot(projection=sji_2796_closest)
@@ -100,7 +100,7 @@ ax.plot_coord(nuv_slit, color="red", linestyle="-", linewidth=1, label="NUV rast
 ax.plot_coord(fuv_slit, color="cyan", linestyle="--", linewidth=1, label="FUV raster slit")
 ax.legend()
 
-# We just zoom in now around the slit.
+# We zoom in around the slit.
 bbox = SkyCoord([140, 180] * u.arcsec, [50, 90] * u.arcsec, frame=sji_2796_frame)
 x_limit, y_limit = sji_2796_closest.wcs.world_to_pixel(bbox)
 ax.set_xlim(int(x_limit[0]), int(x_limit[1]))

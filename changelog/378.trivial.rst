@@ -1,1 +1,1 @@
-The ``tests`` extra now installs ``hissw`` and ``pytest-timeout`` for optional comparisons of Mg II features and nonthermal velocities with SolarSoft IDL.
+The ``tests`` extra now installs ``hissw`` and ``pytest-timeout`` for optional comparisons of Mg II features and non-thermal velocities with SolarSoft IDL.

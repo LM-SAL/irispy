@@ -3,12 +3,11 @@
 Co-align IRIS SJI to SDO/AIA
 ============================
 
-In this example we will show how to co-align an IRIS dataset to SDO/AIA.
+In this example we co-align an IRIS slit-jaw image to an SDO/AIA image by cross-correlation.
 
-The IRIS instrument team at LMSAL provides AIA data cubes which are co-aligned to the IRIS FOV for
-each observation via the `IRIS data search page <https://iris.lmsal.com/search/>`__.
-
-Therefore this example is more of a showcase of functionality.
+The IRIS team at LMSAL provides AIA data cubes that are co-aligned to the IRIS field of view for
+each observation through the `IRIS data search page <https://iris.lmsal.com/search/>`__,
+so this example is more of a showcase of functionality.
 """
 
 import matplotlib.pyplot as plt
@@ -29,7 +28,8 @@ from sunpy.net import attrs as a
 from irispy.io import read_files
 
 ###############################################################################
-# `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20250710_121126_3893010094_2025-07-10T12%3A11%3A262025-07-10T12%3A11%3A26.xml>`__.
+# We use data of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20250710_121126_3893010094_2025-07-10T12%3A11%3A262025-07-10T12%3A11%3A26.xml>`__
+# from the IRIS data archive.
 
 sji_filename = pooch.retrieve(
     "https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2025/07/10/20250710_121126_3893010094/iris_l2_20250710_121126_3893010094_SJI_2832_t000_deconvolved.fits.gz",
@@ -39,8 +39,7 @@ sji_filename = pooch.retrieve(
 sji_2832 = read_files(sji_filename)
 
 ###############################################################################
-# We will want to align the data to AIA.
-# First we pick one frame of the observation and its time.
+# To align the data to AIA, we first pick one frame of the observation and its time.
 
 (time_sji,) = sji_2832.axis_world_coords("time")
 sji_index = 8
@@ -49,8 +48,8 @@ sji_time = Time(time_sji[sji_index])
 sji_map = sji_2832.to_maps(sji_index)
 
 ###############################################################################
-# We will download the closest AIA 170 nm image from the Virtual Solar Observatory (VSO).
-# Once we have acquired it, we will need to use `aiapy` to "prep" this image.
+# We download the closest AIA 170 nm image from the Virtual Solar Observatory (VSO).
+# Once we have it, we use `aiapy` to "prep" this image.
 
 search_results = Fido.search(
     a.Time(sji_time, sji_time + TimeDelta(1 * u.minute), near=sji_time),
@@ -65,8 +64,8 @@ pointing_table = get_pointing_table(
 )
 aia_map = update_pointing(aia_map, pointing_table=pointing_table)
 
-# Crop the AIA FOV to the IRIS FOV plus a margin at least as large as the expected shift,
-# otherwise you will contend with edge effects.
+# Crop the AIA field of view to the IRIS field of view plus a margin at least as large as
+# the expected shift, to avoid edge effects.
 aia_crop = aia_map.submap(
     bottom_left=SkyCoord(
         sji_map.bottom_left_coord.Tx - 50 * u.arcsec,
@@ -107,7 +106,7 @@ coaligned_sji_map = coalign_map(sji_map_corrected, aia_upsampled, method="match_
 coaligned_sji_map = sunpy.map.Map(sji_map.data, coaligned_sji_map.meta)
 
 ###############################################################################
-# Finally, we can plot the results of the co-alignment.
+# Finally, we plot the results of the co-alignment.
 
 fig = plt.figure(figsize=(12, 6))
 

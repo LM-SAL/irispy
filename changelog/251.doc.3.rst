@@ -1,1 +1,2 @@
-The API reference now has pages for ``irispy.obsid`` and ``irispy.data.sample``, documents each name once, without the ``irispy`` page or the ``irispy.io.sji`` and ``irispy.io.spectrograph`` sections (the classes and readers can still be imported from ``irispy`` and ``irispy.io``), and groups the ``irispy.utils`` page by task and lists each constant with its value.
+The API reference now has pages for ``irispy.obsid`` and ``irispy.data.sample``, and documents each name once, without the ``irispy`` page or the ``irispy.io.sji`` and ``irispy.io.spectrograph`` sections (the classes and readers can still be imported from ``irispy`` and ``irispy.io``).
+It now groups the ``irispy.utils`` page by task and lists each constant with its value.

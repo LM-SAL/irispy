@@ -256,7 +256,7 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
       that wrap after 255.
 
     The 10-sigma default is a quick look: on active-region data it flags events in every frame,
-    and :cite:t:`young2018` recommend a threshold chosen for each data set.
+    and :cite:t:`young2018` recommend a threshold chosen for each dataset.
 
     References
     ----------

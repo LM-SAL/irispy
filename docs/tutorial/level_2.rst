@@ -9,20 +9,20 @@ The IRIS Level 2 files are the calibrated, "science-ready" FITS files distribute
 The FITS files are designed to allow easy access to the data and metadata.
 This section describes their structure, typical use cases and how to open and read them with ``irispy``.
 
-Structure of IRIS level 2 FITS files
+Structure of IRIS Level 2 FITS files
 ====================================
 
-The level 2 data are a combination of individual frames for the duration of a given observing sequence (defined by an OBSID number).
-There are two types of IRIS level 2 files: spectrograph and slit-jaw.
+The Level 2 data are a combination of individual frames for the duration of a given observing sequence (defined by an OBS ID).
+There are two types of IRIS Level 2 files: spectrograph and slit-jaw.
 The full-disk mosaics described below are derived from them.
-The internal structure is different for spectrograph and slit-jaw files, and file naming convention is the following:
+The internal structure is different for spectrograph and slit-jaw files, and the file naming convention is the following:
 
-* Spectrograph: ``iris_l2_<day>_<time>_<OBSID>_raster_t000_r<raster number>.fits``, where ``<day>`` is YYYYMMDD, ``<time>`` is the starting time in HHMMSS, and the raster number starts at zero and up to the total number of raster scans (or repeats) minus one.
+* Spectrograph: ``iris_l2_<day>_<time>_<OBSID>_raster_t000_r<raster number>.fits``, where ``<day>`` is YYYYMMDD, ``<time>`` is the starting time in HHMMSS, and the raster number runs from zero to the total number of raster scans (or repeats) minus one.
 
 * Slit-jaw: ``iris_l2_<day>_<time>_<OBSID>_SJI_<filter>_t000.fits``, where ``<filter>`` is the filter central wavelength in Å (1330, 1400, 2796, or 2832).
 
 The number of spectrograph files depends on the type of observing sequence.
-For a sit and stare or single-raster observations (e.g., one 400-step raster) there is only one file.
+For a sit-and-stare or a single-raster observation (for example, one 400-step raster), there is only one file.
 For multiple-repeat rasters, there is one file per raster scan.
 Data from both FUV and NUV detectors are combined in each file.
 The FITS structure comprises one primary Header-Data Unit (HDU) and several extensions.
@@ -35,21 +35,21 @@ The science data are saved in the primary HDU, while additional metadata are sav
 
 The tables below illustrate the HDU structure for slit-jaw and spectrograph files.
 
-.. table:: Structure of level 2 spectrograph files. ``nwave_n`` denotes number of wavelength points in spectral window n. ``ny`` denotes number of spatial Y points. ``nrt`` denotes number of raster positions (multiple raster scans) or number of time positions (sit and stare scan).
+.. table:: Structure of Level 2 spectrograph files. ``nwave_n`` denotes number of wavelength points in spectral window n. ``ny`` denotes number of spatial Y points. ``nrt`` denotes number of raster positions (multiple raster scans) or number of time positions (sit-and-stare scan).
 
     ======  ===============  ============================  =========================================
     HDU #   HDU type         Contents                      Data dimensions
     ======  ===============  ============================  =========================================
     0       Primary          Main header                   No data
-    1       Image Extension  Data for wavelength window 1  [``nwave_1``, ``ny``, ``nrt``]
-    2       Image Extension  Data for wavelength window 2  [``nwave_2``, ``ny``, ``nrt``]
+    1       Image Extension  Data for spectral window 1    [``nwave_1``, ``ny``, ``nrt``]
+    2       Image Extension  Data for spectral window 2    [``nwave_2``, ``ny``, ``nrt``]
     ...
-    n       Image Extension  Data for wavelength window n  [``nwave_n``, ``ny``, ``nrt``]
+    n       Image Extension  Data for spectral window n    [``nwave_n``, ``ny``, ``nrt``]
     n + 1   Image Extension  Auxiliary metadata            [47, ``nrt``]
     n + 2   Table Extension  Technical metadata            [``nrt``, 7]
     ======  ===============  ============================  =========================================
 
-.. table:: Structure of level 2 slit-jaw files. ``nx`` denotes number of spatial X points. ``ny`` denotes number of spatial Y points. ``nt`` denotes number of time positions.
+.. table:: Structure of Level 2 slit-jaw files. ``nx`` denotes number of spatial X points. ``ny`` denotes number of spatial Y points. ``nt`` denotes number of time positions.
 
     ======  ===============  ============================  =========================================
     HDU #   HDU type         Contents                      Data dimensions
@@ -59,12 +59,12 @@ The tables below illustrate the HDU structure for slit-jaw and spectrograph file
     2       Table Extension  Technical metadata            [``nt``, 5]
     ======  ===============  ============================  =========================================
 
-A description of the level 2 keywords, for primary and extension headers, is available for download :cite:p:`is0211`.
+A description of the Level 2 keywords, for primary and extension headers, is available for download :cite:p:`is0211`.
 
 The auxiliary metadata contain several quantities for each exposure.
 These are parameters that may vary for different exposures and are therefore stored here.
 The header of this HDU gives the different keywords and their index in the table.
-For example, ``TIME`` has the value 0, meaning that ``data[:, 0]`` will give an array with the times of each exposure, for all timesteps or raster steps.
+For example, ``TIME`` has the value 0, meaning that ``data[:, 0]`` gives an array with the time of each exposure, for all time steps or raster steps.
 
 .. note::
 
@@ -73,11 +73,11 @@ For example, ``TIME`` has the value 0, meaning that ``data[:, 0]`` will give an 
     Some auxiliary metadata values are not given for both NUV and FUV detectors.
     In such cases, the values are taken from the FUV source file, and if the FUV file is missing they are taken from the NUV file.
     If both NUV and FUV source files are missing, the parameters are set to ``0``.
-    Exceptions are ``TIME``, which is set to the planned time of the respective exposure, and ``PZTX`` and ``PZTY``, which are set to the minimum value of all ``PZTX`` and ``PZTY`` values, respectively, within the particular fits file.
+    Exceptions are ``TIME``, which is set to the planned time of the respective exposure, and ``PZTX`` and ``PZTY``, which are set to the minimum value of all ``PZTX`` and ``PZTY`` values, respectively, within the particular FITS file.
     The following parameters are not separate for FUV and NUV: ``TIME``, ``PZTX``, ``PZTY``, ``XCENIX``, ``YCENIX``, ``OBS_VRIX``, ``OPHASEIX``, ``PC1_1IX``, ``PC1_2IX``, ``PC2_1IX``, ``PC2_2IX``, ``PC3_1IX``, ``PC3_2IX``, ``PC3_3IX``, ``PC2_3IX``.
 
 The technical metadata in the last extension are usually not useful for the end-user.
-Their content is only useful for reproducing the exact steps of the data calibration, and contain details such as FRM, FDB, and CRS IDs, names of level 1 files used.
+Their content is only useful for reproducing the exact steps of the data calibration, and contains details such as FRM, FDB, and CRS IDs and the names of the Level 1 files used.
 
 Exposure timestamps
 -------------------
@@ -130,7 +130,7 @@ Reading Level 2 Data
 ====================
 
 See :ref:`irispy-tutorial-acquiring-data` to find and download an observation.
-Here we use sample files from `an observation of active region NOAA 12880
+This section uses sample files from `an observation of active region NOAA 12880
 <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20211001_060925_3683602040_2021-10-01T06%3A09%3A252021-10-01T06%3A09%3A25.xml>`__.
 
 .. code-block:: python
@@ -355,12 +355,12 @@ The same argument works for the raster plot below.
 
 .. note::
 
-    We imported `matplotlib.pyplot` in order to create the figure.
+    `matplotlib.pyplot` is imported to create the figure.
 
-    Under the hood, irispy via `ndcube` via astropy using `matplotlib` to visualize the image meaning that plots built with irispy can be further customized using either `astropy's WCSAxes <https://docs.astropy.org/en/stable/visualization/wcsaxes/index.html>`__ or `matplotlib` API.
+    Under the hood, irispy visualizes the image with `matplotlib`, through `ndcube` and astropy, so plots built with irispy can be further customized using either `astropy's WCSAxes <https://docs.astropy.org/en/stable/visualization/wcsaxes/index.html>`__ or the `matplotlib` API.
 
-Note that the colormap has been set by ``irispy`` based on the wavelength of the observation.
-This only applies to the slit-jaw images, as the raster cubes do not have a single wavelength thus the colormap is set to a default matplotlib one.
+``irispy`` sets the colormap based on the wavelength of the observation.
+This only applies to the slit-jaw images, as the raster cubes do not have a single wavelength, so their colormap is a default matplotlib one.
 
 .. plot::
     :include-source:
@@ -372,8 +372,8 @@ This only applies to the slit-jaw images, as the raster cubes do not have a sing
 
     plt.show()
 
-Since they are both series of images, the plot method will automatically create a slider to scroll through the different time steps or raster steps.
-Furthermore, the tick and axes labels have been automatically set based on the coordinate system of the cube and are colored according to the axis direction.
+Since they are both series of images, the plot method automatically creates a slider to scroll through the different time steps or raster steps.
+The tick and axis labels are set automatically based on the coordinate system of the cube and are colored according to the axis direction.
 
 The raster plot shows the spectrograms of the Mg II k window, one for each position of the slit.
 In a spectrogram the slit runs along the vertical axis, so the vertical axis is the solar Y coordinate, the helioprojective latitude, and the horizontal axis is the wavelength.
@@ -404,4 +404,4 @@ Slicing a raster down to one dimension gives a single spectrum, here raster step
 
     plt.show()
 
-Within the :ref:`irispy-example-index`, there are more examples of how to visualize the data and customize the plots.
+The :ref:`irispy-example-index` has more examples of how to visualize the data and customize the plots.

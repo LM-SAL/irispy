@@ -181,13 +181,13 @@ def starts_from_model(model, cube):
     ``model``, and passes through the 10th percentile of the spectrum less those terms at the
     middle of the wavelengths, so that a steep slope does not lower it. A Gaussian or Lorentzian
     line starts at the spectrum's peak above that background, at each wavelength, within two
-    widths of the center of ``model``, its center at the peak's wavelength and its amplitude at
-    the peak's height, below the background for a line with a negative amplitude. Its width is
+    widths of the center of ``model``. Its center starts at the peak's wavelength and its amplitude
+    at the peak's height, below the background for a line with a negative amplitude. Its width is
     that of ``model``. In a blend, such as the Mg II k2v and k2r peaks, each line searches only
     the pixels nearer its own center in ``model`` than any other line's, so the lines start at
     their own peaks. Lines on the same side of the background whose centers in ``model``, a tied
     one where its tie puts it, lie within a pixel of each other, such as a narrow core and a
-    broad component with one center, search the pixels within two widths of any of them and
+    broad component with one center, search the pixels within two widths of any of them. They
     share the peak, less the amplitudes of fixed ones, in the ratio of their amplitudes in
     ``model``; where that leaves nothing, they keep the amplitudes of ``model``.
 
@@ -371,7 +371,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         The rest wavelength for the Doppler velocities of every Gaussian and Lorentzian component,
         or a `dict` of rest wavelengths by component name, such as ``{"broad": 1402.77 * u.AA}``.
         Unless overridden, a component named after a documented line by `line_model` or the
-        user (e.g. ``"Si IV 1403"`` or ``"k2v"``) uses that line's wavelength. Other components
+        user (such as ``"Si IV 1403"`` or ``"k2v"``) uses that line's wavelength. Other components
         use the cube's :ref:`default rest wavelength <irispy-default-rest-wavelength>`.
     residual : `bool`, optional
         Whether to return the ``"residual"`` cube. `False` leaves it out, which saves memory and

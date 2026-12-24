@@ -20,15 +20,15 @@ from .utils import _boolean_mask
 
 __all__ = ["calculate_dust_mask", "remove_dust"]
 
-# The slit center of every level 1.5 image, a 1-based FITS pixel: cpx1_1p5 and cpx2_1p5 of iris_mk_pointdb (SolarSoft)
+# The slit center of every Level 1.5 image, a 1-based FITS pixel: cpx1_1p5 and cpx2_1p5 of iris_mk_pointdb (SolarSoft)
 _TARGET_SLIT = (521, 509)
 
 
 @functools.cache
 def _badpix_table():
     """
-    The detector pixels and pointing constants per channel, and the level 2 plate scale,
-    from the newest pipeline bad-pixel table in ``irispy/data``.
+    The detector pixels and pointing constants per passband, and the Level 2 plate
+    scale, from the newest pipeline bad-pixel table in ``irispy/data``.
     """
     path = max(ROOTDIR.glob("iris_sji_badpix_*.fits"))
     with fits.open(path) as hdul:
@@ -50,13 +50,13 @@ def calculate_dust_mask(cube):
     Parameters
     ----------
     cube : `~irispy.sji.SJICube`
-        A slit-jaw cube read from a level 2 file, or a slice of one in time or space.
+        A slit-jaw cube read from a Level 2 file, or a slice of one in time or space.
 
     Returns
     -------
     `numpy.ndarray` of `bool`
         `True` at the bad pixels and their neighbors, with the shape of the cube's
-        data. Pixels without a value (not finite) stay `False`.
+        data. Pixels without a value (non-finite) stay `False`.
     """
     # The fill values of a memmap read are finite raw integers
     check_scaled(cube)
@@ -67,7 +67,7 @@ def calculate_dust_mask(cube):
         raise ValueError(msg)
     root, item = _root_and_item(cube)
     if cube.meta.get("frame_wcs_headers") is None or not isinstance(root, gwcs.WCS):
-        msg = "The bad pixels can be placed only in a cube read from a level 2 slit-jaw file and not rebinned."
+        msg = "The bad pixels can be placed only in a cube read from a Level 2 slit-jaw file and not rebinned."
         raise ValueError(msg)
     spatial = item[1:]  # the cube's slice after the time axis, in array order
     if not all(isinstance(axis, slice) for axis in spatial):
@@ -84,7 +84,7 @@ def calculate_dust_mask(cube):
 
     def to_level2(dx, dy):
         # From detector pixels to the cube's: rotated by the detector's roll against the slit, scaled from the
-        # detector's plate scale to the level 2 one, and summed
+        # detector's plate scale to the Level 2 one, and summed
         distance = np.hypot(dx, dy) * cdelt / level2_cdelt
         angle = np.arctan2(dx, dy) - np.deg2rad(roll)
         return distance * np.sin(angle) / sum_x, distance * np.cos(angle) / sum_y
@@ -96,7 +96,7 @@ def calculate_dust_mask(cube):
         detector_y // sum_y * sum_y + (sum_y - 1) / 2 - (cpx2 - 1),
     )
     # iris_prep shifted each image to bring the slit to its target, and the bad pixels it had zeroed moved along.
-    # The recorded shift, in summed pixels, also holds the nominal one, from the channel's slit center to the target,
+    # The recorded shift, in summed pixels, also holds the nominal one, from the passband's slit center to the target,
     # when it came from the fiducial trend (bit 32) and that did not fail in x (bit 4) or in y (bit 64): iris_prep.pro
     flag = per_frame("pofffsji", u.one).astype(int)
     shift_x, shift_y = to_level2(
@@ -115,7 +115,7 @@ def calculate_dust_mask(cube):
         for yi in (np.floor(y), np.ceil(y)):
             inside = (xi >= 0) & (xi <= nx + 1) & (yi >= 0) & (yi <= ny + 1)
             mask[frame[inside], yi[inside].astype(int), xi[inside].astype(int)] = True
-    # The list is one level 2 pixel tight on the images; IRIS_DUSTBUSTER smooths it over 5 detector pixels
+    # The list is one Level 2 pixel tight on the images; IRIS_DUSTBUSTER smooths it over 5 detector pixels
     mask = ndimage.binary_dilation(mask, structure=np.ones((1, 3, 3), dtype=bool))[:, 1:-1, 1:-1]
     mask = mask.reshape(cube.data.shape)
     # The dead columns of a record run through the frame's edge, which holds no values
@@ -200,7 +200,7 @@ def remove_dust(
 
     Notes
     -----
-    Pixels without a value (not finite) are never repaired.
+    Pixels without a value (non-finite) are never repaired.
     """
     if fallback not in {"spatial", None}:
         msg = "fallback must be 'spatial' or None."

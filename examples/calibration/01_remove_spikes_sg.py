@@ -3,10 +3,8 @@
 Remove Cosmic Rays from IRIS SG data
 ====================================
 
-This example illustrates how to remove cosmic ray hits from IRIS spectrograph data.
-
-We will use the ``rsliding`` backend, which has to be installed separately with ``pip`` or ``conda``
-and is the better choice for spectral data. See the
+This example removes cosmic-ray hits from IRIS spectrograph data with the ``rsliding`` backend, which has to be
+installed separately with ``pip`` or ``conda`` and is the better choice for spectral data. See the
 `rsliding documentation <https://git.ias.u-psud.fr/avoyeux/rsliding>`__ for how it works and its parameters.
 """
 
@@ -21,12 +19,12 @@ from irispy.utils.cosmic_rays import remove_cosmic_rays
 quantity_support()
 
 ###############################################################################
-# `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20260209_215233_3602506433_2026-02-09T21%3A52%3A332026-02-09T21%3A52%3A33.xml>`__.
+# We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20260209_215233_3602506433_2026-02-09T21%3A52%3A332026-02-09T21%3A52%3A33.xml>`__
+# that only has the eleventh raster scan of the Si IV 1403 window, to keep the download small.
 # The full observation is available as a `Level 2 raster tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2026/02/09/20260209_215233_3602506433/iris_l2_20260209_215233_3602506433_raster.tar.gz>`__.
-# To keep the download small, we use a cutout of it that only has the eleventh raster scan of the Si IV 1403 window.
 #
 # This dataset was taken during a South Atlantic Anomaly (SAA) passage, so it has many
-# cosmic ray hits: a worst case, good for testing the algorithm but not ideal for science.
+# cosmic-ray hits: a worst case, good for testing the algorithm but not ideal for science.
 
 raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20260209_215233_3602506433_cutout_raster.tar.gz",
@@ -38,7 +36,7 @@ raster = read_files(raster_filename, spectral_windows="Si IV 1403")
 raster = raster["Si IV 1403"][0][4]
 
 ###############################################################################
-# Now we use `~irispy.utils.cosmic_rays.remove_cosmic_rays` with the ``rsliding`` backend, the default, which the
+# We use `~irispy.utils.cosmic_rays.remove_cosmic_rays` with the ``rsliding`` backend, the default, which the
 # SPICE team uses for their data. Its defaults are not tuned for IRIS and no single setting
 # suits every dataset, so read its documentation and experiment.
 #
@@ -53,8 +51,7 @@ method_kwargs = {"kernel": 5, "center_choice": "median", "borders": "reflect"}
 raster_rsliding = remove_cosmic_rays(raster, method="rsliding", method_kwargs=method_kwargs)
 
 ###############################################################################
-# One reason to always be cautious when removing cosmic rays is that you can
-# easily remove real features in the data if you are too aggressive.
+# Be cautious: an aggressive setting also removes real features.
 # For example, a strong and narrow line can look like a spike to the algorithm.
 # Here we compare a row with a clean Si IV 1403 profile.
 

@@ -23,7 +23,7 @@ _SAMPLE_FILES = {v: k for k, v in _SAMPLE_DATA.items()}
 
 def _download_sample_data(base_url, sample_files, overwrite):
     """
-    Downloads a list of files.
+    Download a list of files.
 
     Parameters
     ----------
@@ -85,7 +85,7 @@ def _get_sampledata_dir():
 
 def _get_sample_files(filename_list, *, no_download=False, force_download=False):
     """
-    Returns a list of disk locations corresponding to a list of filenames for sample
+    Return a list of disk locations corresponding to a list of filenames for sample
     data, downloading the sample data files as necessary.
 
     Parameters
@@ -94,10 +94,10 @@ def _get_sample_files(filename_list, *, no_download=False, force_download=False)
         List of filenames for sample data
     no_download : `bool`
         If ``True``, do not download any files, even if they are not present.
-        Default is ``False``.
+        Defaults to ``False``.
     force_download : `bool`
         If ``True``, download all files, and overwrite any existing ones.
-        Default is ``False``.
+        Defaults to ``False``.
 
     Returns
     -------

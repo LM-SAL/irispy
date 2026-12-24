@@ -921,7 +921,7 @@ def test_non_thermal_velocity_formula():
     radicand = widths**2 - widths[0, 2] ** 2 - 0.02**2
     expected = C_KMS / (1402.77 * np.sqrt(4 * np.log(2))) * np.sqrt(np.where(radicand > 0, radicand, np.nan))
     np.testing.assert_allclose(velocity.data, expected)
-    # dv/dW by a central difference, for the FWHM error of 2 sqrt(2 ln 2) 1e-3 Å.
+    # dv/dW by a central difference, for the FWHM uncertainty of 2 sqrt(2 ln 2) 1e-3 Å.
     step = 1e-6
     shifted = [
         non_thermal_velocity(

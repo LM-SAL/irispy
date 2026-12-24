@@ -397,7 +397,7 @@ def test_calculate_red_blue_asymmetry_flags_saturated():
 def _varied_cube():
     """
     Six noisy Gaussians at different velocities, with gaps, a masked pixel and a missing
-    error.
+    uncertainty.
     """
     velocity = np.arange(-200, 201, 10) * u.km / u.s
     rng = np.random.default_rng(1)
@@ -416,7 +416,7 @@ def _varied_cube():
 
 def test_calculate_red_blue_asymmetry_pixels_are_independent():
     # Profiles without gaps share one spline per peak pixel and those with gaps get their own,
-    # so each pixel must come out as it does alone.
+    # so each profile must come out as it does alone.
     cube = _varied_cube()
     result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH)
     assert set(np.unique(result["quality"].data)) == {RBAQualityFlag.OK}
@@ -434,7 +434,7 @@ def test_calculate_red_blue_asymmetry_pixels_are_independent():
 @pytest.mark.parametrize("return_profiles", [True, False])
 def test_calculate_red_blue_asymmetry_chunks_give_the_same_results(monkeypatch, return_profiles):
     cube = _varied_cube()
-    # A peak at 120 km/s has no full red wing (fixture check below), so one pixel is flagged in its chunk
+    # A peak at 120 km/s has no full red wing (fixture check below), so one profile is flagged in its chunk
     cube.data[0, 2] = 100 * np.exp(-(((np.arange(-200, 201, 10) - 120) / 25) ** 2)) + 1
     kwargs = {"rest_wavelength": REST_WAVELENGTH, "return_profiles": return_profiles}
     expected = calculate_red_blue_asymmetry(cube, **kwargs)
@@ -594,7 +594,7 @@ def test_calculate_red_blue_asymmetry_flags_saturated_near_peak(v34_sg_file):
 def test_calculate_red_blue_asymmetry_flags_saturated_one_sample_beyond_the_wing(v34_sg_file):
     """
     With dv finer than the pixels, a saturated pixel within one pixel of the end of a
-    wing, which the spline there depends on, flags the pixel.
+    wing, which the spline there depends on, flags the profile.
     """
     cube = read_files(v34_sg_file)["Mg II k 2796"][0]
     velocity = cube.axis_world_coords("em.wl")[0].to_value(
@@ -615,7 +615,7 @@ def test_calculate_red_blue_asymmetry_flags_saturated_one_sample_beyond_the_wing
 def test_calculate_red_blue_asymmetry_bin_in_both_wings_has_no_error(v34_sg_file):
     """
     Within dv / 2 of the peak, the center bin alone is in both wings, so the asymmetry
-    and its error are 0.
+    and its uncertainty are 0.
     """
     cube = read_files(v34_sg_file, uncertainty=True)["Mg II k 2796"][0]
     result = calculate_red_blue_asymmetry(cube, velocity_range=(1, 2) * u.km / u.s, return_profiles=False)

@@ -5,32 +5,30 @@ Installation
 ************
 
 This is the first chapter in the ``irispy`` tutorial, and by the end of it you should have a working installation of Python and ``irispy``.
-For further information and alternative methods for installing ``irispy`` beyond the recommended approach outlined below, refer to sunpy's documentation (:ref:`sunpy-topic-guide-installing`).
+For further information and other ways to install ``irispy`` than the approach recommended below, see sunpy's documentation (:ref:`sunpy-topic-guide-installing`).
 
 .. warning::
 
-    Please be aware that the package name on pypi and conda-forge is `irispy-lmsal <https://pypi.org/project/irispy-lmsal/>`__ to avoid name clashes with other packages.
-    However, the package is imported as ``irispy`` and is referred to as ``irispy`` in the documentation.
+    The package name on PyPI and conda-forge is `irispy-lmsal <https://pypi.org/project/irispy-lmsal/>`__, to avoid name clashes with other packages.
+    The package is imported as ``irispy`` and is referred to as ``irispy`` in the documentation.
 
 Installing Python
 =================
 
-There are many ways to install Python, but even if you have Python installed somewhere on your computer we recommend following these instructions anyway.
-That's because we will create a new Python virtual environment.
-As well as containing a Python installation, this virtual environment provides an isolated place to install Python packages (like ``irispy``) without affecting any other current Python installation.
-If you already have Python and ``conda`` working you can skip the next section.
+There are many ways to install Python, but even if you have Python installed somewhere on your computer, we recommend following these instructions, because they create a new Python virtual environment.
+As well as containing a Python installation, this virtual environment provides an isolated place to install Python packages (like ``irispy``) without affecting any other Python installation.
+If you already have Python and ``conda`` working, you can skip the next section.
 
-`If you are using Anaconda, we recommend that you uninstall it as the default package channel(s) have a restrictive license which means you might not be able to use it for free <https://sunpy.org/posts/2024/2024-08-09-anaconda/>`__.
-Instead, we recommend that you use miniforge which is a minimal installer that set ups ``conda`` with the ``conda-forge`` channel, which is free to use for everyone.
-If you are using miniforge, you can skip the next section.
+`If you are using Anaconda, we recommend that you uninstall it, as its default package channels have a restrictive license, which means you might not be able to use it for free <https://sunpy.org/posts/2024/2024-08-09-anaconda/>`__.
+Use miniforge instead, a minimal installer that sets up ``conda`` with the ``conda-forge`` channel, which is free for everyone to use.
 
 .. _irispy-tutorial-installing-miniforge:
 
 Installing miniforge (and conda)
 ================================
 
-If you don't already have a Python installation then we recommend installing Python with `miniforge <https://github.com/conda-forge/miniforge/#miniforge>`__.
-Miniforge will install ``conda`` and automatically configure the default channel (a channel is a remote software repository) to be ``conda-forge``, which is where ``irispy`` is available.
+If you don't already have a Python installation, install Python with `miniforge <https://github.com/conda-forge/miniforge/#miniforge>`__.
+Miniforge installs ``conda`` and automatically configures the default channel (a channel is a remote software repository) to be ``conda-forge``, which is where ``irispy`` is available.
 
 First, download the installer for your system and architecture from the links below:
 
@@ -63,52 +61,51 @@ Then select your platform to install miniforge:
     .. tab-item:: Linux & Mac
         :sync: platform
 
-        For Linux & Mac, run the downloaded script above using the following command:
-        ``bash <filename>``. The following should work:
+        Run the downloaded script with ``bash <filename>``.
+        The following should work:
 
         .. code-block:: console
 
             bash Miniforge3-$(uname)-$(uname -m).sh
 
-        Once the installer has completed, restart your terminal or log-out and log-in if the changes don't take effect.
+        Once the installer has completed, restart your terminal or log out and log in if the changes don't take effect.
 
     .. tab-item:: Windows
         :sync: platform
 
-        Double click the executable file downloaded from the links above.
+        Double-click the executable file downloaded from the links above.
 
-        Once the installer has completed you should have a new "Miniforge Prompt" entry in your start menu.
+        Once the installer has completed, you should have a new "Miniforge Prompt" entry in your start menu.
 
-In a new terminal (Miniforge Prompt on Windows) run ``conda list`` to test that the install has worked.
+In a new terminal (Miniforge Prompt on Windows), run ``conda list`` to test that the installation worked.
 
 Installing irispy
 =================
 
 To install ``irispy``, start by launching a terminal (under a UNIX-like system) or the Miniforge Prompt (under Windows).
-Now we will create and activate a new virtual environment to install ``irispy`` into:
+Then create and activate a new virtual environment to install ``irispy`` into:
 
 .. code-block:: bash
 
     $ conda create --name irispy
     $ conda activate irispy
 
-In this case the virtual environment is named 'irispy'.
-Feel free to change this to a different environment name.
+In this case the virtual environment is named ``irispy``.
+You can choose a different name.
 
-The benefit of using a virtual environment is that it allows you to install packages without affecting any other Python installations or versions on your system.
-This also means you can work on multiple projects (research or coding) with different package requirements without them interfering with each other.
+A virtual environment also lets you work on multiple projects (research or coding) with different package requirements without them interfering with each other.
 
 .. dropdown:: Click here if you haven't installed miniforge
     :color: warning
 
     If you have installed miniforge or are using Anaconda you need to configure conda to get your packages from conda-forge as well as the defaults channel.
 
-    You should no longer use the defaults channel at all, see `this blog post <https://sunpy.org/posts/2024/2024-08-09-anaconda/>`__ for details as to why.
-    Therefore, if you are using Anaconda or miniconda we would suggest you uninstall it and install miniforge in its place.
+    You should no longer use the defaults channel at all; see `this blog post <https://sunpy.org/posts/2024/2024-08-09-anaconda/>`__ for why.
+    If you are using Anaconda or miniconda, we suggest you uninstall it and install miniforge in its place.
 
-    We also appreciate this isn't going to be possible for everyone, so what follows is our best instructions for how to proceed if you are using miniconda or Anaconda.
+    We appreciate that this is not possible for everyone, so what follows are our best instructions for how to proceed if you are using miniconda or Anaconda.
 
-    The commands you need to run to add conda-forge and make it the default location to install conda packages from are:
+    To add conda-forge and make it the default location to install conda packages from, run:
 
     .. code-block:: bash
 
@@ -118,28 +115,26 @@ This also means you can work on multiple projects (research or coding) with diff
     These commands are taken from the
     `conda-forge documentation <https://conda-forge.org/docs/user/introduction/#how-can-i-install-packages-from-conda-forge>`__.
 
-    Running these commands affect all the environments in your conda installation, critically, including the base Anaconda environment.
+    Running these commands affects all the environments in your conda installation, critically, including the base Anaconda environment.
     We highly recommend that you do not install new packages, upgrade packages or use your base environment.
-    Instead create new environments for all your projects, as you are much less likely to run into any pitfalls while using `multiple channels <https://conda-forge.org/docs/user/tipsandtricks/#multiple-channels>`__ by doing this.
+    Instead, create new environments for all your projects, as you are then much less likely to run into pitfalls while using `multiple channels <https://conda-forge.org/docs/user/tipsandtricks/#multiple-channels>`__.
 
-Now that we have a fresh virtual environment, we can proceed with installing ``irispy``:
+Now that you have a fresh virtual environment, install ``irispy``:
 
 .. code-block:: bash
 
     $ conda install irispy-lmsal
 
-This will install ``irispy`` and all of its dependencies.
-If you are planning on using irispy in jupyter notebooks we also recommend you install the ``ipywidgets`` and ``itables`` packages.
+This installs ``irispy`` and all of its dependencies.
+If you plan to use irispy in Jupyter notebooks, we also recommend that you install the ``ipywidgets`` and ``itables`` packages.
 
-To ensure that ``irispy`` was installed correctly, run the following command:
+To check that ``irispy`` was installed correctly, run the following command:
 
 .. code-block:: bash
 
     $ conda list irispy-lmsal
 
-This checks if ``irispy`` was installed correctly.
-
-If you want to install another package later, you can run ``conda install <package_name>``.
+To install another package later, run ``conda install <package_name>``.
 
 .. _irispy-install-pip:
 
@@ -204,4 +199,4 @@ To work on the code, fork `the repository <https://github.com/LM-SAL/irispy>`__ 
 The ``dev`` extra installs the test and documentation dependencies and all optional dependencies.
 Run the tests with ``pytest``, the style checks with ``pre-commit run --all-files`` and the documentation build with ``tox -e build_docs``, and add a changelog entry in ``changelog/`` for a user-visible change.
 
-Now we've got a working installation of ``irispy``, in the next few chapters we'll look at some of the basic data structures ``irispy`` uses for representing IRIS SJI and SG data.
+Now that you have a working installation of ``irispy``, the next few chapters look at some of the basic data structures ``irispy`` uses to represent IRIS SJI and SG data.

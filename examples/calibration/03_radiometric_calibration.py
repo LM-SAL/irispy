@@ -3,10 +3,8 @@
 Apply Radiometric Calibration
 =============================
 
-In this example we will show how to perform radiometric calibration on IRIS data.
-
-IRIS Level 2 data are provided in units of Data Number (DN). To convert these to a flux
-in physical units (e.g., :math:`erg s^{-1} sr^{-1} cm^{-2} Å^{-1}`) one must perform a
+IRIS Level 2 data are provided in data numbers (DN). In this example we convert these to a flux
+in physical units (such as :math:`erg s^{-1} sr^{-1} cm^{-2} Å^{-1}`) with a
 radiometric calibration.
 
 The output is in the units of SolarSoft's
@@ -36,9 +34,8 @@ raster_filename = sample.RASTER_TAR
 raster = read_files(raster_filename, spectral_windows=["Mg II k 2796", "Si IV 1394"])
 
 ###############################################################################
-# We will focus on the Mg II k 2796 (NUV) and Si IV 1394 (FUV) lines which we
-# can select using a key. Then we will just plot a spectral line selected at
-# random in space.
+# We select the Mg II k 2796 (NUV) and Si IV 1394 (FUV) lines with their keys.
+# Then we plot a spectral line selected at random in space.
 
 # We take the first of the complete scans.
 # We also only take the first raster step (slit position) to reduce memory usage for
@@ -58,7 +55,7 @@ del raster
 # where :math:`E_\lambda \equiv h \cdot c / \lambda` is the photon energy (in erg),
 # :math:`DN2PHOT\_SG` is the number of photons per DN,
 # :math:`A_\mathrm{eff}` is the effective area (in :math:`cm^{2}`),
-# :math:`Pix_{xy}` is the size of the spatial pixels in radians (e.g., multiply the spatial binning factor by :math:`\pi/(180\cdot3600\cdot6)`),
+# :math:`Pix_{xy}` is the size of the spatial pixels in radians (for example, multiply the spatial binning factor by :math:`\pi/(180\cdot3600\cdot6)`),
 # :math:`Pix_{\lambda}` is the size of the spectral pixels in :math:`Å`,
 # :math:`t_\mathrm{exp}` is the exposure time in seconds and
 # :math:`W_\mathrm{slit}` is the slit width in radians (:math:`W_\mathrm{slit} \equiv \pi/(180\cdot3600\cdot3)`).
@@ -69,7 +66,7 @@ calibrated_mg_ii_k_2796 = radiometric_calibration(mg_ii_k_2796)
 calibrated_si_iv_1394 = radiometric_calibration(si_iv_1394)
 
 ###############################################################################
-# We will now plot the spectra before and after at a single spatial pixel,
+# We plot the spectra before and after at a single spatial pixel,
 # applying the cube's mask to remove bad pixels.
 
 
@@ -77,7 +74,7 @@ def plot_before_after(cube, calibrated_cube, title, spectral_slice=slice(None)):
     fig, ax = plt.subplots()
     color = "tab:red"
     ax.set_xlabel("Wavelength (Å)")
-    ax.set_ylabel("Counts (DN)", color=color)
+    ax.set_ylabel("Intensity (DN)", color=color)
     ax.plot(
         cube.spectral_axis[spectral_slice].to(u.angstrom),
         np.ma.masked_where(cube.mask, cube.data)[100, spectral_slice],
@@ -106,7 +103,7 @@ plot_before_after(mg_ii_k_2796, calibrated_mg_ii_k_2796, "Mg II k 2796 Spectrum"
 #
 # This window extends blueward of the nominal FUV range (~1389-1408 Å) over which the
 # response file defines the effective area, so the calibrated (blue) curve stops at
-# ~1389 Å while the counts (red) continue to the edge of the window.
+# ~1389 Å while the DN (red) curve continues to the edge of the window.
 
 plot_before_after(si_iv_1394, calibrated_si_iv_1394, "Si IV 1394 Spectrum")
 

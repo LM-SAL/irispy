@@ -69,7 +69,7 @@ def remove_cosmic_rays(
     cube : `~irispy.sji.SJICube` or `~irispy.spectrograph.SpectrogramCube`
         Cube object to clean.
     method : ``{"rsliding", "astroscrappy"}``, optional
-        Cosmic ray removal backend.
+        Cosmic-ray removal backend.
     method_kwargs : `dict`, optional
         Keyword arguments passed to the selected backend, under its own names: for
         example ``sigma`` and ``max_iters`` for ``rsliding``, ``sigclip`` and ``niter``

@@ -35,7 +35,7 @@ def test_calculate_moments_basic(sns_sg_file):
     raster_collection = read_files(sns_sg_file, uncertainty=True)
     cube = raster_collection["C II 1336"][0]
     # TWAVE1: the C II line, which the window brackets. The bundled test data is a
-    # 10-pixel stride of the native data (~0.26 A/pixel), so the velocity range must span
+    # 10-pixel stride of the native data (~0.26 Å/pixel), so the velocity range must span
     # several of those coarse pixels.
     rest_wvl = 1335.71 * u.Angstrom
     moments = calculate_moments(cube, rest_wavelength=rest_wvl, velocity_range=(-225, 225) * u.km / u.s)
@@ -69,7 +69,7 @@ def test_calculate_moments_basic(sns_sg_file):
     )
     assert np.all(width.data[finite_mask] >= 0)
     assert np.all(intensity.data >= 0)
-    # Every map has a non-negative error, NaN where the value is not finite
+    # Every map has a non-negative uncertainty, NaN where the value is non-finite
     for key, moment in moments.items():
         if key == "saturated":
             continue
@@ -356,11 +356,11 @@ def test_calculate_moments_zero_intensity():
 
 def test_calculate_moments_min_intensity():
     """
-    Test that min_intensity masks every map of the pixels below it, and only those.
+    Test that min_intensity masks every map of the spectra below it, and only those.
     """
     wvls = np.linspace(1402.0, 1403.5, 100) * u.Angstrom
     spectrum = Gaussian1D(amplitude=10.0, mean=1402.77, stddev=0.05)(wvls.value)
-    # Pixels above, at and below the threshold
+    # Spectra above, at and below the threshold
     cube = make_test_spectrogram_cube(np.stack([2 * spectrum, spectrum, 0.5 * spectrum]).reshape(1, 3, -1), wvls)
     threshold = calculate_moments(cube, velocity_range=None)["intensity"].data[0, 1] * u.DN
     moments = calculate_moments(
@@ -409,7 +409,7 @@ def test_calculate_moments_velocity_range_excludes_outside():
     spectrum = gauss_target(wvls.value) + gauss_outside(wvls.value)
     data = spectrum.reshape(1, 1, -1)
     cube = make_test_spectrogram_cube(data, wvls)
-    # Within 21 km/s, 0.1 A, only the target peak should be included
+    # Within 21 km/s, 0.1 Å, only the target peak should be included
     moments = calculate_moments(cube, rest_wavelength=1402.77 * u.Angstrom, velocity_range=(-21, 21) * u.km / u.s)
     centroid = moments["centroid"]
     # If the outside peak were included, centroid would be pulled to ~1403.0
@@ -576,7 +576,7 @@ def test_calculate_moments_uncertainty_by_hand():
 @pytest.mark.parametrize(("background", "peak", "low", "high"), [(50, 1000, 0.95, 1.05), (0, 100, 1.0, 1.35)])
 def test_calculate_moments_uncertainty_monte_carlo(background, peak, low, high):
     # A Si IV line with FUV photon and readout noise, 4000 times; with no background,
-    # zeroing the negative pixels makes the errors conservative
+    # zeroing the negative pixels makes the uncertainties conservative
     rng = np.random.default_rng(0)
     wavelengths = np.arange(1402.0, 1403.5, 0.02596) * u.AA
     truth = background + peak * np.exp(-0.5 * ((wavelengths.value - 1402.77) / 0.05) ** 2)

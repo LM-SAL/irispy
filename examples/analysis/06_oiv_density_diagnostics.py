@@ -78,7 +78,7 @@ intensity_1399, intensity_1401 = [
 # curve at :math:`\log(T / \mathrm{K}) = 5.15`, the temperature of maximum abundance of
 # O IV :cite:p:`polito2016,dere2023`, and gives the densities at the ratio plus and minus
 # its uncertainty as bounds. We select pixels by the signal-to-noise ratio (SNR) of the
-# ratio. These uncertainties are those of the pixels: the error of the fitted background
+# ratio. These uncertainties are those of the pixels: the uncertainty of the fitted background
 # constant, shared by every pixel of a band, is not included and would make the
 # uncertainty of the ratio about 12% larger.
 

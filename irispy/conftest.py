@@ -17,7 +17,7 @@ from irispy.utils.response import _record_to_dict
 
 console_logger = logging.getLogger()
 console_logger.setLevel("INFO")
-# Don't actually import pytest_remotedata because that can do things to the
+# Don't import pytest_remotedata because that can do things to the
 # entrypoints code in pytest.
 remotedata_spec = importlib.util.find_spec("pytest_remotedata")
 HAVE_REMOTEDATA = remotedata_spec is not None
@@ -41,7 +41,7 @@ def pytest_runtest_setup(item):
 
 def pytest_runtest_teardown(item):
     # Clear the pyplot figure stack if it is not empty after the test
-    # You can see these log messages by passing "-o log_cli=true" to pytest on the command line
+    # Passing "-o log_cli=true" to pytest on the command line shows these log messages
     if plt.get_fignums():
         msg = f"Removing {len(plt.get_fignums())} pyplot figure(s) left open by {item.name}"
         console_logger.info(msg)
@@ -69,11 +69,11 @@ def idl_environment():
 @pytest.fixture
 def idl_response():
     """
-    Reads the IDL response file and returns it as a dictionary.
+    Read the IDL response file and return it as a dictionary.
 
     This file was created from the IDL code calling:
     ``iris_get_response('2025-08-05T22:25:04.723')``
-    on the 05/08/2025 using response version 9.
+    on 05/08/2025 using response version 9.
     """
     idl_response = readsav(
         get_test_filepath("iris_response_2025_08_05T22_25_04_723.sav"), python_dict=True, verbose=False

@@ -1,5 +1,5 @@
 """
-Shrink real IRIS level 2 FITS files into small test files.
+Shrink real IRIS Level 2 FITS files into small test files.
 
 The outputs keep the structure of real files, and the test suite relies on
 these invariants:
@@ -7,11 +7,11 @@ these invariants:
 - Exposures (the time axis) are decimated by index selection; the data, the
     auxiliary table, the source-filename table and the NEXP keyword all
     describe the same selected exposures.
-- Spatial and spectral axes are decimated with a stride, keeping real pixel
+- Spatial and wavelength axes are decimated with a stride, keeping real pixel
     values only (bad-pixel and saturation sentinels survive exactly), and
     CDELT/CRPIX are updated so world coordinates still span the original
     observation.
-- The auxiliary table stays second-to-last and the level 1 source-filename
+- The auxiliary table stays second-to-last and the Level 1 source-filename
     table last, as in real files.
 - Real spectrograph files understate TFIELDS in the source-filename table
     header (7 declared for 9 TTYPEn cards); this is repaired before the table
@@ -51,7 +51,7 @@ def _time_indices(hdus, sg, sns):
         count = len(hdus[-2].data)
         valid = np.arange(count)
     else:
-        # SJI: keep only exposures that have a level 1 source file
+        # SJI: keep only exposures that have a Level 1 source file
         source_filenames = hdus[-1].data["SJIfilename"]
         valid = np.flatnonzero(np.char.str_len(np.char.strip(source_filenames.astype(str))))
         count = len(hdus[0].data)
@@ -65,7 +65,7 @@ def compress(files: list) -> None:
         with fits.open(file, memmap=False) as hdus:
             header = hdus[0].header
             if "INSTRUME" not in header or "NRASTERP" not in header:
-                print(f"Skipping {file}: not an IRIS level 2 file")
+                print(f"Skipping {file}: not an IRIS Level 2 file")
                 continue
             # The layout this script relies on: the auxiliary per-exposure
             # table second-to-last, the source-filename table last
@@ -115,7 +115,7 @@ def compress(files: list) -> None:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Shrink IRIS level 2 FITS files into *_test.fits copies")
+    parser = argparse.ArgumentParser(description="Shrink IRIS Level 2 FITS files into *_test.fits copies")
     parser.add_argument("folder", type=Path, help="Folder of .fits/.fits.gz files to shrink")
     args = parser.parse_args()
     files = sorted(
