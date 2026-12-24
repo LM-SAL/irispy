@@ -86,6 +86,17 @@ def _slit_geometry(header, auxiliary, steps):
     return x, y, dx, dy
 
 
+class _Headers(np.ndarray):
+    """
+    The primary header of each raster file.
+    """
+
+    def __deepcopy__(self, memo):
+        # ndcube deep-copies the metadata to slice a cube, then takes each sliced value from the original
+        # shortcut: a deep copy of a cube shares its headers too, remove once ndcube slices without the copy
+        return self.copy()
+
+
 def _stack_raster_window(records, observer):
     """
     Combine aligned exposures in file order, with one WCS for the window.
@@ -112,7 +123,7 @@ def _stack_raster_window(records, observer):
     wcs = _create_raster_gwcs(header, geometry, np.stack(times), observer)
     meta = SGMeta(dict(first), first.spectral_window, data_shape=wcs.array_shape)
     # Keep file-specific keywords aligned with the raster axis, including after an integer slice.
-    originals = np.empty(len(metas), dtype=object)
+    originals = np.empty(len(metas), dtype=object).view(_Headers)
     originals[:] = [m.fits_header for m in metas]
     meta.add("raster headers", originals, axes=0)
     for key in first.fits_header:
