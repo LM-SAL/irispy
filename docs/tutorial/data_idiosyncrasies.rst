@@ -25,6 +25,7 @@ The fitted background is then evaluated and subtracted at every wavelength, incl
 
 .. plot::
     :include-source:
+    :context: reset
 
     import matplotlib.pyplot as plt
 
@@ -53,6 +54,90 @@ The fitted background is then evaluated and subtracted at every wavelength, incl
     ax.set(xlabel="Wavelength [Å]", ylabel=f"Intensity [{spectrum.unit}]")
     ax.legend()
     plt.show()
+
+One background for a whole observation
+--------------------------------------
+
+`~irispy.utils.spectrograph.subtract_background` fits each spectrum on its own.
+All the pixels of a spectrum share the error of its fit, so the error adds up over a line.
+For a faint line, it can be as large as the noise of the line's own pixels.
+
+What ``iris_prep`` leaves under a line usually has two parts: a pattern along the slit that stays the same during an observation, and a level that changes from one exposure to the next.
+Each can be fitted where it has the least noise.
+The pattern is fitted to the median spectrum of each slit pixel, and the level to the median spectrum of each exposure along the slit.
+
+The recipe below does both for the cube of the plot above.
+Change its windows, its degrees and its steps to suit your data.
+
+.. plot::
+    :include-source:
+    :context: close-figs
+
+    import numpy as np
+
+    from irispy.spectrograph import SpectrogramCube
+
+    # One cube for each file of the observation: the sample has one file, of 16 exposures
+    rasters = [c_ii]
+
+
+    def valid(cube):
+        # The data of a cube as a masked array, with its NaN masked too
+        return np.ma.masked_invalid(np.ma.array(cube.data, mask=cube.mask))
+
+
+    def fitted_background(spectra, like, degree):
+        # What subtract_background fits to each spectrum of a masked array with the shape of the cube "like".
+        # Zero stands in for a masked pixel: the pixel stays out of the fit, and the fit has a value there.
+        cube = SpectrogramCube(spectra.filled(0), like.wcs, mask=np.ma.getmaskarray(spectra), unit=like.unit)
+        return (cube.data - subtract_background(cube, windows, degree=degree).data) * cube.unit
+
+
+    # Step 1: a straight line for each slit pixel, fitted to its median spectrum over all exposures
+    exposures = np.ma.concatenate([valid(raster) for raster in rasters])
+    along_slit = fitted_background(np.ma.median(exposures, axis=0, keepdims=True), rasters[0][:1], degree=1)
+    corrected = [raster - along_slit for raster in rasters]
+
+    # Step 2: a level for each exposure, fitted to its median spectrum along the slit
+    levels = [
+        fitted_background(np.ma.median(valid(raster), axis=1, keepdims=True), raster[:, :1], degree=0)
+        for raster in corrected
+    ]
+    corrected = [raster - level for raster, level in zip(corrected, levels, strict=True)]
+
+    # For the plot: what subtract_background fits to each exposure of one slit pixel
+    row = c_ii[:, 150]
+    single = (row.data - subtract_background(row, windows).data)[:, shown]
+
+    fig, (left, right) = plt.subplots(1, 2, figsize=(9, 4), layout="constrained")
+    left.plot(wavelengths[shown], single.T, color="tab:blue", alpha=0.4)
+    left.plot([], [], color="tab:blue", alpha=0.4, label="Fitted to one exposure")
+    left.plot(wavelengths[shown], along_slit.value[0, 150, shown], color="black", label="Fitted to the median")
+    left.set(xlabel="Wavelength [Å]", ylabel=f"Background [{c_ii.unit}]", title="Step 1, one slit pixel")
+    left.locator_params(axis="x", nbins=5)
+    left.legend()
+    right.plot(levels[0].value[:, 0, 0], "o", color="black")
+    right.set(xlabel="Exposure", ylabel=f"Level [{c_ii.unit}]", title="Step 2")
+    plt.show()
+
+In the left panel, the lines fitted to single exposures scatter around the one fitted to their median.
+The right panel shows the level that step 2 takes off each exposure.
+
+As with `~irispy.utils.spectrograph.subtract_background`, the fit is subtracted at every wavelength of the cube, so use the result near the windows only.
+A slit pixel with no valid pixels in the windows comes out as NaN.
+
+Step 1 takes the background of a slit pixel to be the same in every exposure, apart from its level.
+The more exposures an observation has, the less noise the fit has.
+
+A continuum in only a few exposures, as in a short flare, stays in the data: fit those spectra one at a time afterwards.
+A continuum that lasts for much of the observation goes into the fit and is taken off every exposure: leave its exposures out of step 1.
+
+Step 2 takes the level to be the same along the slit.
+Leave it out when a continuum covers more than half of the slit, as the median along the slit then holds that continuum.
+
+To check the result, keep a line-free stretch out of ``windows``.
+The median of ``valid(corrected[0])`` there should be close to zero.
+Cosmic-ray hits raise the mean, so it is a poorer check.
 
 Coalignment between channels and SJI & spectra
 ==============================================
