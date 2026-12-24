@@ -42,7 +42,8 @@ def generate_wobble_movie(
         Location to save the movie.
         Defaults to the current working directory.
     trim : `bool`, optional
-        Movie is trimmed to the rows and columns that have data in all the frames that have any, by default False.
+        Trim the movie to the rows and columns that have data in all the frames that have any.
+        Defaults to `False`.
     timestamp : `bool`, optional
         If `True`, will add the time of each frame to the wobble movie.
         Optional, defaults to `True`.
