@@ -110,6 +110,7 @@ Particles on slit-jaw images
 The slit-jaw CCD contains some particles that cause dark regions of order up to a few arcseconds in size in the slit.
 The particles are stable in position.
 ``iris_prep`` sets the pixels that the IRIS pipeline lists as bad to zero before it warps the images to the Level 2 grid, so in Level 2 data the dust is zero, or close to it, inside and blends into the measured values at its edges.
+The warp shifts each image by up to a few pixels to hold the slit in place, so the dust moves against the slit from one observation to the next.
 Faint images have zeros elsewhere too, so find the dust with `~irispy.utils.dust.calculate_dust_mask`, not by its value.
 They are most prominent in the FUV images (1400 Å and 1330 Å) and much less visible in the NUV images (2796 Å and 2832 Å).
 

@@ -167,6 +167,21 @@ def raster_sji_2832_file():
 
 
 @pytest.fixture
+def dust_sji_2796_file():
+    return get_test_filepath("dust/iris_l2_20190408_043006_3882010194_SJI_2796_t000_test.fits")
+
+
+@pytest.fixture
+def dust_sji_2832_file():
+    return get_test_filepath("dust/iris_l2_20190112_053116_3882010194_SJI_2832_t000_test.fits")
+
+
+@pytest.fixture
+def dust_sji_2796_summed_file():
+    return get_test_filepath("dust/iris_l2_20150613_103915_3660067330_SJI_2796_t000_test.fits")
+
+
+@pytest.fixture
 def bursts_si_iv_file():
     return get_test_filepath("bursts/iris_l2_20130902_182935_4000005156_raster_t000_r00000_si_iv_test.fits")
 

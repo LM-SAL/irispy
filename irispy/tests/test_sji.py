@@ -34,6 +34,9 @@ AXIS = [
         "custom:CUSTOM",
         "custom:CUSTOM",
         "custom:CUSTOM",
+        "custom:CUSTOM",  # pofffsji
+        "custom:PIXEL",  # poffxsji
+        "custom:PIXEL",  # poffysji
         "custom:CUSTOM",
         "custom:CUSTOM",
         "custom:PIXEL",  # slit x position

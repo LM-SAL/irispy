@@ -9,6 +9,8 @@ kept values and their neighbors are exactly those of the whole file:
     exposures, and NEXP (and NRASTERP for a raster) counts them.
 - CRPIXn follow each cut. Evenly spaced exposures also update CDELT3 (and STEPS_AV/STEPT_AV
     for a raster) as ``compress.py`` does; otherwise CDELT3/CRPIX3 describe the whole file.
+- The slit's pixel in each frame of a slit-jaw file (the SLTPX1IX and SLTPX2IX columns of
+    the auxiliary table) follows a cut in rows or columns.
 - Spectrograph windows are renumbered 1 to NWIN in the order given, with TWMINn/TWMAXn
     for the kept wavelengths. A window can be kept more than once, under a new name and
     rest wavelength. Its other keywords, such as TSR/TER/TSC/TEC and the statistics,
@@ -140,6 +142,11 @@ def cut(source, output, *, exposures=None, rows=None, columns=None, windows=None
                 for image in images:
                     image.data = image.data[(slice(None),) * (3 - axis) + (pixels,)]
                     image.header[f"CRPIX{axis}"] -= pixels.start
+                # shortcut: an AIA cube keeps its slit pixels, as the aia fixture was cut; move them when it is remade
+                if primary["INSTRUME"] == "SJI":
+                    auxiliary = tables[0]
+                    auxiliary.data = auxiliary.data.copy()
+                    auxiliary.data[:, auxiliary.header[f"SLTPX{axis}IX"]] -= pixels.start
         # "warn" writes a primary card astropy cannot parse, such as STEPT_DV = NAN, as the source has it;
         # the other HDUs must still meet the standard
         for hdu in hdus[1:]:

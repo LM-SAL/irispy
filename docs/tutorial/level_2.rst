@@ -298,7 +298,7 @@ For example, the slit position in each frame uses zero-based cube pixels. FITS p
 .. code-block:: python
 
     >>> iris_sji.extra_coords.keys()  # doctest: +REMOTE_DATA
-    ('exposure time', 'obs_vrix', 'ophaseix', 'pztx', 'pzty', 'slit x position', 'slit y position', 'xcenix', 'ycenix')
+    ('exposure time', 'obs_vrix', 'ophaseix', 'pofffsji', 'poffxsji', 'poffysji', 'pztx', 'pzty', 'slit x position', 'slit y position', 'xcenix', 'ycenix')
     >>> slit_x = iris_sji.axis_world_coords(wcs=iris_sji.extra_coords["slit x position"])[0]  # doctest: +REMOTE_DATA
     >>> slit_x[:2]  # doctest: +REMOTE_DATA
     <Quantity [257.75      , 269.74543085] pix>

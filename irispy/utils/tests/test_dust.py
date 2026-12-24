@@ -254,6 +254,29 @@ def test_remove_dust_repairs_the_dust_of_each_channel(channel):
     assert _dark_fraction(cleaned.data[0], core) < _dark_fraction(cube.data[0], elsewhere) + 0.05
 
 
+@pytest.mark.parametrize("fixture", ["dust_sji_2796_file", "dust_sji_2832_file"])
+def test_remove_dust_leaves_no_dust_in_unsummed_nuv_images(request, fixture):
+    # iris_prep shifts each image, and the bad pixels it zeroed, by an amount that the file records
+    cube = read_files(request.getfixturevalue(fixture))
+    dust_mask = calculate_dust_mask(cube)
+    cleaned = remove_dust(cube)
+    valid = np.isfinite(np.asarray(cube.data))
+    assert _dark_fraction(cube.data[0], valid[0]) > 0.02
+    for frame in range(cube.shape[0]):
+        assert _dark_fraction(cube.data[frame], valid[frame] & ~dust_mask[frame]) == 0
+        assert _dark_fraction(cleaned.data[frame], valid[frame]) == 0
+
+
+def test_calculate_dust_mask_covers_the_dust_of_images_summed_by_8(dust_sji_2796_summed_file):
+    # The center of a summed pixel lies (sum - 1) / 2 detector pixels into it; IRIS_DUSTBUSTER has it the other way
+    cube = read_files(dust_sji_2796_summed_file)
+    dust_mask = calculate_dust_mask(cube)
+    for frame in range(cube.shape[0]):
+        valid = np.isfinite(np.asarray(cube.data[frame]))
+        assert _dark_fraction(cube.data[frame], valid) > 0.01
+        assert _dark_fraction(cube.data[frame], valid & ~dust_mask[frame]) == 0
+
+
 @pytest.mark.remote_data
 def test_calculate_dust_mask_follows_slicing():
     from irispy.data import sample  # NOQA: PLC0415

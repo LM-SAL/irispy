@@ -1,0 +1,1 @@
+Slit-jaw cubes carry the ``POFFXSJI``, ``POFFYSJI`` and ``POFFFSJI`` columns of the file as the ``poffxsji``, ``poffysji`` and ``pofffsji`` extra coordinates: the shift that ``iris_prep`` recorded for each image, in pixels, and the flag that says what the recorded value includes.

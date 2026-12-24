@@ -315,6 +315,9 @@ def test_sji_extra_coordinates_match_the_file(sns_sji_1400_file):
         "exposure time": aux[:, columns["EXPTIMES"]] * u.s,
         "obs_vrix": aux[:, columns["OBS_VRIX"]] * u.m / u.s,
         "ophaseix": aux[:, columns["OPHASEIX"]] * u.one,
+        "pofffsji": aux[:, columns["POFFFSJI"]] * u.one,
+        "poffxsji": aux[:, columns["POFFXSJI"]] * u.pix,
+        "poffysji": aux[:, columns["POFFYSJI"]] * u.pix,
         "pztx": aux[:, columns["PZTX"]] * u.arcsec,
         "pzty": aux[:, columns["PZTY"]] * u.arcsec,
         # FITS slit positions start at one and cube pixels start at zero.

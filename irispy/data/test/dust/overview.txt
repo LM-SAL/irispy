@@ -1,0 +1,55 @@
+Test data for irispy/utils/tests/test_dust.py. Each whole level 2 file is in the folder of its
+observation, such as
+https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2019/04/08/20190408_043006_3882010194/
+The "Made:" commands write the FITS files byte for byte from them. In every file the data values
+are unchanged, NAXIS1/2 and CRPIX1/2 describe the cut, and the slit's pixel in the auxiliary
+table (SLTPX1IX, SLTPX2IX) follows it. The statistics keywords (DATA*, TD*1) and
+TSR1/TER1/TSC1/TEC1 still describe the whole file.
+
+iris_l2_20190408_043006_3882010194_SJI_2796_t000_test.fits
+----------------------------------------------------------
+
+Cut from iris_l2_20190408_043006_3882010194_SJI_2796_t000.fits.gz.
+OBS 3882010194: Large coarse 64-step raster 126"x120" 64s at disk center, no summing,
+16 frames of 777 rows by 1485 columns.
+
+Kept:   frames 7, 8 and 9 (0-based), rows 90-134 and columns 960-1119. The cut holds one dust
+        speck, which moves 48 columns with the slit from one frame to the next, so the other
+        two frames have values where a frame has dust. Frame 7 has no values in columns
+        1092-1119, beyond the edge of its field.
+Shift:  POFFFSJI = 51: the recorded shift (13.2, 4.6) holds the nominal shift to the target
+        in x and in y.
+Made:   python tools/cut.py iris_l2_20190408_043006_3882010194_SJI_2796_t000.fits \
+            iris_l2_20190408_043006_3882010194_SJI_2796_t000_test.fits \
+            --exposures 7:10 --rows 90:135 --columns 960:1120
+
+iris_l2_20190112_053116_3882010194_SJI_2832_t000_test.fits
+----------------------------------------------------------
+
+Cut from iris_l2_20190112_053116_3882010194_SJI_2832_t000.fits.gz.
+The same OBS in the eclipse season, rolled by 52 degrees: 4 frames of 780 rows by 1485 columns.
+
+Kept:   frames 0, 1 and 2, rows 85-134 and columns 610-669. Frame 0 holds one dust speck; the
+        slit moves 192 columns between frames, so frames 1 and 2 have none.
+Shift:  POFFFSJI = 119: the recorded shift (-2.1, -2.1) is the shift beyond the nominal one,
+        about a pixel further in y than in most observations.
+Made:   python tools/cut.py iris_l2_20190112_053116_3882010194_SJI_2832_t000.fits \
+            iris_l2_20190112_053116_3882010194_SJI_2832_t000_test.fits \
+            --exposures 0:3 --rows 85:135 --columns 610:670
+
+iris_l2_20150613_103915_3660067330_SJI_2796_t000_test.fits
+----------------------------------------------------------
+
+Cut from iris_l2_20150613_103915_3660067330_SJI_2796_t000.fits.gz.
+OBS 3660067330: Large sparse 8-step raster 7"x120" 8s, summed by 8 along x (SUMSPTRL = 8,
+SUMSPAT = 1) and rolled by -90 degrees: 1280 frames of 777 rows by 102 columns.
+
+Kept:   frames 0, 1 and 2, rows 560-619 and columns 40-89, with two dust specks in every
+        frame. The slit moves 1.5 columns between frames, so the specks overlap from frame to
+        frame and no neighboring frame can repair their cores. CRPIX3 still describes the
+        whole file.
+Shift:  POFFFSJI = 55: the recorded shift (-0.39, 5.09) is the shift beyond the nominal one
+        in x and holds the nominal shift in y.
+Made:   python tools/cut.py iris_l2_20150613_103915_3660067330_SJI_2796_t000.fits \
+            iris_l2_20150613_103915_3660067330_SJI_2796_t000_test.fits \
+            --exposures 0:3 --rows 560:620 --columns 40:90
