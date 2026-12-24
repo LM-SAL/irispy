@@ -55,9 +55,13 @@ def _raster_inputs(filename, extension=1):
 
 
 def _raster_window(filename, extension=1):
+    """
+    One raster and the gWCS the reader builds for its file: all four axes, and sliced as ``cube[0]`` slices it.
+    """
     cube, header, geometry = _raster_inputs(filename, extension)
-    wcs = _create_raster_gwcs(header, geometry, cube.time, cube.meta["exposure FOV center"].observer)
-    return cube, wcs
+    observer = cube.meta["exposure FOV center"].observer
+    full = _create_raster_gwcs(header, [v[None, :] for v in geometry], cube.time[None, :], observer)
+    return cube, full, NDCube(cube.data[None], wcs=full)[0].wcs
 
 
 def test_saved_midpoint_roundoff_does_not_extend_a_scan(raster_sg_file, tmp_path):
@@ -87,7 +91,7 @@ def test_saved_midpoint_roundoff_does_not_extend_a_scan(raster_sg_file, tmp_path
 
 
 def test_raster_gwcs_sit_and_stare(sns_sg_file):
-    cube, wcs = _raster_window(sns_sg_file)
+    cube, _, wcs = _raster_window(sns_sg_file)
     steps = np.arange(cube.shape[0])
     wavelength, sky, time = wcs.pixel_to_world(5, 10, steps)
     reference, pointing, _ = cube.wcs.pixel_to_world(5, 10, steps)
@@ -102,14 +106,14 @@ def test_raster_gwcs_sit_and_stare(sns_sg_file):
 
     # The first two slit footprints overlap at this position. The third misses it.
     position = wcs.pixel_to_world(5, 10, 0.5)[1]
-    _, row, step = wcs.world_to_pixel(wavelength, position, cube.time[:3])
+    _, row, step = wcs.world_to_pixel(wavelength[:3], position, cube.time[:3])
     np.testing.assert_array_equal(np.isfinite(row), [True, True, False])
     np.testing.assert_allclose(step, [0, 1, 2])
 
 
 def test_raster_gwcs_rolled_slit():
     filename = get_test_filepath("unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits")
-    cube, wcs = _raster_window(filename)
+    cube, _, wcs = _raster_window(filename)
     with fits.open(filename) as hdulist:
         header = hdulist[1].header
         _, _, dx, dy = _slit_geometry(header, hdulist[-2], slice(None))
@@ -131,7 +135,7 @@ def test_raster_gwcs_rolled_slit():
 
 
 def test_raster_gwcs_reversed_nuv_steps_and_bin_centers(v34_sg_file, tmp_path):
-    cube, wcs = _raster_window(v34_sg_file, 2)
+    cube, full, wcs = _raster_window(v34_sg_file, 2)
     assert wcs.array_shape == cube.shape
     ref = fits.getval(v34_sg_file, "CRPIX2", ext=2) - 1
     centers = wcs.pixel_to_world(4, ref, np.arange(cube.shape[0]))[1]
@@ -144,15 +148,15 @@ def test_raster_gwcs_reversed_nuv_steps_and_bin_centers(v34_sg_file, tmp_path):
     endpoints = wcs.pixel_to_world(4, 0, [2, 3])[1]
     assert_quantity_allclose(sky.Tx, endpoints.Tx.mean(), rtol=0, atol=1e-7 * u.arcsec)
     assert_quantity_allclose(sky.Ty, endpoints.Ty.mean(), rtol=0, atol=1e-7 * u.arcsec)
-    asdf.AsdfFile({"wcs": wcs}).write_to(tmp_path / "raster.asdf")
+    asdf.AsdfFile({"wcs": full}).write_to(tmp_path / "raster.asdf")
     with asdf.open(tmp_path / "raster.asdf") as saved:
-        np.testing.assert_allclose(saved["wcs"].world_to_pixel(wavelength, sky, time), [4, 0, 2.5], atol=1e-9)
+        np.testing.assert_allclose(saved["wcs"].world_to_pixel(wavelength, sky, time), [4, 0, 2.5, 0], atol=1e-9)
 
 
 @pytest.mark.parametrize("raster", [66, 67])
 def test_raster_gwcs_missing_pointing(raster):
     filename = get_test_filepath(f"data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r{raster:05d}_test.fits")
-    cube, wcs = _raster_window(filename)
+    cube, _, wcs = _raster_window(filename)
     # Only step 2 of raster 67 has pointing. Neither neighbor can supply a bin center.
     steps = np.array([1, 1.5, 2, 2.5, 3])
     wavelength, sky, time = wcs.pixel_to_world(5, 23, steps)
@@ -164,23 +168,6 @@ def test_raster_gwcs_missing_pointing(raster):
     np.testing.assert_allclose(wave, 5)
     np.testing.assert_allclose(row, np.where(valid, 23, np.nan))
     np.testing.assert_allclose(step, steps)
-
-
-def test_raster_gwcs_crop_before_first_exposure_with_gap_at_end(raster_sg_file):
-    with fits.open(raster_sg_file) as hdulist:
-        cube = read_spectrograph_lvl2(hdulist, spectral_windows="C II 1336")["C II 1336"][0]
-        header = hdulist[1].header
-        x, y, dx, dy = _slit_geometry(header, hdulist[-2], slice(None))
-        # A trailing gap, as in raster 49 of the 2015 June 22 observation.
-        x[4:] = y[4:] = np.nan
-        wcs = _create_raster_gwcs(header, (x, y, dx, dy), cube.time, cube.meta["exposure FOV center"].observer)
-
-    edge = wcs.pixel_to_world(3, 23, -0.5)[1]
-    before = cube.time[0] - (cube.time[1] - cube.time[0])
-    _, sky, time = wcs.pixel_to_world(3, 26, 3)
-    cropped = NDCube(cube.data, wcs=wcs).crop([None, edge, before], [None, sky, time])
-    np.testing.assert_array_equal(cropped.data, cube.data[:4, 23:27])
-    assert np.isnan(wcs.pixel_to_world_values(3, 23, -1)[1:]).all()
 
 
 def _sky_box(left, right, bottom, top):

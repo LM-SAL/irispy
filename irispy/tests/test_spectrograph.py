@@ -263,6 +263,21 @@ def test_raster_crop_includes_both_rows_at_a_boundary(raster_sg_file):
     np.testing.assert_array_equal(cube.crop(start, end).data, cube.data[2, 23:28])
 
 
+def test_raster_crop_before_first_exposure_with_gap_at_end(raster_sg_file, tmp_path):
+    with fits.open(raster_sg_file) as hdulist:
+        # A trailing gap, as in raster 49 of the 2015 June 22 observation: the archive writes its pointing as 0.
+        auxiliary = hdulist[-2]
+        auxiliary.data[4:, [auxiliary.header["XCENIX"], auxiliary.header["YCENIX"]]] = 0
+        hdulist.writeto(tmp_path / "gap.fits")
+    cube = read_spectrograph_lvl2(tmp_path / "gap.fits", spectral_windows="C II 1336")["C II 1336"][0]
+    edge = cube.wcs.pixel_to_world(3, 23, -0.5)[1]
+    before = cube.time[0] - (cube.time[1] - cube.time[0])
+    _, sky, time = cube.wcs.pixel_to_world(3, 26, 3)
+    cropped = cube.crop([None, edge, before], [None, sky, time])
+    np.testing.assert_array_equal(cropped.data, cube.data[:4, 23:27])
+    assert np.isnan(cube.wcs.low_level_wcs.pixel_to_world_values(3, 23, -1)[1:]).all()
+
+
 def test_raster_crop_missing_pointing_at_both_times():
     filename = get_test_filepath("data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r00067_test.fits")
     windows = read_spectrograph_lvl2(filename, spectral_windows=["C II 1336", "Mg II k 2796"])
