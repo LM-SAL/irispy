@@ -255,49 +255,55 @@ class SpectrogramCube(SpecCube):
         return (half > 0 * u.s) & (closed >= lower) & (opened <= upper)
 
     def _raster_crop(self, points, keepdims):
+        """
+        The item of the exposures open in the time interval whose slit crosses the sky
+        box, of the slit rows in the box, and of the wavelengths between the two
+        corners.
+        """
         low = self.wcs.low_level_wcs
         names = low.pixel_axis_names
         if "time" not in low.world_axis_physical_types:
             points = [[*point, None] for point in points]
-        points = (points[0], points[-1])
-        sky = any(x is not None for p in points for x in p[-3:-1])
-        selected = self._exposure_overlap(points[0][-1], points[1][-1], sky=sky)
+        lower, upper = points[0], points[-1]
+        sky = any(x is not None for point in (lower, upper) for x in point[-3:-1])
+        timed = lower[-1] is not None
+        selected = self._exposure_overlap(lower[-1], upper[-1], sky=sky)
         if not selected.any():
             msg = "No exposure overlaps the requested time interval."
             raise ValueError(msg)
-        pixels = []
-        for point in points:
-            pixel = [None] * self.data.ndim
+
+        # The lower and the upper bound of each pixel axis: None leaves the axis whole
+        bounds = {name: [None, None] for name in names}
+        steps = [np.nan, np.nan]
+        for i, point in enumerate((lower, upper)):
             spectral = len(point) == 4 and point[0] is not None
-            if (sky and point[-1] is not None) or spectral:
-                coords = low.world_to_pixel_values(*(0 if v is None else v for v in point[: low.world_n_dim]))
-                pixel = [coords] if low.pixel_n_dim == 1 else list(coords)
-                if "wavelength" in names and not spectral:
-                    pixel[0] = None
-                if "slit row" in names and not sky:
-                    pixel[names.index("slit row")] = None
-            pixels.append(pixel)
+            if spectral or (sky and timed):
+                values = low.world_to_pixel_values(*(0 if v is None else v for v in point[: low.world_n_dim]))
+                pixel = dict(zip(names, values if low.pixel_n_dim > 1 else [values], strict=True))
+                if spectral:
+                    bounds["wavelength"][i] = pixel["wavelength"]
+                if sky and timed:
+                    steps[i] = pixel.get("step", np.nan)
 
         if sky:
-            covered = self._slit_coverage(points[0][-3:-1], points[1][-3:-1], selected)
-            if points[0][-1] is None:
+            covered = self._slit_coverage(lower[-3:-1], upper[-3:-1], selected)
+            if not timed:
                 selected = covered.any(axis=1).reshape(selected.shape)
             if "slit row" in names:
                 # A box edge on a row boundary touches both pixels, even with two finite inverses.
-                axis = names.index("slit row")
                 rows = np.flatnonzero(covered.any(axis=0))
-                pixels[0][axis], pixels[1][axis] = rows[0], rows[-1]
+                bounds["slit row"] = [rows[0], rows[-1]]
 
         # A rectangular slice spanning a scan boundary can include both ends of the step axis.
-        for axis, indices in enumerate(np.nonzero(selected) if selected.ndim else (), start=1):
-            first, last = indices.min(), indices.max()
-            if sky and points[0][-1] is not None and names[-axis] == "step":
-                # Keep ndcube's larger spatial cutout for fractional step bounds.
-                for pixel in pixels:
-                    first, last = np.fmin(first, pixel[-axis]), np.fmax(last, pixel[-axis])
-            pixels[0][-axis], pixels[1][-axis] = first, last
+        exposure_axes = [name for name in ("raster", "step") if name in names]
+        for name, indices in zip(exposure_axes, np.nonzero(np.atleast_1d(selected)), strict=False):
+            bounds[name] = [indices.min(), indices.max()]
+        if "step" in names:
+            # Keep ndcube's larger spatial cutout for fractional step bounds. A corner off the slit has no step.
+            bounds["step"] = [np.fmin.reduce([bounds["step"][0], *steps]), np.fmax.reduce([bounds["step"][1], *steps])]
 
         # Let ndcube round and clip the already transformed pixel coordinates.
+        pixels = [[bounds[name][i] for name in names] for i in (0, 1)]
         identity = WCS(naxis=self.data.ndim)
         identity.wcs.crpix = [1] * self.data.ndim
         return get_crop_item_from_points(
