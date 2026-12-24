@@ -1,0 +1,2 @@
+Added a recipe to the tutorial on data idiosyncrasies that fits the background under FUV lines once for a whole observation.
+It adds less noise to a faint line than a fit to each spectrum with `~irispy.utils.spectrograph.subtract_background`.
