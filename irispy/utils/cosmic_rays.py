@@ -50,7 +50,7 @@ def _remove_cosmic_rays_astroscrappy(
         _, cleaned_frame = astroscrappy.detect_cosmics(
             np.where(frame_mask, 0.0, frame), inmask=frame_mask, **method_kwargs
         )
-        # astroscrappy returns the zeros it was given at the masked samples
+        # astroscrappy returns the zeros it was given at the masked pixels
         cleaned_data[index] = np.where(frame_mask, frame, cleaned_frame)
     return cleaned_data
 
@@ -79,7 +79,7 @@ def remove_cosmic_rays(
     -------
     `~irispy.sji.SJICube` or `~irispy.spectrograph.SpectrogramCube`
         A new cube with cleaned data and copied metadata/coordinates. Masked and
-        non-finite samples, and those ``inmask`` marks for ``astroscrappy``, keep their
+        non-finite pixels, and those ``inmask`` marks for ``astroscrappy``, keep their
         value. The cleaned data are in memory. The mask and uncertainty are those of ``cube``,
         so a replaced spike is not masked and keeps the uncertainty it had as a spike.
     """

@@ -13,7 +13,7 @@ import astropy.units as u
 from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.utils._spectral import check_scaled, check_velocity_range, make_map_cube, make_spatial_template
 from irispy.utils.constants import BAD_PIXEL_VALUES_SCALED
-from irispy.utils.utils import _boolean_mask, _saturated_samples
+from irispy.utils.utils import _boolean_mask, _saturated_pixels
 
 __all__ = ["calculate_mg_features"]
 
@@ -47,7 +47,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
         (step, slit) maps keyed ``"{feature}_velocity"`` (km/s) and ``"{feature}_intensity"`` (the
         unit of ``cube``) for the blue peak, line center and red peak of each measured line:
         ``"k2v"``, ``"k3"``, ``"k2r"`` and ``"h2v"``, ``"h3"``, ``"h2r"``. Features that are not
-        found are NaN and masked. ``"{line}_saturated"`` is `True` where a sample searched over
+        found are NaN and masked. ``"{line}_saturated"`` is `True` where a pixel searched over
         (``velocity_range`` widened by 3 km/s) is saturated (see :ref:`irispy-tutorial-saturated-data`);
         such a line has no features either.
 
@@ -61,7 +61,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     * The peaks are refined by the parabola through their highest grid point and its neighbors.
       IDL evaluates its peak spline at decreasing velocities, which ``SPLINE`` does not support:
       it extrapolates the last interval, moving the peaks by about 0.1 km/s, rarely more than 0.7 km/s.
-    * Spectra with missing data (non-finite, fill or masked samples) in the velocity range give no
+    * Spectra with missing data (non-finite, fill or masked pixels) in the velocity range give no
       features; IDL interpolates through the -200 fill values and uses the line centers it finds
       there in its guesses along the slit.
       Beyond the first and last good line centers, the guess is held at their values instead.
@@ -112,7 +112,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
         masked = _boolean_mask(cube)[..., inside]
         missing = ~np.isfinite(window) | np.isin(window, BAD_PIXEL_VALUES_SCALED) | masked
         # Masked, so missing, and no features
-        saturated = np.any(_saturated_samples(cube)[..., inside], axis=-1)
+        saturated = np.any(_saturated_pixels(cube)[..., inside], axis=-1)
         grid = np.linspace(velocity[inside][0], velocity[inside][-1], 300)
         features = np.full((*window.shape[:2], 3, 2), np.nan)  # blue peak, center, red peak
         for step, (data, bad) in enumerate(zip(window, missing, strict=True)):

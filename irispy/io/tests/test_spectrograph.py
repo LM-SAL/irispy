@@ -467,7 +467,7 @@ def test_unscaled_opened_file_needs_memmap():
     assert cube.unit == DN_UNIT["NUV_UNSCALED"]
 
 
-def test_read_spectrograph_masks_clipped_samples(tmp_path, sns_sg_file):
+def test_read_spectrograph_masks_clipped_pixels(tmp_path, sns_sg_file):
     with fits.open(sns_sg_file) as hdul:
         window = hdul[0].header["TDESC1"]
         data = hdul[1].data.astype("float32")
@@ -476,10 +476,10 @@ def test_read_spectrograph_masks_clipped_samples(tmp_path, sns_sg_file):
         hdul.writeto(tmp_path / "clipped.fits")
     raster = read_spectrograph_lvl2(tmp_path / "clipped.fits", uncertainty=True)
     cube = raster[window][0]
-    # The clipped sample keeps its value, masked and marked saturated
+    # The clipped pixel keeps its value, masked and marked saturated
     assert np.flatnonzero(cube.meta["saturated"]).tolist() == [7]
     assert cube.data.flat[7] == SATURATION_LIMIT.value
     assert cube.mask.flat[7]
     assert np.isfinite(cube.uncertainty.array.flat[7])
-    # Windows without clipped samples have no saturated meta
+    # Windows without clipped pixels have no saturated meta
     assert not any("saturated" in sequence[0].meta for name, sequence in raster.items() if name != window)

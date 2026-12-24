@@ -179,7 +179,7 @@ def read_sji_lvl2(filename, *, uncertainty=False, memmap=False):
         IRIS data are the raw integers of the file, in ``DN_IRIS_SJI_UNSCALED``, not the usual
         data numbers (DN); AIA data are stored in DN and keep that unit.
         When ``memmap=True``, missing pixels (the ``-200`` DN fill value and the ``-199`` DN floor
-        that lower samples are clipped to, the raw integers ``-32768`` and ``-32764`` in IRIS files)
+        that lower pixels are clipped to, the raw integers ``-32768`` and ``-32764`` in IRIS files)
         retain their original values and are marked in a lazy Dask mask, computed only for the
         slices that are used.
         With ``memmap=False``, missing pixels are marked in the mask and replaced with ``NaN`` for
@@ -315,7 +315,7 @@ def read_sji_lvl2(filename, *, uncertainty=False, memmap=False):
         meta["frame_wcs_headers"] = _create_headers_wcs(hdulist, t_obs)  # root-relative, not axis-aware
         meta["scaled"] = scaled
         if saturated is not None and saturated.any():
-            meta.add("saturated", saturated, "Samples at the level 2 ceiling, also masked", (0, 1, 2))
+            meta.add("saturated", saturated, "Pixels at the level 2 ceiling, also masked", (0, 1, 2))
         auxiliary, columns = hdulist[1].data, hdulist[1].header
         wcs = _create_sji_gwcs(
             auxiliary[:, columns["PC1_1IX"] : columns["PC2_2IX"] + 1].reshape(-1, 2, 2),

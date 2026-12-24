@@ -113,7 +113,7 @@ def calculate_rgb(
     -------
     rgb : `numpy.ndarray`
         Shape ``(*spatial_shape, 3)``, values in [0, 1], spatial axes in cube order.
-        NaN for a spectrum with no unmasked, finite sample within ``velocity_range``,
+        NaN for a spectrum with no unmasked, finite pixel within ``velocity_range``,
         which `plot_rgb` leaves blank.
     colorbar : `tuple`
         ``(intensity, wavelength, rgb)`` for the two dimensional colorbar, ready for
@@ -128,7 +128,7 @@ def calculate_rgb(
         raise ValueError(msg)
     axis_wavelength = cube.wavelength_axis
     data = np.ma.filled(np.ma.MaskedArray(cube.data, mask=_boolean_mask(cube), dtype=float), np.nan)
-    data[np.isinf(data)] = np.nan  # blank like a masked sample
+    data[np.isinf(data)] = np.nan  # blank like a masked pixel
     wavelength = u.Quantity(cube.spectral_axis).to(u.AA)
     if wavelength.ndim != 1:
         msg = f"The wavelength coordinate must be one dimensional, got shape {wavelength.shape}"
@@ -152,7 +152,7 @@ def calculate_rgb(
     vmin = 0 if vmin is None else _to_unit(vmin, cube.unit, "vmin").value
     if vmax is None:
         if not np.any(np.isfinite(data)):
-            msg = "Every sample is masked or non-finite, so there is no intensity range to map"
+            msg = "Every pixel is masked or non-finite, so there is no intensity range to map"
             raise ValueError(msg)
         vmax = np.nanpercentile(data, 99.9)
     else:

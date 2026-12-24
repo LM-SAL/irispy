@@ -10,7 +10,7 @@ from astropy.visualization import AsinhStretch, AsymmetricPercentileInterval, Im
 
 from sunpy.visualization.colormaps.color_tables import iris_sji_color_table
 
-from .utils import _boolean_mask, _saturated_samples
+from .utils import _boolean_mask, _saturated_pixels
 
 __all__ = ["generate_wobble_movie"]
 
@@ -68,8 +68,8 @@ def generate_wobble_movie(
     """
     # Trim down to the rows and columns that contain data in all frames
     if trim:
-        # The reader masks saturated samples, which still hold data
-        has_data = ~(_boolean_mask(cube) & ~_saturated_samples(cube)).any(axis=0)
+        # The reader masks saturated pixels, which still hold data
+        has_data = ~(_boolean_mask(cube) & ~_saturated_pixels(cube)).any(axis=0)
         if not has_data.any():
             msg = "No pixel has data in every frame, so there is nothing to trim to; use trim=False."
             raise ValueError(msg)

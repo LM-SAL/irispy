@@ -18,7 +18,7 @@ from irispy.utils._spectral import (
     make_spatial_template,
     standard_deviation,
 )
-from irispy.utils.utils import _boolean_mask, _saturated_samples
+from irispy.utils.utils import _boolean_mask, _saturated_pixels
 
 __all__ = ["average_window", "calculate_moments"]
 
@@ -44,10 +44,10 @@ def calculate_moments(
         Defaults to ``cube.meta.rest_wavelength`` with a :ref:`catalog fallback <irispy-default-rest-wavelength>`.
         Required if no default is available and ``velocity_range`` is given.
     velocity_range : `astropy.units.Quantity` or `None`
-        ``(lower, upper)`` Doppler velocities from ``rest_wavelength`` within which to use the samples,
+        ``(lower, upper)`` Doppler velocities from ``rest_wavelength`` within which to use the pixels,
         such as ``(-100, 100) * u.km / u.s``, or `None` to use the whole window.
     min_intensity : `astropy.units.Quantity`, optional
-        Pixels whose 0th moment is below this get NaN in every map. ``u.DN`` stands for the data's DN.
+        Spectra whose 0th moment is below this get NaN in every map. ``u.DN`` stands for the data's DN.
 
     Returns
     -------
@@ -59,7 +59,7 @@ def calculate_moments(
         * ``"width"`` — 2nd moment, in nm
         * ``"velocity"`` — Doppler velocity of the centroid in km/s, if ``rest_wavelength`` is known
         * ``"velocity_width"`` — width in km/s, if ``rest_wavelength`` is known
-        * ``"saturated"`` — `True` where a sample used is saturated
+        * ``"saturated"`` — `True` where a pixel used is saturated
 
         Each moment map has a `~astropy.nddata.StdDevUncertainty` if ``cube`` has an uncertainty
         (e.g. read with ``uncertainty=True``). With velocity maps, ``meta["moments_rest_wavelength"]``
@@ -69,22 +69,22 @@ def calculate_moments(
     -----
     * For :math:`\int I(\lambda) \, d\lambda`, multiply the 0th moment by the wavelength step:
       ``(moments["intensity"] * abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``.
-    * Negative, non-finite and masked samples are set to zero and add no uncertainty.
-    * Pixels with a saturated sample (see :ref:`irispy-tutorial-saturated-data`) within
+    * Negative, non-finite and masked pixels are set to zero and add no uncertainty.
+    * Spectra with a saturated pixel (see :ref:`irispy-tutorial-saturated-data`) within
       ``velocity_range`` are NaN in every moment map and `True` in ``"saturated"``.
-    * Every map is masked where no sample within ``velocity_range`` is unmasked and not NaN, or
+    * Every map is masked where no pixel within ``velocity_range`` is unmasked and not NaN, or
       saturated.
     * Uncertainties are propagated to first order, treating an `~astropy.nddata.UnknownUncertainty`
-      as a standard deviation. They are NaN where undefined: the intensity error where no sample is
+      as a standard deviation. They are NaN where undefined: the intensity error where no pixel is
       left, the centroid and velocity errors where fewer than two are left, and the width and velocity
       width errors where the width is 0.
     * The uncertainties are statistical only and unreliable below a signal-to-noise ratio of about 5.
       They leave out the wavelength calibration and orbital drift (several km/s, see
-      `#198 <https://github.com/LM-SAL/irispy/pull/198>`__) and the bias from zeroing negative samples,
+      `#198 <https://github.com/LM-SAL/irispy/pull/198>`__) and the bias from zeroing negative pixels,
       which can widen faint lines several times (see ``min_intensity``). Where the background is near
       zero they are conservative, up to about 25% too large.
-    * Samples are taken as independent, but the level 2 resampling correlates neighbors, which
-      changes the intensity uncertainty of a 15-sample line by 2 to 15%.
+    * Pixels are taken as independent, but the level 2 resampling correlates neighbors, which
+      changes the intensity uncertainty of a line 15 pixels wide by 2 to 15%.
 
     References
     ----------
@@ -101,7 +101,7 @@ def calculate_moments(
     wavelengths = cube.axis_world_coords(wavelength_axis)[0].to(u.nm)
     data = np.asarray(cube.data)
     mask = _boolean_mask(cube)
-    clipped = _saturated_samples(cube)
+    clipped = _saturated_pixels(cube)
     sigma = standard_deviation(cube)
     if velocity_range is not None:
         if rest_wavelength is None:
@@ -120,7 +120,7 @@ def calculate_moments(
         wavelengths = wavelengths[crop_indices]
     data = np.array(data, dtype=float, copy=True)
     saturated = np.any(clipped, axis=wavelength_axis)
-    # The template is masked where all of cube is, the maps also where no sample is used or saturated
+    # The template is masked where all of cube is, the maps also where no pixel is used or saturated
     used_mask = ~np.any((~np.isnan(data) & ~mask) | clipped, axis=wavelength_axis)
     dropped = (data < 0) | ~np.isfinite(data) | mask
     data[dropped] = 0
@@ -151,7 +151,7 @@ def calculate_moments(
 
     errors = {}
     if sigma is not None:
-        # First-order propagation of independent sample errors.
+        # First-order propagation of independent pixel errors.
         weight_sigma = np.moveaxis(np.where(dropped, 0, sigma), wavelength_axis, -1)
         weight_variance = weight_sigma**2
         kept = (~dropped).sum(axis=wavelength_axis)
@@ -161,7 +161,7 @@ def calculate_moments(
             errors["centroid"] = np.where(kept > 1, centroid_error, np.nan)
             width_terms = (offset_squared - variance_value[..., np.newaxis]) ** 2 * weight_variance
             width_error = np.sqrt(width_terms.sum(axis=-1)) / intensity_value / (2 * stddev_value)
-            # Count the samples, as roundoff can leave a width of 0 at about 1e-14
+            # Count the pixels, as roundoff can leave a width of 0 at about 1e-14
             errors["width"] = np.where(np.count_nonzero(weights, axis=-1) > 1, width_error, np.nan)
 
     maps = [
@@ -206,7 +206,7 @@ def average_window(cube, wavelength_range: u.AA, *, method="mean"):
     wavelength_range : `astropy.units.Quantity`
         The two wavelengths, in either order, at the ends of the window, which are included.
     method : `str`, optional
-        ``"mean"`` (the default) or ``"sum"`` of the samples in the window.
+        ``"mean"`` (the default) or ``"sum"`` of the pixels in the window.
 
     Returns
     -------
@@ -216,10 +216,10 @@ def average_window(cube, wavelength_range: u.AA, *, method="mean"):
 
     Notes
     -----
-    * Masked and NaN samples are left out, so a sum over a partly masked window is low. Pixels with
-      no sample left are NaN and masked, as are pixels with a saturated sample (see
+    * Masked and NaN pixels are left out, so a sum over a partly masked window is low. Spectra with
+      no pixel left are NaN and masked, as are spectra with a saturated pixel (see
       :ref:`irispy-tutorial-saturated-data`).
-    * Uncertainties are propagated taking the samples as independent, treating an
+    * Uncertainties are propagated taking the pixels as independent, treating an
       `~astropy.nddata.UnknownUncertainty` as a standard deviation, as in `calculate_moments`.
     * For :math:`\int I(\lambda) \, d\lambda`, multiply a sum by the wavelength step:
       ``(average_window(cube, wavelength_range, method="sum") * abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``.
@@ -232,7 +232,7 @@ def average_window(cube, wavelength_range: u.AA, *, method="mean"):
     window = _wavelength_indices(cube.axis_world_coords(wavelength_axis)[0], wavelength_range)
     data = np.take(cube.data, window, axis=wavelength_axis).astype(float)
     dropped = np.isnan(data)
-    saturated = np.any(np.take(_saturated_samples(cube), window, axis=wavelength_axis), axis=wavelength_axis)
+    saturated = np.any(np.take(_saturated_pixels(cube), window, axis=wavelength_axis), axis=wavelength_axis)
     dropped |= np.take(_boolean_mask(cube), window, axis=wavelength_axis)
     sigma = standard_deviation(cube)
     uncertainty = None if sigma is None else StdDevUncertainty(np.take(sigma, window, axis=wavelength_axis))

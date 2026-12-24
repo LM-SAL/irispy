@@ -224,7 +224,7 @@ def remove_dust(
             if not rows.size:
                 continue
             window = np.arange(max(frame_index - temporal_window, 0), min(frame_index + temporal_window + 1, n_frames))
-            # The neighbors' samples at this frame's dust pixels only, one row per neighbor
+            # The neighbors' values at this frame's dust pixels only, one row per neighbor
             neighbors = window[window != frame_index, np.newaxis]
             candidates = clean_data[neighbors, rows, cols]
             invalid = original_mask[neighbors, rows, cols] | dust_mask[neighbors, rows, cols] | ~np.isfinite(candidates)

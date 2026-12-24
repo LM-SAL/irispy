@@ -126,7 +126,7 @@ ax = fig.add_subplot(111, projection=mg_spec_crop.wcs)
 mg_spec_crop.plot(axes=ax, plot_axes=["x", "y"])
 
 ###############################################################################
-# `~irispy.utils.moments.average_window` averages the samples in a wavelength window
+# `~irispy.utils.moments.average_window` averages the pixels in a wavelength window
 # into a map; here 279.4 to 279.9 nm around the Mg II k core.
 
 mg_ii_k_map = average_window(mg_ii, [279.4, 279.9] * u.nm)

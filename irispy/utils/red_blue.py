@@ -25,12 +25,12 @@ from irispy.utils._spectral import (
     make_spatial_template,
     standard_deviation,
 )
-from irispy.utils.utils import _boolean_mask, _saturated_samples
+from irispy.utils.utils import _boolean_mask, _saturated_pixels
 
 __all__ = ["RBAQualityFlag", "calculate_red_blue_asymmetry"]
 
 # Minimum fraction of each wing, by weight, whose interpolated values must be finite.
-# This is a choice of this module, not a value from the literature: a pixel with less is
+# This is a choice of this module, not a value from the literature: a profile with less is
 # flagged INCOMPLETE_WINGS.
 _MIN_WING_COVERAGE = 0.8
 # Spatial pixels whose profiles are interpolated at a time: without return_profiles only one
@@ -42,15 +42,15 @@ _CHUNK_ROWS = 1000
 
 class RBAQualityFlag(_QualityFlag):
     """
-    Quality flags for the per-pixel RBA computation.
+    Quality flags for the red-blue asymmetry of each profile.
     """
 
     OK = (0, "ok")
-    NO_FINITE_DATA = (1, "no finite sample within velocity_range[1] of rest_wavelength")
+    NO_FINITE_DATA = (1, "no finite pixel within velocity_range[1] of rest_wavelength")
     PEAK_AT_EDGE = (
         2,
         (
-            "peak at the first or last sample within velocity_range[1] of rest_wavelength, "
+            "peak at the first or last pixel within velocity_range[1] of rest_wavelength, "
             "with the profile still rising beyond it"
         ),
     )
@@ -101,7 +101,7 @@ def _prepare_data(cube, wavelength_axis):
     Data and errors, negatives masked, spectral axis last.
     """
     data = np.asarray(cube.data, dtype=float)
-    # Negative samples are left out
+    # Negative pixels are left out
     mask = _boolean_mask(cube)
     data = np.where((data < 0) | mask, np.nan, data)
 
@@ -151,8 +151,8 @@ def calculate_red_blue_asymmetry(
     spline_degree : `int`, optional
         Spline degree for `scipy.interpolate.make_interp_spline`.
     min_intensity : `astropy.units.Quantity`, optional
-        Minimum intensity of the peak sample (see Notes) required for a pixel to be processed.
-        Pixels below this threshold are assigned quality flag
+        Minimum intensity of the peak pixel (see Notes) required for a profile to be processed.
+        Profiles below this threshold are assigned quality flag
         `~irispy.utils.red_blue.RBAQualityFlag.LOW_SIGNAL`. ``u.DN`` stands for the data's DN.
     return_profiles : `bool`, optional
         If `True`, include the 3D ``"interpolated_profile"`` cube in the output.
@@ -171,7 +171,7 @@ def calculate_red_blue_asymmetry(
     Raises
     ------
     ValueError
-        If no sample lies within ``velocity_range[1]`` of ``rest_wavelength``, as when the cube
+        If no wavelength lies within ``velocity_range[1]`` of ``rest_wavelength``, as when the cube
         does not cover it.
 
     Notes
@@ -184,27 +184,27 @@ def calculate_red_blue_asymmetry(
     interpolated peak intensity, and the default wing range of 50 to 150 km/s and the requirement
     that 80% of each wing is finite have no source.
 
-    The peak sample of a profile is its brightest sample within ``velocity_range[1]`` of
-    ``rest_wavelength``. A pixel with no finite sample there is flagged
-    `~irispy.utils.red_blue.RBAQualityFlag.NO_FINITE_DATA`. A peak sample that is the first or last
-    there is measured when the next sample beyond it is lower, and flagged
-    `~irispy.utils.red_blue.RBAQualityFlag.PEAK_AT_EDGE` when that sample is as bright or brighter,
+    The peak pixel of a profile is its brightest pixel within ``velocity_range[1]`` of
+    ``rest_wavelength``. A profile with no finite pixel there is flagged
+    `~irispy.utils.red_blue.RBAQualityFlag.NO_FINITE_DATA`. A peak pixel that is the first or last
+    there is measured when the next pixel beyond it is lower, and flagged
+    `~irispy.utils.red_blue.RBAQualityFlag.PEAK_AT_EDGE` when that pixel is as bright or brighter,
     missing or past the end of the window, as the profile may still rise there. The peak is the
-    vertex of the parabola through the peak sample and the samples on either side, or the peak
-    sample when one of those is missing. The spline goes through all the samples of the profile,
+    vertex of the parabola through the peak pixel and the pixels on either side, or the peak
+    pixel when one of those is missing. The spline goes through all the pixels of the profile,
     and ``I_p`` is the interpolated profile at the peak. ``I_R`` and ``I_B`` are its means over
     ``velocity_range`` either side of the peak, each of its velocities weighted by how much of the
     ``dv``-wide band centered on it lies in the range, so that they change little with ``dv`` for
     a range several ``dv`` wide; use a smaller ``dv`` for a narrower range.
 
-    Pixels with a saturated sample (see :ref:`irispy-tutorial-saturated-data`) within
+    Profiles with a saturated pixel (see :ref:`irispy-tutorial-saturated-data`) within
     ``velocity_range[1]`` of ``rest_wavelength``, where the peak is looked for, or within
-    ``velocity_range[1]`` of the peak plus ``dv`` or the cube's sample spacing, whichever is larger,
+    ``velocity_range[1]`` of the peak plus ``dv`` or the cube's wavelength step, whichever is larger,
     are flagged `~irispy.utils.red_blue.RBAQualityFlag.SATURATED`.
     Subtract a background first with `~irispy.utils.spectrograph.subtract_background` if the line
     sits on one.
 
-    To compare several bands using the same peak for each pixel, see
+    To compare several bands using the same peak for each profile, see
     :ref:`irispy-red-blue-velocity-bands`.
     """
     check_scaled(cube)
@@ -254,7 +254,7 @@ def calculate_red_blue_asymmetry(
         np.minimum(interp_velocity + dv / 2, high) - np.maximum(interp_velocity - dv / 2, low), 0, None
     )
     blue_weight = red_weight[::-1]
-    # The samples the peak is looked for in, so that another line, the end of the window or a
+    # The pixels the peak is looked for in, so that another line, the end of the window or a
     # spike brighter than the line is not taken for it
     searched = np.flatnonzero(np.abs(velocity) <= high)
     if not searched.size:
@@ -287,31 +287,31 @@ def calculate_red_blue_asymmetry(
     quality[todo & ~finite[:, in_range].any(axis=-1)] = RBAQualityFlag.NO_FINITE_DATA
     todo &= quality == RBAQualityFlag.OK
     peak_index = first + np.argmax(np.where(finite[:, in_range], profiles[:, in_range], -np.inf), axis=-1)
-    # The peak sample and its neighbors; at an end of the window, the peak sample stands in for the
+    # The peak pixel and its neighbors; at an end of the window, the peak pixel stands in for the
     # missing neighbor
     around = np.clip(peak_index[:, None] + [-1, 0, 1], 0, profiles.shape[1] - 1)
     below, top, above = np.take_along_axis(profiles, around, axis=-1).T
     rising = ((peak_index == first) & ~(below < top)) | ((peak_index == last) & ~(above < top))
     quality[todo & rising] = RBAQualityFlag.PEAK_AT_EDGE
     todo &= quality == RBAQualityFlag.OK
-    # The spline goes through all the finite samples at finite velocities
+    # The spline goes through all the finite pixels at finite velocities
     points = finite & finite_velocity
     quality[todo & (points.sum(axis=-1) < min_points)] = RBAQualityFlag.TOO_FEW_POINTS
     todo &= quality == RBAQualityFlag.OK
-    # Each profile is centered on the vertex of the parabola through its peak sample and the two
-    # neighbors, or on the peak sample when a neighbor is missing. Centered on the peak sample, a
-    # symmetric line between two samples had an asymmetry as large as real ones.
-    # A flagged peak sample at an end of the search range can have three samples in line
+    # Each profile is centered on the vertex of the parabola through its peak pixel and the two
+    # neighbors, or on the peak pixel when a neighbor is missing. Centered on the peak pixel, a
+    # symmetric line between two pixels had an asymmetry as large as real ones.
+    # A flagged peak pixel at an end of the search range can have three pixels in line
     with np.errstate(divide="ignore", invalid="ignore"):
         offset = 0.5 * (below - above) / (below - 2 * top + above)
     center = velocity[peak_index] + np.nan_to_num(offset * (velocity[around[:, 2]] - velocity[around[:, 0]]) / 2)
 
-    # The samples the peak is looked for in, as a masked saturated peak leaves a fainter one to be
-    # found, and those the wings and I_p are interpolated from, with dv or a sample to spare, as the
-    # spline at the end of a wing depends on the next sample, measured from the peak sample where a
+    # The pixels the peak is looked for in, as a masked saturated peak leaves a fainter one to be
+    # found, and those the wings and I_p are interpolated from, with dv or a pixel to spare, as the
+    # spline at the end of a wing depends on the next pixel, measured from the peak pixel where a
     # flag leaves the center meaningless. A saturated line elsewhere in the window, as C II 1334 is
-    # for C II 1336, does not flag the pixel.
-    saturated = np.moveaxis(_saturated_samples(cube), wavelength_axis, -1).reshape(profiles.shape)
+    # for C II 1336, does not flag the profile.
+    saturated = np.moveaxis(_saturated_pixels(cube), wavelength_axis, -1).reshape(profiles.shape)
     rows = np.flatnonzero(saturated.any(axis=-1))
     anchor = np.where(todo, center, velocity[peak_index])
     near = np.abs(velocity - anchor[rows, None]) <= high + max(dv, np.abs(np.diff(velocity)).max(initial=0))
@@ -364,15 +364,15 @@ def calculate_red_blue_asymmetry(
             shifted_velocity = velocity[kept] - center[row]
             order = np.argsort(shifted_velocity)
             x = shifted_velocity[order]
-            samples = profiles[row][kept][order]
+            values = profiles[row][kept][order]
             row_errors = None if profile_errors is None else profile_errors[row][kept][order]
             finite_errors = None if row_errors is None else np.isfinite(row_errors)
             try:
                 if row_errors is not None and finite_errors.all():
                     # Errors on the same grid: one spline through both
-                    interpolated[row], interpolated_errors[row] = interpolate(x, [samples, row_errors])
+                    interpolated[row], interpolated_errors[row] = interpolate(x, [values, row_errors])
                 else:
-                    interpolated[row] = interpolate(x, samples)
+                    interpolated[row] = interpolate(x, values)
                     if row_errors is not None and finite_errors.sum() >= min_points:
                         interpolated_errors[row] = interpolate(x[finite_errors], row_errors[finite_errors])
             except ValueError:
@@ -386,7 +386,7 @@ def calculate_red_blue_asymmetry(
             (finite_interpolated * blue_weight).sum(axis=-1) < _MIN_WING_COVERAGE * blue_weight.sum()
         )
         quality[(quality == RBAQualityFlag.OK) & incomplete] = RBAQualityFlag.INCOMPLETE_WINGS
-        rows = np.flatnonzero(quality == RBAQualityFlag.OK)  # with finite samples in both wings
+        rows = np.flatnonzero(quality == RBAQualityFlag.OK)  # with finite pixels in both wings
         profile = interpolated[rows]
         red_intensity, blue_intensity = (
             np.nansum(profile * weight, axis=-1) / (np.isfinite(profile) * weight).sum(axis=-1)

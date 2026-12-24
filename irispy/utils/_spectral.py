@@ -77,7 +77,8 @@ def in_windows(wavelengths, windows):
     `True` for the ``wavelengths`` within any of the ``(lower, upper)`` ``windows``,
     ends included.
 
-    Windows without samples are ignored. Raise a `ValueError` if none contain samples.
+    Windows that hold no wavelength of the cube are ignored. Raise a `ValueError` if
+    none hold one.
     """
     windows = u.Quantity(windows)
     if not windows.unit.is_equivalent(u.AA):
@@ -102,27 +103,27 @@ def _fit_background(cube, windows, degree):
     The background `~irispy.utils.spectrograph.subtract_background` fits to ``cube``, an
     array of its shape.
 
-    Spectra with no more than ``degree`` samples to fit are NaN.
+    Spectra with no more than ``degree`` pixels to fit are NaN.
     """
     wavelength_axis = cube.wavelength_axis
     wavelengths = cube.axis_world_coords(wavelength_axis)[0]
     index = np.flatnonzero(in_windows(wavelengths, windows))
     # Centered wavelengths keep the fit well conditioned
     vander = np.polynomial.polynomial.polyvander((wavelengths - wavelengths.mean()).to_value(u.AA), degree)
-    samples = np.moveaxis(cube.data, wavelength_axis, -1)[..., index].astype(float)
-    kept = np.isfinite(samples)
+    values = np.moveaxis(cube.data, wavelength_axis, -1)[..., index].astype(float)
+    kept = np.isfinite(values)
     kept &= ~np.moveaxis(_boolean_mask(cube), wavelength_axis, -1)[..., index]
-    # Center each spectrum on its first kept sample. A constant the samples hold exactly is then
+    # Center each spectrum on its first kept pixel. A constant that the pixels hold exactly is then
     # fitted exactly, whatever order the contractions round in, so its residuals stay zero instead
     # of crossing the sign cutoff in calculate_moments by a few ulps.
-    anchor = np.take_along_axis(samples, np.argmax(kept, axis=-1)[..., np.newaxis], axis=-1)
+    anchor = np.take_along_axis(values, np.argmax(kept, axis=-1)[..., np.newaxis], axis=-1)
     anchor = np.where(kept.any(axis=-1)[..., np.newaxis], anchor, 0.0)
-    samples = np.where(kept, samples - anchor, 0)
-    # The normal equations of each spectrum, with its own samples
+    values = np.where(kept, values - anchor, 0)
+    # The normal equations of each spectrum, with its own pixels
     normal = np.einsum("...k,ki,kj->...ij", kept, vander[index], vander[index], optimize=True)
     enough = kept.sum(axis=-1) > degree
     normal[~enough] = np.eye(degree + 1)
-    rhs = np.einsum("...k,ki->...i", samples, vander[index], optimize=True)
+    rhs = np.einsum("...k,ki->...i", values, vander[index], optimize=True)
     coefficients = np.linalg.solve(normal, rhs[..., np.newaxis])[..., 0]
     # The background is the size of the cube: hold it in the data's floating-point type, evaluated in float64 a
     # block of spectra at a time, as float32 sums of large polynomial terms lose the background at degree 3 and up
@@ -160,7 +161,7 @@ def default_rest_wavelength(cube):
 
 def standard_deviation(cube, *, dtype=float):
     """
-    The standard deviation of each sample of ``cube``, in its unit, or `None`.
+    The standard deviation of each pixel of ``cube``, in its unit, or `None`.
 
     An `~astropy.nddata.UnknownUncertainty` is taken to be a standard deviation.
     """

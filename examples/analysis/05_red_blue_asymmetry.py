@@ -51,7 +51,7 @@ selected_pixel_index = (
 # Each wing extends 25 to 75 km/s from the line peak, covering five full bins
 # on the default 10 km/s grid. irispy weights each interpolated bin by its
 # overlap with the wing, so a bin centered on a boundary would get half weight.
-# SolarSoft's ``gen_rb_profile`` gives equal weight to all samples in the range,
+# SolarSoft's ``gen_rb_profile`` gives equal weight to all pixels in the range,
 # including those on the boundaries.
 
 velocity_range = (25, 75) * u.km / u.s
@@ -78,7 +78,7 @@ print({key: value for key, value in asymmetry.meta.items() if key.startswith("rb
 ###############################################################################
 # Now we will select a pixel with a significant blue excess (negative RBA),
 # and convert its wavelengths to Doppler velocities from the rest wavelength.
-# The red-blue asymmetry leaves out negative and masked samples, so we do too.
+# The red-blue asymmetry leaves out negative and masked pixels, so we do too.
 
 spectrum = si_iv[selected_pixel_index]
 velocities = spectrum.axis_world_coords(0)[0].to(
@@ -126,9 +126,9 @@ fig.colorbar(im, ax=ax, shrink=0.8, label="Red-Blue Asymmetry")
 
 # This plot will be the raw profile for the selected pixel.
 # The wing windows are measured from the peak of the line, not from its rest wavelength.
-# The peak is the vertex of the parabola through the brightest sample within the upper
-# velocity of the rest wavelength and the samples on either side of it; we mark that
-# brightest sample and draw the wings from it.
+# The peak is the vertex of the parabola through the brightest pixel within the upper
+# velocity of the rest wavelength and the pixels on either side of it; we mark that
+# brightest pixel and draw the wings from it.
 ax = axes[1]
 v_low = velocity_range[0].to_value(u.km / u.s)
 v_high = velocity_range[1].to_value(u.km / u.s)
@@ -137,7 +137,7 @@ ax.plot(velocities.value[finite], profile[finite], color="black", marker="o", ma
 searched = finite & (np.abs(velocities.value) <= v_high)
 v_peak = velocities.value[searched][np.argmax(profile[searched])]
 ax.axvline(0, color="gray", linestyle="dashed", label="Rest wavelength")
-ax.axvline(v_peak, color="gray", linestyle="dotted", label="Brightest sample")
+ax.axvline(v_peak, color="gray", linestyle="dotted", label="Brightest pixel")
 ax.axvspan(v_peak - v_high, v_peak - v_low, color="C0", alpha=0.1, label="Blue wing")
 ax.axvspan(v_peak + v_low, v_peak + v_high, color="C3", alpha=0.1, label="Red wing")
 ax.legend()
@@ -191,7 +191,7 @@ rb_v = np.column_stack([(wing(v) - wing(-v)) / peak for v in centers])
 
 ###############################################################################
 # Each row of ``rb_v`` represents a pixel with OK quality and each column a band.
-# A missing sample in either wing gives NaN for that band.
+# A missing pixel in either wing gives NaN for that band.
 #
 # We can check the last band with a separate call because both searches extend
 # to 160 km/s and find the same peak. All selected profiles cover this band.

@@ -20,7 +20,7 @@ For example, for the C II 1334.53 and 1335.71 Å lines the windows could be 150 
 
 The plot compares one spectrum from the first raster step before and after a straight-line background is subtracted.
 The shaded regions on either side of the C II lines are the background fit windows.
-Only unmasked, finite samples in these windows determine the straight-line background.
+Only unmasked, finite pixels in these windows determine the straight-line background.
 The fitted background is then evaluated and subtracted at every wavelength, including the C II lines.
 
 .. plot::
@@ -129,31 +129,31 @@ How to interpret the saturation mask
 ====================================
 
 Strong signals can saturate the CCD or the analog-to-digital converter, especially when data are summed.
-A saturated sample and a bright unsaturated sample can both be stored at the Level 2 clipping ceiling of 16182 DN (`irispy.utils.constants.SATURATION_LIMIT`).
+A saturated pixel and a bright unsaturated pixel can both be stored at the Level 2 clipping ceiling of 16182 DN (`irispy.utils.constants.SATURATION_LIMIT`).
 The stored value alone cannot tell them apart.
 
-With ``memmap=False``, the IRIS slit-jaw and raster readers mask samples at or above this ceiling and keep their values.
+With ``memmap=False``, the IRIS slit-jaw and raster readers mask pixels at or above this ceiling and keep their values.
 The mosaic reader does the same.
-If any samples meet this limit, ``cube.meta["saturated"]`` marks them so you can distinguish them from missing data.
+If any pixels meet this limit, ``cube.meta["saturated"]`` marks them so you can distinguish them from missing data.
 The mark survives slicing, `~irispy.utils.spectrograph.subtract_background`, exposure time correction and calibration, but not rebinning.
-`~irispy.utils.moments.calculate_moments`, `~irispy.utils.mg_features.calculate_mg_features` and `~irispy.utils.red_blue.calculate_red_blue_asymmetry` flag the pixels where a sample they use is both masked and marked, and give them no values.
-`~irispy.utils.moments.average_window` masks such pixels, the burst finders use the samples at their value, as IDL does, and the other utilities leave them out like any masked sample.
-To use the values, unmask the samples; for a stricter limit, mask and mark more samples yourself.
-To fit such spectra, give the samples no weight, as :ref:`irispy-tutorial-fitting` does with ``~cube.mask``.
+`~irispy.utils.moments.calculate_moments`, `~irispy.utils.mg_features.calculate_mg_features` and `~irispy.utils.red_blue.calculate_red_blue_asymmetry` flag the spectra where a pixel they use is both masked and marked, and give them no values.
+`~irispy.utils.moments.average_window` masks such spectra, the burst finders use the pixels at their value, as IDL does, and the other utilities leave them out like any masked pixel.
+To use the values, unmask the pixels; for a stricter limit, mask and mark more pixels yourself.
+To fit such spectra, give the pixels no weight, as :ref:`irispy-tutorial-fitting` does with ``~cube.mask``.
 
 .. dropdown:: Why does irispy use 16182 DN when ``iris_prep`` uses 16000 DN?
 
-    * **Level 1.** `JSOC <https://github.com/JSOC-SDP/proj/blob/0cf0b90d354705ed866fdba040772b0d712de785/lev0/apps/do_flat_iris.c#L195-L233>`__ counts samples above 15000 DN in ``NSATPIX``.
-      Before dark subtraction and flat-field correction, `iris_prep <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/lmsal/calibration/iris_prep.pro>`__ sets samples at or above ``sat_thresh`` (16000 DN by default) to positive infinity.
+    * **Level 1.** `JSOC <https://github.com/JSOC-SDP/proj/blob/0cf0b90d354705ed866fdba040772b0d712de785/lev0/apps/do_flat_iris.c#L195-L233>`__ counts pixels above 15000 DN in ``NSATPIX``.
+      Before dark subtraction and flat-field correction, `iris_prep <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/lmsal/calibration/iris_prep.pro>`__ sets pixels at or above ``sat_thresh`` (16000 DN by default) to positive infinity.
       The IRIS instrument log records the 16000 DN threshold in October 2013 without explaining how the team chose it.
     * **Level 2.** The `FITS writers <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/uio/level1to2/>`__ clip finite values at 16182 DN and reserve 16183 DN for infinities.
       Only infinities reaching the writers count towards ``NSATPIX`` and the per-window ``TSATPXn``.
 
-    Interpolation can turn a flagged sample back into a finite value, even below 16000 DN.
-    This explains how a file can have ``NSATPIX=0`` and still contain clipped samples.
+    Interpolation can turn a flagged pixel back into a finite value, even below 16000 DN.
+    This explains how a file can have ``NSATPIX=0`` and still contain clipped pixels.
     Applying the Level 1 threshold to Level 2 data cannot recover the original flags.
 
-    SolarSoft's ``read_iris_l2`` keeps samples at 16182 DN.
+    SolarSoft's ``read_iris_l2`` keeps pixels at 16182 DN.
     By default, `iris_getwindata <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/nrl/iris_getwindata.pro>`__ treats 16183 DN as missing and keeps 16182 DN.
     See `#383 <https://github.com/LM-SAL/irispy/pull/383>`__ for the processing history and comparisons with IDL.
 

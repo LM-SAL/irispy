@@ -210,7 +210,7 @@ def _wavelength_indices(wavelengths, wavelength_range, *, allow_empty=False):
 
     The bounds are widened by 1e-6 Å, so that a wavelength typed from the grid is kept
     despite the rounding of the WCS unit conversion. With ``allow_empty=True``, a range
-    without samples returns an empty array.
+    that holds no wavelength returns an empty array.
     """
     wavelength_range = u.Quantity(wavelength_range)
     if wavelength_range.shape != (2,):
@@ -256,7 +256,7 @@ class MosaicCube(SpectrogramCube):
         Return a `sunpy.map.Map` at one wavelength or averaged over a range.
 
         As in `~irispy.utils.moments.average_window`, masked values are left out of the mean
-        and positions with a saturated sample (see :ref:`irispy-tutorial-saturated-data`) are NaN.
+        and positions with a saturated pixel (see :ref:`irispy-tutorial-saturated-data`) are NaN.
         The color map is that of the nearest
         slit-jaw passband.
 

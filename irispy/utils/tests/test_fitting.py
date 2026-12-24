@@ -180,7 +180,7 @@ def test_starts_from_model_follows_each_spectrum(profile, background):
     else:
         np.testing.assert_allclose(starts.slope_0.value, 0.5)
         np.testing.assert_allclose(starts.intercept_0.value + starts.slope_0.value * WAVELENGTH.mean().value, level)
-    # Each line starts at its brightest sample, the nearest to its center, its height above the started background
+    # Each line starts at its brightest pixel, the nearest to its center, its height above the started background
     # there, with the model's width.
     center, width = truth.param_names[-2:]
     spacing = np.diff(WAVELENGTH.value)[0]
@@ -211,7 +211,7 @@ def test_starts_from_model_follows_each_spectrum_on_a_polynomial(model):
     terms = u.Quantity(model[0](WAVELENGTH.value * angstrom) - model[0](WAVELENGTH.mean().value * angstrom)).value
     level = np.percentile(cube.data - terms, 10, axis=-1)
     np.testing.assert_allclose(u.Quantity(starts[0](WAVELENGTH.mean().value * angstrom)).value, level)
-    # The line starts at its height above the started background at the sample it starts at.
+    # The line starts at its height above the started background at the pixel it starts at.
     peak = np.searchsorted(WAVELENGTH.value, starts.mean_1.value)
     at_peak = np.take_along_axis(cube.data, peak[..., np.newaxis], axis=-1)[..., 0]
     background_at_peak = u.Quantity(starts[0](starts.mean_1.value * angstrom)).value
@@ -233,7 +233,7 @@ def test_starts_from_model_finds_lines_on_a_steep_background(background):
     starts = starts_from_model(background + models.Gaussian1D(150, 1402.75, 0.06), cube)
     # The started background passes through the true one in the middle of the window.
     np.testing.assert_allclose(starts[0](WAVELENGTH.mean().value), truth.amplitude_0.value)
-    # Each line starts at its sample nearest its center, at its true height there.
+    # Each line starts at its pixel nearest its center, at its true height there.
     assert np.all(np.abs(starts.mean_1.value - truth.mean_1.value) < np.diff(WAVELENGTH.value)[0] / 2)
     np.testing.assert_allclose(starts.amplitude_1.value, truth[1](starts.mean_1.value * u.AA).to_value(u.DN))
 
@@ -258,7 +258,7 @@ def test_starts_from_model_keeps_lines_without_a_peak():
     cube = make_test_spectrogram_cube(np.tile(model(WAVELENGTH.value), (2, 3, 1)), WAVELENGTH)
     starts = starts_from_model(model, cube)
     assert np.all(starts.amplitude_1.value < 0)
-    # No sample near the shallow line lies below the background, so it keeps its start rather than turning into
+    # No pixel near the shallow line lies below the background, so it keeps its start rather than turning into
     # emission.
     np.testing.assert_array_equal(starts.amplitude_2.value, -10)
     np.testing.assert_array_equal(starts.mean_2.value, 1403.2)
@@ -327,7 +327,7 @@ def test_starts_from_model_keeps_constraints():
     assert np.any(starts.mean_1.value == 1402.76)
 
 
-def test_starts_from_model_leaves_out_missing_samples():
+def test_starts_from_model_leaves_out_missing_pixels():
     _, cube = _line_cube(np.random.default_rng(8))
     # Without units, the model is in Å and the unit of the cube.
     model = models.Const1D(5) + models.Gaussian1D(150, 1402.77, 0.06)
@@ -343,12 +343,12 @@ def test_starts_from_model_leaves_out_missing_samples():
     # A fully masked spectrum keeps the line of the model on a NaN background, which parallel_fit_dask leaves out.
     assert np.isnan(starts.amplitude_0.value[0, 0])
     assert (starts.mean_1.value[0, 0], starts.amplitude_1.value[0, 0]) == (1402.77, 150)
-    # A masked peak moves the start to the brightest sample left, beside it, and so does a non-finite one.
+    # A masked peak moves the start to the brightest pixel left, beside it, and so does a non-finite one.
     for index in ((0, 1), (0, 3)):
         shift = np.abs(starts.mean_1.value[index] - expected.mean_1.value[index])
         np.testing.assert_allclose(shift, np.diff(WAVELENGTH.value)[0])
         np.testing.assert_allclose(starts.amplitude_0.value[index], expected.amplitude_0.value[index], rtol=0.1)
-    # No samples left within two widths of the line.
+    # No pixels left within two widths of the line.
     assert (starts.mean_1.value[0, 2], starts.amplitude_1.value[0, 2]) == (1402.77, 150)
     for name in model.param_names:
         np.testing.assert_array_equal(getattr(starts, name).value[1:], getattr(expected, name).value[1:])
@@ -407,7 +407,7 @@ def test_starts_from_model_shares_the_peak_of_lines_with_one_center(bursts_si_iv
     cube = bursts_si_iv_raster[0]
     broad = models.Gaussian1D(1 * cube.unit, 1402.77 * u.AA, 0.1 * u.AA)
     one_line = starts_from_model(models.Const1D(0 * cube.unit) + broad, cube)
-    # A core 0.4 samples from the broad component, or the broad one 3 samples off with its center tied to the core's,
+    # A core 0.4 pixels from the broad component, or the broad one 3 pixels off with its center tied to the core's,
     # as after a fit with both free.
     core = models.Gaussian1D(3 * cube.unit, (1402.77 if tied else 1402.775) * u.AA, 0.03 * u.AA)
     if tied:
@@ -436,10 +436,10 @@ def test_starts_from_model_shares_what_fixed_amplitudes_leave_of_the_peak(bursts
     np.testing.assert_array_equal(starts.amplitude_2.value, 1)
 
 
-def test_starts_from_model_shares_a_peak_only_within_a_sample(bursts_si_iv_raster):
+def test_starts_from_model_shares_a_peak_only_within_a_pixel(bursts_si_iv_raster):
     cube = bursts_si_iv_raster[0]
-    # Lines 0.75 and 1.5 samples from the first: the second shares its peak, and the third, a sample and a half from the
-    # first, searches its own samples.
+    # Lines 0.75 and 1.5 pixels from the first: the second shares its peak, and the third, a pixel and a half from the
+    # first, searches its own pixels.
     model = models.Const1D(0 * cube.unit)
     for offset in (0, 0.75, 1.5):
         model += models.Gaussian1D(1 * cube.unit, (1402.77 + offset * 0.01272) * u.AA, 0.05 * u.AA)
@@ -470,7 +470,7 @@ def test_starts_from_model_on_level_2_data(background):
     if background == "polynomial":
         polynomial = models.Polynomial1D(2, c0=10 * cube.unit, c1=0 * cube.unit / u.AA, c2=0 * cube.unit / u.AA**2)
         start = polynomial + start[1] + start[2]
-    # A model fitted to one spectrum, then to every spectrum with its masked samples left out.
+    # A model fitted to one spectrum, then to every spectrum with its masked pixels left out.
     model = TRFLSQFitter()(start, wavelength, data[1, 0] * cube.unit)
     fitted, fitter = _fit(
         starts_from_model(model, cube),
@@ -715,18 +715,18 @@ def test_maps_from_fit_flags_masked_input():
     quality = maps_from_fit(fitted, cube, fitter=fitter)["quality"].data
     assert quality[0, 1] == FitQualityFlag.MASKED_INPUT
     assert quality[1, 1] == FitQualityFlag.OK
-    # Scalar masks; a cube masked in full has no usable sample.
+    # Scalar masks; a cube masked in full has no usable pixel.
     for mask, expected in ((False, FitQualityFlag.OK), (True, FitQualityFlag.NO_FIT)):
         cube.mask = mask
         assert np.all(maps_from_fit(fitted, cube, fitter=fitter)["quality"].data == expected)
 
 
-def test_maps_from_fit_flags_spectra_without_usable_samples():
+def test_maps_from_fit_flags_spectra_without_usable_pixels():
     raster = read_spectrograph_lvl2(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
     cube = raster["Mg II k 2796"][0][:, 700:740]  # Rows 731 to 739 are masked in full.
     wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
     good = np.isfinite(cube.data) & ~cube.mask
-    # One start for every spectrum and zero weights for the masked samples, with which the fits of the
+    # One start for every spectrum and zero weights for the masked pixels, with which the fits of the
     # spectra masked in full end at their start.
     start = TRFLSQFitter()(_k2_peaks(cube.unit), wavelength, cube.data[1, 0] * cube.unit)
     sigma = np.where(good, cube.uncertainty.array, np.inf)

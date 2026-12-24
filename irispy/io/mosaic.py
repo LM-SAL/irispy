@@ -36,7 +36,7 @@ def read_mosaic(filename, *, wavelength_range: u.AA = None):
     `irispy.spectrograph.MosaicCube`
         The mosaic in DN, with array axes solar X, solar Y and wavelength, as in a Level 2
         raster. Positions no raster covered, and the Level 2 fill values, are masked and NaN.
-        Samples at the level 2 ceiling, `irispy.utils.constants.SATURATION_LIMIT`, keep
+        Pixels at the level 2 ceiling, `irispy.utils.constants.SATURATION_LIMIT`, keep
         their value and are marked in the mask and, if there are any, in ``meta["saturated"]``
         (see :ref:`irispy-tutorial-saturated-data`).
 
@@ -114,5 +114,5 @@ def read_mosaic(filename, *, wavelength_range: u.AA = None):
     meta = MosaicMeta(header, data_shape=data.shape)
     meta.add("time", times, "Time of each mosaic position, masked where no raster covered it", (0, 1))
     if saturated.any():
-        meta.add("saturated", saturated, "Samples at the level 2 ceiling, also masked", (0, 1, 2))
+        meta.add("saturated", saturated, "Pixels at the level 2 ceiling, also masked", (0, 1, 2))
     return MosaicCube(data, wcs, unit=DN_UNIT[meta.detector], meta=meta, mask=mask)

@@ -127,9 +127,9 @@ def make_test_spectrogram_cube(data, wavelengths, *, uncertainty=None, unit=u.DN
 
 def mark_saturated(cube, saturated):
     """
-    Mark the ``saturated`` samples of ``cube`` as the readers mark clipped ones.
+    Mark the ``saturated`` pixels of ``cube`` as the readers mark clipped ones.
 
-    They go in its mask and in ``meta["saturated"]``, which keeps any samples marked
+    They go in its mask and in ``meta["saturated"]``, which keeps any pixels marked
     already. A plain `dict` meta, which slicing leaves as it is, holds the array as it
     is.
     """

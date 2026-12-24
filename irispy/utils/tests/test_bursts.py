@@ -137,12 +137,12 @@ def test_bright_spectral_events_match_si_iv_bursts(si_iv_cube):
     assert events.pformat(max_lines=-1, max_width=-1) == bursts.pformat(max_lines=-1, max_width=-1)
 
 
-def test_bright_spectral_events_average_saturated_samples(si_iv_cube):
+def test_bright_spectral_events_average_saturated_pixels(si_iv_cube):
     saturated = np.zeros(si_iv_cube.data.shape, dtype=bool)
     saturated[5, 100, 20] = True
     si_iv_cube.data[saturated] = SATURATION_LIMIT.value
     unmasked = copy.deepcopy(si_iv_cube)
-    mark_saturated(si_iv_cube, saturated)  # as the readers mark clipped samples: masked, but averaged at their value
+    mark_saturated(si_iv_cube, saturated)  # as the readers mark clipped pixels: masked, but averaged at their value
     _, events = find_bright_spectral_events(si_iv_cube, 40 * u.DN / u.s, median_factor=None)
     _, expected = find_bright_spectral_events(unmasked, 40 * u.DN / u.s, median_factor=None)
     assert list(events[events["step"] == 5]["y"]) == [100]

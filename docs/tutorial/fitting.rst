@@ -109,17 +109,17 @@ Other components use the cube's :ref:`default rest wavelength <irispy-default-re
 If the median fitted center is closer to another documented line outside the same blend, `~irispy.utils.fitting.maps_from_fit` raises a `ValueError`.
 Name the component after its line or pass its rest wavelength.
 ``rest_wavelength`` sets the rest wavelength of every component, or, as a dict, of the components it names, such as ``rest_wavelength={"broad": si_iv}`` for a component named ``"broad"``.
-``"quality"`` holds a `~irispy.utils.fitting.FitQualityFlag` for each spectrum: whether it has no fit (its fit failed or it has no usable sample), its fit did not converge or stopped at a bound, or it has masked samples.
+``"quality"`` holds a `~irispy.utils.fitting.FitQualityFlag` for each spectrum: whether it has no fit (its fit failed or it has no usable pixel), its fit did not converge or stopped at a bound, or it has masked pixels.
 ``"residual"`` is the cube minus the fitted model, to check the fits.
 It retains the cube's uncertainty and coordinates.
 
 Judging the fits
 ----------------
 
-`~irispy.utils.fitting.FitQualityFlag.OK` only says that the fitter converged, not at a bound, on a spectrum without masked samples.
+`~irispy.utils.fitting.FitQualityFlag.OK` only says that the fitter converged, not at a bound, on a spectrum without masked pixels.
 A fit to noise converges just as well, so it does not say that there is a line.
 Two checks, both from quantities above, tell more.
-The signal-to-noise ratio of the line is the fitted amplitude over its 1σ error, and the reduced chi-square is the sum of the squared residuals over the uncertainties of the unmasked samples, divided by their number minus the number of free parameters, those neither fixed nor tied:
+The signal-to-noise ratio of the line is the fitted amplitude over its 1σ error, and the reduced chi-square is the sum of the squared residuals over the uncertainties of the unmasked pixels, divided by their number minus the number of free parameters, those neither fixed nor tied:
 
 .. code-block:: python
 
@@ -134,7 +134,7 @@ The signal-to-noise ratio of the line is the fitted amplitude over its 1σ error
     ('80%', True)
 
 Here the fitter converged for about 80% of the 960 spectra, but the median signal-to-noise ratio of those fits is below 1: most of them are fits to noise.
-A fit that moved its Gaussian out of the window, or made it much narrower than the sample spacing, does not constrain the line: the fitter gives its parameters zero uncertainties, and so an infinite ratio.
+A fit that moved its Gaussian out of the window, or made it much narrower than a pixel, does not constrain the line: the fitter gives its parameters zero uncertainties, and so an infinite ratio.
 Leave those out, for example with ``np.isfinite(snr)``.
 There is no universal threshold: choose one for your science case, and keep the finite ratios above it.
 A reduced chi-square near 1 means that the model describes the spectrum within its uncertainties, which a fit to pure noise does as well, so it is a check of the model and of the uncertainties and not of the presence of the line.
@@ -147,7 +147,7 @@ Fitting the mean spectrum of a region
 A line too faint to fit in each spectrum, like Si IV in most of the spectra above, can be fitted in the mean spectrum of a region, as ``iris_sum_spec`` and ``dgf_1lp`` do in IDL, and that fit can start the fits of every spectrum.
 Here the region is the whole raster.
 Cosmic rays are not removed from Level 2 data and a mean takes them in, so we remove them first with `~irispy.utils.cosmic_rays.remove_cosmic_rays`, which needs the ``cosmic-rays`` extra (see :ref:`irispy-install-extras`).
-The mean leaves out masked and missing samples, and its uncertainty at each wavelength is :math:`\sqrt{\sum \sigma^2} / n` for the :math:`n` samples averaged:
+The mean leaves out masked and missing pixels, and its uncertainty at each wavelength is :math:`\sqrt{\sum \sigma^2} / n` for the :math:`n` pixels averaged:
 
 .. code-block:: python
 
@@ -232,9 +232,9 @@ Things to know
   The starting models are in Å, and astropy converts a model's parameters to the unit of the wavelengths it is given but not their bounds, so with wavelengths in meters, the unit of the cube's WCS, every fit of a model with bounds, such as that of Mg II k, fails and comes back NaN, and `~irispy.utils.fitting.maps_from_fit` raises a `ValueError`.
   `~astropy.modeling.fitting.TRFLSQFitter` also does not rescale the parameters, so without bounds it can stop before the line centers and widths converge.
   That is why the wavelengths are passed as ``world`` rather than the cube itself.
-* **Masked and missing samples**
-  The fitters do not accept NaN, so replace bad samples with any number and give them zero weight, as above.
-  Fits that raise an error give NaN parameters and a zero covariance, a spectrum whose samples are all masked keeps its start, and spectra left entirely NaN make ``fit_info.get_property_as_array`` fail; `~irispy.utils.fitting.maps_from_fit` flags all three `~irispy.utils.fitting.FitQualityFlag.NO_FIT`.
+* **Masked and missing pixels**
+  The fitters do not accept NaN, so replace bad pixels with any number and give them zero weight, as above.
+  Fits that raise an error give NaN parameters and a zero covariance, a spectrum whose pixels are all masked keeps its start, and spectra left entirely NaN make ``fit_info.get_property_as_array`` fail; `~irispy.utils.fitting.maps_from_fit` flags all three `~irispy.utils.fitting.FitQualityFlag.NO_FIT`.
   ``diagnostics="error"`` with a ``diagnostics_path`` writes each error to a folder.
 * **Uncertainties**
   With weights of 1/σ, the uncertainties of the maps are those of the parameters given the uncertainties of the cube, and only as good as them.

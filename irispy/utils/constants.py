@@ -16,10 +16,10 @@ __all__ = [
     "SPECTRAL_BAND",
 ]
 
-#: The level 2 fill value of samples with no data, in DN; the readers also treat -199 DN, the floor that lower
-#: samples are clipped to, as missing.
+#: The level 2 fill value of pixels with no data, in DN; the readers also treat -199 DN, the floor that lower
+#: pixels are clipped to, as missing.
 BAD_PIXEL_VALUE_SCALED = -200
-# Both Level 2 fill values represent missing samples; -199 is an IRIS SolarSoft convention.
+# Both Level 2 fill values represent missing pixels; -199 is an IRIS SolarSoft convention.
 BAD_PIXEL_VALUES_SCALED = (BAD_PIXEL_VALUE_SCALED, -199)
 #: The raw integer of the -200 DN fill value in IRIS level 2 files, and so in the raw IRIS integers the readers give
 #: with ``memmap=True``.
@@ -44,7 +44,7 @@ DN_UNIT = {
 READOUT_NOISE = {band: (3.1 if band == "FUV" else 1.2) * DN_UNIT[band] for band in DETECTOR_GAIN}
 # irisl12_savesjidata.pro (545-552) and irisl12_savespectraldata.pro (935-945) clip finite values at code 32760.
 # With FITS scaling, 32760 * BSCALE + BZERO = 32760 * 0.25 + 7992 = 16182 DN.
-#: The Level 2 clipping ceiling. Saturated and bright unsaturated samples can share this value.
+#: The Level 2 clipping ceiling. Saturated and bright unsaturated pixels can share this value.
 SATURATION_LIMIT = 16182 * u.DN
 #: The unit of radiometrically calibrated spectra, and of slit-jaw images calibrated without ``line``.
 RADIANCE_UNIT = u.erg / u.cm**2 / u.s / u.steradian / u.Angstrom

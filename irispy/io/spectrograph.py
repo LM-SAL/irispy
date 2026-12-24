@@ -186,11 +186,11 @@ def read_spectrograph_lvl2(
         lot less memory. However, because FITS scaling is not done on-the-fly,
         integer data stay unscaled, in ``DN_IRIS_FUV_UNSCALED`` or ``DN_IRIS_NUV_UNSCALED``,
         not the usual data numbers (DN).
-        The ``-200`` DN fill value and the ``-199`` DN floor that lower samples are clipped to (the
+        The ``-200`` DN fill value and the ``-199`` DN floor that lower pixels are clipped to (the
         raw integers ``-32768`` and ``-32764`` with ``memmap=True``) keep their value and are marked
         in the mask in either mode; with ``memmap=True`` it is a lazy Dask array, computed only for
         the slices that are used.
-        With ``memmap=False``, the samples at the level 2 ceiling,
+        With ``memmap=False``, the pixels at the level 2 ceiling,
         `irispy.utils.constants.SATURATION_LIMIT`, keep their value and are marked in the mask
         and, if there are any, in ``meta["saturated"]`` (see :ref:`irispy-tutorial-saturated-data`).
     revert_v34 : `bool`, optional.
@@ -385,7 +385,7 @@ def read_spectrograph_lvl2(
                     saturated = data >= SATURATION_LIMIT.value
                     data_mask = np.isin(data, BAD_PIXEL_VALUES_SCALED) | saturated
                     if saturated.any():
-                        meta.add("saturated", saturated, "Samples at the level 2 ceiling, also masked", (0, 1, 2))
+                        meta.add("saturated", saturated, "Pixels at the level 2 ceiling, also masked", (0, 1, 2))
                     # memmap data are unscaled integers, so the photon noise would be wrong
                     if uncertainty:
                         out_uncertainty = StdDevUncertainty(calculate_uncertainty(data, readout_noise, dn_unit))

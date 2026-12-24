@@ -121,7 +121,7 @@ def test_radiometric_calibration_with_a_data_gap(raster):
 
 @pytest.mark.parametrize("operation", [np.mean, np.sum])
 def test_radiometric_calibration_after_slit_binning(sns_sg_file, operation):
-    # The first exposure has bins with zero, one and two unmasked samples.
+    # The first exposure has bins with zero, one and two unmasked pixels.
     cube = read_files(sns_sg_file, spectral_windows="C II 1336", uncertainty=True)["C II 1336"][0]
     binned = cube.rebin((1, 2, 1), operation=operation, propagate_uncertainties=True)
     assert_quantity_allclose(binned.solid_angle, 2 * cube.solid_angle)
@@ -255,7 +255,7 @@ def test_radiation_temperature_uncertainty_and_mask():
     radiance = [[[1e-6, 2e-6, 0, -1e-6]]] * RADIANCE_UNIT_PER_HZ
     mask = np.array([[[False, True, False, False]]])
     temperature = radiation_temperature(make_radiance_cube(radiance, uncertainty=1e-8 * radiance.unit, mask=mask))
-    # The input mask is kept and samples without a positive radiance are NaN and masked
+    # The input mask is kept and pixels without a positive radiance are NaN and masked
     assert np.array_equal(temperature.mask, [[[False, True, True, True]]])
     assert np.isfinite(temperature.data[0, 0, :2]).all()
     assert np.isnan(temperature.data[0, 0, 2:]).all()
@@ -281,7 +281,7 @@ def test_radiation_temperature_on_level_2_cube(sns_sg_file):
 @pytest.mark.parametrize("degree", [0, 1, 2])
 def test_subtract_background(degree):
     # A line on a polynomial background, with a masked spike in a window and a spectrum
-    # left with too few samples to fit
+    # left with too few pixels to fit
     wavelengths = np.linspace(1333, 1337, 81) * u.AA
     x = wavelengths.to_value(u.AA) - 1335
     line = 50 * np.exp(-0.5 * ((x - 0.7) / 0.05) ** 2)
@@ -315,7 +315,7 @@ def test_subtract_background_rounds_the_float64_fit_to_float32(sns_sg_file):
     assert result.data.dtype == np.float32
     # Rounded to float32 once in the background and once in the difference
     background = cube.data - expected.data
-    # Only the fitted samples, as np.spacing warns about NaN on Windows
+    # Only the fitted pixels, as np.spacing warns about NaN on Windows
     fitted = np.isfinite(expected.data)
     rounding = np.spacing(np.maximum(np.abs(background), np.abs(expected.data))[fitted].astype(np.float32))
     assert np.all(np.abs(result.data - expected.data)[fitted] <= rounding)

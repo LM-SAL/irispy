@@ -39,12 +39,12 @@ def _boolean_mask(cube):
     return np.broadcast_to(mask, cube.data.shape)
 
 
-def _saturated_samples(cube):
+def _saturated_pixels(cube):
     """
-    `True` for the saturated samples of ``cube``: those its mask and
+    `True` for the saturated pixels of ``cube``: those its mask and
     ``cube.meta["saturated"]`` mark.
 
-    The readers mask the samples at the level 2 ceiling,
+    The readers mask the pixels at the level 2 ceiling,
     ``irispy.utils.constants.SATURATION_LIMIT``, keeping their value, and mark them in
     ``meta["saturated"]``, which follows the cube through slicing, exposure time
     correction, calibration and `~irispy.utils.spectrograph.subtract_background`, but

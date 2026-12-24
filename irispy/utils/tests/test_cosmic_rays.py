@@ -194,7 +194,7 @@ def test_remove_cosmic_rays_rejects_unscaled_data(bursts_sji_1400_file):
 
 
 @pytest.mark.parametrize("method", ["rsliding", "astroscrappy"])
-def test_remove_cosmic_rays_keeps_masked_and_nan_samples(sns_sg_file, sns_sjicube_1330, method):
+def test_remove_cosmic_rays_keeps_masked_and_nan_pixels(sns_sg_file, sns_sjicube_1330, method):
     pytest.importorskip(method)
     spectrogram = read_spectrograph_lvl2(sns_sg_file)["Si IV 1403"][0, 0]  # masked -200 fills
     for cube in (spectrogram, sns_sjicube_1330[0]):  # NaN outside the field of view

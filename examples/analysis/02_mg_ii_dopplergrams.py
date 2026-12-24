@@ -69,7 +69,7 @@ lower_corner = [SpectralCoord(280.19, unit=u.nm), None]
 upper_corner = [SpectralCoord(280.19, unit=u.nm), None]
 mg_crop = mg_ii.crop(lower_corner, upper_corner)
 # Save the on-disk part of the slit (roughly its first 600 pixels) before modifying
-# the data, with the masked samples as NaN. We will compare this below.
+# the data, with the masked pixels as NaN. We will compare this below.
 before = np.where(mg_crop.mask[:, :600], np.nan, mg_crop.data[:, :600])
 vmin, vmax = np.nanpercentile(before, [1, 99])
 
