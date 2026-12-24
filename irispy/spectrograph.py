@@ -17,7 +17,7 @@ from sunraster import SpectrogramCube as SpecCube
 from sunraster import SpectrogramSequence as SpecSeq
 
 from irispy._gwcs import _slit_coverage
-from irispy._wcs import _celestial_frame_from_cube, _root_wcs, _wcs_array_axis_physical_types
+from irispy._wcs import _celestial_frame_from_cube, _raster_epoch, _root_wcs, _wcs_array_axis_physical_types
 from irispy.meta import SGMeta
 from irispy.utils.constants import SLIT_WIDTH
 from irispy.visualization import IRISPlotter, IRISSequencePlotter, _make_map
@@ -35,7 +35,7 @@ class _RasterSlice(SlicedLowLevelWCS):
 
     def __init__(self, cube, item):
         super().__init__(cube.wcs.low_level_wcs, item)
-        self._epoch = _root_wcs(cube).output_frame.frames[-1].reference_frame
+        self._epoch = _raster_epoch(cube)
 
     @cached_property
     def _midpoints(self):
@@ -247,7 +247,7 @@ class SpectrogramCube(SpecCube):
         if start is None and stop is None:
             return np.ones(self.exposure_time.shape, dtype=bool)
         lower, upper = sorted((start, stop))
-        epoch = _root_wcs(self).output_frame.frames[-1].reference_frame
+        epoch = _raster_epoch(self)
         middle, half = self.time, self.exposure_time / 2
         # Match the TimeDelta.sec conversion used by gWCS, including at shutter edges.
         opened = (middle - half - epoch).sec

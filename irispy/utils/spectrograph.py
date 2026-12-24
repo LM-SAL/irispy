@@ -9,7 +9,7 @@ from astropy import constants
 from astropy.nddata import StdDevUncertainty
 from astropy.time import Time
 
-from irispy._wcs import _celestial_frame_from_cube, _root_wcs
+from irispy._wcs import _celestial_frame_from_cube, _raster_epoch
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
 from irispy.utils._spectral import _fit_background, check_scaled, make_map_cube, standard_deviation
@@ -57,8 +57,7 @@ def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     corners = [point.transform_to(frame) for point in (bottom_left, top_right)]
     interval = (None, None)
     if time_range is not None:
-        epoch = _root_wcs(cube).output_frame.frames[-1].reference_frame
-        interval = (Time(time_range) - epoch).sec
+        interval = (Time(time_range) - _raster_epoch(cube)).sec
     selected = cube._exposure_overlap(*interval, sky=True)
     covered = cube._slit_coverage(*[(p.Tx.arcsec, p.Ty.arcsec) for p in corners], selected)
     inside = np.zeros((*selected.shape, covered.shape[1]), dtype=bool)

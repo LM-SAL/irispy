@@ -27,6 +27,13 @@ def _root_wcs(cube):
     return wcs
 
 
+def _raster_epoch(cube):
+    """
+    The time from which the gWCS of a raster counts its seconds.
+    """
+    return _root_wcs(cube).output_frame.frames[-1].reference_frame
+
+
 def _root_and_item(cube):
     """
     The WCS of ``cube`` before its slicing, and the slice, in array order, that leads
