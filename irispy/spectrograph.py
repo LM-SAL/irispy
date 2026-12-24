@@ -186,20 +186,18 @@ class SpectrogramCube(SpecCube):
             self._handle_wcs_slicing_error(err, item)
 
     def _is_raster_box(self, points, wcs, ncoords):
-        return (
-            self._raster_binning
-            and (wcs is None or wcs is self.wcs)
-            and self.wcs.world_n_dim >= 2
-            and len(points) in (1, 2)
-            and all(isinstance(p, (tuple, list)) and len(p) == ncoords for p in points)
-            and (
-                all(p[-1] is not None for p in points)
-                or (
-                    "time" in self.wcs.world_axis_physical_types
-                    and all(p[-1] is None and p[-2] is not None for p in points)
-                )
-            )
-        )
+        """
+        Whether ``points`` are one or two corners that `_raster_crop` takes: of a raster
+        with its own WCS, giving the last world coordinate, or the sky without the time.
+        """
+        if not self._raster_binning or (wcs is not None and wcs is not self.wcs) or self.wcs.world_n_dim < 2:
+            return False
+        if len(points) not in (1, 2) or not all(isinstance(p, (tuple, list)) and len(p) == ncoords for p in points):
+            return False
+        if all(p[-1] is not None for p in points):
+            return True
+        timed = "time" in self.wcs.world_axis_physical_types
+        return timed and all(p[-1] is None and p[-2] is not None for p in points)
 
     @override
     def _get_crop_item(self, *points, wcs=None, keepdims=False):
