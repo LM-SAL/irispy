@@ -63,7 +63,7 @@ check = (wavelengths >= 1403.35) & (wavelengths <= 1403.85)
 
 
 def valid(cube):
-    # The data of a cube as a masked array, with its NaN masked too
+    # The data of a cube as a masked array, with its NaNs masked too
     return np.ma.masked_invalid(np.ma.array(cube.data, mask=cube.mask))
 
 
@@ -98,7 +98,7 @@ each = [subtract_background(raster, windows) for raster in rasters]
 
 ###############################################################################
 # The stretch we kept out of the fit holds no line, so its sum should be zero in every spectrum.
-# Particle hits give a few spectra a very large sum, so we measure the scatter of the sums with
+# Particle hits give a few spectra a large sum, so we measure the scatter of the sums with
 # `~astropy.stats.mad_std`, which a few large values do not change.
 
 
@@ -108,7 +108,6 @@ def check_sums(cubes):
 
 
 ###############################################################################
-# Finally, we plot the result.
 # The first panel is zoomed in on the faint levels, with the windows in gray and the check stretch in green.
 
 median_corrected = np.ma.median(np.ma.concatenate([valid(raster) for raster in corrected]), axis=0)
