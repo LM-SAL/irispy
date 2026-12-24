@@ -157,7 +157,7 @@ def line_model(lines):
 def _moffat_fwhm(alpha):
     # The full width at half maximum of a Moffat profile, in units of its gamma.
     # expm1, as 2 ** (1 / alpha) - 1 rounds to zero at the large alpha of a profile near a Gaussian.
-    # Infinite at the alpha near zero a fit bounded at zero can end at, where the profile is all wing.
+    # Infinite for an alpha near zero, which a fit bounded at zero can return: the profile is then all wing.
     with np.errstate(over="ignore"):
         return 2 * np.sqrt(np.expm1(np.log(2) / alpha))
 
@@ -191,9 +191,10 @@ def starts_from_model(model, cube):
     middle of the wavelengths, so that a steep slope does not lower it. A Gaussian, Lorentzian
     or Moffat line starts at the spectrum's peak above that background, at each wavelength, within
     two widths of the center of ``model``, its center at the peak's wavelength and its amplitude
-    at the peak's height, below the background for a line with a negative amplitude. The width is
-    the standard deviation of a Gaussian and the full width at half maximum of the others, and
-    the line keeps that of ``model``. In a blend, such as the Mg II k2v and k2r peaks, each line
+    at the peak's height, below the background for a line with a negative amplitude. Here the
+    width is the standard deviation of a Gaussian and the full width at half maximum of a
+    Lorentzian or Moffat, and the line keeps the width, and for a Moffat the ``alpha``, of
+    ``model``. In a blend, such as the Mg II k2v and k2r peaks, each line
     searches only the samples nearer its own center in ``model`` than any other line's, so the lines start at
     their own peaks. Lines on the same side of the background whose centers in ``model``, a tied
     one where its tie puts it, lie within a sample of each other, such as a narrow core and a
@@ -205,8 +206,9 @@ def starts_from_model(model, cube):
     others are clipped to their bounds. Masked and non-finite samples are left out of the starts.
     A line with no samples left within two widths, or none above the background (below it for a
     negative amplitude), keeps the center and amplitude of ``model``, and a spectrum with no
-    samples at all gets a NaN background. A line centered outside the wavelengths of ``cube``,
-    or a Moffat line with an ``alpha`` of zero or less, raises a `ValueError`.
+    samples at all gets a NaN background. A line centered outside the wavelengths of ``cube``
+    raises a `ValueError`, and so does a Moffat line with a ``gamma`` of zero or an ``alpha`` of
+    zero or less.
     """
     check_scaled(cube)
     if any(np.ndim(getattr(model, name).value) for name in model.param_names):
@@ -245,11 +247,12 @@ def starts_from_model(model, cube):
         )
         raise ValueError(msg)
     for leaf, leaf_names in zip(leaves, names, strict=True):
-        # A fit can end at such an alpha, which has no width to search within.
-        if isinstance(leaf, models.Moffat1D) and not fitted[leaf_names[3]] > 0:
+        # A fit can return such a gamma or alpha, which leave no width to search within.
+        if isinstance(leaf, models.Moffat1D) and not (fitted[leaf_names[2]] != 0 and fitted[leaf_names[3]] > 0):
             msg = (
-                f"model has a Moffat line with an alpha of {fitted[leaf_names[3]]:g}, which is not a peak; "
-                "pass one with a positive alpha."
+                f"model has a Moffat line with a gamma of {fitted[leaf_names[2]]:g} and an alpha of "
+                f"{fitted[leaf_names[3]]:g}, which is not a peak; pass one with a gamma other than zero and "
+                "a positive alpha."
             )
             raise ValueError(msg)
     shape = np.zeros_like(wavelength)  # The started background less its value at the middle of the wavelengths.
@@ -382,7 +385,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     fitted_model : `~astropy.modeling.Model`
         The model returned by `astropy.modeling.fitting.parallel_fit_dask`, with parameters shaped
         like the spatial axes of ``cube``. Its parameters must have units, as they do after a fit
-        with ``data_unit``, except the ``alpha`` of a Moffat component, which is a number.
+        with ``data_unit``, except the ``alpha`` of a Moffat component, which has no unit.
     cube : `~irispy.spectrograph.SpectrogramCube`
         The cube that was fitted.
     fitter : `~astropy.modeling.fitting.Fitter`
@@ -433,14 +436,14 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
 
     The derived maps propagate the covariance to first order; their uncertainties are NaN for
     those that use a fixed or tied parameter: ``"velocity_i"`` uses the center, ``"fwhm_i"`` and
-    ``"fwhm_velocity_i"`` the width, and ``"integrated_intensity_i"`` the amplitude and the width,
-    which for a Moffat is its ``gamma`` and ``alpha``.
+    ``"fwhm_velocity_i"`` the width, and ``"integrated_intensity_i"`` the amplitude and the width.
+    The width of a Moffat uses both its ``gamma`` and its ``alpha``.
     The full width at half maximum is :math:`2\sqrt{2\ln 2}\,|\sigma|` for a Gaussian, the
     absolute value of the ``fwhm`` parameter of a Lorentzian and
     :math:`2|\gamma|\sqrt{2^{1/\alpha} - 1}` for a Moffat. The integral is
     :math:`\sqrt{2\pi}\,A|\sigma|` for a Gaussian, :math:`\pi A\,|\mathrm{FWHM}|/2` for a Lorentzian
-    and :math:`\sqrt{\pi}\,A|\gamma|\,\Gamma(\alpha - 1/2)/\Gamma(\alpha)` for a Moffat, whose width and
-    integral are NaN where :math:`\alpha \le 1/2`, as the integral is not finite there.
+    and :math:`\sqrt{\pi}\,A|\gamma|\,\Gamma(\alpha - 1/2)/\Gamma(\alpha)` for a Moffat. The integral of
+    a Moffat is not finite for :math:`\alpha \le 1/2`, so its width and integral are NaN there.
 
     A spectrum is `FitQualityFlag.NO_FIT`, and NaN in the parameter and derived maps, where its
     fit failed or where it has no usable sample, one that is finite and not masked.

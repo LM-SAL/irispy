@@ -264,7 +264,13 @@ Things to know
   Several components per line depend on what is observed:
   a narrow and a broad Gaussian with one centroid in active-region loops :cite:p:`dudik2017`, a static and a redshifted component in flare ribbons :cite:p:`yu2020`, and components tens of km/s from the line center in UV bursts :cite:p:`peter2014,young2018`.
   Build such a model with astropy, as for the mean spectrum above, and start it with `~irispy.utils.fitting.starts_from_model`.
-* **Wings above a Gaussian's**
-  A `~astropy.modeling.functional_models.Moffat1D` in place of a Gaussian fits them: `~irispy.utils.fitting.starts_from_model` starts it and `~irispy.utils.fitting.maps_from_fit` maps it in the same way, with its width and integral from ``gamma`` and ``alpha``.
-  It is the κ profile that :cite:t:`dudik2017` fit to transition-region lines, :math:`I_0\,[1 + (\lambda - \lambda_0)^2 / (2(\kappa - 3/2)\,w_\kappa^2)]^{-\kappa}`, with :math:`\alpha = \kappa` and :math:`\gamma^2 = 2(\kappa - 3/2)\,w_\kappa^2`, which needs :math:`\alpha > 3/2`.
-  The wings trade off against the background, so ``alpha`` and the integral depend on it: fit a window that covers the wings, and fix the background if it is known.
+* **Lines with broad wings**
+  Transition-region lines often have wings that a Gaussian does not fit.
+  Use a `~astropy.modeling.functional_models.Moffat1D` in place of the Gaussian.
+  `~irispy.utils.fitting.starts_from_model` and `~irispy.utils.fitting.maps_from_fit` treat it like any other line, and work out its width and integrated intensity from ``gamma`` and ``alpha``.
+
+  A Moffat is the κ profile that :cite:t:`dudik2017` fit to transition-region lines, :math:`I_0\,[1 + (\lambda - \lambda_0)^2 / (2(\kappa - 3/2)\,w_\kappa^2)]^{-\kappa}`, with :math:`\alpha = \kappa` and :math:`\gamma^2 = 2(\kappa - 3/2)\,w_\kappa^2`.
+  The κ profile exists only for :math:`\alpha > 3/2`.
+
+  A fit cannot tell faint wings from background, so ``alpha`` and the integrated intensity change with the fitted background.
+  Fit a wavelength range wide enough to include the wings, and fix the background if you know it.

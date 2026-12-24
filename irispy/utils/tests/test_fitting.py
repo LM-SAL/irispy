@@ -250,20 +250,21 @@ def test_starts_from_model_rejects_lines_outside_the_cube():
         starts_from_model(line_model(["Si IV 1403", "O IV 1401"]), cube)
 
 
-def test_starts_from_model_rejects_a_moffat_that_is_not_a_peak():
+# A fit can return a negative alpha when the spectrum is too short for the wings, and a gamma of zero at a bound.
+@pytest.mark.parametrize(("gamma", "alpha"), [(0.08, -0.01), (0, 2.5)])
+def test_starts_from_model_rejects_a_moffat_that_is_not_a_peak(gamma, alpha):
     _, cube = _line_cube(np.random.default_rng(13))
-    # An alpha that a fit of a spectrum too short for its wings can end at.
-    model = models.Const1D(0 * cube.unit) + models.Moffat1D(50 * cube.unit, 1402.77 * u.AA, 0.08 * u.AA, -0.01)
-    with pytest.raises(ValueError, match=r"Moffat line with an alpha of -0\.01, which is not a peak"):
+    model = models.Const1D(0 * cube.unit) + models.Moffat1D(50 * cube.unit, 1402.77 * u.AA, gamma * u.AA, alpha)
+    with pytest.raises(ValueError, match=rf"a gamma of {gamma:g} and an alpha of {alpha:g}, which is not a peak"):
         starts_from_model(model, cube)
 
 
 def test_starts_from_model_searches_every_sample_for_a_moffat_that_is_all_wing():
     truth, cube = _line_cube(np.random.default_rng(13))
-    # An alpha that a fit bounded at zero can end at: the full width at half maximum is beyond any float.
+    # A fit bounded at zero can return such an alpha: the full width at half maximum is too large for a float.
     model = models.Const1D(0 * cube.unit) + models.Moffat1D(50 * cube.unit, 1402.1 * u.AA, 0.08 * u.AA, 1e-10)
     starts = starts_from_model(model, cube)
-    # Far from the center of the model, each line is still found at its sample nearest its center.
+    # Far from the center of the model, each line is still found at the pixel nearest its center.
     assert np.all(np.abs(starts.x_0_1.value - truth.mean_1.value) < np.diff(WAVELENGTH.value)[0] / 2)
 
 
