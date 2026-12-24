@@ -138,16 +138,23 @@ def _local_median_fill(frame, invalid_mask, spatial_box, target_mask):
     Local ``nanmedian`` of ``frame`` at ``target_mask`` pixels, NaN elsewhere.
 
     Matches ``generic_filter`` with ``np.nanmedian`` and ``mode="nearest"`` at the
-    target pixels, without filtering the whole frame.
+    target pixels with a valid pixel in the box, without filtering the whole frame. The
+    others get a box of about twice, then four times the size.
     """
     masked_frame = np.where(invalid_mask | ~np.isfinite(frame), np.nan, frame)
-    padded = np.pad(masked_frame, spatial_box // 2, mode="edge")
-    windows = np.lib.stride_tricks.sliding_window_view(padded, (spatial_box, spatial_box))
     rows, cols = np.nonzero(target_mask)
     spatial_fill = np.full(frame.shape, np.nan)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", category=RuntimeWarning)
-        spatial_fill[rows, cols] = np.nanmedian(windows[rows, cols].reshape(rows.size, spatial_box**2), axis=1)
+    # A speck wider than the box leaves its core without a valid pixel, as in a sit-and-stare, where no frame fills it
+    for box in (spatial_box, 2 * spatial_box - 1, 4 * spatial_box - 3):
+        padded = np.pad(masked_frame, box // 2, mode="edge")
+        windows = np.lib.stride_tricks.sliding_window_view(padded, (box, box))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", category=RuntimeWarning)
+            spatial_fill[rows, cols] = np.nanmedian(windows[rows, cols].reshape(rows.size, box**2), axis=1)
+        left = np.isnan(spatial_fill[rows, cols])
+        rows, cols = rows[left], cols[left]
+        if not rows.size:
+            break
     return spatial_fill
 
 
@@ -190,7 +197,8 @@ def remove_dust(
         None leaves those pixels masked.
     spatial_box : `int`, optional
         Size of the local median filter used by the spatial fallback.
-        Defaults to 5.
+        Defaults to 5. Dust with no valid pixel in that box, as in the core of a speck
+        wider than it, is filled from a box of about twice, then four times that size.
 
     Returns
     -------
