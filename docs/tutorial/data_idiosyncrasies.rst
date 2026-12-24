@@ -66,7 +66,7 @@ What ``iris_prep`` leaves under a line usually has two parts: a pattern along th
 Each can be fitted where it has the least noise.
 The pattern is fitted to the median spectrum of each slit pixel, and the level to the median spectrum of each exposure along the slit.
 
-The recipe below does both for the cube of the plot above.
+The recipe below does both for the window of the plot above, in all five files of the sample observation.
 Change its windows, its degrees and its steps to suit your data.
 
 .. plot::
@@ -77,8 +77,8 @@ Change its windows, its degrees and its steps to suit your data.
 
     from irispy.spectrograph import SpectrogramCube
 
-    # One cube for each file of the observation: the sample has one file, of 16 exposures
-    rasters = [c_ii]
+    # One cube for each file of the observation: the sample has five files, of 16 exposures each
+    rasters = list(read_files(sample_data.RASTER_TAR, spectral_windows="C II 1336")["C II 1336"])
 
 
     def valid(cube):
@@ -105,8 +105,8 @@ Change its windows, its degrees and its steps to suit your data.
     ]
     corrected = [raster - level for raster, level in zip(corrected, levels, strict=True)]
 
-    # For the plot: what subtract_background fits to each exposure of one slit pixel
-    row = c_ii[:, 150]
+    # For the plot: what subtract_background fits to each exposure of one slit pixel in the first file
+    row = rasters[0][:, 150]
     single = (row.data - subtract_background(row, windows).data)[:, shown]
 
     fig, (left, right) = plt.subplots(1, 2, figsize=(9, 4), layout="constrained")
@@ -120,8 +120,8 @@ Change its windows, its degrees and its steps to suit your data.
     right.set(xlabel="Exposure", ylabel=f"Level [{c_ii.unit}]", title="Step 2")
     plt.show()
 
-In the left panel, the lines fitted to single exposures scatter around the one fitted to their median.
-The right panel shows the level that step 2 takes off each exposure.
+In the left panel, the lines fitted to the single exposures of the first file scatter around the one fitted to the median of all 80 exposures.
+The right panel shows the level that step 2 takes off each exposure of the first file.
 
 As with `~irispy.utils.spectrograph.subtract_background`, the fit is subtracted at every wavelength of the cube, so use the result near the windows only.
 A slit pixel with no valid pixels in the windows comes out as NaN.
