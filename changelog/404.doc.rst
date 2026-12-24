@@ -1,0 +1,2 @@
+The docstring of ``irispy.utils.density.density_diagnostic`` now says that the density is interpolated linearly between the points of the curve, which reads it too high on a coarse curve.
+The O IV density example samples its curves at 20 points per decade, and its error bars leave the curves visible.
