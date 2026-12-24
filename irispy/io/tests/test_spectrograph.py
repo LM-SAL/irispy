@@ -87,6 +87,13 @@ def test_indexing_a_raster_shares_the_headers(raster_sg_files, monkeypatch):
     assert cube[:, 3].meta.fits_header[1] is cube.meta.fits_header[1]
 
 
+def test_observer_of_a_raster_after_reading_the_observer_of_the_window(raster_sg_files):
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    assert cube.meta.observer.obstime.shape == (3,)
+    # A cached observer went into the slice with the times of all three rasters
+    assert cube[2].meta.observer.obstime == cube[2].meta.date_reference
+
+
 def test_raster_grid_mismatch(raster_sg_file):
     # Two cutouts of the same observation retain different numbers of slit rows.
     other = get_test_filepath("data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r00067_test.fits")

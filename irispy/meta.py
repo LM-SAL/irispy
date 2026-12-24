@@ -1,7 +1,6 @@
 import textwrap
 import warnings
 from types import MappingProxyType
-from functools import cached_property
 
 import numpy as np
 
@@ -663,7 +662,7 @@ class SGMeta(BaseMeta):
             return twave
         return lines[np.argmin(np.abs(lines - twave))].to(u.nm)
 
-    @cached_property
+    @property
     def observer(self):
         """
         The IRIS observer location at the observation start, assumed to be at Earth.
