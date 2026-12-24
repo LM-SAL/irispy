@@ -5,6 +5,7 @@ Starting models for fitting IRIS spectral lines with astropy.
 import warnings
 
 import numpy as np
+from scipy.special import beta, digamma
 
 import astropy.units as u
 from astropy import constants
@@ -153,6 +154,14 @@ def line_model(lines):
     return model
 
 
+def _moffat_fwhm(alpha):
+    # The full width at half maximum of a Moffat profile, in units of its gamma.
+    # expm1, as 2 ** (1 / alpha) - 1 rounds to zero at the large alpha of a profile near a Gaussian.
+    # Infinite for an alpha near zero, which a fit bounded at zero can return: the profile is then all wing.
+    with np.errstate(over="ignore"):
+        return 2 * np.sqrt(np.expm1(np.log(2) / alpha))
+
+
 def starts_from_model(model, cube):
     """
     A model fitted to one spectrum, with a start for every spectrum of ``cube``.
@@ -179,11 +188,13 @@ def starts_from_model(model, cube):
     percentile. A `~astropy.modeling.functional_models.Linear1D` or
     `~astropy.modeling.polynomial.Polynomial1D` one keeps the slope or the higher terms of
     ``model``, and passes through the 10th percentile of the spectrum less those terms at the
-    middle of the wavelengths, so that a steep slope does not lower it. A Gaussian or Lorentzian
-    line starts at the spectrum's peak above that background, at each wavelength, within two
-    widths of the center of ``model``, its center at the peak's wavelength and its amplitude at
-    the peak's height, below the background for a line with a negative amplitude. Its width is
-    that of ``model``. In a blend, such as the Mg II k2v and k2r peaks, each line searches only
+    middle of the wavelengths, so that a steep slope does not lower it. A Gaussian, Lorentzian
+    or Moffat line starts at the spectrum's peak above that background, at each wavelength, within
+    two widths of the center of ``model``, its center at the peak's wavelength and its amplitude
+    at the peak's height, below the background for a line with a negative amplitude. Here the
+    width is the standard deviation of a Gaussian and the full width at half maximum of a
+    Lorentzian or Moffat. The line keeps the width of ``model`` and, for a Moffat, its
+    ``alpha``. In a blend, such as the Mg II k2v and k2r peaks, each line searches only
     the samples nearer its own center in ``model`` than any other line's, so the lines start at
     their own peaks. Lines on the same side of the background whose centers in ``model``, a tied
     one where its tie puts it, lie within a sample of each other, such as a narrow core and a
@@ -196,7 +207,8 @@ def starts_from_model(model, cube):
     A line with no samples left within two widths, or none above the background (below it for a
     negative amplitude), keeps the center and amplitude of ``model``, and a spectrum with no
     samples at all gets a NaN background. A line centered outside the wavelengths of ``cube``
-    raises a `ValueError`.
+    raises a `ValueError`, and so does a Moffat line with a ``gamma`` of zero or an ``alpha`` of
+    zero or less.
     """
     check_scaled(cube)
     if any(np.ndim(getattr(model, name).value) for name in model.param_names):
@@ -226,7 +238,7 @@ def starts_from_model(model, cube):
     names = [
         [name + (f"_{index}" if compound else "") for name in leaf.param_names] for index, leaf in enumerate(leaves)
     ]
-    lines = (models.Gaussian1D, models.Lorentz1D)
+    lines = (models.Gaussian1D, models.Lorentz1D, models.Moffat1D)
     centers = [fitted[leaf_names[1]] for leaf, leaf_names in zip(leaves, names, strict=True) if isinstance(leaf, lines)]
     if outside := [center for center in centers if not wavelength.min() <= center <= wavelength.max()]:
         msg = (
@@ -234,6 +246,15 @@ def starts_from_model(model, cube):
             f"{wavelength.min():.2f}-{wavelength.max():.2f} Å; leave them out of the model or crop the cube to them."
         )
         raise ValueError(msg)
+    for leaf, leaf_names in zip(leaves, names, strict=True):
+        # A fit can return such a gamma or alpha, which leave no width to search within.
+        if isinstance(leaf, models.Moffat1D) and not (fitted[leaf_names[2]] != 0 and fitted[leaf_names[3]] > 0):
+            msg = (
+                f"model has a Moffat line with a gamma of {fitted[leaf_names[2]]:g} and an alpha of "
+                f"{fitted[leaf_names[3]]:g}, which is not a peak; pass one with a gamma other than zero and "
+                "a positive alpha."
+            )
+            raise ValueError(msg)
     shape = np.zeros_like(wavelength)  # The started background less its value at the middle of the wavelengths.
     constants = {}  # The constant term of each background, and the rest of it at the middle of the wavelengths.
     for leaf, leaf_names in zip(leaves, names, strict=True):
@@ -261,7 +282,13 @@ def starts_from_model(model, cube):
         starts[constant] = (background - rest) * cube.unit
     level = background[..., np.newaxis] + shape  # The started background at each wavelength.
     line_names = [leaf_names for leaf, leaf_names in zip(leaves, names, strict=True) if isinstance(leaf, lines)]
-    amplitudes = [fitted[amplitude] for amplitude, _, _ in line_names]
+    amplitudes = [fitted[amplitude] for amplitude, *_ in line_names]
+    # The width to search within: a Moffat's gamma grows without limit as the profile nears a Gaussian.
+    widths = [
+        abs(fitted[leaf_names[2]]) * (_moffat_fwhm(fitted[leaf_names[3]]) if isinstance(leaf, models.Moffat1D) else 1)
+        for leaf, leaf_names in zip(leaves, names, strict=True)
+        if isinstance(leaf, lines)
+    ]
     signs = [np.sign(amplitude) or 1 for amplitude in amplitudes]  # Negative for an absorption line.
     # Lines on the same side of the background with centers within a sample of each other, such as a narrow core
     # and a broad component of one line, share one peak rather than split the samples at the midpoint of their centers.
@@ -277,7 +304,7 @@ def starts_from_model(model, cube):
     for group in groups:
         sign = signs[group[0]]
         distances = [np.abs(wavelength - centers[index]) for index in group]
-        within = [d <= 2 * abs(fitted[line_names[index][2]]) for index, d in zip(group, distances, strict=True)]
+        within = [d <= 2 * widths[index] for index, d in zip(group, distances, strict=True)]
         # In a blend, each line searches only the samples nearer its own center than any other line's.
         distance = np.min(distances, axis=0)
         near = np.any(within, axis=0) & np.all(
@@ -293,7 +320,7 @@ def starts_from_model(model, cube):
         left = height - sum(abs(amplitudes[index]) for index in group if index not in free)
         total = sum(abs(amplitudes[index]) for index in free)
         for index in group:
-            amplitude, center, _ = line_names[index]
+            amplitude, center, *_ = line_names[index]
             starts[center] = np.where(found, wavelength[peak], centers[index]) * u.AA
             if index in free:
                 share = abs(amplitudes[index]) / total if total else 1 / len(free)
@@ -358,7 +385,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     fitted_model : `~astropy.modeling.Model`
         The model returned by `astropy.modeling.fitting.parallel_fit_dask`, with parameters shaped
         like the spatial axes of ``cube``. Its parameters must have units, as they do after a fit
-        with ``data_unit``.
+        with ``data_unit``, except the ``alpha`` of a Moffat component, which has no unit.
     cube : `~irispy.spectrograph.SpectrogramCube`
         The cube that was fitted.
     fitter : `~astropy.modeling.fitting.Fitter`
@@ -368,7 +395,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         `FitQualityFlag.AT_BOUND`, which `~astropy.modeling.fitting.TRFLSQFitter` and the other
         fitters built on `scipy.optimize.least_squares` report.
     rest_wavelength : `~astropy.units.Quantity` or `dict`, optional
-        The rest wavelength for the Doppler velocities of every Gaussian and Lorentzian component,
+        The rest wavelength for the Doppler velocities of every Gaussian, Lorentzian and Moffat component,
         or a `dict` of rest wavelengths by component name, such as ``{"broad": 1402.77 * u.AA}``.
         Unless overridden, a component named after a documented line by `line_model` or the
         user (e.g. ``"Si IV 1403"`` or ``"k2v"``) uses that line's wavelength. Other components
@@ -383,7 +410,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         Maps with the spatial WCS of ``cube``:
 
         * one per model parameter, keyed by its name, such as ``"mean_1"``;
-        * for each Gaussian or Lorentzian component ``i``, ``"velocity_i"``, the Doppler velocity of
+        * for each Gaussian, Lorentzian or Moffat component ``i``, ``"velocity_i"``, the Doppler velocity of
           its center in km/s, ``"fwhm_i"``, its full width at half maximum in Å, ``"fwhm_velocity_i"``,
           that width in km/s, and ``"integrated_intensity_i"``, its integral in the unit of ``cube``
           times Å; ``"velocity_i"`` and ``"fwhm_velocity_i"`` hold the rest wavelength they are
@@ -397,7 +424,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     ValueError
         If every fit of a spectrum with a usable sample failed, as when a model with bounds is
         fitted against wavelengths that are not in Å; see :ref:`irispy-tutorial-fitting`. If a key
-        of ``rest_wavelength`` is not the name of a Gaussian or Lorentzian component of the model, or
+        of ``rest_wavelength`` is not the name of a Gaussian, Lorentzian or Moffat component of the model, or
         if a component using the cube's default has a median fitted center closer to another
         documented line outside the same blend.
 
@@ -410,9 +437,13 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     The derived maps propagate the covariance to first order; their uncertainties are NaN for
     those that use a fixed or tied parameter: ``"velocity_i"`` uses the center, ``"fwhm_i"`` and
     ``"fwhm_velocity_i"`` the width, and ``"integrated_intensity_i"`` the amplitude and the width.
-    The full width at half maximum is :math:`2\sqrt{2\ln 2}\,|\sigma|` for a Gaussian and the
-    absolute value of the ``fwhm`` parameter of a Lorentzian, and the integral is
-    :math:`\sqrt{2\pi}\,A|\sigma|` for a Gaussian and :math:`\pi A\,|\mathrm{FWHM}|/2` for a Lorentzian.
+    The width of a Moffat uses both its ``gamma`` and its ``alpha``.
+    The full width at half maximum is :math:`2\sqrt{2\ln 2}\,|\sigma|` for a Gaussian, the
+    absolute value of the ``fwhm`` parameter of a Lorentzian and
+    :math:`2|\gamma|\sqrt{2^{1/\alpha} - 1}` for a Moffat. The integral is
+    :math:`\sqrt{2\pi}\,A|\sigma|` for a Gaussian, :math:`\pi A\,|\mathrm{FWHM}|/2` for a Lorentzian
+    and :math:`\sqrt{\pi}\,A|\gamma|\,\Gamma(\alpha - 1/2)/\Gamma(\alpha)` for a Moffat. The integral of
+    a Moffat is not finite for :math:`\alpha \le 1/2`, so its width and integral are NaN there.
 
     A spectrum is `FitQualityFlag.NO_FIT`, and NaN in the parameter and derived maps, where its
     fit failed or where it has no usable sample, one that is finite and not masked.
@@ -421,7 +452,18 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     fitter reports the bound as active (the ``active_mask`` of `scipy.optimize.least_squares`).
     """
     names = fitted_model.param_names
-    values = {name: getattr(fitted_model, name).quantity for name in names}
+    compound = fitted_model.n_submodels > 1
+    leaves = [fitted_model[index] for index in range(fitted_model.n_submodels)] if compound else [fitted_model]
+    # A fit with units leaves a Moffat's alpha, a number, without one.
+    numbers = {
+        "alpha" + (f"_{index}" if compound else "")
+        for index, leaf in enumerate(leaves)
+        if isinstance(leaf, models.Moffat1D)
+    }
+    values = {
+        name: u.Quantity(getattr(fitted_model, name).value) if name in numbers else getattr(fitted_model, name).quantity
+        for name in names
+    }
     if unitless := [name for name, value in values.items() if value is None]:
         msg = f"{', '.join(unitless)} have no unit; fit the model with data_unit or start it with units."
         raise ValueError(msg)
@@ -449,17 +491,17 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     if covariance is not None:
         covariance[failed] = np.nan
     wavelength = _wavelength(cube)
-    compound = fitted_model.n_submodels > 1
-    leaves = [fitted_model[index] for index in range(fitted_model.n_submodels)] if compound else [fitted_model]
     # A tuple, as | composes astropy model classes into a compound model.
     lines = {
-        index: leaf.name for index, leaf in enumerate(leaves) if isinstance(leaf, (models.Gaussian1D, models.Lorentz1D))
+        index: leaf.name
+        for index, leaf in enumerate(leaves)
+        if isinstance(leaf, (models.Gaussian1D, models.Lorentz1D, models.Moffat1D))
     }
     if isinstance(rest_wavelength, dict):
         named = dict.fromkeys(filter(None, lines.values()))
         if unknown := [name for name in rest_wavelength if name not in named]:
             msg = (
-                f"The model has no Gaussian or Lorentzian component named {', '.join(map(repr, unknown))}; "
+                f"The model has no Gaussian, Lorentzian or Moffat component named {', '.join(map(repr, unknown))}; "
                 f"those are {', '.join(map(repr, named))}."
             )
             raise ValueError(msg)
@@ -523,34 +565,48 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     velocity_rests = {}  # The rest wavelength of each velocity map.
     for index, rest in rests.items():
         gaussian = isinstance(leaves[index], models.Gaussian1D)
+        moffat = isinstance(leaves[index], models.Moffat1D)
         suffix = f"_{index}" if compound else ""
-        center = ("mean" if gaussian else "x_0") + suffix
-        width = ("stddev" if gaussian else "fwhm") + suffix
-        amplitude = "amplitude" + suffix
-        to_fwhm = 2 * np.sqrt(2 * np.log(2)) if gaussian else 1
-        to_area = np.sqrt(2 * np.pi) if gaussian else np.pi / 2
+        amplitude, center, width = (name + suffix for name in leaves[index].param_names[:3])
+        if moffat:
+            # The integral of a Moffat is finite only for alpha above 1/2.
+            alpha = values["alpha" + suffix].value
+            alpha = np.where(alpha > 0.5, alpha, np.nan)
+            to_fwhm = _moffat_fwhm(alpha)
+            # sqrt(pi) gamma(alpha - 1/2) / gamma(alpha), which the gamma function overflows at a large alpha.
+            to_area = beta(alpha - 0.5, 0.5)
+        else:
+            to_fwhm = 2 * np.sqrt(2 * np.log(2)) if gaussian else 1
+            to_area = np.sqrt(2 * np.pi) if gaussian else np.pi / 2
         # Doppler velocity per unit of the center and per Å, and Å per unit of width.
         speed = (_SPEED_OF_LIGHT / rest).to_value(u.km / u.s / values[center].unit)
         per_angstrom = (_SPEED_OF_LIGHT / rest).to_value(u.km / u.s / u.AA)
         width_scale = values[width].unit.to(u.AA)
         velocity = speed * (values[center].value - rest.to_value(values[center].unit))
-        # Both profiles are even in their widths, which fits without a lower bound can leave negative.
+        # The profiles are even in their widths, which fits without a lower bound can leave negative.
         sign = np.sign(values[width].value)
         fwhm = to_fwhm * width_scale * np.abs(values[width].value)
         area = to_area * values[amplitude] * np.abs(values[width])
-        area_error = scaled(
-            variance(
-                {amplitude: to_area * np.abs(values[width].value), width: to_area * sign * values[amplitude].value}
-            ),
-            (values[amplitude].unit * values[width].unit).to(cube.unit * u.AA),
-        )
+        # The gradients of the width, over to_fwhm and the sign of the width parameter, and of the integral.
+        fwhm_gradient = {width: one}
+        area_gradient = {
+            amplitude: to_area * np.abs(values[width].value),
+            width: to_area * sign * values[amplitude].value,
+        }
+        if moffat:
+            # to_fwhm and to_area change with alpha.
+            fwhm_gradient["alpha" + suffix] = (
+                -2 * np.log(2) * 2 ** (1 / alpha) / (alpha * to_fwhm) ** 2 * values[width].value
+            )
+            area_gradient["alpha" + suffix] = (digamma(alpha - 0.5) - digamma(alpha)) * area.value
+        area_error = scaled(variance(area_gradient), (values[amplitude].unit * values[width].unit).to(cube.unit * u.AA))
         maps += [
             (f"velocity_{index}", velocity * u.km / u.s, scaled(variance({center: one}), speed)),
-            (f"fwhm_{index}", fwhm * u.AA, scaled(variance({width: one}), to_fwhm * width_scale)),
+            (f"fwhm_{index}", fwhm * u.AA, scaled(variance(fwhm_gradient), to_fwhm * width_scale)),
             (
                 f"fwhm_velocity_{index}",
                 fwhm * per_angstrom * u.km / u.s,
-                scaled(variance({width: one}), to_fwhm * width_scale * per_angstrom),
+                scaled(variance(fwhm_gradient), to_fwhm * width_scale * per_angstrom),
             ),
             (f"integrated_intensity_{index}", area.to(cube.unit * u.AA), area_error),
         ]
@@ -661,7 +717,7 @@ def non_thermal_velocity(
     Notes
     -----
     Quadrature subtraction assumes Gaussian observed, instrumental and thermal profiles.
-    A Lorentzian full width at half maximum from `maps_from_fit` cannot be used here.
+    A Lorentzian or Moffat full width at half maximum from `maps_from_fit` cannot be used here.
 
     A temperature of maximum abundance from an ionization equilibrium, such as CHIANTI's
     :cite:p:`dere2023`, assumes optically thin lines and does not suit chromospheric lines such as
