@@ -369,7 +369,7 @@ def _slit_row(toward, per_row, ref):
     length = np.linalg.norm(across, axis=-1, keepdims=True)
     np.divide(across, length, out=across, where=length != 0)
     vectors = (toward * u.one, per_row / u.pix, across / u.rad)
-    tables = reduce(operator.and_, [_table_lookup(v, hold=True) for vec in vectors for v in np.moveaxis(vec, -1, 0)])
+    tables = reduce(operator.and_, [_table_lookup(v) for vec in vectors for v in np.moveaxis(vec, -1, 0)])
     # The three components of each of d, toward, per_row and across, in that order.
     d, center, along, normal = (
         [m.Mapping((i,), n_inputs=12) for i in range(start, start + 3)] for start in (0, 3, 6, 9)
@@ -419,8 +419,7 @@ def _create_raster_gwcs(header, slit_geometry, t_obs, observer):
     # separately wherever either endpoint of the interpolation is missing.
     sky_step = m.Identity(2)
     if missing.any():
-        # Hold the mask like the inverse slit tables so an outside time can bound a crop.
-        mask = _table_lookup(missing.astype(float) * u.one, hold=True) | _within([0] * u.one)
+        mask = _table_lookup(missing.astype(float) * u.one) | _within([0] * u.one)
         sky_step = sky_step + (mask | m.Mapping((0, 0)))
         x, y = np.nan_to_num(x), np.nan_to_num(y)
 
