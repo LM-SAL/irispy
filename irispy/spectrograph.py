@@ -274,7 +274,7 @@ class SpectrogramCube(SpecCube):
 
         # The lower and the upper bound of each pixel axis: None leaves the axis whole
         bounds = {name: [None, None] for name in names}
-        steps = [np.nan, np.nan]
+        rows, steps = [np.nan, np.nan], [np.nan, np.nan]
         for i, point in enumerate((lower, upper)):
             spectral = len(point) == 4 and point[0] is not None
             if spectral or (sky and timed):
@@ -283,7 +283,7 @@ class SpectrogramCube(SpecCube):
                 if spectral:
                     bounds["wavelength"][i] = pixel["wavelength"]
                 if sky and timed:
-                    steps[i] = pixel.get("step", np.nan)
+                    rows[i], steps[i] = pixel.get("slit row", np.nan), pixel.get("step", np.nan)
 
         if sky:
             covered = self._slit_coverage(lower[-3:-1], upper[-3:-1], selected)
@@ -291,15 +291,15 @@ class SpectrogramCube(SpecCube):
                 selected = covered.any(axis=1).reshape(selected.shape)
             if "slit row" in names:
                 # A box edge on a row boundary touches both pixels, even with two finite inverses.
-                rows = np.flatnonzero(covered.any(axis=0))
-                bounds["slit row"] = [rows[0], rows[-1]]
+                inside = np.flatnonzero(covered.any(axis=0))
+                bounds["slit row"] = [np.fmin.reduce([inside[0], *rows]), np.fmax.reduce([inside[-1], *rows])]
 
         # A rectangular slice spanning a scan boundary can include both ends of the step axis.
         exposure_axes = [name for name in ("raster", "step") if name in names]
         for name, indices in zip(exposure_axes, np.nonzero(np.atleast_1d(selected)), strict=False):
             bounds[name] = [indices.min(), indices.max()]
         if "step" in names:
-            # Keep ndcube's larger spatial cutout for fractional step bounds. A corner off the slit has no step.
+            # Keep ndcube's larger spatial cutout, as for the rows. A corner off the slit has neither.
             bounds["step"] = [np.fmin.reduce([bounds["step"][0], *steps]), np.fmax.reduce([bounds["step"][1], *steps])]
 
         # Let ndcube round and clip the already transformed pixel coordinates.
