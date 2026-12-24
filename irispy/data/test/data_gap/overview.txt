@@ -1,5 +1,5 @@
 Test data for files written during a data gap: two raster files from the same observation
-as raster/, and a slit-jaw file from another. The whole level 2 raster files are in
+as raster/, and a slit-jaw file from another. The whole Level 2 raster files are in
 https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2014/03/29/
 
 OBS 3860258481: Very large coarse 8-step raster 14x175 8s  Si IV   Mg II h/k   Mg II
