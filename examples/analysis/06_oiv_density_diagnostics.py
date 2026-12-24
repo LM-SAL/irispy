@@ -33,8 +33,10 @@ from irispy.utils.spectrograph import subtract_background
 # `fiasco` computes the contribution function of every O IV transition at each
 # temperature and density. A line is the sum of the transitions within 0.02 Å
 # of its wavelength, as O IV 1401.149 and 1401.163 Å make up the 1401.157 Å line.
+# The curves have 20 points per decade, as
+# `~irispy.utils.density.density_diagnostic` interpolates linearly between them.
 
-density = np.logspace(8, 13, 26) * u.cm**-3
+density = np.logspace(8, 13, 101) * u.cm**-3
 log_temperatures = [4.80, 5.15, 5.50]
 line_styles = [":", "-", "--"]
 ion = fiasco.Ion("O IV", 10 ** np.array(log_temperatures) * u.K, ask_before=False)
