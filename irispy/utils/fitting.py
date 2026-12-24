@@ -191,8 +191,10 @@ def starts_from_model(model, cube):
     share the peak, less the amplitudes of fixed ones, in the ratio of their amplitudes in
     ``model``; where that leaves nothing, they keep the amplitudes of ``model``.
 
-    Fixed and tied parameters and those of other components keep the values of ``model``, and the
-    others are clipped to their bounds. Masked and non-finite samples are left out of the starts.
+    The started parameters are clipped to their bounds. Fixed and tied parameters keep the values
+    of ``model``, and so do widths, slopes and the parameters of other components: give those
+    values within their bounds, as some fitters reject a start outside them. Masked and non-finite
+    samples are left out of the starts.
     A line with no samples left within two widths, or none above the background (below it for a
     negative amplitude), keeps the center and amplitude of ``model``, and a spectrum with no
     samples at all gets a NaN background. A line centered outside the wavelengths of ``cube``
