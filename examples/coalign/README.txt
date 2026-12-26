@@ -1,4 +1,4 @@
 Co-align
 ========
 
-These are examples which demonstrate how to attempt co-alignment between IRIS and other datasets.
+These examples show how to co-align IRIS data with other datasets.

@@ -1,5 +1,5 @@
 Test data for a V34 raster, whose slit steps from solar west to east (STEPS_AV < 0), so
-irispy reads it flipped along the step axis unless revert_v34=True. The whole level 2
+irispy reads it flipped along the step axis unless revert_v34=True. The whole Level 2
 files are in https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2026/02/06/
 
 Observation is https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20260206_210853_3460104433_2026-02-06T21%3A08%3A532026-02-06T21%3A08%3A53.xml
@@ -16,7 +16,7 @@ Cut from iris_l2_20260206_210853_3460104433_raster_t000_r00000.fits (in
 
 Kept:   the C II 1336 window (extension 1) and the Mg II k 2796 window (extension 9),
         whole in wavelength, all 8 steps and slit rows 146-241 (of 388). Indices are
-        0-based. The data values, the auxiliary table and the level 1 filename table
+        0-based. The data values, the auxiliary table and the Level 1 filename table
         (8 rows) are unchanged: STEPS_AV = -1.995 and XCENIX falls from 428.8" to 414.8"
         along the steps. No exposure was dropped.
 Header: NWIN = 2 and the window keywords of C II 1336 and Mg II k 2796 are numbered 1

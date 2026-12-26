@@ -1,1 +1,1 @@
-Documented where the fiducial marks are in Level 2 data, that they are often not visible in the FUV windows and how well the FUV windows line up with the NUV windows along the slit, and added a gallery example that finds the marks.
+A new example locates slit fiducials in FUV and NUV spectra. The tutorial covers alignment and explains that the marks can be hard to see in the FUV.

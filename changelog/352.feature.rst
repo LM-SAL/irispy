@@ -1,1 +1,1 @@
-Added ``irispy.net.IRISClient``, a ``sunpy.net.Fido`` client that searches the IRIS archive at LMSAL and downloads its data. Install ``irispy-lmsal[net]`` and run ``import irispy.net`` to use it. ``a.iris.NearRealTime(True)`` adds the near-real-time files of the last few days to a search.
+Install ``irispy-lmsal[net]`` and run ``import irispy.net`` to use ``IRISClient`` with SunPy’s ``Fido`` to find and download IRIS data. Add ``a.iris.NearRealTime(True)`` to include near-real-time observations.

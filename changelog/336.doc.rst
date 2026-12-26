@@ -1,1 +1,1 @@
-The known issues page now says how much disk space the archives that ``irispy.io.read_files`` extracts take, that they stay until deleted and how to use less.
+The known issues page now explains where ``read_files`` keeps extracted archives, how much space they use and how to reclaim it.

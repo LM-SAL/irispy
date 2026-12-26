@@ -1,2 +1,1 @@
-``irispy.utils.spectrograph.radiometric_calibration`` now calibrates slit-jaw cubes.
-For slit-jaw cubes, its new ``line`` keyword gives the intensity of a single line at that wavelength; the default, ``None``, gives a continuum flat across the passband.
+``radiometric_calibration`` now calibrates slit-jaw images assuming a flat continuum by default. Pass ``line`` with a wavelength to estimate the intensity of a single line.

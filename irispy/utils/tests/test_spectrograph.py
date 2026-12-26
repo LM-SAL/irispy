@@ -55,7 +55,7 @@ def test_calculate_dn_to_radiance_factor(sns_sg_file, idl_input_rad_cal, idl_out
     idl_factor_cgs = idl_output_rad_cal["factor"]
 
     spectral_dispersion_per_pixel = cube.wcs.wcs.cdelt[0] * cube.wcs.wcs.cunit[0]
-    # The slit width is divided by 2 in the IDL code, unsure why.
+    # The slit width is divided by 2 in the IDL code, for an unknown reason.
     solid_angle = cube.wcs.wcs.cdelt[1] * cube.wcs.wcs.cunit[1] * (SLIT_WIDTH / 2)
     iris_response = get_latest_response(parse_time("2025-01-01"))
     factor = calculate_dn_to_radiance_factor(
@@ -66,7 +66,7 @@ def test_calculate_dn_to_radiance_factor(sns_sg_file, idl_input_rad_cal, idl_out
         solid_angle=solid_angle,
     )
     assert len(factor) == len(idl_wavelength)
-    # Idl output is here to help check values
+    # IDL output is here to help check values
     # iris_l2_20210905_001833_3620258102_raster_t000_r00000_test.fits |
     # % IRIS_CALIB_SPECTRUM: Input wavelength range: 1332.68-1337.50 A
     # % IRIS_CALIB_SPECTRUM: Using FUV response
@@ -80,7 +80,7 @@ def test_calculate_dn_to_radiance_factor(sns_sg_file, idl_input_rad_cal, idl_out
     factor = factor * 4 * (u.photon / u.s)
     factor_in_idl_units = factor.to(idl_unit)
     # The bundled test file is a 10-pixel stride of the native data along both the
-    # spectral and slit axes, so its CDELTs (dispersion and platescale) are 10x the
+    # wavelength and slit axes, so its CDELTs (dispersion and plate scale) are 10x the
     # native values the IDL calibration assumed; the per-DN factor is therefore
     # 1/100 of the IDL one.
     factor_in_idl_units = factor_in_idl_units * 100
@@ -121,7 +121,7 @@ def test_radiometric_calibration_with_a_data_gap(raster):
 
 @pytest.mark.parametrize("operation", [np.mean, np.sum])
 def test_radiometric_calibration_after_slit_binning(sns_sg_file, operation):
-    # The first exposure has bins with zero, one and two unmasked samples.
+    # The first exposure has bins with zero, one and two unmasked pixels.
     cube = read_files(sns_sg_file, spectral_windows="C II 1336", uncertainty=True)["C II 1336"][0]
     binned = cube.rebin((1, 2, 1), operation=operation, propagate_uncertainties=True)
     assert_quantity_allclose(binned.solid_angle, 2 * cube.solid_angle)
@@ -150,7 +150,7 @@ def test_calibrate_before_combining_slit_bins(sns_sg_file):
 def test_radiometric_calibration_single_sliced_raster_cube(sns_sg_file):
     raster_collection = read_files(sns_sg_file)
     cube = raster_collection["C II 1336"][0]
-    # The slicing operation, returns a slicedWCS which breaks the code
+    # The slicing operation returns a slicedWCS which breaks the code
     cube_slice = cube[10, :, :]
     # It also returns a wcs object which does not have the normal lower level wcs attributes
     assert not hasattr(cube_slice.wcs, "wcs")
@@ -182,7 +182,7 @@ def test_calculate_dn_to_radiance_factor_vs_peter_young(sns_sg_file):
     )
     intensity = 1 * factor * 4 * (u.photon / u.s)  # factor assumes data is in photons / s
     """
-    I changed the IDL code to print out the entire number.
+    The IDL code was changed to print out the entire number.
 
     IDL> iris_calib, 1, 1402.77, '10-sep-2014'
     % IRIS_CALIB: instrument response version is 009
@@ -194,11 +194,11 @@ def test_calculate_dn_to_radiance_factor_vs_peter_young(sns_sg_file):
     """
     # Peter Young does not take spectral_dispersion_per_pixel into account
     intensity = intensity * spectral_dispersion_per_pixel
-    # so we change our result to match his.
+    # so the result is changed to match.
     idl_unit = u.erg / (u.cm**2 * u.s * u.sr)
     intensity = intensity.to(idl_unit)
     # The bundled test file is a 10-pixel stride along the slit, so its slit-axis
-    # platescale (and hence solid angle) is 10x native, while the IDL run above
+    # plate scale (and hence solid angle) is 10x native, while the IDL run above
     # assumed Y-binning of 1; scale back to compare against the native value.
     # (The spectral dispersion cancels out because it is multiplied back in above.)
     intensity = intensity * 10
@@ -255,11 +255,11 @@ def test_radiation_temperature_uncertainty_and_mask():
     radiance = [[[1e-6, 2e-6, 0, -1e-6]]] * RADIANCE_UNIT_PER_HZ
     mask = np.array([[[False, True, False, False]]])
     temperature = radiation_temperature(make_radiance_cube(radiance, uncertainty=1e-8 * radiance.unit, mask=mask))
-    # The input mask is kept and samples without a positive radiance are NaN and masked
+    # The input mask is kept and pixels without a positive radiance are NaN and masked
     assert np.array_equal(temperature.mask, [[[False, True, True, True]]])
     assert np.isfinite(temperature.data[0, 0, :2]).all()
     assert np.isnan(temperature.data[0, 0, 2:]).all()
-    # First-order error against a central difference
+    # First-order uncertainty against a central difference
     step = 1e-12 * RADIANCE_UNIT_PER_HZ
     finite_difference = (
         radiation_temperature(make_radiance_cube(radiance + step)).data[0, 0, 0]
@@ -281,7 +281,7 @@ def test_radiation_temperature_on_level_2_cube(sns_sg_file):
 @pytest.mark.parametrize("degree", [0, 1, 2])
 def test_subtract_background(degree):
     # A line on a polynomial background, with a masked spike in a window and a spectrum
-    # left with too few samples to fit
+    # left with too few pixels to fit
     wavelengths = np.linspace(1333, 1337, 81) * u.AA
     x = wavelengths.to_value(u.AA) - 1335
     line = 50 * np.exp(-0.5 * ((x - 0.7) / 0.05) ** 2)
@@ -315,7 +315,7 @@ def test_subtract_background_rounds_the_float64_fit_to_float32(sns_sg_file):
     assert result.data.dtype == np.float32
     # Rounded to float32 once in the background and once in the difference
     background = cube.data - expected.data
-    # Only the fitted samples, as np.spacing warns about NaN on Windows
+    # Only the fitted pixels, as np.spacing warns about NaN on Windows
     fitted = np.isfinite(expected.data)
     rounding = np.spacing(np.maximum(np.abs(background), np.abs(expected.data))[fitted].astype(np.float32))
     assert np.all(np.abs(result.data - expected.data)[fitted] <= rounding)

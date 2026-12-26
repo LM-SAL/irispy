@@ -10,7 +10,7 @@ from astropy.visualization import AsinhStretch, AsymmetricPercentileInterval, Im
 
 from sunpy.visualization.colormaps.color_tables import iris_sji_color_table
 
-from .utils import _boolean_mask, _saturated_samples
+from .utils import _boolean_mask, _saturated_pixels
 
 __all__ = ["generate_wobble_movie"]
 
@@ -25,7 +25,7 @@ def generate_wobble_movie(
     wobble_cadence: u.s = 180 * u.s,
 ) -> Path:
     """
-    Creates a wobble movie from a slit-jaw cube.
+    Create a wobble movie from a slit-jaw cube.
 
     .. note::
 
@@ -40,15 +40,16 @@ def generate_wobble_movie(
         Location to save the movie.
         Defaults to the current working directory.
     trim : `bool`, optional
-        Movie is trimmed to the rows and columns that have data in all frames, by default False.
+        Trim the movie to the rows and columns that have data in all frames.
+        Defaults to `False`.
     timestamp : `bool`, optional
-        If `True`, will add the time of each frame to the wobble movie.
-        Optional, defaults to `True`.
+        If `True`, add the time of each frame to the wobble movie.
+        Defaults to `True`.
     wobble_cadence : `astropy.units.Quantity`, optional
-        Sets the cadence of the wobble movie.
+        The cadence of the wobble movie.
         The movie shows every n-th frame of the cube, n being ``wobble_cadence`` divided by the median
         time between frames, rounded to the nearest integer (halves up) and at least 1.
-        Optional, defaults to 180 seconds.
+        Defaults to 180 seconds.
 
     Returns
     -------
@@ -68,8 +69,8 @@ def generate_wobble_movie(
     """
     # Trim down to the rows and columns that contain data in all frames
     if trim:
-        # The reader masks saturated samples, which still hold data
-        has_data = ~(_boolean_mask(cube) & ~_saturated_samples(cube)).any(axis=0)
+        # The reader masks saturated pixels, which still hold data
+        has_data = ~(_boolean_mask(cube) & ~_saturated_pixels(cube)).any(axis=0)
         if not has_data.any():
             msg = "No pixel has data in every frame, so there is nothing to trim to; use trim=False."
             raise ValueError(msg)

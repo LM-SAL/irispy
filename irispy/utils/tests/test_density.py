@@ -36,7 +36,7 @@ def test_density_diagnostic_decreasing_curve():
         ([0.2, np.nan, np.nan], "at least two different finite values"),
         ([0.5, 0.5, 0.5], "at least two different finite values"),
     ],
-    ids=["size", "finite-samples", "constant"],
+    ids=["size", "finite-points", "constant"],
 )
 def test_density_diagnostic_rejects_bad_curves(theoretical_ratio, message):
     with pytest.raises(ValueError, match=message):

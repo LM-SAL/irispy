@@ -1,1 +1,1 @@
-``velocity_range`` of ``irispy.utils.red_blue.calculate_red_blue_asymmetry`` must now be one ``Quantity``, such as ``(25, 75) * u.km / u.s``; a tuple of two Quantities raises a ``TypeError``.
+Pass ``velocity_range`` to ``calculate_red_blue_asymmetry`` as one quantity, such as ``(25, 75) * u.km / u.s``. A tuple of two quantities raises ``TypeError``.

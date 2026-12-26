@@ -18,7 +18,7 @@ from irispy.spectrograph import MosaicCube, SpectrogramCubeSequence
 from irispy.utils._spectral import _to_unit, check_scaled, check_velocity_range, make_map_cube, make_spatial_template
 from irispy.utils.constants import DN_UNIT
 from irispy.utils.response import get_interpolated_effective_area, get_latest_response
-from irispy.utils.utils import _boolean_mask, _saturated_samples
+from irispy.utils.utils import _boolean_mask, _saturated_pixels
 
 __all__ = ["find_bright_image_events", "find_bright_spectral_events", "find_si_iv_bursts"]
 
@@ -110,8 +110,8 @@ def find_bright_spectral_events(
     wavelength bins within ``velocity_range`` from ``rest_wavelength`` reaches ``threshold`` and
     stays below ``median_factor`` times their median, which rejects particle hits. Pixels that
     touch, diagonally included, form one event. For sit-and-stare data the step axis is time,
-    so events also link in time. Saturated samples (see :ref:`irispy-tutorial-saturated-data`) count
-    at their value, as in IDL; other masked samples are left out.
+    so events also link in time. Saturated pixels (see :ref:`irispy-tutorial-saturated-data`) count
+    at their value, as in IDL; other masked pixels are left out.
 
     Parameters
     ----------
@@ -174,8 +174,8 @@ def find_bright_spectral_events(
         # NaN, the -200 fill and, as in iris_getwindata.pro, any other value below -10
         data = np.ma.masked_where(~(data >= -10), data)
         if cube.mask is not None:
-            # Saturated samples are masked, but count at their value, as in IDL
-            left_out = _boolean_mask(cube) & ~_saturated_samples(cube)
+            # Saturated pixels are masked, but count at their value, as in IDL
+            left_out = _boolean_mask(cube) & ~_saturated_pixels(cube)
             data[left_out[..., bins]] = np.ma.masked
         mean = data.mean(axis=-1, dtype=float)
         intensity = (mean / cube.meta["exposure time"].to_value(u.s)[:, np.newaxis]).filled(np.nan)
@@ -256,7 +256,7 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
       that wrap after 255.
 
     The 10-sigma default is a quick look: on active-region data it flags events in every frame,
-    and :cite:t:`young2018` recommend a threshold chosen for each data set.
+    and :cite:t:`young2018` recommend a threshold chosen for each dataset.
 
     References
     ----------
@@ -269,7 +269,7 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
     # Saturated pixels are masked, but count at their value, as in IDL
     data = cube.data
     if cube.mask is not None:
-        data = np.where(_boolean_mask(cube) & ~_saturated_samples(cube), np.nan, data)
+        data = np.where(_boolean_mask(cube) & ~_saturated_pixels(cube), np.nan, data)
     frames = data.reshape(len(data), -1)
     with warnings.catch_warnings():
         # Frames without valid pixels, or with only one

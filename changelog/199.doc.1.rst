@@ -1,1 +1,0 @@
-The documentation now cites its sources, the IRIS technical notes and the Level 2 keyword document among them, and lists them on a new bibliography page.

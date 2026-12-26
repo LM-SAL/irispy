@@ -1,2 +1,1 @@
-Added ``irispy.utils.bursts.find_bright_spectral_events`` and ``irispy.utils.bursts.find_bright_image_events`` to find compact bright events in the spectra of any line and in slit-jaw or IRIS-aligned AIA images, and ``irispy.utils.bursts.find_si_iv_bursts`` to find UV bursts in Si IV spectra.
-``find_si_iv_bursts`` and ``find_bright_image_events`` are ported from the SolarSoft routines ``iris_burst_check`` and ``iris_sji_burst_check``, respectively.
+The new ``irispy.utils.bursts`` module finds compact brightenings in spectra (``find_bright_spectral_events``) and slit-jaw or IRIS-aligned AIA images (``find_bright_image_events``). Use ``find_si_iv_bursts`` for UV bursts in Si IV spectra.

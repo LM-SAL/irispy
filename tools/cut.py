@@ -1,11 +1,11 @@
 r"""
-Cut real IRIS level 2 FITS files down to the exposures, windows and pixels a test needs.
+Cut real IRIS Level 2 FITS files down to the exposures, windows and pixels a test needs.
 
 Unlike ``compress.py``, which keeps every tenth pixel, this keeps index ranges, so the
 kept values and their neighbors are exactly those of the whole file:
 
 - The data values are unchanged, raw integers with their BSCALE/BZERO.
-- The auxiliary table and the level 1 filename table keep the rows of the kept
+- The auxiliary table and the Level 1 filename table keep the rows of the kept
     exposures, and NEXP (and NRASTERP for a raster) counts them.
 - CRPIXn follow each cut. Evenly spaced exposures also update CDELT3 (and STEPS_AV/STEPT_AV
     for a raster) as ``compress.py`` does; otherwise CDELT3/CRPIX3 describe the whole file.
@@ -155,8 +155,8 @@ def cut(source, output, *, exposures=None, rows=None, columns=None, windows=None
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Cut an IRIS level 2 FITS file down to index ranges")
-    parser.add_argument("source", help="The whole level 2 file")
+    parser = argparse.ArgumentParser(description="Cut an IRIS Level 2 FITS file down to index ranges")
+    parser.add_argument("source", help="The whole Level 2 file")
     parser.add_argument("output", help="The file to write")
     parser.add_argument("--exposures", help="Exposures (raster steps or slit-jaw frames) to keep: 0,69,227 or 0:400:57")
     parser.add_argument("--rows", type=_range, help="Slit positions, or slit-jaw rows, to keep: 385:576")

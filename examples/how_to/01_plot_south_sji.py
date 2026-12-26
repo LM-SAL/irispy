@@ -3,7 +3,7 @@
 Plot a quick SJI
 ================
 
-In this example we will show how to plot an SJI dataset.
+In this example we plot an SJI dataset as an animation, and one frame of it as a sunpy Map.
 """
 
 import matplotlib.pyplot as plt
@@ -21,12 +21,12 @@ sji_filename = sample.SJI_2832
 sji_2832 = read_files(sji_filename)
 
 ###############################################################################
-# Printing will give us an overview of the SJI dataset.
+# Printing gives an overview of the SJI dataset.
 
 print(sji_2832)
 
 ###############################################################################
-# We will now plot the IRIS SJI data. The axis labels and ticks can be changed through the
+# We plot the IRIS SJI data. The axis labels and ticks can be changed through the
 # `WCSAxes API <https://docs.astropy.org/en/stable/visualization/wcsaxes/index.html>`__.
 
 # ``get_animation`` lets Sphinx Gallery render the sequence as an animation.
@@ -35,13 +35,13 @@ plt.title(f"IRIS SJI {sji_2832.meta['TWAVE1']:.0f} Å", pad=25)
 # ``animation.save("sji_2832.mp4")`` saves it as a movie, which needs FFmpeg.
 
 ###############################################################################
-# Next, we will output a frame of the SJI as a sunpy Map.
+# Next, we output a frame of the SJI as a sunpy Map.
 
 sji_map = sji_2832.to_maps(0)
 print(sji_map)
 
 ###############################################################################
-# We can now plot the SJI Map using sunpy Map's plotting capabilities.
+# We plot the SJI Map using sunpy Map's plotting capabilities.
 
 fig = plt.figure(layout="constrained")
 ax = fig.add_subplot(projection=sji_map.wcs)

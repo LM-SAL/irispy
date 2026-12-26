@@ -1,6 +1,6 @@
 Test data for the SDO/AIA cubes co-aligned with IRIS (IRIS Technical Note 32,
 https://iris.lmsal.com/itn32/). The whole file is in the SDO tar file beside the IRIS
-level 2 data of the observation, which examples/coalign/04_aia_synthetic_raster.py uses:
+Level 2 data of the observation, which examples/coalign/04_aia_synthetic_raster.py uses:
 
 https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2017/03/05/20170305_164021_3620106076/iris_l2_20170305_164021_3620106076_SDO.tar.gz
 
@@ -19,7 +19,7 @@ Header: CRPIX1 = 161 and CRPIX3 = 2 follow the cut. Frame 264 is the reference f
         the whole file (CRPIX3 = 265 at CRVAL3 = 5790.9 s after STARTOBS), so CDELT3 and
         CRVAL3 are unchanged. The statistics keywords (DATA*, TD*1) and TSR1/TER1/TSC1/TEC1
         still describe the whole file.
-Dropped: the level 1 filename table, whose A0 columns astropy cannot read (see tools/cut.py);
+Dropped: the Level 1 filename table, whose A0 columns astropy cannot read (see tools/cut.py);
         irispy does not read it.
 Made:   python tools/cut.py aia_l2_20170305_164021_3620106076_1700.fits \
             aia_l2_20170305_164021_3620106076_1700_test.fits --exposures 263:266 --columns 119:439

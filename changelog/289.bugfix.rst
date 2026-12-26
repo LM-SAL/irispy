@@ -1,1 +1,0 @@
-``irispy.data.test.get_test_filepath`` now raises ``FileNotFoundError`` for a file missing from the packaged test data and makes no network requests.

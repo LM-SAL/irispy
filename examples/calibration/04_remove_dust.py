@@ -23,7 +23,7 @@ from irispy.utils.dust import calculate_dust_mask, remove_dust
 sji_2832 = read_files(sample.SJI_2832)
 
 ###############################################################################
-# `~irispy.utils.dust.remove_dust` knows where the dust is for each channel.
+# `~irispy.utils.dust.remove_dust` knows where the dust is for each passband.
 # It replaces those pixels with the values of the neighboring images or,
 # when the dust covers them too, with a local median.
 

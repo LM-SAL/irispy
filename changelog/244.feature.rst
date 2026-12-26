@@ -1,1 +1,1 @@
-``irispy.io.read_files`` now extracts tar files into the ``irispy`` cache folder, ``~/.cache/irispy`` by default, instead of next to the archive, so archives in read-only folders can be read, and extracts a partly extracted file again instead of reusing it; the new ``extract_dir`` keyword picks another folder.
+``read_files`` now extracts archives into the irispy cache, so it works in read-only directories and retries incomplete extractions. Use ``extract_dir`` to choose another location.

@@ -89,7 +89,7 @@ Downloading data
 ----------------
 
 `Fido.fetch <sunpy.net.fido_factory.UnifiedDownloaderFactory.fetch>` downloads the files of a search result, a table of it or one row.
-Here we download the 1400 slit-jaw file, 3 MiB, of the active region observation:
+This example downloads the 1400 Å slit-jaw file (3 MiB) from the active region observation.
 
 .. code-block:: python
 
@@ -148,14 +148,14 @@ It consists of five graphical elements and three steps to the data:
 
 #. IRIS Banner
 #. Selection widgets
-#. Graphical display of search results on a SDO/AIA image
+#. Graphical display of search results on an SDO/AIA image
 #. Tabular display of search results
 #. Dataset browser/inspector with links to download the datasets
 
 The IRIS data search tool is optimized for use on landscape displays of at least 1280x768 pixels.
 The banner and the solar image can be hidden (displayed) by clicking on the red (green) buttons in the upper left corners to accommodate smaller screens.
 The data search tool has been tested with recent versions of Firefox, Safari and Chrome browsers.
-If you have difficulty with the tool, you might first try one of these browsers to ensure compatibility.
+If you have difficulty with the tool, first try one of these browsers to ensure compatibility.
 
 .. figure:: ../_static/images/tutorial/iris_search.jpg
    :align: center
@@ -163,64 +163,65 @@ If you have difficulty with the tool, you might first try one of these browsers 
 
 **Selection widgets**
 
-There are six widgets available for customized dynamic data searches.
-At the most basic, this search consists of specifying the **start** and **end** of a time range of interest.
-When first loaded, these default to select the week surrounding the current date.
-The **start** and **end** times can be moved forward and back a day or a week by using the single and double arrow buttons.
-Specific dates can be entered directly into the text boxes or by using the calendars that pop up when one clicks on them.
-The total **count** of datasets available within the time range appears at the bottom left of this selection area.
-By default, only datasets that are completely processed are displayed.
-If you wish to include ones that are still processing, uncheck the **only OBS with data** box below **count** (not shown in figure).
+Choose the **start** and **end** of the search interval.
+The default interval spans the week around today.
+Enter a date, select it from the calendar or use the single and double arrows to move by a day or a week.
 
-The remaining widgets are used to filter the selections within the specified time range.
-The **count** of available data sets updates dynamically to reflect the effects of your selections.
+By default, the search includes only fully processed observations.
+To include observations still being processed, clear **only OBS with data** below **count**.
+The **count** at the lower left updates as you adjust the filters.
 
 .. figure:: ../_static/images/tutorial/iris_search_widgets.jpg
    :align: center
    :alt: Screenshot of the IRIS search selection widgets
 
-**Raster**:
-Limit results to datasets with rasters within a (**min**, **max**) range of: fields of view in arcseconds; number of repeats (**count**); and of the **cadence** in seconds and with raster steps within a range of number (**count**); size in arcseconds and **cadence** in seconds.
+**Raster**
 
-**Slit Jaw Imager (SJI)**:
-Limit results to datasets with slit jaw images within a range of fields of view and **cadences** for each wavelength band.
+Set the minimum and maximum field of view (arcsec), number of repeats (**count**) and **cadence** (seconds) for the raster.
+For the steps within each scan, set the number of steps, step size (arcsec) and **cadence** (seconds).
 
-**Exposure time**:
-Limit results to datasets within a range of minimum exposure and mean exposure times based on all images within the dataset.
+**Slit Jaw Imager (SJI)**
 
-**Target**:
-Limit results to a range of target positions relative to disk center in arcseconds either as a bounding box (**xcen**, **ycen**) or an annulus between radii.
-Limit sets to specific IRIS Observation IDs or **target**.
-The colors of these last two change to indicate the presence (green) or absence (red) of matching datasets based upon other selections.
+Choose the field of view and cadence for each passband.
 
-When all selections are made, clicking the search button refreshes the results in the display area.
-**Note that the display does not update while you are constructing a search.**
-A range of background SDO/AIA images of the sun corresponding to the start time of query can be selected for the display.
-All filters (other than dates) and displays are cleared by clicking the reset button.
+**Exposure time**
+
+Filter observations by the minimum and mean exposure times across all images in each dataset.
+
+**Target**
+
+Select a rectangle using **xcen** and **ycen**, or an annulus using its inner and outer radii.
+Positions are in arcseconds relative to disk center.
+You can also filter by OBS ID or **target**.
+Green indicates a match with the other filters. Red indicates no match.
+
+Click **Search** to update the results.
+You can choose a background SDO/AIA image from the start of the search interval.
+**Reset** clears the results and all filters except the dates.
 
 .. figure:: ../_static/images/tutorial/iris_search_selected.jpg
    :align: center
    :alt: Screenshot of the IRIS search with a selected result
 
 **Display Widget**:
-The results of a search are displayed on a co-temporal AIA image that is selectable from the search widget.
-The default setting displays the bounding boxes for the slit jaw (raster) image as green (red) rectangles on an 193 Å AIA image.
-A sortable list of IRIS observations on the right presents details of the dataset including the time interval, short descriptions, pointing, fields of view, cadences and observation IDs.
-Clicking on an entry in either widget, highlights the selection in the table along with a detailed description in the inspection widget.
+By default, the map shows a 193 Å AIA image.
+Green rectangles outline the slit-jaw fields of view. Red rectangles outline the rasters.
+The sortable table on the right lists observation times, descriptions, pointing, fields of view, cadences and OBS IDs.
+Select an observation on the map or in the table to highlight its row and see its details.
 
 .. figure:: ../_static/images/tutorial/iris_search_result.jpg
    :align: center
    :alt: Screenshot of the IRIS inspection widget
 
 **Inspection Widget**:
-The inspection widget shows more details of the dataset, including a thumbnail slit jaw image, pointing information and links to and sizes of the data products (when they become available).
-Clicking on the image or title will bring up a separate details page with summary movies, paths to the data and links to the AIA cutout service.
-Clicking on the data links will immediately download the corresponding gzipped dataset.
+The inspection widget shows more details of the dataset, including a thumbnail slit-jaw image, pointing information and links to and sizes of the data products (when they become available).
+Clicking on the image or title brings up a separate details page with summary movies, paths to the data and links to the AIA cutout service.
+Clicking on the data links immediately downloads the corresponding gzipped dataset.
 
 Co-aligned data
 ---------------
 
 The latest version of the search engine includes the option to find all IRIS observations for which co-aligned SDO and/or Hinode data cubes are available.
-This can be done by checking the appropriate option buttons located under the "More" button.
+To do so, check the appropriate option buttons under the "More" button.
 The co-aligned data is explained in detail by `ITN32 <https://iris.lmsal.com/itn32/introduction.html>`__.
 ``a.iris.Product("sdo")`` and ``a.iris.Product("sot")`` find the same files with ``Fido``.

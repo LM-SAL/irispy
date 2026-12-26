@@ -4,7 +4,7 @@ Analysis and calibration helpers.
 
 from importlib import import_module
 
-from .utils import *  # This one is to avoid a double utils in import path
+from .utils import *  # Avoids a double utils in the import path
 from .utils import __all__ as _utils_all
 
 # The submodules are imported on first use, so ``import irispy`` does not pay for them

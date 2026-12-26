@@ -1,1 +1,1 @@
-``irispy.utils.dust.remove_dust`` now returns its data in the floating-point type of the input, float32 for Level 2 data, where it returned float64.
+``remove_dust`` now preserves the input’s floating-point precision. Level 2 results use ``float32``, down from ``float64``.

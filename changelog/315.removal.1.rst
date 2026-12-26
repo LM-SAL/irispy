@@ -1,1 +1,1 @@
-Removed ``sigma`` and ``max_iters`` from ``irispy.utils.cosmic_rays.remove_cosmic_rays``; pass them in ``method_kwargs``, as ``sigclip`` and ``niter`` for ``method="astroscrappy"``.
+In ``remove_cosmic_rays``, move ``sigma`` and ``max_iters`` into ``method_kwargs``. For ``method="astroscrappy"``, use ``sigclip`` and ``niter`` respectively.

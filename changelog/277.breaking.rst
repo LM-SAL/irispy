@@ -1,1 +1,1 @@
-``irispy.utils.wobble.generate_wobble_movie`` now takes an ``SJICube``, such as one from ``irispy.io.read_files``, instead of FITS files, and returns the path of its movie. Its frames, timestamps and trimmed coordinates now come from the cube, so they match the data.
+Pass an ``SJICube`` to ``irispy.utils.wobble.generate_wobble_movie`` in place of FITS filenames. The function returns the path to the saved movie.

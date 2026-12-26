@@ -70,7 +70,7 @@ def density_diagnostic(intensity_numerator, intensity_denominator, density_grid,
         * ``"density_lower"``, ``"density_upper"`` — the densities at the ratio minus and plus its uncertainty,
           `None` for intensities without uncertainties. A bound at an end of the curve means the error bar runs
           off the curve.
-        * ``"density_grid"``, ``"theoretical_ratio"`` — the curve used: the finite samples of its branch, which
+        * ``"density_grid"``, ``"theoretical_ratio"`` — the curve used: the finite points of its branch, which
           can be shorter than ``density_grid``
 
     Raises
@@ -108,7 +108,7 @@ def density_diagnostic(intensity_numerator, intensity_denominator, density_grid,
         msg = "density_grid must increase or decrease monotonically."
         raise ValueError(msg)
 
-    # The monotonic branches, which share the sample where the curve turns
+    # The monotonic branches, which share the point where the curve turns
     branches = []
     start = 0
     previous_sign = 0

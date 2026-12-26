@@ -24,12 +24,11 @@ import sunpy.map
 from irispy.io import read_files
 
 ###############################################################################
-# `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20170305_164021_3620106076_2017-03-05T16%3A40%3A212017-03-05T16%3A40%3A21.xml>`__.
+# We use cutouts of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20170305_164021_3620106076_2017-03-05T16%3A40%3A212017-03-05T16%3A40%3A21.xml>`__
+# that only have the 2832 Å spectral window and the SJI 2832 Å and AIA 1700 Å cubes,
+# covering raster steps 96 to 223 (counting from zero), to keep the download small.
 # The full observation is available as a `Level 2 raster tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2017/03/05/20170305_164021_3620106076/iris_l2_20170305_164021_3620106076_raster.tar.gz>`__
 # and an `SDO tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2017/03/05/20170305_164021_3620106076/iris_l2_20170305_164021_3620106076_SDO.tar.gz>`__.
-#
-# To keep the download small, we use cutouts of the 2832 Å raster window and the
-# SJI 2832 Å and AIA 1700 Å cubes, covering raster steps 96 to 223 (counting from zero).
 #
 # The IRIS team provides these AIA cubes on the IRIS field of view, so unlike in
 # :ref:`sphx_glr_generated_gallery_coalign_01_coalign_iris_aia.py`, they do not
@@ -106,7 +105,7 @@ def align_sji(sji_map, aia_map):
 
 
 ###############################################################################
-# Now we build the synthetic raster. At each step, we take the coordinates of
+# To build the synthetic raster, we take at each step the coordinates of
 # every slit pixel from the raster WCS, which includes the per-step pointing, add
 # the pointing correction, and sample AIA there with bilinear interpolation.
 # The raster WCS has a single obstime, so we give the slit coordinates the frame of
@@ -135,8 +134,8 @@ for step, (sji_index, aia_index) in enumerate(zip(sji_indices, aia_indices, stri
 print(f"Aligned {len(alignments)} exposure pairs for {raster.shape[0]} raster steps.")
 
 ###############################################################################
-# We can now compare the two rasters, each normalized for display. Note that each
-# column was observed at a different time.
+# We compare the two rasters, each normalized for display. Each column was
+# observed at a different time.
 
 normalize = AsymmetricPercentileInterval(1, 99.5)
 frames = [normalize(aia_image), normalize(iris_image)]
@@ -159,7 +158,7 @@ ax.set(xlabel="Raster step in cutout", ylabel="Pointing correction (arcsec)", ti
 ax.legend()
 
 ###############################################################################
-# We can also draw the bright AIA 1700 Å features, at half of their display range,
+# We also draw the bright AIA 1700 Å features, at half of their display range,
 # as contours on the IRIS raster. They should outline its brighter patches.
 
 fig, ax = plt.subplots(figsize=(4, 7), layout="constrained")

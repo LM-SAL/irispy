@@ -1,1 +1,1 @@
-``irispy.io.read_sji_lvl2`` now uses 12 photons per DN for the 1330 and 1400 slit-jaw passbands instead of 18, so their uncertainties are up to 22% larger and their DN convert to two thirds as many photons; 2796 and 2832 keep 18 photons per DN.
+The 1330 and 1400 Å slit-jaw passbands now use 12 photons per DN, down from 18, increasing uncertainties by up to 22%. The 2796 and 2832 Å passbands still use 18.

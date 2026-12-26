@@ -1,2 +1,1 @@
-``IRISArrayAnimatorWCS``, ``IRISPlotter``, ``IRISSequencePlotter`` and ``SJIPlotter`` are no longer in the public API of ``irispy.visualization``.
-The ``plot`` methods of the cubes and sequences work as before.
+Use ``cube.plot()`` or ``sequence.plot()``. The plotting classes ``IRISArrayAnimatorWCS``, ``IRISPlotter``, ``IRISSequencePlotter`` and ``SJIPlotter`` in ``irispy.visualization`` are no longer public.

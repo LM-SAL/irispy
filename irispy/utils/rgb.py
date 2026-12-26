@@ -45,8 +45,8 @@ def _colorbar_axes(ax, fraction, pad):
 
 def _wavelength_limits(wavelength, rest_wavelength, velocity_range):
     """
-    The wavelengths ``velocity_range`` from ``rest_wavelength`` maps to the ends of the
-    visible range, or the ends of ``wavelength`` if it is `None`.
+    The wavelengths that ``velocity_range`` from ``rest_wavelength`` maps to the ends of
+    the visible range, or the ends of ``wavelength`` if it is `None`.
     """
     if rest_wavelength is None:
         msg = "The cube metadata has no usable TWAVE value. Pass rest_wavelength explicitly."
@@ -86,7 +86,7 @@ def calculate_rgb(
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
-        A three dimensional cube with one spectral axis.
+        A three dimensional cube with one wavelength axis.
     velocity_range : `astropy.units.Quantity` or `None`, optional
         ``(lower, upper)`` Doppler velocities from ``rest_wavelength`` mapped to the blue
         and red ends of the visible range, or `None` to map the whole window. Wavelengths
@@ -113,7 +113,7 @@ def calculate_rgb(
     -------
     rgb : `numpy.ndarray`
         Shape ``(*spatial_shape, 3)``, values in [0, 1], spatial axes in cube order.
-        NaN for a spectrum with no unmasked, finite sample within ``velocity_range``,
+        NaN for a spectrum with no unmasked, finite pixel within ``velocity_range``,
         which `plot_rgb` leaves blank.
     colorbar : `tuple`
         ``(intensity, wavelength, rgb)`` for the two dimensional colorbar, ready for
@@ -128,7 +128,7 @@ def calculate_rgb(
         raise ValueError(msg)
     axis_wavelength = cube.wavelength_axis
     data = np.ma.filled(np.ma.MaskedArray(cube.data, mask=_boolean_mask(cube), dtype=float), np.nan)
-    data[np.isinf(data)] = np.nan  # blank like a masked sample
+    data[np.isinf(data)] = np.nan  # blank like a masked pixel
     wavelength = u.Quantity(cube.spectral_axis).to(u.AA)
     if wavelength.ndim != 1:
         msg = f"The wavelength coordinate must be one dimensional, got shape {wavelength.shape}"
@@ -143,7 +143,7 @@ def calculate_rgb(
     doppler = u.doppler_optical(rest_wavelength)
 
     def wavelength_norm(w):
-        # A SpectralCoord will not convert to velocity without its own Doppler settings.
+        # A SpectralCoord does not convert to velocity without its own Doppler settings.
         return velocity_norm(u.Quantity(w).to(u.km / u.s, equivalencies=doppler))
 
     shape = [1] * data.ndim
@@ -152,7 +152,7 @@ def calculate_rgb(
     vmin = 0 if vmin is None else _to_unit(vmin, cube.unit, "vmin").value
     if vmax is None:
         if not np.any(np.isfinite(data)):
-            msg = "Every sample is masked or non-finite, so there is no intensity range to map"
+            msg = "Every pixel is masked or non-finite, so there is no intensity range to map"
             raise ValueError(msg)
         vmax = np.nanpercentile(data, 99.9)
     else:
@@ -197,7 +197,7 @@ def plot_rgb(
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
-        A three dimensional cube with one spectral axis.
+        A three dimensional cube with one wavelength axis.
     ax : `matplotlib.axes.Axes`, optional
         Axes to draw on. A new figure is created if not given.
     cax : `matplotlib.axes.Axes`, optional

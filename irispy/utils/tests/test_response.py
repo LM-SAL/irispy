@@ -129,7 +129,7 @@ def test_get_interpolated_effective_area_uncovered_wavelengths_are_nan():
     # (including the gap between the two FUV CCDs) must come back as NaN
     # instead of zero/near-zero values that blow up the calibration.
     iris_response = get_latest_response(parse_time("2025-08-05T22:25:04.723"))
-    # 1385 A is in the FUV1/FUV2 gap, 1394 A and 2796 A are covered.
+    # 1385 Å is in the FUV1/FUV2 gap; 1394 Å and 2796 Å are covered.
     fuv_area = get_interpolated_effective_area(
         iris_response,
         detector_type="FUV",

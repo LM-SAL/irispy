@@ -3,8 +3,8 @@
 Fit Spectral Models to Spectra - Double Gaussian Fitting
 ========================================================
 
-In this example, we are going to fit the Mg II k line core from IRIS raster data with a double
-Gaussian model, starting from `~irispy.utils.fitting.line_model`. Then we will use the fitted
+In this example we fit the Mg II k line core from IRIS raster data with a double
+Gaussian model, starting from `~irispy.utils.fitting.line_model`. Then we use the fitted
 values to make maps of the total flux, the blue-red flux asymmetry and the separation of the two
 components.
 
@@ -30,9 +30,9 @@ from irispy.spectrograph import SpectrogramCube
 from irispy.utils.fitting import FitQualityFlag, line_model, maps_from_fit, starts_from_model
 
 ###############################################################################
-# `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20180102_153155_3610108077_2018-01-02T15%3A31%3A552018-01-02T15%3A31%3A55.xml>`__.
+# We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20180102_153155_3610108077_2018-01-02T15%3A31%3A552018-01-02T15%3A31%3A55.xml>`__
+# that only has the Si IV 1403 and Mg II k 2796 windows, to keep the download small.
 # The full observation is available as a `Level 2 raster tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2018/01/02/20180102_153155_3610108077/iris_l2_20180102_153155_3610108077_raster.tar.gz>`__.
-# To keep the download small, we use a cutout of it that only has the Si IV 1403 and Mg II k 2796 windows.
 
 raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20180102_153155_3610108077_cutout_raster.tar.gz",
@@ -48,8 +48,8 @@ mg_ii_k = raster["Mg II k 2796"][0]
 
 ###############################################################################
 # We crop the spatial field of view to keep the example light enough
-# for the documentation build. We will also focus on the Mg II k core,
-# which is the part of the spectrum we are going to fit: the model has no
+# for the documentation build. We also crop to the Mg II k core,
+# which is the part of the spectrum we fit: the model has no
 # components for the line wings or for the Mg II triplet next to it.
 
 iris_observer = wcs_to_celestial_frame(mg_ii_k.wcs.celestial).observer
@@ -101,7 +101,7 @@ ax.set_title("Mg II k profile")
 plt.legend()
 
 ###############################################################################
-# Now we will produce maps of the total fitted flux, the blue-red flux asymmetry of the
+# We produce maps of the total fitted flux, the blue-red flux asymmetry of the
 # two components, (blue - red) / total, and the separation of their peaks.
 #
 # These follow the Mg II k diagnostics of :cite:t:`leenaarts2013`, where the k2 peak

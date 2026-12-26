@@ -1,1 +1,1 @@
-Added ``irispy.utils.fitting``, with ``irispy.utils.fitting.line_model``, a starting model for fitting documented IRIS lines with ``astropy.modeling.fitting.parallel_fit_dask``: a Gaussian for each line on a constant background, with two for the emission peaks of Mg II k and h.
+``irispy.utils.fitting.line_model`` builds a model with a constant background and one Gaussian per line. Mg II h and k each use two Gaussians for their emission peaks.

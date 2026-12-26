@@ -1,4 +1,4 @@
 How-to
 ======
 
-These are examples which demonstrate "how-to" concepts.
+These examples demonstrate "how-to" concepts.

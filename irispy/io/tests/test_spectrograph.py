@@ -26,7 +26,7 @@ def test_spectral_windows_order_read_spectrograph_lvl2(sns_sg_file, container):
 
 
 def test_each_window_has_the_spectral_axis_of_its_header(sns_sg_file):
-    # The windows of a file share one built WCS, each with its own spectral axis; the windows of the
+    # The windows of a file share one built WCS, each with its own wavelength axis; the windows of the
     # wavelength drift file have CRPIX1 -116, -61 and -243
     drift = get_test_filepath(
         "wavelength_drift/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift_test.fits"
@@ -75,22 +75,22 @@ def test_sns_read_spectrograph_lvl2(sns_sg_file):
     assert {type(key) for key in raster_collection} == {str}
     # Simple repr check
     assert str(raster_collection)
-    # We do not expect any metadata to be present on the collection
+    # No metadata is expected on the collection
     assert raster_collection.meta is None
 
     si_iv = raster_collection["Si IV 1403"]
     # Simple repr check
     assert str(si_iv)
-    # Test data only has a sequence of 1 long
+    # The sequence of the test data is only 1 long
     assert len(si_iv) == 1
-    # The primary fits header is attached to the sequence
+    # The primary FITS header is attached to the sequence
     assert si_iv.meta is not None
     # Meta is attached one level down to the individual cube for now.
     assert si_iv[0].meta is not None
     meta = si_iv[0].meta
     assert si_iv[0].data.shape == (187, 40, 29)  # (lambda, y, x)
     assert np.all(si_iv[0].data.shape == meta.data_shape)
-    # Meta is both a dict with the fits header keys but also provides
+    # Meta is a dict with the FITS header keys and also provides
     # helper functions for specific values
     assert meta["TELESCOP"] == "IRIS" == meta.observatory
     assert meta["INSTRUME"] == "SPEC" == meta.instrument
@@ -145,7 +145,7 @@ def test_raster_all_files_read_spectrograph_lvl2(raster_sg_files):
     ]
     # Simple repr check
     assert str(raster_collection)
-    # We do not expect any metadata to be present on the collection
+    # No metadata is expected on the collection
     assert raster_collection.meta is None
 
     si_iv = raster_collection["Si IV 1403"]
@@ -153,14 +153,14 @@ def test_raster_all_files_read_spectrograph_lvl2(raster_sg_files):
     assert str(si_iv)
     # One raster per file.
     assert len(si_iv) == len(raster_sg_files)
-    # The primary fits header is attached to the sequence
+    # The primary FITS header is attached to the sequence
     assert si_iv.meta is not None
     # Meta is attached one level down to the individual cube for now.
     assert si_iv[0].meta is not None
     meta = si_iv[0].meta
     assert si_iv[0].data.shape == (8, 109, 29)  # (lambda, y, x)
     assert np.all(si_iv[0].data.shape == meta.data_shape)
-    # Meta is both a dict with the fits header keys but also provides
+    # Meta is a dict with the FITS header keys and also provides
     # helper functions for specific values
     assert meta["TELESCOP"] == "IRIS" == meta.observatory
     assert meta["INSTRUME"] == "SPEC" == meta.instrument
@@ -467,7 +467,7 @@ def test_unscaled_opened_file_needs_memmap():
     assert cube.unit == DN_UNIT["NUV_UNSCALED"]
 
 
-def test_read_spectrograph_masks_clipped_samples(tmp_path, sns_sg_file):
+def test_read_spectrograph_masks_clipped_pixels(tmp_path, sns_sg_file):
     with fits.open(sns_sg_file) as hdul:
         window = hdul[0].header["TDESC1"]
         data = hdul[1].data.astype("float32")
@@ -476,10 +476,10 @@ def test_read_spectrograph_masks_clipped_samples(tmp_path, sns_sg_file):
         hdul.writeto(tmp_path / "clipped.fits")
     raster = read_spectrograph_lvl2(tmp_path / "clipped.fits", uncertainty=True)
     cube = raster[window][0]
-    # The clipped sample keeps its value, masked and marked saturated
+    # The clipped pixel keeps its value, masked and marked saturated
     assert np.flatnonzero(cube.meta["saturated"]).tolist() == [7]
     assert cube.data.flat[7] == SATURATION_LIMIT.value
     assert cube.mask.flat[7]
     assert np.isfinite(cube.uncertainty.array.flat[7])
-    # Windows without clipped samples have no saturated meta
+    # Windows without clipped pixels have no saturated meta
     assert not any("saturated" in sequence[0].meta for name, sequence in raster.items() if name != window)

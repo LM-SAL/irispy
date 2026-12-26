@@ -1,4 +1,4 @@
-Test data for irispy/utils/tests/test_fiducials.py. The whole level 2 file is in
+Test data for irispy/utils/tests/test_fiducials.py. The whole Level 2 file is in
 https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2014/07/08/
 The "Made:" command writes the FITS file byte for byte from it.
 
@@ -12,7 +12,7 @@ the upper fiducial mark (row 777) is off the disk.
 
 Kept:   the Si IV 1403 window (extension 5), step 225 (of 400), all 1095 slit rows and
         wavelength pixels 150-169 (of 304), 1402.45-1402.93 A. Indices are 0-based. The data
-        values (raw int16 with BSCALE/BZERO) are unchanged, and the auxiliary and level 1
+        values (raw int16 with BSCALE/BZERO) are unchanged, and the auxiliary and Level 1
         filename tables keep the row of that step.
         The step and pixels are chosen so that the mark, at row 238.06, stands out from the noise
         less than every other dip: the candidates find_fiducials considers are rows 32.00, 53.76,

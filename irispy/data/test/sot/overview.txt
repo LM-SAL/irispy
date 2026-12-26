@@ -1,6 +1,6 @@
 Test data for the Hinode/SOT cubes co-aligned with IRIS (IRIS Technical Note 32,
 https://iris.lmsal.com/itn32/). The whole files are in the SOTFG and SOTSP tar files
-beside the IRIS level 2 data of each observation:
+beside the IRIS Level 2 data of each observation:
 
 https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2015/08/30/20150830_070953_3603259402/iris_l2_20150830_070953_3603259402_SOTFG.tar.gz
 https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2016/01/08/20160108_191211_3680100932/iris_l2_20160108_191211_3680100932_SOTFG.tar.gz
@@ -19,7 +19,7 @@ sotsp_l2_20160108_191211_3680100932_20160108_185006_blapp_index_test.fits
 Kept:   every frame and every 8th pixel in x and y, from the first. The data values and the
         auxiliary table are unchanged.
 Header: CDELT1/2 are 8 times larger and CRPIX1/2 = (CRPIX - 1) / 8 + 1.
-Dropped: the level 1 filename table, whose A0 columns astropy cannot read.
+Dropped: the Level 1 filename table, whose A0 columns astropy cannot read.
 Made:   for each whole file,
 
     from astropy.io import fits
