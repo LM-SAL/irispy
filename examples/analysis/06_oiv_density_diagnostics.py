@@ -33,8 +33,10 @@ from irispy.utils.spectrograph import subtract_background
 # `fiasco` computes the contribution function of every O IV transition at each
 # temperature and density. A line is the sum of the transitions within 0.02 Å
 # of its wavelength, as O IV 1401.149 and 1401.163 Å make up the 1401.157 Å line.
-# The curves have 20 points per decade, as
-# `~irispy.utils.density.density_diagnostic` interpolates linearly between them.
+#
+# `~irispy.utils.density.density_diagnostic` interpolates linearly in electron density.
+# To reduce interpolation errors, we use 101 logarithmically spaced densities
+# from :math:`10^8` to :math:`10^{13}` cm\ :sup:`-3`.
 
 density = np.logspace(8, 13, 101) * u.cm**-3
 log_temperatures = [4.80, 5.15, 5.50]
@@ -119,7 +121,7 @@ ax.errorbar(
     xerr=[log_density - log_bounds[0], log_bounds[1] - log_density],
     yerr=observed["ratio_uncertainty"][good].value,
     color="tab:red",
-    # Faint bars and outlined points, so that 107 of each leave the curves and one another visible
+    # Lighter error bars keep the curves visible where measurements overlap.
     ecolor=("tab:red", 0.25),
     marker="o",
     markersize=4.5,

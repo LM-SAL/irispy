@@ -53,15 +53,14 @@ def density_diagnostic(intensity_numerator, intensity_denominator, density_grid,
         on, such as the temperature, as in SolarSoft's
         `iris_te.pro <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/sao/util/tian/iris_te.pro>`__;
         the ``"density"`` results are then values of that quantity.
+        Interpolation is linear in the values of ``density_grid``, even on a logarithmically spaced grid.
+        To check for interpolation errors, repeat the calculation with a finer grid.
     theoretical_ratio : array-like or `~astropy.units.Quantity`
         Theoretical ratio of the numerator line to the denominator line at each ``density_grid``, such as one
         computed with `fiasco.Ion.contribution_function`, as in the
         :ref:`O IV density example <sphx_glr_generated_gallery_analysis_06_oiv_density_diagnostics.py>`, or the
         O IV 1399.78 / 1401.16 Å table in SolarSoft's ``iris_ne_oiv.pro``.
         Where the curve turns, the branch that holds the most observed ratios is used.
-        Sample the curve finely: the density is interpolated linearly between its points, which reads it too
-        high where they are far apart.
-        For that O IV ratio it is up to 18% too high at four points per decade and less than 1% at twenty.
 
     Returns
     -------
