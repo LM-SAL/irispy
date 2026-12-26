@@ -91,7 +91,7 @@ def test_level2_marks():
 
 
 def test_level2_marks_in_summed_rows():
-    # OBS 3400109162 is summed by 2 along the slit, so the marks are 269.6 rows apart
+    # At 0.3327 arcsec per summed row, the fiducial marks are 269.6 rows apart.
     raster = read_files(
         get_test_filepath("fiducials/iris_l2_20221020_204531_3400109162_raster_t000_r00000_fiducials_test.fits")
     )
