@@ -334,11 +334,12 @@ Both the raster and slit-jaw cubes can be visualized using the ``plot`` method.
 
     plt.show()
 
-A cube with a time axis is shown as an animation, and this is its first frame.
-The slider below the image selects the frame by its time.
+For a cube with a time axis, ``plot`` creates an animation.
+The image above shows the first frame. Use the slider to select a different time.
 
-By default the colors run linearly from the minimum to the maximum of the first frame, and the other frames keep that stretch, so a few bright pixels, such as cosmic-ray hits, can leave the image with little contrast.
-Pass ``clip_interval`` to give each frame its own stretch, which ignores the extremes:
+By default, all frames share a linear color scale set by the minimum and maximum values in the first frame.
+A few bright pixels from cosmic-ray hits can reduce the contrast across the whole animation.
+Use ``clip_interval`` to set the color scale separately for each frame.
 
 .. plot::
     :include-source:
@@ -355,12 +356,12 @@ The same argument works for the raster plot below.
 
 .. note::
 
-    `matplotlib.pyplot` is imported to create the figure.
+    You can customize these plots with `Astropy's WCSAxes <https://docs.astropy.org/en/stable/visualization/wcsaxes/index.html>`__ or `matplotlib`.
 
-    Under the hood, irispy visualizes the image with `matplotlib`, through `ndcube` and astropy, so plots built with irispy can be further customized using either `astropy's WCSAxes <https://docs.astropy.org/en/stable/visualization/wcsaxes/index.html>`__ or the `matplotlib` API.
-
-``irispy`` sets the colormap based on the wavelength of the observation.
-This only applies to the slit-jaw images, as the raster cubes do not have a single wavelength, so their colormap is a default matplotlib one.
+By default, slit-jaw images use the IRIS colormap for their passband.
+Individual raster scans use the IRIS colormap for their detector band (FUV or NUV).
+For example, ``raster["Mg II k 2796"][0].plot()`` shows the first scan with the NUV colormap.
+The full sequence of scans shown below uses ``viridis``.
 
 .. plot::
     :include-source:
@@ -372,12 +373,10 @@ This only applies to the slit-jaw images, as the raster cubes do not have a sing
 
     plt.show()
 
-Since they are both series of images, the plot method automatically creates a slider to scroll through the different time steps or raster steps.
-The tick and axis labels are set automatically based on the coordinate system of the cube and are colored according to the axis direction.
-
-The raster plot shows the spectrograms of the Mg II k window, one for each position of the slit.
-In a spectrogram the slit runs along the vertical axis, so the vertical axis is the solar Y coordinate, the helioprojective latitude, and the horizontal axis is the wavelength.
-The sliders step through the raster steps and the repeated scans of the raster, which move the slit along solar X.
+Each spectrogram shows the Mg II k spectral window at one slit position.
+The horizontal axis shows wavelength. The vertical axis shows position along the slit, which in this observation corresponds to helioprojective latitude (solar Y).
+The cube's coordinates determine the axis labels and ticks, and their colors indicate the axis directions.
+Use the sliders to move the slit along solar X within a scan or to select a different scan.
 
 To plot a single image, slice the cube down to two dimensions, here the first frame:
 

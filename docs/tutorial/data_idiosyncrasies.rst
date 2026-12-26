@@ -57,11 +57,10 @@ The fitted background is then evaluated and subtracted at every wavelength, incl
 Co-alignment between passbands and SJI & spectra
 ================================================
 
-In Level 2 data, the slit-jaw images from different filters and detectors are automatically co-aligned.
-This automatic approach is not failsafe, and for precise analysis you should always check if they match.
-Two spectral marks on the slit, called fiducials, block the light from entering.
-They are used for calibration, and their position should match between slit-jaw images.
-With smaller fields of view only one of the fiducials is visible.
+The Level 2 pipeline aligns slit-jaw images across passbands.
+For precise measurements, check the alignment using the two marks on the slit, called fiducials.
+These marks block light and should appear at the same positions along the slit in each image.
+A small field of view may include only one mark.
 
 .. note::
 
@@ -75,9 +74,9 @@ With smaller fields of view only one of the fiducials is visible.
 
     Position of fiducial marks on a slit-jaw image.
 
-Like the slit-jaw images, the NUV and FUV spectrograms are co-aligned in Level 2 data.
-Their alignment should be checked too, between FUV, NUV and slit-jaw images.
-In spectrograms the fiducial marks appear as solid black lines along the wavelength direction, and they should appear in exactly the same spatial position for the NUV and FUV passbands.
+Check the alignment of the FUV and NUV spectrograms with each other and with the slit-jaw images.
+In a spectrogram, each visible fiducial appears as a dark line parallel to the wavelength axis.
+Its position along the slit should match across spectral windows.
 
 .. figure:: ../_static/images/tutorial/sp_fiducials.jpg
     :align: center
@@ -96,19 +95,18 @@ If the alignment of the windows matters to your analysis, compare the rows `~iri
 Cosmic rays
 ===========
 
-IRIS passes through the South Atlantic Anomaly (SAA) regularly.
-The impact of energetic particles on the CCD camera causes bright hits/pixels.
-These can be removed with any of the many cosmic-ray removal procedures available in Python.
-``irispy`` includes `~irispy.utils.cosmic_rays.remove_cosmic_rays` for SJI and raster cubes.
-It supports sliding sigma clipping through `rsliding <https://git.ias.u-psud.fr/avoyeux/rsliding>`__ and `astroscrappy <https://astroscrappy.readthedocs.io/>`__.
-:ref:`sphx_glr_generated_gallery_calibration_01_remove_spikes_sg.py` shows how to remove spikes from IRIS spectrogram data, and :ref:`sphx_glr_generated_gallery_calibration_02_remove_spikes_sji.py` how to remove them from IRIS SJI data.
-Cosmic rays are **not removed** from the IRIS data during normal calibration/pipeline processing to avoid introducing artifacts.
+Energetic particles can leave bright spikes on the CCD, especially when IRIS passes through the South Atlantic Anomaly (SAA).
+To avoid introducing artifacts, the Level 2 pipeline leaves these spikes in the data.
+
+Use `~irispy.utils.cosmic_rays.remove_cosmic_rays` to clean a raster or slit-jaw cube.
+The :ref:`spectrograph example <sphx_glr_generated_gallery_calibration_01_remove_spikes_sg.py>` uses sliding sigma clipping with `rsliding <https://git.ias.u-psud.fr/avoyeux/rsliding>`__.
+The :ref:`slit-jaw example <sphx_glr_generated_gallery_calibration_02_remove_spikes_sji.py>` uses `astroscrappy <https://astroscrappy.readthedocs.io/>`__.
 
 Particles on slit-jaw images
 ============================
 
-The slit-jaw CCD contains some particles that cause dark regions of order up to a few arcsec in size in the slit.
-The particles are stable in position.
+Dust particles on the slit-jaw CCD produce dark spots up to a few arcseconds across.
+The particles stay fixed on the detector.
 ``iris_prep`` sets the pixels that the IRIS pipeline lists as bad to zero before it warps the images to the Level 2 grid, so in Level 2 data the dust is zero, or close to it, inside and blends into the measured values at its edges.
 The warp shifts each image by up to a few pixels to hold the slit in place, so the dust moves against the slit from one observation to the next.
 Faint images have zeros elsewhere too, so find the dust with `~irispy.utils.dust.calculate_dust_mask`, not by its value.
@@ -117,11 +115,13 @@ The particles are most prominent in the FUV images (1400 Å and 1330 Å) and muc
 CCD camera readout noise
 ========================
 
-When both spectrograph cameras are read out simultaneously, a read interference noise pattern is superimposed on the resulting data, which can impact the weakest lines in the FUV.
-The readout noise is only present when the last two digits of the OBS ID are less than 50 (for the OBS ID generations starting with 38, 40 or 41).
-This can be avoided altogether by reading the cameras sequentially, and most of the data is now observed using the sequential read (last two digits of the OBS ID larger than 50).
-For OBS IDs starting with 36, those whose 4th digit is 0-4 are sequential read and those with 5-9 are simultaneous readout (3624103603 is sequential and 3629103603 is simultaneous).
-The high-cadence flare OBS IDs 4204700126-4204700143 are also simultaneous readout.
+Reading both spectrograph cameras simultaneously can produce an interference pattern that obscures faint FUV lines.
+Sequential readout avoids this interference.
+You can identify the readout mode from the OBS ID.
+
+* For OBS IDs starting with 38, 40 or 41, check the last two digits. Values below 50 indicate simultaneous readout. Values above 50 indicate sequential readout.
+* For OBS IDs starting with 36, check the fourth digit. Digits 0–4 indicate sequential readout (as in 3624103603) and 5–9 indicate simultaneous readout (as in 3629103603).
+* The high-cadence flare programs with OBS IDs 4204700126–4204700143 use simultaneous readout.
 
 .. _irispy-tutorial-saturated-data:
 
@@ -136,10 +136,15 @@ With ``memmap=False``, the IRIS slit-jaw and raster readers mask pixels at or ab
 The mosaic reader does the same.
 If any pixels meet this limit, ``cube.meta["saturated"]`` marks them so you can distinguish them from missing data.
 The mark survives slicing, `~irispy.utils.spectrograph.subtract_background`, exposure time correction and calibration, but not rebinning.
-`~irispy.utils.moments.calculate_moments`, `~irispy.utils.mg_features.calculate_mg_features` and `~irispy.utils.red_blue.calculate_red_blue_asymmetry` flag the spectra where a pixel they use is both masked and marked, and give them no values.
-`~irispy.utils.moments.average_window` masks such spectra, the burst finders use the pixels at their value, as IDL does, and the other utilities leave them out like any masked pixel.
-To use the values, unmask the pixels; for a stricter limit, mask and mark more pixels yourself.
-To fit such spectra, give the pixels no weight, as :ref:`irispy-tutorial-fitting` does with ``~cube.mask``.
+When a pixel is both masked and marked as saturated, its effect depends on the analysis.
+
+* `~irispy.utils.moments.calculate_moments`, `~irispy.utils.mg_features.calculate_mg_features` and `~irispy.utils.red_blue.calculate_red_blue_asymmetry` flag the spectrum and return no measurement if the pixel falls in the range they use.
+* `~irispy.utils.moments.average_window` masks the result if the pixel falls in the selected window.
+* The burst finders use the stored value, as IDL does. Other utilities skip the pixel.
+
+To include these values, unmask the pixels.
+To apply a stricter limit, mask the additional pixels and mark them as saturated.
+When fitting spectra, give masked pixels zero weight, as shown in :ref:`irispy-tutorial-fitting`.
 
 .. dropdown:: Why does irispy use 16182 DN when ``iris_prep`` uses 16000 DN?
 
@@ -187,9 +192,11 @@ This is used by default for plotting IRIS slit-jaw images with ``irispy`` plotti
 Intensity Scaling
 -----------------
 
-The IRIS data consists of 14-bit pixel values (DN in Level 0 data can range from 0 to 16383; corrections applied during processing to Level 2 can move the data values somewhat outside this range).
+Level 0 pixel values range from 0 to 16383 DN (14 bits).
+Level 2 calibration can shift values outside this range.
 
-No Python code automatically determines the best scaling for a given observation, but `astropy.visualization.AsymmetricPercentileInterval` can be used to determine good values for ``vmin`` and ``vmax`` for scaling the data in a plot, by clipping the darkest and brightest pixels.
+Use `astropy.visualization.AsymmetricPercentileInterval` to set ``vmin`` and ``vmax`` from percentiles of the pixel values.
+This limits the effect of very bright or dark pixels on the displayed contrast.
 
 Cleaning Up
 -----------

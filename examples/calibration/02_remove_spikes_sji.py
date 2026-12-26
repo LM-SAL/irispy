@@ -3,9 +3,9 @@
 Remove Cosmic Rays from IRIS SJI data
 =====================================
 
-This example removes cosmic-ray hits from IRIS SJI data with the ``astroscrappy`` backend, which has to be
-installed separately with ``pip`` or ``conda`` and is the better choice for imaging data. See the
-`astroscrappy documentation <https://astroscrappy.readthedocs.io/en/latest/>`__ for how it works and its parameters.
+We use ``astroscrappy`` to remove cosmic-ray hits from IRIS slit-jaw images.
+See :ref:`irispy-install-extras` for installation instructions and the
+`astroscrappy documentation <https://astroscrappy.readthedocs.io/en/latest/>`__ for the algorithm and its parameters.
 """
 
 import matplotlib.pyplot as plt
@@ -20,8 +20,7 @@ from irispy.utils.cosmic_rays import remove_cosmic_rays
 quantity_support()
 
 ###############################################################################
-# We use data of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20260206_210853_3460104433_2026-02-06T21%3A08%3A532026-02-06T21%3A08%3A53.xml>`__
-# from the IRIS data archive.
+# We download data from `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20260206_210853_3460104433_2026-02-06T21%3A08%3A532026-02-06T21%3A08%3A53.xml>`__.
 #
 # This dataset was taken during a South Atlantic Anomaly (SAA) passage, so it has many
 # cosmic-ray hits: a worst case, good for testing the algorithm but not ideal for science.

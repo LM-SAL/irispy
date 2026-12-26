@@ -5,9 +5,8 @@ Reproject IRIS SJI (rolled) to SDO/AIA
 
 In this example we show how to reproject a rolled IRIS dataset to SDO/AIA.
 
-The IRIS team at LMSAL provides AIA data cubes that are co-aligned to the IRIS field of view for
-each observation through the `IRIS data search page <https://iris.lmsal.com/search/>`__,
-so this example is more of a showcase of functionality.
+The `IRIS data search page <https://iris.lmsal.com/search/>`__ also provides
+AIA data cubes already aligned with the IRIS field of view.
 """
 
 import matplotlib.pyplot as plt
@@ -27,8 +26,7 @@ from irispy.io import read_files
 from irispy.obsid import ObsID
 
 ###############################################################################
-# We use data of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20140919_051712_3860608353_2014-09-19T05%3A17%3A122014-09-19T05%3A17%3A12.xml>`__
-# from the IRIS data archive.
+# We download data from `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20140919_051712_3860608353_2014-09-19T05%3A17%3A122014-09-19T05%3A17%3A12.xml>`__.
 
 sji_filename = pooch.retrieve(
     "https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2014/09/19/20140919_051712_3860608353/iris_l2_20140919_051712_3860608353_SJI_2832_t000.fits.gz",

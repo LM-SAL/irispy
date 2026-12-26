@@ -147,11 +147,9 @@ for ax in axes:
 axes[0].set_ylabel("Position along the slit (pixel)")
 
 ###############################################################################
-# We use the corrected data to calculate a Dopplergram: the difference between
-# the intensities at two wavelength positions at the same (and opposite) distance
-# from the line core, here ±50 km/s from the Mg II k3 core. We first calculate a
-# velocity scale for the k line and find the indices of the -50 and +50 km/s
-# velocity positions (using the convention of negative velocities for upflows):
+# We find the spectral pixels closest to -50 and +50 km/s relative to the Mg II k line center.
+# To make the Dopplergram, we subtract the red-wing intensity (+50 km/s) from the
+# blue-wing intensity (-50 km/s). Positive values indicate a brighter blue wing.
 
 mg_k_center = 279.6351 * u.nm
 pos = 50 * u.km / u.s  # Around the line center

@@ -3,9 +3,8 @@
 Apply Radiometric Calibration
 =============================
 
-IRIS Level 2 data are provided in data numbers (DN). In this example we convert these to a flux
-in physical units (such as :math:`erg s^{-1} sr^{-1} cm^{-2} Å^{-1}`) with a
-radiometric calibration.
+We convert IRIS Level 2 spectra from data numbers (DN) to spectral radiance
+in :math:`erg s^{-1} sr^{-1} cm^{-2} Å^{-1}`.
 
 The output is in the units of SolarSoft's
 `iris_calib_spectrum.pro <https://hesperia.gsfc.nasa.gov/ssw/iris/idl/lmsal/iris2/iris_calib_spectrum.pro>`__,
@@ -34,23 +33,20 @@ raster_filename = sample.RASTER_TAR
 raster = read_files(raster_filename, spectral_windows=["Mg II k 2796", "Si IV 1394"])
 
 ###############################################################################
-# We select the Mg II k 2796 (NUV) and Si IV 1394 (FUV) lines with their keys.
-# Then we plot a spectral line selected at random in space.
-
-# We take the first of the complete scans.
-# We also only take the first raster step (slit position) to reduce memory usage for
-# the online documentation build.
+# We select the Mg II k 2796 (NUV) and Si IV 1394 (FUV) spectral windows.
+# To limit memory use, we keep only the first slit position of the first scan.
+# Both plots show the spectrum at pixel 100 along the slit.
 mg_ii_k_2796 = raster["Mg II k 2796"][0][0]
 si_iv_1394 = raster["Si IV 1394"][0][0]
 
 del raster
 
 ###############################################################################
-# To convert the spectral units from DN to flux one must do the following calculation:
+# The spectral radiance :math:`I_\lambda` at each wavelength is
 #
 # .. math::
 #
-#    \mathrm{Flux}(\mathrm{erg}\: \mathrm{s}^{-1}\: \mathrm{cm}^{-2} \text{Å}^{-1}\: \mathrm{sr}^{-1}) = \mathrm{Flux}(\mathrm{DN}) \frac{E_\lambda \cdot \mathrm{DN2PHOT\_SG}}{A_\mathrm{eff} \cdot \mathrm{Pix}_{xy} \cdot \mathrm{Pix}_{\lambda} \cdot t_\mathrm{exp} \cdot W_\mathrm{slit}},
+#    I_\lambda = \mathrm{DN} \frac{E_\lambda \cdot \mathrm{DN2PHOT\_SG}}{A_\mathrm{eff} \cdot \mathrm{Pix}_{xy} \cdot \mathrm{Pix}_{\lambda} \cdot t_\mathrm{exp} \cdot W_\mathrm{slit}},
 #
 # where :math:`E_\lambda \equiv h \cdot c / \lambda` is the photon energy (in erg),
 # :math:`DN2PHOT\_SG` is the number of photons per DN,

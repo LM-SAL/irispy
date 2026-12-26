@@ -41,8 +41,8 @@ raster = read_files(raster_filename, memmap=True, spectral_windows=["Mg II k 279
 sji_1400 = read_files(sji_filename, memmap=True)
 
 ###############################################################################
-# We select the Mg II k and C II lines with their keys.
-# Then we produce a space-time image of the Mg II k3 line.
+# We select the Mg II k and C II spectral windows.
+# The space-time image shows the intensity at 279.63 nm, near the core of Mg II k.
 
 mg_ii = raster["Mg II k 2796"][0]
 c_ii = raster["C II 1336"][0]

@@ -3,9 +3,9 @@
 Remove Cosmic Rays from IRIS SG data
 ====================================
 
-This example removes cosmic-ray hits from IRIS spectrograph data with the ``rsliding`` backend, which has to be
-installed separately with ``pip`` or ``conda`` and is the better choice for spectral data. See the
-`rsliding documentation <https://git.ias.u-psud.fr/avoyeux/rsliding>`__ for how it works and its parameters.
+We use ``rsliding`` to remove cosmic-ray hits from IRIS spectrograms.
+See :ref:`irispy-install-extras` for installation instructions and the
+`rsliding documentation <https://git.ias.u-psud.fr/avoyeux/rsliding>`__ for the algorithm and its parameters.
 """
 
 import matplotlib.pyplot as plt

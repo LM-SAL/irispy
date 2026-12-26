@@ -5,9 +5,8 @@ Co-align IRIS SJI to SDO/AIA
 
 In this example we co-align an IRIS slit-jaw image to an SDO/AIA image by cross-correlation.
 
-The IRIS team at LMSAL provides AIA data cubes that are co-aligned to the IRIS field of view for
-each observation through the `IRIS data search page <https://iris.lmsal.com/search/>`__,
-so this example is more of a showcase of functionality.
+The `IRIS data search page <https://iris.lmsal.com/search/>`__ also provides
+AIA data cubes already aligned with the IRIS field of view.
 """
 
 import matplotlib.pyplot as plt
@@ -28,8 +27,7 @@ from sunpy.net import attrs as a
 from irispy.io import read_files
 
 ###############################################################################
-# We use data of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20250710_121126_3893010094_2025-07-10T12%3A11%3A262025-07-10T12%3A11%3A26.xml>`__
-# from the IRIS data archive.
+# We download data from `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20250710_121126_3893010094_2025-07-10T12%3A11%3A262025-07-10T12%3A11%3A26.xml>`__.
 
 sji_filename = pooch.retrieve(
     "https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2025/07/10/20250710_121126_3893010094/iris_l2_20250710_121126_3893010094_SJI_2832_t000_deconvolved.fits.gz",

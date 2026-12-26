@@ -25,9 +25,9 @@ The :ref:`Mg II Dopplergram example <sphx_glr_generated_gallery_analysis_02_mg_i
 Radiometric Calibration
 =======================
 
-The IRIS data are given in data numbers (DN).
-To convert these to a flux in physical units (such as erg s\ :sup:`-1` sr\ :sup:`-1` cm\ :sup:`-2` Å\ :sup:`-1`), you must perform radiometric calibration.
-The latest calibration data are included in ``irispy`` and can be read:
+IRIS Level 2 files store the detector signal in data numbers (DN).
+For spectra, radiometric calibration converts DN to spectral radiance in erg s\ :sup:`-1` sr\ :sup:`-1` cm\ :sup:`-2` Å\ :sup:`-1`.
+Use ``get_latest_response`` to get the instrument response for the time of the observation.
 
 .. code-block:: python
 
@@ -51,11 +51,11 @@ The ``DN2PHOT_*`` tags give the conversion from DN to photons.
    ``get_latest_response`` only applies the most up-to-date calibration.
    You cannot specify a particular version of the calibration data, only the time of the observation, and the routine returns the appropriate calibration for that time.
 
-To convert the spectral units from DN to flux, use the following conversion:
+The spectral radiance :math:`I_\lambda` at each wavelength is
 
 .. math::
 
-   \mathrm{Flux}(\mathrm{erg}\: \mathrm{s}^{-1}\: \mathrm{cm}^{-2} \text{Å}^{-1}\: \mathrm{sr}^{-1}) = \mathrm{Flux}(\mathrm{DN}) \frac{E_\lambda \cdot \mathrm{DN2PHOT\_SG}}{A_\mathrm{eff} \cdot \mathrm{Pix}_{xy} \cdot \mathrm{Pix}_{\lambda} \cdot t_\mathrm{exp} \cdot W_\mathrm{slit}},
+   I_\lambda = \mathrm{DN} \frac{E_\lambda \cdot \mathrm{DN2PHOT\_SG}}{A_\mathrm{eff} \cdot \mathrm{Pix}_{xy} \cdot \mathrm{Pix}_{\lambda} \cdot t_\mathrm{exp} \cdot W_\mathrm{slit}},
 
 where :math:`E_\lambda \equiv h \cdot c / \lambda` is the photon energy (in erg), :math:`\mathrm{DN2PHOT\_SG}` is the number of photons per DN (``response["DN2PHOT_SG"]`` from `~irispy.utils.response.get_latest_response`), :math:`A_\mathrm{eff}` is the effective area (in cm\ :sup:`2`), :math:`\mathrm{Pix}_{xy}` is the size of the spatial pixels in radians (for example, multiply the spatial binning factor by :math:`\pi/(180\cdot 3600 \cdot 6)`), :math:`\mathrm{Pix}_{\lambda}` is the size of the spectral pixels in Å, :math:`t_\mathrm{exp}` is the exposure time in seconds and :math:`W_\mathrm{slit}` is the slit width in radians (:math:`W_\mathrm{slit}\equiv \pi/(180\cdot 3600 \cdot 3)`).
 
@@ -97,9 +97,13 @@ A conversion to radiance per unit frequency, or in photons, depends on the wavel
 From radiance to DN
 -------------------
 
-To predict the DN of a spectrum, such as one from a model atmosphere, as IDL's ``iris_erg2dn`` does, divide its radiance by `~irispy.utils.spectrograph.calculate_dn_to_radiance_factor`, which gives photons per second.
-Convert those to DN per second with ``.to(cube.unit / u.s)``, as the DN units are defined in photons (18 per DN in the NUV, 4 in the FUV).
-Multiplied by the exposure times, the DN per second of the calibrated cube give back its DN, and are NaN where the response has no effective area:
+To predict the detector signal from a model spectrum, follow the same steps as IDL's ``iris_erg2dn``.
+Divide the spectral radiance by the factor returned by `~irispy.utils.spectrograph.calculate_dn_to_radiance_factor` to get photons per second.
+Convert to DN per second with ``.to(cube.unit / u.s)``.
+One DN corresponds to 18 photons in the NUV and 4 in the FUV.
+
+In this example, multiplying by each exposure time recovers the original DN wherever the effective area is nonzero.
+The result is NaN where the effective area is zero.
 
 .. code-block:: python
 

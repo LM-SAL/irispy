@@ -76,9 +76,9 @@ quality = red_blue["quality"]
 print({key: value for key, value in asymmetry.meta.items() if key.startswith("rba_")})
 
 ###############################################################################
-# We select a pixel with a significant blue excess (negative RBA),
-# and convert its wavelengths to Doppler velocities from the rest wavelength.
-# The red-blue asymmetry leaves out negative and masked pixels, so we do too.
+# We select a spectrum with stronger emission in the blue wing (negative RBA).
+# We convert wavelengths to Doppler velocities relative to the rest wavelength.
+# As in the RBA calculation, we exclude masked pixels and negative intensities.
 
 spectrum = si_iv[selected_pixel_index]
 velocities = spectrum.axis_world_coords(0)[0].to(
@@ -124,11 +124,10 @@ ax.set_xlabel("Helioprojective Latitude [arcsec]")
 ax.set_ylabel(f"Minutes since {asymmetry.time[0].strftime('%H:%M:%S')} UTC")
 fig.colorbar(im, ax=ax, shrink=0.8, label="Red-Blue Asymmetry")
 
-# This plot is the raw profile for the selected pixel.
-# The wing windows are measured from the peak of the line, not from its rest wavelength.
-# The peak is the vertex of the parabola through the brightest pixel within the upper
-# velocity of the rest wavelength and the pixels on either side of it; we mark that
-# brightest pixel and draw the wings from it.
+# The dotted line marks the brightest spectral pixel within ±75 km/s of the rest wavelength.
+# The shaded bands show the wings relative to that pixel.
+# For the RBA calculation, ``irispy`` refines the peak position by fitting a parabola
+# through that pixel and its two neighbors when both are available.
 ax = axes[1]
 v_low = velocity_range[0].to_value(u.km / u.s)
 v_high = velocity_range[1].to_value(u.km / u.s)

@@ -18,7 +18,8 @@ The gallery examples :ref:`sphx_glr_generated_gallery_analysis_01_spectral_fitti
 Fitting a cube
 ==============
 
-The fits below use the Si IV 1394 window of the sample raster, which is the sample data of the other tutorials, and a small part of its field of view; ``[0]`` picks its first, and only, raster scan:
+We fit the Si IV 1394 line in a small part of the sample raster.
+The file contains one scan, which we select with ``[0]``.
 
 .. code-block:: python
 
@@ -116,11 +117,14 @@ It retains the cube's uncertainty and coordinates.
 Judging the fits
 ----------------
 
-`~irispy.utils.fitting.FitQualityFlag.OK` only says that the fitter converged, not at a bound, on a spectrum without masked pixels.
-A fit to noise converges just as well, so it does not say that there is a line.
-Two checks, both from quantities above, tell more.
-The signal-to-noise ratio of the line is the fitted amplitude over its 1σ uncertainty.
-The reduced chi-square is the sum of the squared residuals over the uncertainties of the unmasked pixels, divided by their number minus the number of free parameters, those neither fixed nor tied:
+`~irispy.utils.fitting.FitQualityFlag.OK` means the fit converged without reaching a parameter bound and the spectrum had no masked pixels.
+A fit to noise can also converge.
+
+To estimate the signal-to-noise ratio of the line peak, divide the fitted amplitude by its 1σ uncertainty.
+
+To calculate reduced chi-square, divide each residual by the uncertainty of that spectral pixel, square the result and sum over the pixels used in the fit.
+Divide this sum by the number of degrees of freedom, which here is the number of fitted pixels minus the number of free parameters.
+Fixed and tied parameters do not count as free parameters.
 
 .. code-block:: python
 
@@ -134,21 +138,28 @@ The reduced chi-square is the sum of the squared residuals over the uncertaintie
     >>> f"{round(converged.mean(), 1):.0%}", bool(np.median(snr[converged]) < 1)  # doctest: +REMOTE_DATA
     ('80%', True)
 
-Here the fitter converged for about 80% of the 960 spectra, but the median signal-to-noise ratio of those fits is below 1: most of them are fits to noise.
-A fit that moved its Gaussian out of the window, or made it much narrower than a pixel, does not constrain the line: the fitter gives its parameters zero uncertainties, and so an infinite ratio.
-Leave those out, for example with ``np.isfinite(snr)``.
-There is no universal threshold: choose one for your science case, and keep the finite ratios above it.
-A reduced chi-square near 1 means that the model describes the spectrum within its uncertainties, which a fit to pure noise does as well, so it is a check of the model and of the uncertainties and not of the presence of the line.
+About 80% of the 960 spectra pass the quality check, but the median signal-to-noise ratio for those fits is below 1.
+If the fitted Gaussian falls outside the window or is much narrower than one spectral pixel, the line is poorly constrained.
+The fitter can then report zero uncertainty in the amplitude, giving an infinite signal-to-noise ratio.
+Use ``np.isfinite(snr)`` to exclude non-finite values before applying a threshold appropriate for your analysis.
+
+A reduced chi-square near 1 means the residuals are consistent with the estimated uncertainties.
+A fit to noise can also meet this criterion.
 Values well above 1 point to a profile that the model does not describe, such as a blend or a second component, or to uncertainties that are too small.
 Values well below 1 mean that the uncertainties are larger than the scatter of the data.
 
 Fitting the mean spectrum of a region
 =====================================
 
-A line too faint to fit in each spectrum, like Si IV in most of the spectra above, can be fitted in the mean spectrum of a region, as ``iris_sum_spec`` and ``dgf_1lp`` do in IDL, and that fit can start the fits of every spectrum.
-Here the region is the whole raster.
-Cosmic rays are not removed from Level 2 data and a mean takes them in, so remove them first with `~irispy.utils.cosmic_rays.remove_cosmic_rays`, which needs the ``cosmic-rays`` extra (see :ref:`irispy-install-extras`).
-The mean leaves out masked and missing pixels, and its uncertainty at each wavelength is :math:`\sqrt{\sum \sigma^2} / n` for the :math:`n` pixels averaged:
+If a line is too faint to fit in individual spectra, fit the mean spectrum of a region first.
+Use that fit to initialize the individual fits.
+The IDL routines ``iris_sum_spec`` and ``dgf_1lp`` also use a regional mean spectrum.
+Here we average over the entire raster.
+
+Cosmic-ray hits remain in Level 2 data and can bias the mean.
+Before averaging, remove them with `~irispy.utils.cosmic_rays.remove_cosmic_rays`, which requires the ``cosmic-rays`` extra (see :ref:`irispy-install-extras`).
+At each wavelength, we average the :math:`n` finite, unmasked values.
+The uncertainty of the mean is :math:`\sqrt{\sum \sigma^2} / n`.
 
 .. code-block:: python
 
@@ -203,7 +214,8 @@ Both components then start at the peak of each spectrum, shared in the ratio of 
     >>> cube_fit[core].amplitude.shape  # doctest: +REMOTE_DATA
     (16, 60)
 
-Fixing the widths lets almost every fit converge, but it does not make the line brighter: judged as above, about half of the core amplitudes are still within their uncertainties.
+With the widths fixed, almost every fit converges.
+Even so, about half of the fitted core amplitudes are consistent with zero within 1σ.
 The fit of the mean spectrum describes the region; to map a line this faint, average neighboring spectra first, as the Si IV gallery example does.
 
 Non-thermal velocities

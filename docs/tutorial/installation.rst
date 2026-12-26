@@ -9,15 +9,14 @@ For further information and other ways to install ``irispy`` than the approach r
 
 .. warning::
 
-    The package name on PyPI and conda-forge is `irispy-lmsal <https://pypi.org/project/irispy-lmsal/>`__, to avoid name clashes with other packages.
-    The package is imported as ``irispy`` and is referred to as ``irispy`` in the documentation.
+    Install `irispy-lmsal <https://pypi.org/project/irispy-lmsal/>`__ from PyPI or conda-forge.
+    In Python, use ``import irispy``.
 
 Installing Python
 =================
 
-There are many ways to install Python, but even if you have Python installed somewhere on your computer, we recommend following these instructions, because they create a new Python virtual environment.
-As well as containing a Python installation, this virtual environment provides an isolated place to install Python packages (like ``irispy``) without affecting any other Python installation.
-If you already have Python and ``conda`` working, you can skip the next section.
+We recommend a separate ``conda`` environment for ``irispy`` so that its dependencies do not affect your other projects.
+If you already have Python and ``conda``, skip the Miniforge installation.
 
 `If you are using Anaconda, we recommend that you uninstall it, as its default package channels have a restrictive license, which means you might not be able to use it for free <https://sunpy.org/posts/2024/2024-08-09-anaconda/>`__.
 Use miniforge instead, a minimal installer that sets up ``conda`` with the ``conda-forge`` channel, which is free for everyone to use.
@@ -98,14 +97,9 @@ A virtual environment also lets you work on multiple projects (research or codin
 .. dropdown:: Click here if you haven't installed miniforge
     :color: warning
 
-    If you have installed miniforge or are using Anaconda you need to configure conda to get your packages from conda-forge as well as the defaults channel.
-
-    You should no longer use the defaults channel at all; see `this blog post <https://sunpy.org/posts/2024/2024-08-09-anaconda/>`__ for why.
-    If you are using Anaconda or miniconda, we suggest you uninstall it and install miniforge in its place.
-
-    We appreciate that this is not possible for everyone, so what follows are our best instructions for how to proceed if you are using miniconda or Anaconda.
-
-    To add conda-forge and make it the default location to install conda packages from, run:
+    Miniforge already uses conda-forge.
+    If you use Anaconda or Miniconda, see `SunPy's guidance on package channels <https://sunpy.org/posts/2024/2024-08-09-anaconda/>`__.
+    The following commands give conda-forge priority when installing packages.
 
     .. code-block:: bash
 
