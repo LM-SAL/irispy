@@ -1,4 +1,4 @@
-Test data for irispy/utils/tests/test_mg_features.py. The whole level 2 file is in
+Test data for irispy/utils/tests/test_mg_features.py. The whole Level 2 file is in
 https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2013/09/02/
 
 iris_l2_20130902_182935_4000005156_raster_t000_r00000_mg_features_test.fits

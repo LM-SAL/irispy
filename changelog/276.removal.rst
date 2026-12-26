@@ -1,2 +1,1 @@
-Removed ``irispy.utils.get_detector_type``, which raised ``KeyError`` on the metadata of every irispy cube.
-Use ``cube.meta.detector_band`` instead, which gives ``"FUV"`` for both FUV detectors.
+Replace ``irispy.utils.get_detector_type(meta)`` with ``cube.meta.detector_band``. Both FUV detectors report ``"FUV"``.

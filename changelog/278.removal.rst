@@ -1,1 +1,1 @@
-Removed ``irispy.data.sample.AIA_1700``; search for and download AIA images with ``sunpy.net.Fido`` instead.
+Use ``sunpy.net.Fido`` to download AIA images in place of ``irispy.data.sample.AIA_1700``.

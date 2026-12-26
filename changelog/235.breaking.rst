@@ -1,1 +1,1 @@
-``irispy.utils.moments.calculate_moments`` now takes ``velocity_range``, such as ``(-100, 100) * u.km / u.s``, in place of ``wings``, and requires it; pass ``velocity_range=None`` for the whole window, which ``calculate_moments(cube)`` used.
+``calculate_moments`` now requires ``velocity_range`` in place of ``wings``. To use the full spectral window, call ``calculate_moments(cube, velocity_range=None)``.

@@ -1,1 +1,1 @@
-Added ``irispy.utils.fiducials.find_fiducials``, which finds the fiducial marks along the slit of a spectral window to a fraction of a pixel.
+``irispy.utils.fiducials.find_fiducials`` locates the marks along the spectrograph slit with subpixel precision.

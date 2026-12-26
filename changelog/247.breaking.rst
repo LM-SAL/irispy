@@ -1,1 +1,1 @@
-The ``slit x position`` and ``slit y position`` extra coordinates of slit-jaw cubes are now 0-based pixels, like the cube's own pixel coordinates, instead of the file's 1-based ``SLTPX1IX`` and ``SLTPX2IX`` values; stop subtracting 1 before passing them to ``pixel_to_world``.
+The slit-jaw coordinates ``slit x position`` and ``slit y position`` now count from zero. Pass them directly to ``pixel_to_world`` without subtracting one.

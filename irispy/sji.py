@@ -37,7 +37,7 @@ def _slice_header(header, spatial):
 
 class SJICube(SpectrogramCube):
     """
-    Class representing SJI Image described by a single WCS.
+    Class representing an SJI image described by a single WCS.
 
     Parameters
     ----------
@@ -185,8 +185,8 @@ class SJICube(SpectrogramCube):
         Parameters
         ----------
         index : int, list, optional
-            The index of the SJI steps you want.
-            By default None which will return the entire cube as a map sequence.
+            The index of the SJI frames to return.
+            Defaults to `None`, which returns the entire cube as a map sequence.
 
         Returns
         -------
@@ -194,7 +194,7 @@ class SJICube(SpectrogramCube):
             A single Map if index is an int, otherwise a MapSequence.
             Each map is built from its frame's FITS header, so sunpy picks the map class
             from the instrument (`~sunpy.map.sources.SJIMap` for slit-jaw images), and the
-            map has the cube's unit, with DN for the IRIS data numbers such as ``DN_IRIS_SJI_1330``,
+            map has the cube's unit, with DN for the IRIS DN units such as ``DN_IRIS_SJI_1330``,
             the frame's mask and the frame's own exposure time. Slit-jaw and AIA maps
             plot with the color table of their passband, such as ``irissji1330`` or ``sdoaia304``,
             and Hinode/SOT maps with ``hinodesotintensity``.
@@ -252,7 +252,7 @@ class AIACube(SJICube):
     """
     Subclass of the SJICube.
 
-    It is the same outside of the name.
+    It is the same except for the name.
     """
 
     def __str__(self) -> str:

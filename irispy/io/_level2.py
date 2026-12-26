@@ -38,7 +38,7 @@ def _classify(header):
 
 def _check_level2(file, header, product=None):
     """
-    Return the product of an IRIS level 2 file, or raise `ValueError`, or the `OSError`
+    Return the product of an IRIS Level 2 file, or raise `ValueError`, or the `OSError`
     of a path that cannot be read.
 
     Parameters
@@ -57,6 +57,6 @@ def _check_level2(file, header, product=None):
     if found is None or level != 2 or product not in (None, found):
         expected = f"{product} file" if product else "file"
         name = file if isinstance(file, (str, os.PathLike)) else f"The data given ({type(file).__name__})"
-        msg = f"{name} is not an IRIS level 2 {expected}"
+        msg = f"{name} is not an IRIS Level 2 {expected}"
         raise ValueError(msg)
     return found

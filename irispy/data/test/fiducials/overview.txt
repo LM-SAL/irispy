@@ -1,6 +1,8 @@
-Test data for irispy/utils/tests/test_fiducials.py. The whole level 2 file is in
+Test data for irispy/utils/tests/test_fiducials.py.
+
+The commands below reproduce the cutouts from the original Level 2 files.
 https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2014/07/08/
-The "Made:" command writes the FITS file byte for byte from it.
+https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2022/10/20/
 
 iris_l2_20140708_114109_3824262996_raster_t000_r00000_fiducials_test.fits
 -------------------------------------------------------------------------
@@ -12,7 +14,7 @@ the upper fiducial mark (row 777) is off the disk.
 
 Kept:   the Si IV 1403 window (extension 5), step 225 (of 400), all 1095 slit rows and
         wavelength pixels 150-169 (of 304), 1402.45-1402.93 A. Indices are 0-based. The data
-        values (raw int16 with BSCALE/BZERO) are unchanged, and the auxiliary and level 1
+        values (raw int16 with BSCALE/BZERO) are unchanged, and the auxiliary and Level 1
         filename tables keep the row of that step.
         The step and pixels are chosen so that the mark, at row 238.06, stands out from the noise
         less than every other dip: the candidates find_fiducials considers are rows 32.00, 53.76,
@@ -27,3 +29,26 @@ Header: NWIN = 1 and the window keywords of Si IV 1403 are numbered 1. NAXIS1/3,
 Made:   python tools/cut.py iris_l2_20140708_114109_3824262996_raster_t000_r00000.fits \
             iris_l2_20140708_114109_3824262996_raster_t000_r00000_fiducials_test.fits \
             --exposures 225 --window "Si IV 1403" 150:170
+
+iris_l2_20221020_204531_3400109162_raster_t000_r00000_fiducials_test.fits
+-------------------------------------------------------------------------
+
+Cut from iris_l2_20221020_204531_3400109162_raster_t000_r00000.fits (in
+20221020_204531_3400109162/iris_l2_20221020_204531_3400109162_raster.tar.gz).
+IRIS recorded this 64-step coarse raster near the east limb (OBS ID 3400109162).
+Detector pixels were summed in pairs along both the slit and wavelength axes.
+
+The 2832 Å window (extension 5) has 59 spectral pixels. The cutout keeps
+pixels 20–29 (2832.36–2832.82 Å), steps 30–33 and all 548 slit rows.
+Indices start at zero.
+The fiducial marks lie at rows 118.49 and 388.09, 269.6 rows (89.7 arcsec) apart.
+
+The auxiliary and Level 1 filename tables keep the same four steps.
+NEXP = NRASTERP = 4. NWIN = 1, with window keywords numbered 1. NAXIS1/3,
+CRPIX1/3 and TWMIN1/TWMAX1 describe the cutout. The raw int16 values, BSCALE,
+BZERO, TSR1/TER1 (1 and 548), TSC1/TEC1, DATE_OBS, DATE_END and statistics
+(DATA*, TD*1) are unchanged.
+
+Made:   python tools/cut.py iris_l2_20221020_204531_3400109162_raster_t000_r00000.fits \
+            iris_l2_20221020_204531_3400109162_raster_t000_r00000_fiducials_test.fits \
+            --exposures 30:34 --window "2832" 20:30

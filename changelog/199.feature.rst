@@ -1,1 +1,1 @@
-Added ``irispy.utils.mg_features.calculate_mg_features``, a port of SolarSoft's ``iris_get_mg_features_lev2`` that finds the velocities and intensities of the Mg II h and k line centers and emission peaks.
+``irispy.utils.mg_features.calculate_mg_features`` measures velocities and intensities at the line centers and emission peaks of Mg II h and k.

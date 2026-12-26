@@ -1,1 +1,0 @@
-The docstrings of ``read_files``, ``read_sji_lvl2``, ``read_spectrograph_lvl2``, ``fits_info``, ``SJICube``, ``SJICube.to_maps`` and ``SpectrogramCube`` now have short examples that run on the packaged test files.

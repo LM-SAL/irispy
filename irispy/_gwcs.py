@@ -1,5 +1,5 @@
 """
-The gWCS of a slit-jaw, AIA or SOT cube, whose maths is in the docstring of
+The gWCS of a slit-jaw, AIA or SOT cube, whose math is in the docstring of
 ``_create_sji_gwcs``.
 
 Its transform is made of astropy models, put together with its operators:

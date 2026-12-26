@@ -1,1 +1,1 @@
-Removed ``irispy.utils.density.map_ratio_to_quantity``; pass the curve to ``density_diagnostic``, or use ``numpy.interp`` on an increasing curve.
+Replace ``irispy.utils.density.map_ratio_to_quantity`` with ``density_diagnostic`` for line intensities, or ``numpy.interp`` for ratios on an increasing curve.

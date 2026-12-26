@@ -1,4 +1,4 @@
-Test data for irispy/utils/tests/test_dust.py. Each whole level 2 file is in the folder of its
+Test data for irispy/utils/tests/test_dust.py. Each whole Level 2 file is in the folder of its
 observation, such as
 https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2019/04/08/20190408_043006_3882010194/
 The "Made:" commands write the FITS files byte for byte from them. In every file the data values

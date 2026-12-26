@@ -1,1 +1,1 @@
-``irispy.utils.red_blue.calculate_red_blue_asymmetry`` now centers each profile on the vertex of the parabola through its peak sample and the samples on either side, instead of on the peak sample, so a symmetric line that peaks between two samples has an asymmetry below 0.001 instead of up to 0.035.
+``calculate_red_blue_asymmetry`` now estimates the line peak between spectral pixels, reducing spurious asymmetry in symmetric lines.

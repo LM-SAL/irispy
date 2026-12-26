@@ -1,1 +1,1 @@
-A density bound of ``irispy.utils.density.density_diagnostic`` whose ratio plus or minus its uncertainty lies off the theoretical curve is now the end of the curve, as in SolarSoft's ``iris_ne_oiv``, instead of a copy of the other bound.
+When a line-ratio uncertainty extends beyond the theoretical curve, ``density_diagnostic`` now sets the affected density bound to the nearest endpoint.

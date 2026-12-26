@@ -1,1 +1,1 @@
-Removed ``irispy.utils.image_clipping``; use ``astropy.visualization.AsymmetricPercentileInterval`` instead.
+For display limits, replace ``irispy.utils.image_clipping(image)`` with ``astropy.visualization.AsymmetricPercentileInterval(0.15, 99.85).get_limits(image)``. Apply any gamma correction separately.

@@ -185,7 +185,7 @@ automodapi_inheritance_diagram = False
 # the docs. For more options, see:
 # https://www.sphinx-doc.org/en/master/usage/extensions/autodoc.html#confval-autoclass_content
 autoclass_content = "both"
-# Render defaults as written in the source, e.g. ``fill_value=np.nan``, not by their evaluated value.
+# Render defaults as written in the source, such as ``fill_value=np.nan``, not by their evaluated value.
 autodoc_preserve_defaults = True
 
 # -- Other options ------------------------------------------------------------
@@ -227,12 +227,10 @@ sphinx_gallery_conf = {
 
 def jinja_to_rst(app, docname, source):
     """
-    Render our pages as a jinja template for fancy templating goodness.
+    Render the pages as a jinja template, depending on the build format.
 
-    Depending on the building format, we render the page as a jinja template.
-
-    For the linkchecker, we bypass templating as it doesn't support jinja, but we remove
-    the jinja blocks so the page is still valid for checking.
+    The linkchecker does not support jinja, so templating is bypassed for it, but the
+    jinja blocks are removed so the page is still valid for checking.
     """
     jinja_pages = ["index"]
     if app.builder.format == "html":
@@ -241,7 +239,7 @@ def jinja_to_rst(app, docname, source):
             source[0] = rendered
     elif docname == "index":
         # This page only has a single jinja block that renders if the docs are
-        # being built in development mode. We can simply  remove this block.
+        # being built in development mode, so this block is removed.
         for to_replace in ["{% if is_development %}", "{%else%}", "{% endif %}"]:
             source[0] = source[0].replace(to_replace, "")
 
@@ -317,7 +315,7 @@ else:
 
 
 def setup(app):
-    # Handles the templating for the jinja pages in our docs
+    # Handle the templating for the jinja pages in the docs
     app.connect("source-read", jinja_to_rst)
 
 

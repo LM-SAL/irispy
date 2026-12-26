@@ -1,1 +1,1 @@
-The calibration page now gives the effective area in cm², where it said cm⁻², and the data idiosyncrasies page points to ``irispy.utils.dust.remove_dust`` instead of saying there is no dust removal.
+The calibration tutorial now gives effective area in cm². The guide to data issues now points to ``remove_dust`` for slit-jaw images.

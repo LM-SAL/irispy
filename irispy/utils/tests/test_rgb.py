@@ -48,9 +48,9 @@ def test_calculate_rgb_shape_and_range(si_iv_cube):
 
 def test_calculate_rgb_leaves_spectra_without_data_blank(si_iv_cube):
     """
-    A spectrum with no unmasked, finite sample within ``velocity_range`` is NaN, not black
+    A spectrum with no unmasked, finite pixel within ``velocity_range`` is NaN, not black
     like a spectrum without signal: the 748 spectra of this sit-and-stare without data, and
-    one whose samples within the range are masked.
+    one whose pixels within the range are masked.
     """
     no_data = np.all(si_iv_cube.mask | ~np.isfinite(si_iv_cube.data), axis=-1)
     assert no_data.sum() == 748
@@ -144,7 +144,7 @@ def test_plot_rgb_rejects_a_rest_wavelength_without_units(si_iv_cube):
 
 def test_calculate_rgb_stretch_survives_data_below_vmin(si_iv_cube):
     """
-    `numpy.sqrt` would return NaN for the samples that ``vmin`` maps below zero.
+    `numpy.sqrt` would return NaN for the pixels that ``vmin`` maps below zero.
     """
     rgb, _ = calculate_rgb(si_iv_cube, vmin=np.nanmedian(si_iv_cube.data) * si_iv_cube.unit, stretch=np.sqrt)
     np.testing.assert_array_equal(np.isnan(rgb), np.isnan(calculate_rgb(si_iv_cube)[0]))
@@ -170,7 +170,7 @@ def test_calculate_rgb_rejects_unscaled_data():
 
 def test_calculate_rgb_entirely_masked_cube():
     """
-    Without a finite sample there is no percentile; an explicit ``vmax`` still works.
+    Without a finite pixel there is no percentile; an explicit ``vmax`` still works.
     """
     wavelengths = 1402.77 * u.AA + np.linspace(-2, 2, 41) * u.AA
     cube = make_test_spectrogram_cube(np.full((4, 4, wavelengths.size), np.nan), wavelengths)
@@ -188,7 +188,7 @@ def test_plot_rgb_rejects_a_singleton_spatial_axis(shape):
     wavelengths = 1402.77 * u.AA + np.linspace(-2, 2, 41) * u.AA
     data = np.random.default_rng(0).uniform(1, 100, size=(*shape, wavelengths.size))
     cube = make_test_spectrogram_cube(data, wavelengths)
-    # The colors are still well defined, only the cell edges are not.
+    # The colors are still well defined; only the cell edges are not.
     rgb, _ = calculate_rgb(cube)
     assert rgb.shape == (*shape, 3)
     with pytest.raises(ValueError, match=r"only one pixel.*calculate_rgb"):
@@ -347,8 +347,8 @@ def test_plot_rgb_figure():
     return fig
 
 
-def test_calculate_rgb_blanks_clipped_samples(si_iv_cube):
+def test_calculate_rgb_blanks_clipped_pixels(si_iv_cube):
     clipped, masked = copy.deepcopy(si_iv_cube), copy.deepcopy(si_iv_cube)
-    clipped.data[0, 0, 5] = np.inf  # blank, like a masked sample
+    clipped.data[0, 0, 5] = np.inf  # blank, like a masked pixel
     masked.mask[0, 0, 5] = True
     np.testing.assert_array_equal(calculate_rgb(clipped)[0], calculate_rgb(masked)[0])

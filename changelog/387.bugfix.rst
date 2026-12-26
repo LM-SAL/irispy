@@ -1,2 +1,1 @@
-``irispy.utils.spectrograph.radiometric_calibration`` now gives the mean radiance of the contributing rows after averaging or summing spectra along the slit with ``rebin`` (requires ndcube 2.4.3 or later).
-Calibrate first when combining slit binning with another axis or using a different reduction.
+With ndcube 2.4.3 or later, ``radiometric_calibration`` returns the mean radiance after ``rebin`` sums or averages spectra along the slit. Calibrate first when combining axes or using another reduction.

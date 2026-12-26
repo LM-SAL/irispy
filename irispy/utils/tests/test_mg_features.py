@@ -134,7 +134,7 @@ def test_both_lines(raster, both_lines):
 def test_saturated(both_lines):
     cube = copy.deepcopy(both_lines)
     saturated = np.zeros(cube.data.shape, dtype=bool)
-    saturated[1, 300, 10] = True  # at -17.0 km/s from k, marked as the readers mark clipped samples
+    saturated[1, 300, 10] = True  # at -17.0 km/s from k, marked as the readers mark clipped pixels
     saturated[1, 400, 0] = True  # at -44.3 km/s, not searched
     cube.data[saturated] = SATURATION_LIMIT.value
     mark_saturated(cube, saturated)
@@ -153,7 +153,7 @@ def test_saturated(both_lines):
         np.testing.assert_array_equal(features[key].mask, np.isnan(expected), err_msg=key)
 
 
-def test_saturated_ignores_masked_samples(both_lines):
+def test_saturated_ignores_masked_pixels(both_lines):
     cube = copy.deepcopy(both_lines)
     cube.data[1, 300:302, 10] = SATURATION_LIMIT.value
     marked = np.zeros(cube.data.shape, dtype=bool)

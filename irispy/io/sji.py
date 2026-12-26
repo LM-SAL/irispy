@@ -87,15 +87,15 @@ def _fill_dropped_pointing_rows(hdulist) -> None:
 
 def _create_headers_wcs(hdulist, t_obs):
     """
-    This is required as occasionally we need a normal WCS instead of a gWCS due to
+    This is required as a normal WCS is occasionally needed instead of a gWCS, due to
     compatibility issues.
 
-    This has been set to have an Earth Observer at the time of the observation.
+    This has been set to have an Earth observer at the time of the observation.
 
-    However, this only creates the WCS headers, not the full WCS objects. Those are
-    created in the SJICube class property fits_wcs, and `irispy.sji.SJICube.to_maps`
-    builds its maps from them, so they carry the keys sunpy reads: the instrument and
-    telescope that pick the map class and the frame's exposure time.
+    This only creates the WCS headers, not the full WCS objects. Those are created in
+    the SJICube class property fits_wcs, and `irispy.sji.SJICube.to_maps` builds its
+    maps from them, so they carry the keys sunpy reads: the instrument and telescope
+    that pick the map class and the frame's exposure time.
     """
     from sunpy.coordinates.ephemeris import get_body_heliographic_stonyhurst  # NOQA: PLC0415
     from sunpy.coordinates.frames import Helioprojective  # NOQA: PLC0415
@@ -160,7 +160,7 @@ def read_sji_lvl2(filename, *, uncertainty=False, memmap=False):
     """
     Read one SJI, AIA, or Hinode/SOT FITS file supplied with IRIS data.
 
-    Does not handle multiple files nor tar files.
+    Does not handle multiple files or tar files.
 
     Parameters
     ----------
@@ -170,24 +170,24 @@ def read_sji_lvl2(filename, *, uncertainty=False, memmap=False):
         copied before the fill values are replaced. Open it with ``do_not_scale_image_data=True``
         when using ``memmap=True``, and without it otherwise.
     uncertainty : `bool`, optional
-        If `True` (not the default), will compute the uncertainty for the data (slower and
-        uses more memory). If ``memmap=True``, the uncertainty is never computed.
+        If `True`, compute the uncertainty for the data (slower and uses more memory).
+        If ``memmap=True``, the uncertainty is never computed. Defaults to `False`.
     memmap : `bool`, optional
-        If `True` (not the default), will not load arrays into memory, and will only read from
-        the file into memory when needed. This option is faster and uses a
-        lot less memory. However, because FITS scaling is not done on-the-fly,
-        IRIS data are the raw integers of the file, in ``DN_IRIS_SJI_UNSCALED``, not the usual
-        data numbers (DN); AIA data are stored in DN and keep that unit.
+        If `True`, do not load arrays into memory, and only read from the file into memory when
+        needed. This option is faster and uses a lot less memory. Because FITS scaling is not done
+        on the fly, IRIS data are the raw integers of the file, in ``DN_IRIS_SJI_UNSCALED``, not the
+        usual DN; AIA data are stored in DN and keep that unit.
         When ``memmap=True``, missing pixels (the ``-200`` DN fill value and the ``-199`` DN floor
-        that lower samples are clipped to, the raw integers ``-32768`` and ``-32764`` in IRIS files)
+        that lower pixels are clipped to, the raw integers ``-32768`` and ``-32764`` in IRIS files)
         retain their original values and are marked in a lazy Dask mask, computed only for the
         slices that are used.
         With ``memmap=False``, missing pixels are marked in the mask and replaced with ``NaN`` for
-        floating-point data or ``-200`` for integer data, and IRIS pixels at the level 2 ceiling,
+        floating-point data or ``-200`` for integer data, and IRIS pixels at the Level 2 ceiling,
         `irispy.utils.constants.SATURATION_LIMIT`, keep their value and are marked in the mask
         and, if there are any, in ``meta["saturated"]`` (see :ref:`irispy-tutorial-saturated-data`).
         Hinode/SOT data retain their units and ``NaN`` values with either setting.
-        Compressed filenames are decompressed into memory once and cannot be memory-mapped.
+        Compressed files are decompressed into memory once and cannot be memory-mapped.
+        Defaults to `False`.
 
     Returns
     -------
@@ -222,7 +222,7 @@ def read_sji_lvl2(filename, *, uncertainty=False, memmap=False):
         try:
             context = fits.open(filename, memmap=memmap, do_not_scale_image_data=memmap, decompress_in_memory=True)
         except (OSError, ValueError, TypeError):
-            # A directory or a file that is not FITS: raises the level 2 error, chained to this one
+            # A directory or a file that is not FITS: raises the Level 2 error, chained to this one
             _check_level2(filename, None, "SJI")
     with context as hdulist:
         _check_level2(hdulist.filename() or filename, hdulist[0].header, "SJI")
@@ -260,7 +260,7 @@ def read_sji_lvl2(filename, *, uncertainty=False, memmap=False):
             ),
             ("pztx", 0, hdulist[1].data[:, hdulist[1].header["PZTX"]] * u.arcsec),
             ("pzty", 0, hdulist[1].data[:, hdulist[1].header["PZTY"]] * u.arcsec),
-            # SLTPX1IX and SLTPX2IX are 1-based FITS pixels (the level 1 CRPIX); the cube's pixels are 0-based
+            # SLTPX1IX and SLTPX2IX are 1-based FITS pixels (the Level 1 CRPIX); the cube's pixels are 0-based
             (
                 "slit x position",
                 0,
@@ -279,7 +279,7 @@ def read_sji_lvl2(filename, *, uncertainty=False, memmap=False):
         out_uncertainty = None
         saturated = None
         scaled = _is_scaled(hdulist[0].header)
-        # The passband, e.g. SJI_1400, sets the photons per DN; only the four main passbands have one
+        # The passband, for example SJI_1400, sets the photons per DN; only the four main passbands have one
         # published (Wülser et al. 2018, Table 1), so the others, such as SJI_5000W, and AIA cubes stay in DN
         passband = hdulist[0].header["TDESC1"]
         unit = DN_UNIT.get(passband, u.DN) if scaled else DN_UNIT["SJI_UNSCALED"]
@@ -315,7 +315,7 @@ def read_sji_lvl2(filename, *, uncertainty=False, memmap=False):
         meta["frame_wcs_headers"] = _create_headers_wcs(hdulist, t_obs)  # root-relative, not axis-aware
         meta["scaled"] = scaled
         if saturated is not None and saturated.any():
-            meta.add("saturated", saturated, "Samples at the level 2 ceiling, also masked", (0, 1, 2))
+            meta.add("saturated", saturated, "Pixels at the level 2 ceiling, also masked", (0, 1, 2))
         auxiliary, columns = hdulist[1].data, hdulist[1].header
         wcs = _create_sji_gwcs(
             auxiliary[:, columns["PC1_1IX"] : columns["PC2_2IX"] + 1].reshape(-1, 2, 2),

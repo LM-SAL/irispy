@@ -1,1 +1,0 @@
-The wheel no longer ships the scripts that make the test data.

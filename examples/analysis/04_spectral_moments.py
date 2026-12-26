@@ -3,7 +3,7 @@
 Calculate Spectral Line Moments
 ===============================
 
-In this example, we are going to calculate the spectral moments from IRIS raster data.
+In this example we calculate the spectral moments of the Si IV 1403 line from IRIS raster data.
 Moments provide a model-independent way to characterize spectral lines:
 
 * 0th moment gives the total intensity
@@ -28,9 +28,9 @@ from irispy.io import read_files
 from irispy.utils.moments import calculate_moments
 
 ###############################################################################
-# `We start with getting data from the IRIS data archive <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20180102_153155_3610108077_2018-01-02T15%3A31%3A552018-01-02T15%3A31%3A55.xml>`__.
+# We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20180102_153155_3610108077_2018-01-02T15%3A31%3A552018-01-02T15%3A31%3A55.xml>`__
+# that only has the Si IV 1403 and Mg II k 2796 windows, to keep the download small.
 # The full observation is available as a `Level 2 raster tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2018/01/02/20180102_153155_3610108077/iris_l2_20180102_153155_3610108077_raster.tar.gz>`__.
-# To keep the download small, we use a cutout of it that only has the Si IV 1403 and Mg II k 2796 windows.
 
 raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20180102_153155_3610108077_cutout_raster.tar.gz",
@@ -40,7 +40,7 @@ raster_filename = pooch.retrieve(
 raster = read_files(raster_filename, spectral_windows="Si IV 1403")
 
 ###############################################################################
-# We will just focus on the Si IV 1403 line which we can select using a key.
+# We select the Si IV 1403 line with its key.
 
 # There is only one complete scan, so we index that away.
 si_iv_1403 = raster["Si IV 1403"][0]
@@ -53,7 +53,7 @@ bottom_right = [None, SkyCoord(-290 * u.arcsec, 260 * u.arcsec, frame=iris_frame
 si_iv_1403 = si_iv_1403.crop(top_left, bottom_right)
 
 ###############################################################################
-# Let us just check the full field of view at the line core.
+# We check the full field of view at the line core.
 
 si_iv_core = 140.277 * u.nm
 lower_corner = [SpectralCoord(si_iv_core), None]
@@ -61,10 +61,10 @@ upper_corner = [SpectralCoord(si_iv_core), None]
 si_iv_spec_crop = si_iv_1403.crop(lower_corner, upper_corner)
 
 ###############################################################################
-# `~irispy.utils.moments.calculate_moments` computes the moments along the spectral
+# `~irispy.utils.moments.calculate_moments` computes the moments along the wavelength
 # axis for every spatial pixel. We restrict it to 100 km/s either side of the rest
-# wavelength (``velocity_range``) to keep out neighboring lines, give ``rest_wavelength`` so
-# that the centroid and width come out as velocities, and with ``min_intensity``
+# wavelength (``velocity_range``) to keep out neighboring lines, and give ``rest_wavelength`` so
+# that the centroid and width come out as velocities. With ``min_intensity`` we
 # blank pixels whose total intensity is below 200 DN, where the window is mostly
 # noise (noise alone gives a width of about 60 km/s here).
 
@@ -81,7 +81,7 @@ velocity = moments["velocity"]
 velocity_width = moments["velocity_width"]
 
 ###############################################################################
-# We will now visualize the moments.
+# We plot the moments.
 
 fig, ax_dict = plt.subplot_mosaic(
     [["fov", "intensity"], ["velocity", "width"]],

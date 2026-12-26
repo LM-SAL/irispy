@@ -115,7 +115,7 @@ def find_fiducials(cube, *, min_depth=0.5):
         wavelength axis, as in the cubes from `irispy.io.read_files`.
     min_depth : `float`, optional
         The smallest fraction of the light a dip must block to count as a mark. In the Level 2
-        observations we checked, unsummed or summed by 2 along the slit (``SUMSPAT``), the marks
+        observations checked, unsummed or summed by 2 along the slit (``SUMSPAT``), the marks
         block 0.6 to 0.93 of the light and other dark rows in the NUV windows block 0.3 to 0.4, so
         the default of 0.5 separates them. Lower it for data summed by 4 or more, where a mark
         fills less of a pixel.

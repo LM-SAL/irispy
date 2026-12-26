@@ -1,1 +1,1 @@
-The calibration tutorial now says Level 2 wavelengths are in vacuum and points to the wavelength drift correction.
+The calibration tutorial now identifies Level 2 wavelengths as vacuum wavelengths and links to the drift correction.

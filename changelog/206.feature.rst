@@ -1,1 +1,1 @@
-``irispy.io.read_sji_lvl2`` and ``irispy.io.read_spectrograph_lvl2`` are now exported from ``irispy.io``, and both accept an open ``astropy.io.fits.HDUList``, which they leave open, in place of a filename.
+Import ``read_sji_lvl2`` and ``read_spectrograph_lvl2`` directly from ``irispy.io``. Both readers accept an open ``astropy.io.fits.HDUList`` and leave it open.

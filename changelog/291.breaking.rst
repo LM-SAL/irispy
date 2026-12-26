@@ -1,1 +1,1 @@
-``irispy.utils.spectrograph.radiometric_calibration`` now returns spectrograph data and uncertainties in the input's data type, float32 for Level 2 data, where it returned float64.
+``radiometric_calibration`` now preserves the input precision for spectra and uncertainties. Level 2 results use ``float32``, down from ``float64``.

@@ -1,1 +1,1 @@
-The installation page now covers ``pip``, a table of the optional dependencies and a development install, which the contributing page links to, and the README has a quickstart.
+The README now includes a quickstart, and the installation guide explains how to install ``irispy`` with pip and choose optional dependencies.

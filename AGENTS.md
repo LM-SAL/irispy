@@ -60,11 +60,18 @@ An agent proposes these and lists them under **Needs a person**; a person makes 
 
 - `irispy` is the import package; the distribution is `irispy-lmsal`. `irispy/_version.py`, `docs/api/` and `docs/generated/` are generated.
 - The remote is GitHub (`gh`), and pull requests are squash-merged. Fragments are `changelog/<PR>.<type>.rst`, with a counter for several of one type (`123.feature.1.rst`); a pull request without one gets the `No Changelog Entry Needed` label.
+- A pull request that changes only the text of the docs has `[ci skip]` at the start of its title and the `No Changelog Entry Needed` label. A change to an example's code keeps its CI.
 - Handle only real Level 2 data: guards, fixtures and code paths cover files that occur in the archive.
 - Slicing and indexing behave like plain `ndcube`.
 - A cleaning or analysis step is a function in `irispy/utils/` that returns a new cube. A cube method is only for what needs the class.
 - What only calls astropy, ndcube or sunpy is a recipe in the docs. Quick-look and GUI tools belong in glue-solar.
+- A procedure that has not been validated is a gallery example on data that shows its effect, not a function.
 - Public API changes break outright: remove or rename, with a `breaking` fragment that says how to migrate, and no aliases or deprecation warnings.
 - Tests cover the workflows irispy supports; an unsupported one gets no xfail test. Pickling a cube is unsupported: pass arrays across process boundaries. ASDF is the planned save format.
+- Test agreement with SolarSoft using saved IDL output so the tests can run without IDL. For new comparisons, store the output, its generator (`make_idl_references.pro`) and an `overview.txt` describing the inputs together in a subfolder of `irispy/data/test/`.
 - Mark data downloads `@pytest.mark.remote_data` and other network tests `@pytest.mark.online`. Visual output is tested with the `figure_test` helper.
 - Examples use irispy's cube classes. A change to an example, or to code an example calls, runs the gallery before and after and compares every figure. The figure hash library is made on Linux by CircleCI, so figure tests fail on macOS; that is not a bug.
+- Docs prose is in short paragraphs, each placed where a reader would look for it. A new point gets its own entry rather than a longer existing one.
+- Terms have one spelling: Level 2, slit-jaw, spectral window, sit-and-stare, OBS ID (the keyword is `OBSID`), Å, arcsec, DN, co-align, field of view, NaN, cutout, dataset, wavelength axis, SolarSoft.
+- Use “pixel” for one element of a cube and “spectrum” for the intensities across wavelengths at one position and time. Both the spectrograph and the slit-jaw imager take exposures. A frame is one slit-jaw image. Use “passband” for IRIS, “channel” for AIA and “uncertainty” for measurements and fitted parameters.
+- Gallery examples say "we" in the present tense, docs pages say "you", and docstrings and comments name no person.

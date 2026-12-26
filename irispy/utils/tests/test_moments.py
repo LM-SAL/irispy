@@ -35,7 +35,7 @@ def test_calculate_moments_basic(sns_sg_file):
     raster_collection = read_files(sns_sg_file, uncertainty=True)
     cube = raster_collection["C II 1336"][0]
     # TWAVE1: the C II line, which the window brackets. The bundled test data is a
-    # 10-pixel stride of the native data (~0.26 A/pixel), so the velocity range must span
+    # 10-pixel stride of the native data (~0.26 Å/pixel), so the velocity range must span
     # several of those coarse pixels.
     rest_wvl = 1335.71 * u.Angstrom
     moments = calculate_moments(cube, rest_wavelength=rest_wvl, velocity_range=(-225, 225) * u.km / u.s)
@@ -69,7 +69,7 @@ def test_calculate_moments_basic(sns_sg_file):
     )
     assert np.all(width.data[finite_mask] >= 0)
     assert np.all(intensity.data >= 0)
-    # Every map has a non-negative error, NaN where the value is not finite
+    # Every map has a non-negative uncertainty, NaN where the value is non-finite
     for key, moment in moments.items():
         if key == "saturated":
             continue
@@ -356,11 +356,11 @@ def test_calculate_moments_zero_intensity():
 
 def test_calculate_moments_min_intensity():
     """
-    Test that min_intensity masks every map of the pixels below it, and only those.
+    Test that min_intensity masks every map of the spectra below it, and only those.
     """
     wvls = np.linspace(1402.0, 1403.5, 100) * u.Angstrom
     spectrum = Gaussian1D(amplitude=10.0, mean=1402.77, stddev=0.05)(wvls.value)
-    # Pixels above, at and below the threshold
+    # Spectra above, at and below the threshold
     cube = make_test_spectrogram_cube(np.stack([2 * spectrum, spectrum, 0.5 * spectrum]).reshape(1, 3, -1), wvls)
     threshold = calculate_moments(cube, velocity_range=None)["intensity"].data[0, 1] * u.DN
     moments = calculate_moments(
@@ -400,7 +400,7 @@ def test_calculate_moments_vectorized_spatial():
 
 def test_calculate_moments_velocity_range_excludes_outside():
     """
-    Test that samples outside velocity_range are excluded from the calculation.
+    Test that pixels outside velocity_range are excluded from the calculation.
     """
     wvls = np.linspace(1402.0, 1403.5, 100) * u.Angstrom
     # Create a spectrum with two peaks: one at 1402.77 (the target) and one at 1403.3 (outside the range)
@@ -409,7 +409,7 @@ def test_calculate_moments_velocity_range_excludes_outside():
     spectrum = gauss_target(wvls.value) + gauss_outside(wvls.value)
     data = spectrum.reshape(1, 1, -1)
     cube = make_test_spectrogram_cube(data, wvls)
-    # Within 21 km/s, 0.1 A, only the target peak should be included
+    # Within 21 km/s, 0.1 Å, only the target peak should be included
     moments = calculate_moments(cube, rest_wavelength=1402.77 * u.Angstrom, velocity_range=(-21, 21) * u.km / u.s)
     centroid = moments["centroid"]
     # If the outside peak were included, centroid would be pulled to ~1403.0
@@ -432,7 +432,7 @@ def test_calculate_moments_velocity_range_empty_window():
 
 def test_calculate_moments_saturated():
     wvls = (500 + np.arange(5)) * u.nm
-    # Pixels with a clipped sample, marked as the readers mark them, and with -Inf and NaN, which are not saturated
+    # Spectra with a clipped pixel, marked as the readers mark them, and with -Inf and NaN, which are not saturated
     data = np.tile([1.0, 2.0, 16181.75, 2.0, 1.0], (4, 1))
     data[1, 2], data[2, 0], data[3, 0], data[3, 4] = SATURATION_LIMIT.value, SATURATION_LIMIT.value, -np.inf, np.nan
     cube = make_test_spectrogram_cube(data[np.newaxis], wvls)
@@ -446,7 +446,7 @@ def test_calculate_moments_saturated():
         assert np.isnan(moment.data[0, 1:3]).all(), key
         assert np.isfinite(moment.data[0, [0, 3]]).all(), key
         np.testing.assert_array_equal(moment.mask, [[False, True, True, False]], err_msg=key)
-    # Only the samples within velocity_range count: 700 km/s is 1.17 nm, short of the clipped sample at 500 nm
+    # Only the pixels within velocity_range count: 700 km/s is 1.17 nm, short of the clipped pixel at 500 nm
     inside = calculate_moments(cube, rest_wavelength=502 * u.nm, velocity_range=(-700, 700) * u.km / u.s)
     np.testing.assert_array_equal(inside["saturated"].data, [[False, True, False, False]])
 
@@ -483,7 +483,7 @@ def test_calculate_moments_saturated_survives_exposure_time_correction(sns_sg_fi
 def test_calculate_moments_saturated_survives_subtract_background():
     data = si_iv_on_background(1)
     data[1, 2, 80] = SATURATION_LIMIT.value  # 1403.0 Å, within velocity_range
-    data[0, 1, 1:] = SATURATION_LIMIT.value  # one unsaturated sample in the windows, too few to fit a straight line
+    data[0, 1, 1:] = SATURATION_LIMIT.value  # one unsaturated pixel in the windows, too few to fit a straight line
     cube = make_test_spectrogram_cube(data, SI_IV_WAVELENGTHS)
     mark_saturated(cube, cube.data >= SATURATION_LIMIT.value)
     corrected = subtract_background(cube, SI_IV_WINDOWS)
@@ -520,12 +520,12 @@ def test_calculate_moments_constant_background_preserves_uncertainties():
             )
 
 
-def test_calculate_moments_masks_pixels_without_samples():
-    # A pixel masked within velocity_range, and one whose background had too few samples to fit, so is NaN
+def test_calculate_moments_masks_spectra_without_pixels():
+    # A spectrum masked within velocity_range, and one whose background had too few pixels to fit, so is NaN
     mask = np.zeros((2, 3, SI_IV_WAVELENGTHS.size), dtype=bool)
     mask[0, 1, (SI_IV_WAVELENGTHS >= 1402.2 * u.AA) & (SI_IV_WAVELENGTHS <= 1403.4 * u.AA)] = True
     in_windows = (SI_IV_WAVELENGTHS <= 1401.8 * u.AA) | (SI_IV_WAVELENGTHS >= 1404 * u.AA)
-    mask[1, 2, np.flatnonzero(in_windows)[1:]] = True  # one sample left for a straight line
+    mask[1, 2, np.flatnonzero(in_windows)[1:]] = True  # one pixel left for a straight line
     cube = make_test_spectrogram_cube(si_iv_on_background(1), SI_IV_WAVELENGTHS, mask=mask)
     moments = calculate_moments(subtract_background(cube, SI_IV_WINDOWS), **SI_IV_MOMENTS)
     for name, moment in moments.items():
@@ -576,7 +576,7 @@ def test_calculate_moments_uncertainty_by_hand():
 @pytest.mark.parametrize(("background", "peak", "low", "high"), [(50, 1000, 0.95, 1.05), (0, 100, 1.0, 1.35)])
 def test_calculate_moments_uncertainty_monte_carlo(background, peak, low, high):
     # A Si IV line with FUV photon and readout noise, 4000 times; with no background,
-    # zeroing the negative samples makes the errors conservative
+    # zeroing the negative pixels makes the uncertainties conservative
     rng = np.random.default_rng(0)
     wavelengths = np.arange(1402.0, 1403.5, 0.02596) * u.AA
     truth = background + peak * np.exp(-0.5 * ((wavelengths.value - 1402.77) / 0.05) ** 2)
@@ -620,7 +620,7 @@ def test_calculate_moments_uncertainty_types_and_invalid_pixels():
 
 
 def test_calculate_moments_uncertainty_nan_where_undefined():
-    # One sample left, none left, and a width of 0 from exact zeros, which rounds to about 1e-14 nm
+    # One pixel left, none left, and a width of 0 from exact zeros, which rounds to about 1e-14 nm
     data = [[[33.9, -0.9, -2.0], [-1.0, -2.0, np.nan], [0.0, 33.9, 0.0]]]
     cube = make_test_spectrogram_cube(
         data, [500.0, 501.0, 502.0] * u.nm, uncertainty=StdDevUncertainty(np.full((1, 3, 3), 0.1))
@@ -656,7 +656,7 @@ def test_calculate_moments_zero_rest_wavelength_warns():
     [("mean", [3, 4, np.nan], [np.sqrt(0.13) / 2, 0.3, np.nan]), ("sum", [6, 4, np.nan], [np.sqrt(0.13), 0.3, np.nan])],
 )
 def test_average_window_by_hand(method, values, errors):
-    # The window holds the samples at 501 and 502 nm; NaN and masked samples are left out
+    # The window holds the pixels at 501 and 502 nm; NaN and masked pixels are left out
     mask = np.zeros((1, 3, 4), dtype=bool)
     mask[0, 2, 1:3] = True
     cube = make_test_spectrogram_cube(

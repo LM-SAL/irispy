@@ -1,4 +1,4 @@
-Test data for irispy/utils/tests/test_bursts.py. The whole level 2 files are in
+Test data for irispy/utils/tests/test_bursts.py. The whole Level 2 files are in
 https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2013/09/02/
 The "Made:" commands write the two FITS files byte for byte from them.
 
@@ -11,7 +11,7 @@ OBS 4000005156: Large coarse raster 126"x120" 64s, no summing.
 
 Kept:   the Si IV 1403 window (extension 6), all 64 steps, slit rows 385-575 (of 771)
         and wavelength pixels 262-304 (of 536), 1402.50-1403.04 A or about +/-57 km/s.
-        Indices are 0-based. The data values, the auxiliary table and the level 1
+        Indices are 0-based. The data values, the auxiliary table and the Level 1
         filename table (64 rows) are unchanged.
 Header: NWIN = 1 and the window keywords of Si IV 1403 are numbered 1. NAXIS1/2,
         CRPIX1/2 and TWMIN1/TWMAX1 describe the cut. The filename table declares

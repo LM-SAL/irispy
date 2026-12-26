@@ -1,1 +1,1 @@
-Added a co-alignment example that builds an AIA 1700 Å synthetic raster matching the times and slit positions of the steps of an IRIS 2832 Å raster.
+A new example matches AIA 1700 Å images to each IRIS 2832 Å slit position and exposure time to build a synthetic raster.
