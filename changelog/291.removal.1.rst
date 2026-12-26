@@ -1,1 +1,1 @@
-Removed ``irispy.utils.spectrograph.reshape_1d_wavelength_dimensions_for_broadcast``; an array of wavelengths already broadcasts along the last axis of the data.
+Remove calls to ``irispy.utils.spectrograph.reshape_1d_wavelength_dimensions_for_broadcast``. NumPy broadcasts a one-dimensional wavelength array along the last axis.

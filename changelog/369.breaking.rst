@@ -1,2 +1,1 @@
-The low-level longitudes that ``cube.wcs.pixel_to_world_values`` gives for a slit-jaw, AIA or Hinode/SOT cube are now in arcsec from -648000 to 648000, the ``Tx`` of the sky position.
-They were from 0 to 1296000: convert a longitude kept from before with ``(lon + 648000) % 1296000 - 648000``.
+For slit-jaw, AIA and Hinode/SOT cubes, ``cube.wcs.pixel_to_world_values`` now reports longitude from -648000 to 648000 arcsec. Convert previously saved longitudes with ``(lon + 648000) % 1296000 - 648000``.

@@ -1,1 +1,1 @@
-Removed ``irispy.utils.record_to_dict``; for a dictionary of a structured array's fields, use ``{name: arr[name] for name in arr.dtype.names}``.
+Replace ``irispy.utils.record_to_dict(arr)`` with ``{name: arr[name] for name in arr.dtype.names}`` for a structured array.

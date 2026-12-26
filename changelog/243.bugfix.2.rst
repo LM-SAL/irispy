@@ -1,1 +1,1 @@
-``irispy.io.read_files`` now passes ``revert_v34`` to the raster reader only, so it no longer fails on, or with ``allow_errors=True`` drops, the slit-jaw and AIA files in the same list.
+``read_files`` now applies ``revert_v34`` only to rasters, so mixed file lists retain slit-jaw and AIA data.

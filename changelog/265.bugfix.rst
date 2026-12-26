@@ -1,2 +1,1 @@
-The default rest wavelength of spectrograph windows, ``SGMeta.rest_wavelength``, now comes from the IRIS line catalog; continuum windows such as ``2832`` keep ``TWAVE``.
-Default Doppler velocities are now 16.3 km/s lower for Mg II k, 6.7 km/s higher for Fe XII 1349 and 4.3 km/s higher for Si IV 1394.
+``SGMeta.rest_wavelength`` now uses catalog wavelengths for spectral lines and retains ``TWAVE`` for continuum windows. Default Doppler velocities shift by -16.3 km/s for Mg II k, +6.7 km/s for Fe XII 1349 and +4.3 km/s for Si IV 1394.

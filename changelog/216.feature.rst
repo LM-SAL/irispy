@@ -1,1 +1,1 @@
-Added ``irispy.io.read_mosaic`` and ``irispy.spectrograph.MosaicCube`` to read the IRIS full-disk mosaics, and ``MosaicCube.to_map`` to make a ``sunpy.map.Map`` at one wavelength or averaged over a range.
+``irispy.io.read_mosaic`` reads full-disk IRIS mosaics into a ``MosaicCube``. Use ``MosaicCube.to_map`` to make a SunPy map at one wavelength or averaged over a range.

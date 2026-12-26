@@ -1,1 +1,1 @@
-``DN_IRIS_SJI_UNSCALED``, the unit of the raw integers of an IRIS slit-jaw file read with ``memmap=True``, no longer converts to counts, so ``cube.to(u.ct)`` raises instead of turning raw integers into counts.
+Calling ``cube.to(u.ct)`` on raw slit-jaw data in ``DN_IRIS_SJI_UNSCALED`` now raises an error. Read with ``memmap=False`` to apply FITS scaling.

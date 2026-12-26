@@ -1,1 +1,1 @@
-The Level 2 tutorial now explains what the slider and the axes of the cube plots show and plots a single image and a single spectrum. It and the ``plot`` docstrings show ``clip_interval=(1, 99.5) * u.percent`` for images with a few bright pixels, such as cosmic-ray hits, which leave the default stretch, from the minimum to the maximum of the first frame, little contrast.
+The Level 2 tutorial now covers memory mapping, slit positions, exposure times and midpoints. It shows how to plot a single image or spectrum and adjust image contrast with ``clip_interval``.

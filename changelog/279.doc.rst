@@ -1,1 +1,1 @@
-Documented how to access the primary FITS header of both slit-jaw and raster cubes through ``BaseMeta.fits_header``.
+The Level 2 tutorial shows how to access the original FITS header with ``cube.meta.fits_header``.

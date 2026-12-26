@@ -1,2 +1,1 @@
-The ``celestial_frame`` of a slit-jaw, AIA or Hinode/SOT cube is now the frame of the sky positions of ``cube.wcs``.
-It was the frame of the FITS header of the first frame, and a position off the limb built in it became NaN in ``cube.wcs.world_to_pixel`` and in ``crop``.
+``celestial_frame`` now matches the WCS of slit-jaw, AIA and Hinode/SOT cubes. Off-limb coordinates no longer become NaN in ``world_to_pixel`` or ``crop``.

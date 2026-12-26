@@ -1,1 +1,1 @@
-Following SPEC 0, the minimum supported Python version is now 3.13, and the minimum required version of ``dask`` is now 2024.10.0. ``pandas`` is no longer a dependency, and ``filelock`` is a new one.
+``irispy`` now requires Python 3.13 or later and Dask 2024.10.0 or later. It adds ``filelock`` as a dependency and drops ``pandas``.

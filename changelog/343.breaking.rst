@@ -1,1 +1,1 @@
-``irispy.utils.rgb.plot_rgb`` now plots a sit-and-stare against time by default, as ``coordinates`` defaults to ``None``; pass ``coordinates="helioprojective"`` for its longitude.
+``plot_rgb`` now uses time by default for sit-and-stare observations. Pass ``coordinates="helioprojective"`` to plot against longitude.

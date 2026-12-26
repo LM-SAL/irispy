@@ -1,1 +1,1 @@
-``irispy.utils.cosmic_rays.remove_cosmic_rays`` now keeps the value of masked and non-finite pixels, and with ``method="astroscrappy"`` that of the pixels ``inmask`` marks, instead of setting them to 0 (``"astroscrappy"``) or to NaN or the median of their unmasked neighbors (``"rsliding"``). Saturated pixels, which the readers now mask, keep their value too; both methods could replace them.
+``remove_cosmic_rays`` now preserves masked and non-finite pixel values, including masked saturated pixels. The ``astroscrappy`` method also preserves pixels flagged by ``inmask``.

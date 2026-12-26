@@ -1,2 +1,1 @@
-The FITS WCS of each slit-jaw frame, ``SJICube.fits_wcs``, and the maps from ``SJICube.to_maps`` now put the pointing at the file's reference pixel ``CRPIX`` instead of the array center, so they agree with the cube's WCS.
-For a file whose reference pixel is off-center, such as a cropped one, their coordinates were off by that distance.
+``SJICube.fits_wcs`` and ``SJICube.to_maps`` now use the FITS reference pixel ``CRPIX``, correcting coordinate offsets in cropped slit-jaw images.

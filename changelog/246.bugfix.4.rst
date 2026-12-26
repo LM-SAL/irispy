@@ -1,1 +1,1 @@
-``SpectrogramCube.plot`` now defaults to the IRIS color table of the cube's detector band, ``irissjiFUV`` or ``irissjiNUV``, as ``SJICube.plot`` uses the passband table; the lookup used to fail and fall back to viridis for every spectrogram.
+``SpectrogramCube.plot`` now uses the IRIS colormap for the detector band, ``irissjiFUV`` or ``irissjiNUV``.

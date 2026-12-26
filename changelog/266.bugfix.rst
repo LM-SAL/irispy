@@ -1,1 +1,1 @@
-``irispy.io.read_spectrograph_lvl2`` now reads a spectral window requested more than once only once, where its sequence held each raster twice, and its error for a window not in the file lists the windows the file has.
+``read_spectrograph_lvl2`` now ignores duplicate window requests and lists the available windows if a requested one is missing.

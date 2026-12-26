@@ -1,3 +1,1 @@
-When a crop excludes the window reference and isolates one documented line or blend, ``irispy.utils.moments.calculate_moments``, ``irispy.utils.red_blue.calculate_red_blue_asymmetry``, ``irispy.utils.rgb.calculate_rgb`` and ``irispy.utils.rgb.plot_rgb`` now use the catalog rest wavelength by default.
-This corrects velocities that were too high by 786 km/s for Mg II h, 435 km/s for the O IV and S IV 1404.81 Å blend and 281 km/s for the Mg II 2798.75 and 2798.82 Å blend, or too low by 264 km/s for C II 1334.
-``calculate_moments`` records the rest wavelength of its velocity maps in their ``meta["moments_rest_wavelength"]``.
+When a crop isolates a catalog line or blend and excludes the window reference, moments, red-blue asymmetry and RGB images now use the line or blend’s rest wavelength. Previous velocity errors in km/s were +786 for Mg II h, +435 for the 1404.81 Å blend, +281 for the 2798.75/2798.82 Å blend and −264 for C II 1334.

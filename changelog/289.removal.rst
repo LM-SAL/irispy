@@ -1,1 +1,1 @@
-Removed ``irispy.data.download_all``; use ``irispy.data.sample.download_all``.
+To download all sample data, replace ``irispy.data.download_all()`` with ``irispy.data.sample.download_all()``.

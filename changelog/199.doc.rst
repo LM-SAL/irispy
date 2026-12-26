@@ -1,1 +1,1 @@
-Added an example that maps the Mg II h and k line features with ``irispy.utils.mg_features.calculate_mg_features`` and attempts to reproduce Figure 3 of Long et al. (2024, ApJ 965, 63).
+A new example maps Mg II h and k features to explore the results in Figure 3 of Long et al. (2024).

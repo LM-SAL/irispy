@@ -1,1 +1,1 @@
-Added a page on the spectral line catalog, which gives the air wavelength offset of Mg II and how to find the window that holds a line, and a gallery example that identifies lines in a flare raster.
+The line catalog guide explains how to locate a line’s spectral window and account for the Mg II air–vacuum wavelength difference. A new example identifies lines in a flare raster.

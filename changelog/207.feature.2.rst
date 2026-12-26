@@ -1,1 +1,1 @@
-Reading Level 2 files is faster: ``irispy.io.read_files`` reads 40 raster files of a 2014 flare observation in 1.9 s instead of 2.7 s.
+``irispy.io.read_files`` loaded 40 Level 2 raster files from a flare observation in 1.9 seconds, down from 2.7 seconds.

@@ -1,2 +1,1 @@
-Removed ``irispy.utils.gaussian1d_on_linear_bg``, whose ``standard_deviation`` was √2 times the Gaussian standard deviation.
-Use ``irispy.utils.fitting.line_model``, or an astropy ``Linear1D`` plus ``Gaussian1D`` model, with ``irispy.utils.fitting.starts_from_model`` instead.
+Replace ``irispy.utils.gaussian1d_on_linear_bg`` with Astropy’s ``Linear1D`` plus ``Gaussian1D`` for a linear background. Divide the old ``standard_deviation`` by √2 to obtain ``Gaussian1D.stddev``.

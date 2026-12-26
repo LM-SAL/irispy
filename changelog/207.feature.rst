@@ -1,1 +1,1 @@
-With ``memmap=True``, the readers now give a lazy mask, a ``dask.array.Array`` computed only for the slices that are used, so opening a file no longer reads any of its pixel data.
+With ``memmap=True``, the readers compute the mask only for the slices you use. Compressed slit-jaw files still load into memory.

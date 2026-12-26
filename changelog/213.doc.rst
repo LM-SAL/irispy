@@ -1,1 +1,1 @@
-The slit-jaw plotting example now notes how to save an animation as a movie with FFmpeg.
+The slit-jaw example shows how to save an animation with FFmpeg.

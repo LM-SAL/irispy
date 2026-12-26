@@ -1,1 +1,1 @@
-``SJICube.apply_exposure_time_correction`` now works; it raised a ``TypeError``. It and ``SJICube.exposure_time`` also work on one frame of a slit-jaw or AIA cube, such as ``sji[1]``, where ``exposure_time`` raised a ``ValueError``.
+``SJICube.apply_exposure_time_correction`` now works on full cubes. Both exposure correction and ``exposure_time`` also work on individual slit-jaw and AIA frames.

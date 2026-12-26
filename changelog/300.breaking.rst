@@ -1,1 +1,1 @@
-``wobble_cadence`` of ``irispy.utils.wobble.generate_wobble_movie`` is now a time ``Quantity``, ``180 * u.s`` by default, instead of a number of seconds. The frame step is now rounded to the nearest integer instead of down, so a cadence of 2.7 frames shows every third frame instead of every second.
+Pass ``wobble_cadence`` to ``generate_wobble_movie`` as a time quantity, such as the default ``180 * u.s``. The frame interval now rounds to the nearest whole frame.
