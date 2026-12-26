@@ -10,7 +10,7 @@ Providing Feedback
 ==================
 
 We could always use more voices and opinions in the discussions about ``irispy`` and its development from both users and developers.
-To make your voice heard, open an issue on our `issue tracker`_, comment in the `SunPy chat room`_, or email us directly at ``nabil.freij@gmail.com``.
+To make your voice heard open an issue on our `issue tracker`_.
 Whether it be (non)constructive criticism, inquiries about current or future capabilities, or flattering praise, we would love to hear from you.
 
 Reporting Bugs
