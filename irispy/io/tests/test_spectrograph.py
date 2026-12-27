@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 import numpy as np
 import pytest
 
@@ -78,6 +80,9 @@ def test_saturation_first_appears_in_a_later_scan(raster_sg_files):
     assert saturated.sum() == 1
     assert saturated[1].flat[7]
     assert cube.mask[1].flat[7]
+    for view in (cube, cube[1], cube[:, 3], cube[1:]):
+        assert np.shares_memory(view.meta["saturated"], saturated)
+        assert not np.shares_memory(deepcopy(view).meta["saturated"], saturated)
 
 
 def test_observer_follows_scan_selection(raster_sg_files):
@@ -138,6 +143,22 @@ def test_saved_raster_cube_times(raster_sg_files, tmp_path, count):
         assert_quantity_allclose((time - world[-1]).to(u.s), 0 * u.s, atol=1 * u.ns)
         for actual, expected in zip(saved["wcs"].world_to_pixel(*world), (4, 23, step, raster), strict=True):
             np.testing.assert_allclose(actual, expected, atol=1e-9)
+
+
+def test_indexing_a_raster_shares_the_headers(raster_sg_files, monkeypatch):
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    # A copy of every header for each raster made a loop over 256 rasters take minutes
+    monkeypatch.setattr(fits.Header, "__deepcopy__", lambda *_: pytest.fail("copied a header"))
+    assert cube[1].meta.fits_header is cube.meta.fits_header[1]
+    assert cube[:, 3].meta.fits_header[1] is cube.meta.fits_header[1]
+
+
+def test_deepcopy_keeps_raster_headers_independent(raster_sg_files):
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    for window in (cube, cube[:, 3], cube[1:]):
+        duplicate = deepcopy(window)
+        duplicate.meta.fits_header[0]["TESTCOPY"] = True
+        assert "TESTCOPY" not in window.meta.fits_header[0]
 
 
 def test_raster_grid_mismatch(raster_sg_file):

@@ -1,5 +1,6 @@
 import textwrap
 import warnings
+from copy import copy
 from types import MappingProxyType
 from typing import override
 
@@ -592,6 +593,20 @@ class SJIMeta(BaseMeta):
         return super().spectral_window.replace("SJI_", "")
 
 
+class _SliceHeaders(np.ndarray):
+    """
+    Share FITS headers only while ndcube slices the metadata.
+    """
+
+    def __deepcopy__(self, memo):
+        # NDMeta copies the metadata before replacing each axis-dependent value with its slice.
+        return np.asarray(self)
+
+    def __getitem__(self, item):
+        # Return an ordinary array so a later deepcopy copies the selected headers.
+        return np.asarray(self)[item]
+
+
 class SGMeta(BaseMeta):
     """
     Metadata of one spectral window of an IRIS raster file.
@@ -650,6 +665,14 @@ class SGMeta(BaseMeta):
     @override
     def rebin(self, bin_shape):
         return _drop_binned_samples(self, super().rebin(bin_shape))
+
+    @property
+    def slice(self):
+        if "raster headers" not in self.axes:
+            return super().slice
+        meta = copy(self)
+        meta["raster headers"] = self.fits_header.view(_SliceHeaders)
+        return super(SGMeta, meta).slice
 
     @property
     def fits_header(self):
