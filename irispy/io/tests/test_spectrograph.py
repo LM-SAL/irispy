@@ -11,8 +11,26 @@ from astropy.time import Time
 from sunpy.coordinates import Helioprojective
 
 from irispy.data.test import get_test_filepath
+from irispy.io import spectrograph
 from irispy.io.spectrograph import _nuv_t_obs_from_source_filenames, _read_spectrograph_lvl2, read_spectrograph_lvl2
 from irispy.utils.constants import BAD_PIXEL_VALUE_SCALED, DN_UNIT, SATURATION_LIMIT
+
+
+def test_fits_reader_warns_and_skips_a_window_with_invalid_wcs(raster_sg_files, monkeypatch, caplog):
+    create_wcs = spectrograph._create_tabular_wcs
+
+    def fail_once(*_args, **_kwargs):
+        monkeypatch.setattr(spectrograph, "_create_tabular_wcs", create_wcs)
+        msg = "Invalid slit geometry"
+        raise ValueError(msg)
+
+    monkeypatch.setattr(spectrograph, "_create_tabular_wcs", fail_once)
+    with caplog.at_level("WARNING", logger="sunpy"):
+        raster = read_spectrograph_lvl2(raster_sg_files[:2], spectral_windows="C II 1336")
+    assert "Skipping window C II 1336" in caplog.text
+    assert str(raster_sg_files[0]) in caplog.text
+    assert "Invalid slit geometry" in caplog.text
+    assert len(raster["C II 1336"]) == 1
 
 
 def test_raster_reader_propagates_wcs_errors(raster_sg_file, monkeypatch):
