@@ -174,22 +174,21 @@ def starts_from_model(model, cube):
 
     Notes
     -----
-    Each spectrum is started from its own data, as ``scale_guess`` in EISPAC does for EIS fits.
-    A `~astropy.modeling.functional_models.Const1D` background starts at the spectrum's 10th
-    percentile. A `~astropy.modeling.functional_models.Linear1D` or
-    `~astropy.modeling.polynomial.Polynomial1D` one keeps the slope or the higher terms of
-    ``model``, and passes through the 10th percentile of the spectrum less those terms at the
-    middle of the wavelengths, so that a steep slope does not lower it. A Gaussian or Lorentzian
-    line starts at the spectrum's peak above that background, at each wavelength, within two
-    widths of the center of ``model``. Its center starts at the peak's wavelength and its amplitude
-    at the peak's height, below the background for a line with a negative amplitude. Its width is
-    that of ``model``. In a blend, such as the Mg II k2v and k2r peaks, each line searches only
-    the pixels nearer its own center in ``model`` than any other line's, so the lines start at
-    their own peaks. Lines on the same side of the background whose centers in ``model``, a tied
-    one where its tie puts it, lie within a pixel of each other, such as a narrow core and a
-    broad component with one center, search the pixels within two widths of any of them. They
-    share the peak, less the amplitudes of fixed ones, in the ratio of their amplitudes in
-    ``model``; where that leaves nothing, they keep the amplitudes of ``model``.
+    A constant background starts at the 10th percentile of each spectrum. For a linear
+    or polynomial background, the slope and higher-order terms are subtracted before
+    estimating the constant term. If the constant term is fixed, line heights are
+    measured relative to the model background.
+
+    Each line starts at the strongest peak within two widths of its model center.
+    The width is the standard deviation for a Gaussian and the full width at half
+    maximum for a Lorentzian. The amplitude is the peak intensity minus the background
+    at that wavelength. For absorption lines, the search finds the deepest dip.
+
+    In a blend, each line searches the pixels closest to its own center. Lines on
+    the same side of the background with centers less than a pixel apart share a
+    peak. Their search covers the pixels within two widths of any of those centers.
+    After subtracting fixed amplitudes, the remaining peak height is divided in
+    proportion to the model amplitudes. If nothing remains, the amplitudes are unchanged.
 
     Fixed and tied parameters and those of other components keep the values of ``model``, and the
     others are clipped to their bounds. Masked and non-finite pixels are left out of the starts.
@@ -255,11 +254,13 @@ def starts_from_model(model, cube):
                 )
             constants[constant] = terms[-1]
             shape += terms[:-1] - terms[-1]
-    # The level of each spectrum with the shape of the background removed, which a steep slope would lower.
-    background = _background_level(spectra - shape)
-    for constant, rest in constants.items():
-        starts[constant] = (background - rest) * cube.unit
-    level = background[..., np.newaxis] + shape  # The started background at each wavelength.
+    if constants and all(model.fixed[name] for name in constants):
+        level = shape + sum(fitted[name] + offset for name, offset in constants.items())
+    else:
+        background = _background_level(spectra - shape)
+        for constant, rest in constants.items():
+            starts[constant] = (background - rest) * cube.unit
+        level = background[..., np.newaxis] + shape
     line_names = [leaf_names for leaf, leaf_names in zip(leaves, names, strict=True) if isinstance(leaf, lines)]
     amplitudes = [fitted[amplitude] for amplitude, _, _ in line_names]
     signs = [np.sign(amplitude) or 1 for amplitude in amplitudes]  # Negative for an absorption line.
@@ -306,7 +307,7 @@ def starts_from_model(model, cube):
             value = starts[name].value if parameter.unit is None else starts[name].to_value(parameter.unit)
             lower, upper = model.bounds[name]
             value = np.clip(value, -np.inf if lower is None else lower, np.inf if upper is None else upper)
-        value = np.broadcast_to(value, background.shape)
+        value = np.broadcast_to(value, spectra.shape[:-1])
         values[name] = value if parameter.unit is None else value * parameter.unit
     seeded = model.copy()
     # As parallel_fit_dask itself gives a model one spectrum's parameters, keeping its constraints.

@@ -327,6 +327,21 @@ def test_starts_from_model_keeps_constraints():
     assert np.any(starts.mean_1.value == 1402.76)
 
 
+@pytest.mark.parametrize(
+    "background",
+    [
+        models.Const1D(0 * u.DN, fixed={"amplitude": True}),
+        models.Linear1D(0.001 * u.DN / u.AA, 0 * u.DN, fixed={"intercept": True}),
+    ],
+)
+def test_starts_from_model_measures_peaks_above_fixed_background(background):
+    _, cube = _line_cube(np.random.default_rng(11))
+    line = models.Gaussian1D(150 * u.DN, 1402.77 * u.AA, 0.06 * u.AA)
+    starts = starts_from_model(background + line, cube)
+    expected = cube.data - background(WAVELENGTH).to_value(cube.unit)
+    np.testing.assert_allclose(starts.amplitude_1.value, expected.max(axis=-1))
+
+
 def test_starts_from_model_leaves_out_missing_pixels():
     _, cube = _line_cube(np.random.default_rng(8))
     # Without units, the model is in Å and the unit of the cube.
