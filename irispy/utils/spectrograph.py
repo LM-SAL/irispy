@@ -30,6 +30,9 @@ def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     """
     Mask spectra outside the observed part of a sky region.
 
+    ``cube.crop`` returns a rectangular cutout that can include spectra outside the region.
+    Apply the mask to exclude them without changing the shape of the cutout.
+
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
