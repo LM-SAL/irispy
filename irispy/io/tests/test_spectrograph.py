@@ -503,6 +503,30 @@ def test_unscaled_opened_file_needs_memmap():
     assert cube.unit == DN_UNIT["NUV_UNSCALED"]
 
 
+def test_rebin_keeps_only_metadata_for_the_remaining_samples(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files[0], use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+    steps = cube.rebin((2, 1, 1))
+    for binned in (steps, steps[2]):
+        assert binned.meta.exposure_mu is None
+        assert binned.meta.observer_radial_velocity is None
+        assert not {"auxiliary times", "exposure time", "orbital phase", "slit geometry"}.intersection(binned.meta)
+    np.testing.assert_array_equal(steps.meta["EXPTIME"], cube.meta["EXPTIME"])
+    rows = cube[:, :10].rebin((1, 2, 1))
+    np.testing.assert_array_equal(rows.meta.exposure_mu, cube.meta.exposure_mu)
+    np.testing.assert_array_equal(rows.meta.observer_radial_velocity, cube.meta.observer_radial_velocity)
+
+
+def test_rebin_drops_saturation_flags(sns_sg_file):
+    with fits.open(sns_sg_file, memmap=False) as hdul:
+        window = hdul[0].header["TDESC1"]
+        hdul[1].data.flat[7] = SATURATION_LIMIT.value
+        cube = _read_spectrograph_lvl2(hdul, use_gwcs=True, spectral_windows=window)[window][0]
+    binned = cube.rebin((1, 2, 1))
+    assert "saturated" not in binned.meta
+    assert cube.rebin((1, 1, 1)).meta["saturated"].flat[7]
+    assert cube.meta["saturated"].flat[7]
+
+
 def test_read_spectrograph_masks_clipped_pixels(tmp_path, sns_sg_file):
     with fits.open(sns_sg_file) as hdul:
         window = hdul[0].header["TDESC1"]
