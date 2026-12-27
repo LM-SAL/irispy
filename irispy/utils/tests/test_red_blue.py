@@ -187,15 +187,6 @@ def test_calculate_red_blue_asymmetry_flags_error_interpolation_failure(monkeypa
     assert RBAQualityFlag(result["quality"].data[0, 0]) is RBAQualityFlag.INTERP_FAILED
     assert np.isnan(result["red_blue_asymmetry"].data[0, 0])
 
-def test_red_blue_profile_slider_labels(raster_sg_files):
-    cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:23]
-    profile = calculate_red_blue_asymmetry(cube, velocity_range=(10, 30) * u.km / u.s)["interpolated_profile"]
-    fig = plt.figure()
-    try:
-        assert profile.plot(fig=fig).slider_labels == ["Scan number", "Raster step"]
-    finally:
-        plt.close(fig)
-
 
 def test_calculate_red_blue_asymmetry_centers_profiles_on_peak():
     velocity = np.arange(-200, 201, 10) * u.km / u.s
@@ -289,6 +280,43 @@ def test_red_blue_profile_times_follow_raster_and_step(raster_sg_files):
         profile = result[item]["interpolated_profile"]
         np.testing.assert_array_equal(profile.time, cube.time[item])
         assert_quantity_allclose(profile.exposure_time, cube.exposure_time[item])
+
+
+def test_red_blue_profile_times_after_binning(raster_sg_files):
+    cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:24]
+
+    def profile(spectra):
+        return calculate_red_blue_asymmetry(spectra, velocity_range=(10, 30) * u.km / u.s)["interpolated_profile"]
+
+    window = profile(cube)
+    grouped = cube.rebin((1, 2, 1, 1))
+    binned_window = window.rebin((1, 2, 1, 1))
+    np.testing.assert_array_equal(binned_window.meta["EXPTIME"], cube.meta["EXPTIME"])
+    for binned in (
+        binned_window,
+        profile(grouped),
+        window[1].rebin((2, 1, 1)),
+        profile(cube[1]).rebin((2, 1, 1)),
+        profile(grouped[1, 2]),
+    ):
+        assert not {"auxiliary times", "observer radial velocity", "slit geometry"}.intersection(binned.meta)
+        with pytest.raises(ValueError, match="Time axis"):
+            _ = binned.time
+        with pytest.raises(ValueError, match="Exposure time axis"):
+            _ = binned.exposure_time
+    for binned in (window.rebin((1, 1, 2, 1)), window.rebin((1, 1, 1, 3))):
+        np.testing.assert_array_equal(binned.time, cube.time)
+        assert_quantity_allclose(binned.exposure_time, cube.exposure_time)
+
+
+def test_red_blue_profile_slider_labels(raster_sg_files):
+    cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:23]
+    profile = calculate_red_blue_asymmetry(cube, velocity_range=(10, 30) * u.km / u.s)["interpolated_profile"]
+    fig = plt.figure()
+    try:
+        assert profile.plot(fig=fig).slider_labels == ["Scan number", "Raster step"]
+    finally:
+        plt.close(fig)
 
 
 def test_calculate_red_blue_asymmetry_can_skip_profile_outputs():

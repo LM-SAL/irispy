@@ -4,6 +4,7 @@ Red-blue asymmetry utilities for IRIS spectrogram cubes.
 
 import warnings
 from copy import deepcopy
+from typing import override
 
 import numpy as np
 from scipy.interpolate import BSpline, make_interp_spline
@@ -15,6 +16,7 @@ from astropy.wcs import WCS
 
 from ndcube import NDMeta
 
+from irispy.meta import _drop_binned_samples
 from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.utils._spectral import (
     _QualityFlag,
@@ -89,26 +91,31 @@ def _make_velocity_wcs(array_shape, velocity_axis, velocity_grid, pixel_axis_nam
     return wcs
 
 
+class _ProfileMeta(NDMeta):
+    @override
+    def rebin(self, bin_shape):
+        return _drop_binned_samples(self, super().rebin(bin_shape))
+
+
 def _make_profile_cube(cube, *, data, velocity_grid, wavelength_axis, meta, uncertainty=None, mask=None):
     # The velocity grid replaces the wavelength samples but leaves the other axes in place.
     axes = {key: dims for key, dims in getattr(cube.meta, "axes", {}).items() if wavelength_axis not in dims}
+    meta.pop("saturated", None)
+    combined = cube._raster_binning and cube._raster_binning["step"] > 1
+    if not combined and "time" in cube.wcs.world_axis_physical_types:
+        # Keep both one- and two-axis times in metadata so rebin can drop them together.
+        meta["time"] = cube.time
+        axes["time"] = tuple(range(meta["time"].ndim))
     profile = SpectrogramCube(
         data,
         wcs=_make_velocity_wcs(data.shape, wavelength_axis, velocity_grid, cube.wcs.low_level_wcs.pixel_axis_names),
         uncertainty=uncertainty,
         unit=cube.unit,
-        meta=NDMeta(meta, axes=axes, data_shape=data.shape),
+        meta=_ProfileMeta(meta, axes=axes, data_shape=data.shape),
         mask=mask,
         extra_coords=drop_extra_coords_dependent_on_axis(cube.extra_coords, wavelength_axis, reindex=False),
     )
-    if "time" in cube.wcs.world_axis_physical_types:
-        times = cube.time
-        if times.ndim == 2:
-            # ndcube time lookup tables support only one axis.
-            profile.meta.add("time", times, axes=(0, 1))
-        else:
-            profile.extra_coords.add("time", 0, times, physical_types="time")
-    elif "Time (UTC)" in cube.global_coords:
+    if not combined and "Time (UTC)" in cube.global_coords:
         profile.global_coords.add("Time (UTC)", "time", cube.time)
     return profile
 
@@ -184,8 +191,9 @@ def calculate_red_blue_asymmetry(
         If the input has uncertainties, the asymmetry map includes a
         `~astropy.nddata.StdDevUncertainty`.
         With ``return_profiles=True``, the last axis of ``"interpolated_profile"``
-        is velocity relative to each line peak. Exposure times follow the selected
-        scans and steps when slicing the cube or collection.
+        is velocity relative to each line peak. Exposure midpoints and durations
+        follow the selected scans and steps. Binning steps before or after
+        interpolation removes both from the profile.
 
     Raises
     ------

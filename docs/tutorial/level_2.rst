@@ -211,6 +211,8 @@ A single exposure drops the time coordinate.
 Use ``sky.Tx`` for longitude and ``sky.Ty`` for latitude.
 
 Use ``cube[:, 3]`` for the fourth step of each scan or ``cube[:, 3:4]`` to keep the step axis for burst detection.
+Binning steps removes the individual exposure durations, shutter times, pointing and observer velocities from the metadata.
+The original FITS headers remain available in ``cube.meta.fits_header``.
 Measure wavelength drift before binning steps. Keep all four axes, for example with ``raster[:1]`` for one scan.
 For exposure correction with SunRaster, select a scan or a fixed step first.
 Radiometric calibration accepts the full cube.
