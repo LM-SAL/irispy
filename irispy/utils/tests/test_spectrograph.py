@@ -27,6 +27,33 @@ from irispy.utils.spectrograph import (
 )
 
 
+def test_raster_region_needs_two_finite_corners():
+    files = [
+        get_test_filepath(f"data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r000{n}_test.fits")
+        for n in (66, 67)
+    ]
+    cube = _read_spectrograph_lvl2(files, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"]
+    missing, valid = cube.wcs.pixel_to_world(0, 23, 2, [0, 1])[1]
+    with pytest.raises(ValueError, match="finite sky"):
+        cube.crop([cube.spectral_axis[0], None, None], [cube.spectral_axis[5], missing, cube.time[0, 2]])
+    for first, last in ((missing, valid), (valid, missing)):
+        with pytest.raises(ValueError, match="finite sky coordinates"):
+            cube.crop([None, first, None], [None, last, None], keepdims=True)
+        with pytest.raises(ValueError, match="finite sky coordinates"):
+            mask_raster_region(cube, first, last)
+
+
+def test_mask_at_fuv_shutter_edges(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    for step in (5, 7):
+        sky = cube.wcs.pixel_to_world(4, 24, step, 0)[1]
+        opened = cube.meta["auxiliary times"][0, step]
+        for edge in (opened, opened + cube.exposure_time[0, step]):
+            region = mask_raster_region(cube, sky, sky, time_range=(edge, edge))
+            assert not region.mask[0, step, 24].all()
+            assert region.mask[0, step - 1].all()
+
+
 def test_mask_raster_region(raster_sg_files):
     cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403", uncertainty=True)[
         "Si IV 1403"

@@ -48,7 +48,7 @@ def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     Raises
     ------
     ValueError
-        If no exposure covers the region.
+        If either corner has no pointing or no exposure covers the region.
     """
     if not cube._raster_binning:
         msg = "Masking a sky region requires a raster with measured slit positions."

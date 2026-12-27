@@ -160,29 +160,26 @@ class SpectrogramCube(SpecCube):
             if any(p[0] is not None and not np.all(np.isfinite(p[0])) for p in points):
                 msg = "Give a finite wavelength at each corner of the raster crop."
                 raise ValueError(msg)
-            # ndcube can combine a wavelength-only limit with a complete point.
-            for point, other in ((points[0], points[-1]), (points[-1], points[0])):
-                if point[0] is None or any(v is not None for v in point[1:]) or any(v is None for v in other[1:]):
+            # A wavelength limit paired with a point selects that spectrum over a range.
+            for limit, point in ((points[0], points[-1]), (points[-1], points[0])):
+                if limit[0] is None or any(v is not None for v in limit[1:]) or any(v is None for v in point[1:]):
                     continue
-                sky = other[1]
-                coordinates = sky.cartesian.xyz if isinstance(sky, SkyCoord) else other[1:3]
-                if not all(np.all(np.isfinite(v)) for v in coordinates):
-                    msg = "Give a finite sky position for the selected point."
-                    raise ValueError(msg)
-                if "time" in axes and not np.isfinite(getattr(other[-1], "jd", other[-1])):
+                if "time" in axes and not np.isfinite(getattr(point[-1], "jd", point[-1])):
                     msg = "Give a finite time for the selected point."
                     raise ValueError(msg)
-                return False
-            points = [p[1:] for p in points]
+                return point, (limit[0], *point[1:])
+            spatial = [p[1:] for p in points]
+        else:
+            spatial = points
         timed = "time" in axes
         if timed and (points[0][-1] is None) != (points[-1][-1] is None):
             msg = "Give a time at both corners or omit it at both."
             raise ValueError(msg)
-        sky = [v is not None for p in points for v in (p[:-1] if timed else p)]
+        sky = [v is not None for p in spatial for v in (p[:-1] if timed else p)]
         if any(sky) and not all(sky):
             msg = "Give a complete sky position at each corner or omit it at both."
             raise ValueError(msg)
-        return any(sky) or (timed and points[0][-1] is not None)
+        return points if any(sky) or (timed and points[0][-1] is not None) else None
 
     @override
     def _get_crop_item(self, *points, wcs=None, keepdims=False):
@@ -252,6 +249,10 @@ class SpectrogramCube(SpecCube):
     def _raster_crop(self, points, keepdims):
         axes = self.wcs.world_axis_physical_types
         for point in points:
+            sky = point[-3:-1] if "time" in axes else point[-2:]
+            if any(v is not None and not np.isfinite(v) for v in sky):
+                msg = "A region requires finite sky coordinates at every corner."
+                raise ValueError(msg)
             if "time" in axes and point[-1] is not None and np.isnan(point[-1]):
                 msg = "A time limit cannot be NaN. Use infinity for an open end."
                 raise ValueError(msg)
