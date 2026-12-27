@@ -194,6 +194,12 @@ Moving from a sequence to a raster cube
    * - Select a scan's pixel values
      - ``window.data[i].data``
      - ``cube.data[i]``
+   * - Get exposure midpoints
+     - ``scan.axis_world_coords("time", wcs=scan.extra_coords)[0]``
+     - ``scan.time``
+   * - Get the sky coordinate frame
+     - ``wcs_to_celestial_frame(scan.wcs.celestial)``
+     - ``scan.wcs.pixel_to_world(0, 0, 0)[1].frame``
    * - Give a wavelength limit to ``scan.crop``
      - ``[wave, None]``
      - ``[wave, None, None]``
@@ -205,7 +211,7 @@ A single exposure drops the time coordinate.
 Use ``sky.Tx`` for longitude and ``sky.Ty`` for latitude.
 
 Use ``cube[:, 3]`` for the fourth step of each scan or ``cube[:, 3:4]`` to keep the step axis for burst detection.
-For wavelength drift, keep all four axes. Select one scan with ``raster[:1]``.
+Measure wavelength drift before binning steps. Keep all four axes, for example with ``raster[:1]`` for one scan.
 For exposure correction with SunRaster, select a scan or a fixed step first.
 Radiometric calibration accepts the full cube.
 
