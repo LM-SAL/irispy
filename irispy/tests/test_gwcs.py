@@ -181,6 +181,13 @@ def _sky_box(left, right, bottom, top):
     return SkyCoord([left, right, right, left], [bottom, bottom, top, top], unit=u.arcsec, frame=Helioprojective)
 
 
+@pytest.mark.parametrize(("left", "right"), [(np.nan, 488), (488, np.nan)])
+def test_slit_coverage_rejects_missing_corners(raster_sg_file, left, right):
+    cube, header, geometry = _raster_inputs(raster_sg_file)
+    with pytest.raises(ValueError, match="finite sky coordinates"):
+        _slit_coverage(header, geometry, cube.exposure_time, _sky_box(left, right, 227, 233))
+
+
 def test_slit_coverage_between_steps(raster_sg_file):
     cube, header, geometry = _raster_inputs(raster_sg_file)
     # At these rows the slits of steps 2 and 3 are near 487.87 and 489.91 arcsec.
@@ -206,17 +213,22 @@ def test_slit_coverage_rolled_slit():
     np.testing.assert_array_equal(_slit_coverage(header, geometry, cube.exposure_time, crossed), expected)
 
 
+def test_slit_coverage_grazing_edge(raster_sg_file):
+    cube, header, geometry = _raster_inputs(raster_sg_file)
+    plane = _slit_plane(header, geometry, 2)
+    # A nearly parallel side crosses the roundoff limit halfway from row 20 to row 28.
+    scale = np.hypot(geometry[2][2], geometry[3][2])
+    lon, lat = plane.pixel_to_world_values([0.165, 0.165 + 1e-6 * scale, 0.3, 0.3], [20, 28, 28, 20])
+    region = SkyCoord(lon, lat, unit=u.deg, frame=Helioprojective)
+    coverage = _slit_coverage(header, geometry, cube.exposure_time, region)
+    np.testing.assert_array_equal(np.flatnonzero(coverage[2]), np.arange(20, 25))
+
+
 def test_slit_coverage_includes_shared_edges(raster_sg_file):
     cube, header, geometry = _raster_inputs(raster_sg_file)
     # Use WCSLIB to place an edge of the region on the right side of the slit,
     # spanning exactly the height of row 24. Its endpoints touch rows 23 and 25.
-    x, y, dx, dy = (values[2] for values in geometry)
-    scale = np.hypot(dx, dy)
-    plane = WCS(naxis=2)
-    plane.wcs.ctype = ["HPLN-TAN", "HPLT-TAN"]
-    plane.wcs.crpix = [1, header["CRPIX2"]]
-    plane.wcs.crval = np.array([x, y]) / 3600
-    plane.wcs.cd = np.array([[dy / scale, dx], [-dx / scale, dy]]) / 3600
+    plane = _slit_plane(header, geometry, 2)
     lon, lat = plane.pixel_to_world_values([0.165, 0.3, 0.3, 0.165], [23.5, 23.5, 24.5, 24.5])
     region = SkyCoord(lon, lat, unit=u.deg, frame=Helioprojective)
     expected = np.zeros(cube.shape[:2], dtype=bool)
