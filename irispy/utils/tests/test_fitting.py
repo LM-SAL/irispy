@@ -293,9 +293,11 @@ def test_starts_from_model_keeps_polynomial_constraints(constraint):
         np.testing.assert_array_equal(getattr(starts, name).value, getattr(model, name).value)
 
 
-def test_starts_from_model_keeps_absorption():
+@pytest.mark.parametrize(("amplitude", "upper"), [(-40, None), (40, 0), (40, -1)])
+def test_starts_from_model_keeps_absorption(amplitude, upper):
     truth, cube = _line_cube(np.random.default_rng(6), amplitudes=(-60, -20), background_level=100)
-    model = models.Const1D(100 * u.DN) + models.Gaussian1D(-40 * u.DN, 1402.75 * u.AA, 0.06 * u.AA)
+    model = models.Const1D(100 * u.DN) + models.Gaussian1D(amplitude * u.DN, 1402.75 * u.AA, 0.06 * u.AA)
+    model.amplitude_1.bounds = (None, upper)
     starts = starts_from_model(model, cube)
     assert np.all(np.abs(starts.mean_1.value - truth.mean_1.value) < np.diff(WAVELENGTH.value)[0] / 2)
     np.testing.assert_allclose(starts.amplitude_1.value, cube.data.min(axis=-1) - np.percentile(cube.data, 10, axis=-1))
@@ -328,18 +330,31 @@ def test_starts_from_model_keeps_constraints():
 
 
 @pytest.mark.parametrize(
-    "background",
+    ("background", "level"),
     [
-        models.Const1D(0 * u.DN, fixed={"amplitude": True}),
-        models.Linear1D(0.001 * u.DN / u.AA, 0 * u.DN, fixed={"intercept": True}),
+        (models.Const1D(0, fixed={"amplitude": True}), 0),
+        (models.Linear1D(0.001, 0, fixed={"intercept": True}), 0.001 * WAVELENGTH.value),
+        (models.Const1D(0, bounds={"amplitude": (None, 1)}), 1),
+        (
+            models.Linear1D(0.001, 0, tied={"intercept": lambda model: -1402.77 * model.slope_0}),
+            0.001 * (WAVELENGTH.value - 1402.77),
+        ),
     ],
 )
-def test_starts_from_model_measures_peaks_above_fixed_background(background):
+def test_starts_from_model_measures_peaks_above_constrained_background(background, level):
     _, cube = _line_cube(np.random.default_rng(11))
-    line = models.Gaussian1D(150 * u.DN, 1402.77 * u.AA, 0.06 * u.AA)
+    line = models.Gaussian1D(150, 1402.77, 0.06)
     starts = starts_from_model(background + line, cube)
-    expected = cube.data - background(WAVELENGTH).to_value(cube.unit)
-    np.testing.assert_allclose(starts.amplitude_1.value, expected.max(axis=-1))
+    np.testing.assert_allclose(starts.amplitude_1.value, (cube.data - level).max(axis=-1))
+
+
+def test_starts_from_model_counts_fixed_background_once():
+    _, cube = _line_cube(np.random.default_rng(7))
+    background = models.Const1D(3, fixed={"amplitude": True}) + models.Const1D(2)
+    starts = starts_from_model(background + models.Gaussian1D(150, 1402.77, 0.06), cube)
+    level = np.percentile(cube.data, 10, axis=-1)
+    np.testing.assert_allclose(starts.amplitude_1.value, level - 3)
+    np.testing.assert_allclose(starts.amplitude_2.value, cube.data.max(axis=-1) - level)
 
 
 def test_starts_from_model_leaves_out_missing_pixels():

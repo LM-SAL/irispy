@@ -199,13 +199,14 @@ def starts_from_model(model, cube):
     -----
     A constant background starts at the 10th percentile of each spectrum. For a linear
     or polynomial background, the slope and higher-order terms are subtracted before
-    estimating the constant term. If the constant term is fixed, line heights are
-    measured relative to the model background.
+    estimating the constant term. Line heights are measured relative to the
+    background after applying the model's constraints.
 
     Each line starts at the strongest peak within two widths of its model center.
     The width is the standard deviation for a Gaussian and the full width at half
     maximum for a Lorentzian. The amplitude is the peak intensity minus the background
-    at that wavelength. For absorption lines, the search finds the deepest dip.
+    at that wavelength. For absorption, the search finds the deepest dip. If the
+    bounds allow both emission and absorption, a negative amplitude selects absorption.
 
     In a blend, each line searches the pixels closest to its own center. Lines on
     the same side of the background with centers less than a pixel apart share a
@@ -290,15 +291,24 @@ def starts_from_model(model, cube):
                 )
             constants[constant] = terms[-1]
             shape += terms[:-1] - terms[-1]
-    if constants and all(model.fixed[name] for name in constants):
-        level = shape + sum(fitted[name] + offset for name, offset in constants.items())
-    else:
-        background = _background_level(spectra - shape)
-        for constant, rest in constants.items():
-            starts[constant] = (background - rest) * cube.unit
-        level = background[..., np.newaxis] + shape
+    free_constants = [name for name in constants if not (model.fixed[name] or model.tied[name])]
+    # Subtract fixed and tied contributions before estimating the remaining background.
+    level = shape + sum(fitted[name] + offset for name, offset in constants.items() if name not in free_constants)
+    if not constants:
+        level = _background_level(spectra)[..., np.newaxis]
+    elif free_constants:
+        background = _background_level(spectra - level)
+        for name in free_constants:
+            value = background - constants[name]
+            if name in bounds:
+                value = np.clip(value, *model.bounds[name])  # Already in the fitter's intensity unit.
+            starts[name] = value * cube.unit
+            level = level + (value + constants[name])[..., np.newaxis]
     amplitudes = [fitted[amplitude] for amplitude, _, _ in line_names]
-    signs = [np.sign(amplitude) or 1 for amplitude in amplitudes]  # Negative for an absorption line.
+    signs = []
+    for (name, _, _), amplitude in zip(line_names, amplitudes, strict=True):
+        lower, upper = bounds.get(name, (-np.inf, np.inf))
+        signs.append(-1 if upper <= 0 or (lower < 0 and amplitude < 0) else 1)
     # Lines on the same side of the background with centers within a pixel of each other, such as a narrow core
     # and a broad component of one line, share one peak rather than split the pixels at the midpoint of their centers.
     spacing = np.min(np.abs(np.diff(wavelength)), initial=np.inf)
