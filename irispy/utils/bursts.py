@@ -29,13 +29,14 @@ _EIGHT_CONNECTED = np.ones((3, 3), dtype=bool)
 
 
 def _burst_scans(raster):
-    if isinstance(raster, SpectrogramCubeSequence):
-        return raster.data
+    sequence = isinstance(raster, SpectrogramCubeSequence)
+    cubes = raster.data if sequence else [raster]
     # A fixed-step series also has three dimensions, but adjacent rasters are separate visits.
-    if raster._raster_binning and not {"step", "slit row"}.issubset(raster.wcs.low_level_wcs.pixel_axis_names):
-        msg = "Burst detection needs both step and slit axes. For each scan, slice with a range such as scan[5:6]."
-        raise ValueError(msg)
-    return [raster]
+    for cube in cubes:
+        if cube._raster_binning and not {"step", "slit row"}.issubset(cube.wcs.low_level_wcs.pixel_axis_names):
+            msg = "Burst detection needs both step and slit axes. For each scan, slice with a range such as scan[5:6]."
+            raise ValueError(msg)
+    return cubes
 
 
 @u.quantity_input

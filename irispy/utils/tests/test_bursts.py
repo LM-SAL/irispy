@@ -83,10 +83,11 @@ def test_raster_gwcs_burst_coordinates(bursts_si_iv_file, idl_si_iv):
 def test_bursts_require_step_and_slit_axes(raster_sg_files):
     cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
     for cut in (cube[:, 5], cube[:, :, 50]):
-        with pytest.raises(ValueError, match="slice with a range"):
-            find_si_iv_bursts(cut, threshold=80 * u.DN / u.s)
-        with pytest.raises(ValueError, match="slice with a range"):
-            find_bright_spectral_events(cut, 80 * u.DN / u.s)
+        for raster in (cut, SpectrogramCubeSequence([cut])):
+            with pytest.raises(ValueError, match="slice with a range"):
+                find_si_iv_bursts(raster, threshold=80 * u.DN / u.s)
+            with pytest.raises(ValueError, match="slice with a range"):
+                find_bright_spectral_events(raster, 80 * u.DN / u.s)
 
 
 def test_bursts_at_one_step_stay_separate_between_rasters(raster_sg_files):
