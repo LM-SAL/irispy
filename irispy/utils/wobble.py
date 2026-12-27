@@ -6,6 +6,7 @@ import numpy as np
 from matplotlib import animation, patheffects
 
 import astropy.units as u
+from astropy.time import Time
 from astropy.visualization import AsinhStretch, AsymmetricPercentileInterval, ImageNormalize
 
 from sunpy.visualization.colormaps.color_tables import iris_sji_color_table
@@ -39,8 +40,9 @@ def generate_wobble_movie(
     cube : `~irispy.sji.SJICube`
         Slit-jaw images.
     outdir : Union[str, pathlib.Path], optional
-        Directory for the movie.
-        Defaults to the current working directory.
+        Directory for the movie. Defaults to the current working directory.
+        Saving another clip from the same observation and passband in this directory
+        overwrites the previous movie.
     trim : `bool`, optional
         Crop the movie to the image area shared by all nonempty frames.
         Defaults to `False`.
@@ -56,7 +58,9 @@ def generate_wobble_movie(
     Returns
     -------
     `pathlib.Path`
-        Path to the saved movie.
+        Path to the saved movie. The filename uses the observation start time
+        (``STARTOBS``), OBS ID and passband, for example
+        ``iris_l2_20210905_001833_3620258102_SJI_2832_wobble.mp4``.
 
     Raises
     ------
@@ -98,6 +102,11 @@ def generate_wobble_movie(
         step = max(1, int(wobble_cadence.to_value(u.s) / cadence + 0.5))
     frames = with_data[::step]
 
+    start = Time(cube.meta["STARTOBS"]).strftime("%Y%m%d_%H%M%S")
+    name = f"iris_l2_{start}_{cube.meta['OBSID']}_{cube.meta['TDESC1']}_wobble.mp4"
+    # Keep header values from introducing path separators.
+    filename = Path(outdir) / re.sub(r"[^\w\-_\. ]", "_", name)
+
     fig = plt.figure()
     ax = fig.add_subplot(1, 1, 1, projection=cube[frames[0]].wcs)
     colormap = iris_sji_color_table(str(int(cube.meta["TWAVE1"])))
@@ -132,8 +141,6 @@ def generate_wobble_movie(
         return image, title
 
     anim = animation.FuncAnimation(fig, func=update, frames=frames, blit=True, repeat=False)
-    clean_filename = re.sub(r"[^\w\-_\. ]", "_", f"{cube.meta['TDESC1']}_{times[0].isot.split('.')[0]}_wobble.mp4")
-    filename = Path(outdir) / clean_filename
     try:
         anim.save(filename, writer=animation.FFMpegWriter(fps=12))
     finally:
