@@ -3,9 +3,10 @@
 Fit the residual FUV background across an observation
 =====================================================
 
-A small residual background can obscure faint lines after ``iris_prep`` subtracts
-the :ref:`FUV background <irispy-tutorial-data-idiosyncrasies>`.
-We use median spectra to estimate how this residual varies along the slit and between exposures.
+Fitting the background separately in each FUV spectrum can increase the
+uncertainty in the integrated intensity of a faint line.
+We use median spectra to estimate how the :ref:`residual background <irispy-tutorial-data-idiosyncrasies>`
+left by ``iris_prep`` varies along the slit and between exposures.
 """
 
 import matplotlib.pyplot as plt
@@ -35,9 +36,9 @@ rasters = list(read_files(raster_filename, spectral_windows="Si IV 1403")["Si IV
 wavelengths = rasters[0].axis_world_coords("wl")[0].to_value(u.AA)
 
 ###############################################################################
-# Choose wavelength windows free of emission lines and their wings.
-# Here the two fit windows flank O IV 1401.16 Å and Si IV 1402.77 Å.
-# We reserve a third window to check the fit.
+# We choose two windows free of emission lines and their wings, on either
+# side of O IV 1401.16 Å and Si IV 1402.77 Å. We reserve a third line-free
+# window to check the correction at wavelengths excluded from both fits.
 
 windows = [[1400.2, 1400.9], [1403.9, 1404.5]] * u.AA
 check = (wavelengths >= 1403.35) & (wavelengths <= 1403.85)
@@ -85,10 +86,12 @@ corrected = [raster - level for raster, level in zip(corrected, levels, strict=T
 each = [subtract_background(raster, windows) for raster in rasters]
 
 ###############################################################################
-# We sum the signal in the same ten pixels of each spectrum, excluding spectra
-# with missing values in this window. We estimate the scatter with
-# `~astropy.stats.mad_std`, which is less sensitive to particle hits than
-# the standard deviation.
+# We sum the signal over the ten pixels in the third window, excluding spectra
+# with missing values there. A good correction brings the median sum close to
+# zero without increasing the scatter between spectra.
+#
+# We measure the scatter with `~astropy.stats.mad_std`, which is less sensitive
+# to particle hits than the standard deviation.
 
 
 def check_sums(cubes):
@@ -104,52 +107,75 @@ def check_sums(cubes):
 
 median_corrected = np.ma.median(np.ma.concatenate([valid(raster) for raster in corrected]), axis=0)
 minutes = np.concatenate([(raster.time - rasters[0].time[0]).to_value(u.min) for raster in rasters])
-unit = rasters[0].unit
 
-fig, axes = plt.subplots(2, 2, figsize=(10, 7), layout="constrained")
+fig, axes = plt.subplots(2, 2, figsize=(12, 7.6), layout="constrained")
+fig.get_layout_engine().set(w_pad=0.14, h_pad=0.12, wspace=0.04, hspace=0.04)
+for ax in axes.flat:
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.set_axisbelow(True)
+    ax.grid(axis="y", color="0.9", linewidth=0.7)
+
+before, after = "#50647b", "#00766d"
 
 ax = axes[0, 0]
-ax.plot(wavelengths, median[0].mean(axis=0), label="Original")
-ax.plot(wavelengths, median_corrected.mean(axis=0), label="Background subtracted")
+ax.plot(wavelengths, median[0].mean(axis=0), color=before, label="Before")
+ax.plot(wavelengths, median_corrected.mean(axis=0), color=after, label="After")
 for low, high in windows.to_value(u.AA):
-    ax.axvspan(low, high, color="gray", alpha=0.2)
-ax.axvspan(wavelengths[check][0], wavelengths[check][-1], color="tab:green", alpha=0.2)
-ax.axhline(0, color="black", linewidth=0.5)
-ax.set(ylim=(-1.5, 3), xlabel="Wavelength [Å]", ylabel=f"Intensity [{unit}]")
-ax.set_title("Median over exposures, averaged along the slit")
-ax.legend()
+    ax.axvspan(low, high, color="0.92", zorder=-1)
+    ax.text((low + high) / 2, 1.5, "Fit", ha="center", color=before)
+ax.axvspan(wavelengths[check][0], wavelengths[check][-1], color=after, alpha=0.12)
+ax.text(wavelengths[check].mean(), 1.5, "Check", ha="center", color=after)
+ax.text(1401.16, 0.5, "O IV", ha="center", weight="bold")
+ax.text(1402.77, 3.55, "Si IV", ha="center", weight="bold")
+ax.axhline(0, color="0.6", linewidth=0.8)
+ax.set(xlim=wavelengths[[0, -1]], ylim=(-1, 4), xlabel="Wavelength [Å]", ylabel="Intensity [DN]")
+ax.set_title("Median over exposures, averaged along the slit", loc="left", weight="bold")
+ax.legend(loc="upper left", frameon=False)
 
 ax = axes[0, 1]
 bins = np.linspace(-60, 60, 81)
-for label, cubes in (("No fit", rasters), ("Per spectrum", each), ("Whole observation", corrected)):
+for label, cubes, color, style in (
+    ("Before", rasters, before, "-"),
+    ("Per spectrum", each, "#b85017", "--"),
+    ("Across exposures", corrected, after, "-"),
+):
     sums = check_sums(cubes)
-    ax.hist(sums, bins=bins, histtype="step", label=f"{label}: {np.median(sums):+.1f} ± {mad_std(sums):.1f}")
-ax.axvline(0, color="black", linewidth=0.5)
-# Room for the legend above the histograms
-ax.margins(y=0.5)
-ax.set(xlabel=f"Sum over {check.sum()} pixels [{unit}]", ylabel="Spectra", title="Line-free window")
-ax.legend(title="Median ± scatter", fontsize=8, title_fontsize=8)
+    counts, _ = np.histogram(sums, bins=bins)
+    legend = f"{label}  {mad_std(sums):.1f} DN"
+    ax.step(bins, np.append(counts, 0), where="post", color=color, linestyle=style, label=legend)
+ax.margins(x=0, y=0.65)
+ax.set_ylim(bottom=0)
+ax.yaxis.set_major_formatter("{x:,.0f}")
+ax.set(xlabel=f"Sum over {check.sum()} pixels [DN]", ylabel="Spectra")
+ax.set_title("Line-free window", loc="left", weight="bold")
+ax.legend(title="Scatter", loc="upper right", frameon=False, alignment="left")
 
 ax = axes[1, 0]
-ax.plot(along_slit.value[0].mean(axis=-1), color="black")
-ax.set(xlabel="Slit pixel", ylabel=f"Background [{unit}]", title="Background along the slit")
+ax.plot(along_slit.value[0].mean(axis=-1), color="#1b3042")
+ax.margins(x=0)
+ax.set(xlabel="Pixel along the slit", ylabel="Mean background [DN]")
+ax.set_title("Fitted background averaged over wavelength", loc="left", weight="bold")
 
 ax = axes[1, 1]
-ax.plot(minutes, np.concatenate([level.value[:, 0, 0] for level in levels]), ".", markersize=2, color="black")
-ax.set(xlabel="Time [min]", ylabel=f"Offset [{unit}]", title="Offset per exposure")
+ax.axhline(0, color="0.6", linewidth=0.8)
+ax.plot(minutes, np.concatenate([level.value[:, 0, 0] for level in levels]), ".", markersize=2.5, color="#1b3042")
+ax.set(xlabel="Time since first exposure [min]", ylabel="Offset [DN]")
+ax.set_title("Fitted offset per exposure", loc="left", weight="bold")
 
 plt.show()
 
 ###############################################################################
-# In this observation the mean background in the fit windows is about -0.66 DN.
-# Subtracting it brings the peak of O IV 1401.16 Å from -0.35 DN to 0.31 DN.
+# In the plotted spectrum, the peak intensity of O IV 1401.16 Å rises
+# from -0.35 DN to 0.31 DN after background subtraction.
 #
-# Both fits bring the median sum in the line-free window from -6.8 DN to -0.2 DN.
-# The scatter is 9.6 DN before subtraction, 11.4 DN for individual fits and
-# 8.7 DN for the fit across the observation.
+# The fitted background varies from -0.86 to -0.45 DN along the slit.
+# Subtracting this pattern brings the median sum in the line-free window
+# from -6.75 to -0.05 DN. The scatter changes little, from 9.64 to 9.79 DN.
 #
-# The fitted background varies from about -0.86 to -0.45 DN along the slit.
-# The exposure offset falls by about 1.5 DN over the observation.
+# The fitted offset falls by about 1.5 DN during this observation.
+# Subtracting the offset for each exposure reduces the scatter to 8.73 DN.
+# This is 23% lower than the 11.41 DN we get by fitting each spectrum
+# separately. Both methods leave a median sum of about -0.2 DN.
 #
 # When applying this method to other observations, check the following assumptions.
 #
