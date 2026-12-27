@@ -133,20 +133,31 @@ class SpectrogramCube(SpecCube):
     def _raster_binning(self):
         return self.meta.get("raster binning") if isinstance(self.meta, SGMeta) else None
 
-    def _is_raster_box(self, points, wcs, ncoords):
-        return (
-            self._raster_binning
-            and tuple(self.wcs.low_level_wcs.pixel_axis_names) == ("wavelength", "slit row", "step")
-            and (wcs is None or wcs is self.wcs)
-            and len(points) == 2
-            and all(
-                isinstance(p, (tuple, list)) and len(p) == ncoords and all(c is not None for c in p[1:]) for p in points
-            )
-        )
+    def _check_raster_box(self, points, wcs, ncoords):
+        """
+        Check for a timed sky box and reject incomplete corners.
+        """
+        if not self._raster_binning or (wcs is not None and wcs is not self.wcs):
+            return False
+        if tuple(self.wcs.low_level_wcs.pixel_axis_names) != ("wavelength", "slit row", "step"):
+            return False
+        if len(points) != 2 or not all(isinstance(p, (tuple, list)) and len(p) == ncoords for p in points):
+            return False
+        # ndcube can combine a wavelength-only point with a complete coordinate.
+        if any(all(v is None for v in point[1:]) for point in points):
+            return False
+        if (points[0][-1] is None) != (points[1][-1] is None):
+            msg = "Give a time at both corners of the raster crop."
+            raise ValueError(msg)
+        sky = [v is not None for point in points for v in point[1:-1]]
+        if any(sky) and not all(sky):
+            msg = "Give a complete sky position at each corner of the raster crop."
+            raise ValueError(msg)
+        return all(sky) and points[0][-1] is not None
 
     @override
     def _get_crop_item(self, *points, wcs=None, keepdims=False):
-        if not self._is_raster_box(points, wcs, 3):
+        if not self._check_raster_box(points, wcs, 3):
             return super()._get_crop_item(*points, wcs=wcs, keepdims=keepdims)
         values = []
         for wave, sky, time in points:
@@ -157,7 +168,7 @@ class SpectrogramCube(SpecCube):
 
     @override
     def _get_crop_by_values_item(self, *points, units=None, wcs=None, keepdims=False):
-        if not self._is_raster_box(points, wcs, 4):
+        if not self._check_raster_box(points, wcs, 4):
             return super()._get_crop_by_values_item(*points, units=units, wcs=wcs, keepdims=keepdims)
         units = (None,) * 4 if units is None else units
         values = [
@@ -173,6 +184,12 @@ class SpectrogramCube(SpecCube):
         # A box describes an interval and a sky region. Its corners need not be on the slit at those times.
         pixels = []
         for wave, x, y, t in points:
+            if wave is not None and not np.isfinite(wave):
+                msg = "Give a finite wavelength at each corner of the raster crop."
+                raise ValueError(msg)
+            if not np.isfinite(t):
+                msg = "Give a finite time at each corner of the raster crop."
+                raise ValueError(msg)
             w, row, step = self.wcs.low_level_wcs.world_to_pixel_values(0 if wave is None else wave, x, y, t)
             pixels.append([None if wave is None else w, row, step])
         need_rows = not np.isfinite([p[1] for p in pixels]).all()

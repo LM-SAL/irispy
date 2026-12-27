@@ -52,6 +52,31 @@ def test_spectrogram_cube_slice_preserves_coordinates(sns_sg_file):
     assert "time" in tuple(sliced_sequence.extra_coords.keys())
 
 
+def test_raster_crop_incomplete_corners(raster_sg_file):
+    cube = _read_spectrograph_lvl2(raster_sg_file, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"][0]
+    start = cube.wcs.pixel_to_world(3, 23, 2)
+    end = cube.wcs.pixel_to_world(6, 26, 3)
+    # ndcube can combine a wavelength limit with a fully specified point.
+    cut = cube.crop([start[0], None, None], end)
+    np.testing.assert_array_equal(cut.data, cube.data[3, 26, 3:7])
+    with pytest.raises(ValueError, match="time at both corners"):
+        cube.crop(start, [*end[:2], None])
+    with pytest.raises(ValueError, match="sky position"):
+        cube.crop([start[0], None, start[2]], end)
+    values = list(cube.wcs.low_level_wcs.pixel_to_world_values(3, 23, 2))
+    units = cube.wcs.world_axis_units
+    with pytest.raises(ValueError, match="sky position"):
+        cube.crop_by_values(values, [*values[:2], None, values[-1]], units=units)
+    with pytest.raises(ValueError, match="time at both corners"):
+        cube.crop_by_values(values, [*values[:-1], None], units=units)
+    for axis, name in enumerate(("wavelength", "sky coordinates", "sky coordinates", "time")):
+        missing = values.copy()
+        missing[axis] = np.nan
+        for corners in ((missing, values), (values, missing)):
+            with pytest.raises(ValueError, match=f"finite {name}"):
+                cube.crop_by_values(*corners, units=units)
+
+
 def test_raster_crop_independent_sky_and_time_bounds(raster_sg_file):
     cube = _read_spectrograph_lvl2(raster_sg_file, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"][0]
     start = cube.wcs.pixel_to_world(3, 23, 2)
