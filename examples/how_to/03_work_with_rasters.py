@@ -39,53 +39,49 @@ print(raster)
 print(raster.keys())
 
 ###############################################################################
-# We select the Mg II k window with its key:
+# We select the Mg II k window by name.
 
 mg_ii = raster["Mg II k 2796"]
 print(mg_ii)
 
 ###############################################################################
-# One `irispy.spectrograph.SpectrogramCube` holds all five rasters.
-# The axes are raster, step, slit row and wavelength. Select the fourth
-# step across the observation to follow one scan position over time.
+# One `irispy.spectrograph.SpectrogramCube` holds all five scans.
+# The axes are raster, step, slit row and wavelength.
+# We select the fourth step of each scan.
 
 series = mg_ii[:, 3]
 print(series.shape, series.time)
 
 ###############################################################################
-# The pointing can drift between scans. Compare the measured locations
-# at one slit row. Pixel coordinates are in the reverse order to array indices.
+# The pointing can drift between scans. We compare the sky positions of slit row 200.
+# The WCS takes pixel coordinates in reverse array order.
 
 _, positions, times = series.wcs.pixel_to_world(0, 200, np.arange(series.shape[0]))
 print(positions.Tx, positions.Ty, times)
 
 ###############################################################################
-# Now select all steps of the first raster.
+# We select the first scan and keep all its steps.
 
 mg_ii = mg_ii[0]
 print(mg_ii)
 
 ###############################################################################
-# This shows more information about the data, including the OBS ID and description.
-#
-# We plot it:
+# We animate the first scan.
 
 fig = plt.figure()
 # ``get_animation`` lets Sphinx Gallery render the sequence as an animation.
 raster_animation = mg_ii.plot(fig=fig).get_animation()
 
 ###############################################################################
-# To "raster" over wavelength, we do the following.
-#
-# This also "transposes" the data, but only for visualization.
-# The first wavelength pixels of this window hold almost no data (they are fill values,
-# which are masked), so we crop to the Mg II k line (279.4 to 279.9 nm) and the animation
-# starts on real data. We also set ``vmin`` and ``vmax``, as by default ``plot`` works them out
-# from the first slice only.
+# We animate the spatial map as a function of wavelength.
+# We crop to the Mg II k line to skip masked pixels at the edge of the window.
+# We set the intensity limits because ``plot`` otherwise uses only the first image.
 
 mg_ii_k_line = mg_ii.crop([SpectralCoord(279.4, unit=u.nm), None, None], [SpectralCoord(279.9, unit=u.nm), None, None])
 fig = plt.figure()
-wavelength_animation = mg_ii_k_line.plot(fig=fig, plot_axes=["x", "y", None], vmin=0, vmax=100).get_animation()
+animator = mg_ii_k_line.plot(fig=fig, plot_axes=["x", "y", None], vmin=0, vmax=100)
+animator.axes.coords["longitude"].set_ticklabel(exclude_overlapping=True)
+wavelength_animation = animator.get_animation()
 
 ###############################################################################
 # We plot a spectrum at raster step 8 and slit pixel 200 using the data directly.
@@ -101,14 +97,12 @@ ax.set_xlabel("Wavelength [Å]")
 ax.set_ylabel(f"Intensity [{mg_ii.unit}]")
 
 ###############################################################################
-# Using the data directly loses the metadata, the mask and the WCS, so prefer the WCS
-# wherever possible and only use the data for custom processing.
+# We use the WCS to find the wavelength pixel at the Mg II k line core (279.63 nm).
+# The exposure time distinguishes repeated visits to the same position.
 #
 # If you are unfamiliar with WCS, see the `astropy WCS <https://docs.astropy.org/en/stable/wcs/index.html>`__
 # and `WCSAxes <https://docs.astropy.org/en/stable/visualization/wcsaxes/index.html>`__ documentation, and
 # `ndcube's guide to coordinates <https://docs.sunpy.org/projects/ndcube/en/stable/explaining_ndcube/coordinates.html>`__.
-#
-# For example, which wavelength pixel corresponds to the Mg II k core (279.63 nm)?
 
 _, position, time = mg_ii.wcs.pixel_to_world(0, 200, 8)
 wcs_loc = mg_ii.wcs.world_to_pixel(SpectralCoord(279.63, unit=u.nm), position, time)
@@ -128,6 +122,7 @@ fig = plt.figure()
 ax = fig.add_subplot(111, projection=mg_spec_crop.wcs)
 # Put the raster steps along x, so that longitude runs horizontally.
 mg_spec_crop.plot(axes=ax, plot_axes=["x", "y"])
+ax.coords["longitude"].set_ticklabel(exclude_overlapping=True)
 
 ###############################################################################
 # `~irispy.utils.moments.average_window` averages the pixels in a wavelength window
@@ -138,10 +133,11 @@ mg_ii_k_map = average_window(mg_ii, [279.4, 279.9] * u.nm)
 fig = plt.figure()
 ax = fig.add_subplot(111, projection=mg_ii_k_map.wcs)
 mg_ii_k_map.plot(axes=ax, plot_axes=["x", "y"])
+ax.coords["longitude"].set_ticklabel(exclude_overlapping=True)
 
 ###############################################################################
-# To extract a spectrum at a sky location, leave the time unconstrained.
-# A point between measured slits raises a ``ValueError``.
+# We leave time unconstrained to select the spectrum at a sky position.
+# If the position falls between slits, ``crop`` raises ``ValueError``.
 
 target = SkyCoord(-320 * u.arcsec, 400 * u.arcsec, frame=position.frame)
 mg_ii_cut = mg_ii.crop([None, target, None])
@@ -153,13 +149,12 @@ mg_ii_cut.plot(axes=ax)
 plt.show()
 
 ###############################################################################
-# You may also want to know when this observation was taken. ``.meta`` describes the
-# observation as a whole.
+# We inspect the scan metadata.
 
 print(mg_ii.meta)
 
 ###############################################################################
-# The time of each exposure (raster step) is available as ``.time``.
+# We read the midpoint of each exposure from ``time``.
 
 print(mg_ii.time)
 

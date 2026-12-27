@@ -46,7 +46,7 @@ mg_ii = raster["Mg II k 2796"][0]
 c_ii = raster["C II 1336"][0]
 
 (time_2796,) = sji_2796.axis_world_coords("time")
-# We picked randomly.
+# We select a raster step and find the nearest slit-jaw exposure in time.
 raster_idx = 55
 time_target = mg_ii.time[raster_idx]
 
@@ -63,7 +63,7 @@ sji_slit_location_pixel_x = sji_2796.axis_world_coords(wcs=sji_2796.extra_coords
 sji_slit_location_pixel_y = sji_2796.axis_world_coords(wcs=sji_2796.extra_coords["slit y position"])[0][time_idx_2796]
 
 ###############################################################################
-# We can now get the slit locations from the raster WCSes.
+# We use each raster WCS to locate the slit on the sky.
 
 sji_2796_closest = sji_2796[time_idx_2796]
 sji_2796_frame = sji_2796_closest.celestial_frame

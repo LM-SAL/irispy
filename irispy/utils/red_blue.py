@@ -177,11 +177,11 @@ def calculate_red_blue_asymmetry(
         The ``"red_blue_asymmetry"`` and ``"quality"`` maps retain all axes except wavelength.
         The asymmetry is NaN and masked wherever ``"quality"`` is not
         `~irispy.utils.red_blue.RBAQualityFlag.OK`.
-        When the input cube has uncertainty, the ``"red_blue_asymmetry"`` map carries
-        its error as a `~astropy.nddata.StdDevUncertainty`.
-        With ``return_profiles=True``, ``"interpolated_profile"`` replaces wavelength with
-        velocity measured from the peak of each profile. Its ``time`` follows the
-        raster and step axes when slicing the cube or collection.
+        If the input has uncertainties, the asymmetry map includes a
+        `~astropy.nddata.StdDevUncertainty`.
+        With ``return_profiles=True``, the last axis of ``"interpolated_profile"``
+        is velocity relative to each line peak. Exposure times follow the selected
+        scans and steps when slicing the cube or collection.
 
     Raises
     ------

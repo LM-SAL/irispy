@@ -164,7 +164,7 @@ Selecting a raster or a fixed step
 ----------------------------------
 
 Each spectral window is one `~irispy.spectrograph.SpectrogramCube` with array axes (raster, step, slit row, wavelength).
-The raster axis stays in place for a single file.
+A single file has one scan, so the first axis has length 1.
 
 .. code-block:: python
 
@@ -176,9 +176,11 @@ The raster axis stays in place for a single file.
     >>> series.shape, series.time.shape  # doctest: +REMOTE_DATA
     ((5, 548, 1018), (5,))
 
-When migrating from a sequence, use ``cube.shape[0]`` for the number of scans and ``cube[i]`` for a scan with its coordinates.
-``cube.data[i]`` gives the numerical array.
-``cube[:, 3]`` selects the fourth step on every visit. Use ``cube[:, 3:4]`` when an analysis needs the step axis.
+If you used a sequence of scans, use ``cube.shape[0]`` for the scan count and ``cube[i]`` for a scan with its coordinates.
+Use ``cube.data[i]`` for just the array.
+
+``cube[:, 3]`` selects the fourth step of every scan.
+Use ``cube[:, 3:4]`` to keep the step axis for analyses such as burst detection.
 
 Selecting a region on the Sun
 ------------------------------
@@ -199,11 +201,12 @@ For example, take a sky box around two measured positions across all five scans.
     >>> region.shape == cutout.shape  # doctest: +REMOTE_DATA
     True
 
-The crop keeps a rectangle and can include spectra outside the box.
-For a fit, use ``region.mask`` to exclude those spectra and existing bad samples.
-A pixel touching the boundary counts. A box between slits with no coverage raises ``ValueError``.
-An optional ``time_range=(start, stop)`` on `~irispy.utils.spectrograph.mask_raster_region` restricts the mask to overlapping exposures.
-Select the sky region before binning slit rows, steps or scans. Binning only wavelength preserves the slit footprints.
+The rectangular crop can include spectra outside the box.
+Use ``region.mask`` to exclude those spectra and previously masked pixels from a fit.
+Pixels that touch the boundary count. A box that misses every slit raises ``ValueError``.
+
+Pass ``time_range=(start, stop)`` to `~irispy.utils.spectrograph.mask_raster_region` to keep only exposures that overlap the interval.
+Select the region before binning slit rows, steps or scans. Binning in wavelength preserves the slit footprints.
 
 Raster metadata
 ---------------
@@ -407,9 +410,8 @@ The same argument works for the raster plot below.
     You can customize these plots with `Astropy's WCSAxes <https://docs.astropy.org/en/stable/visualization/wcsaxes/index.html>`__ or `matplotlib`.
 
 By default, slit-jaw images use the IRIS colormap for their passband.
-Individual raster scans use the IRIS colormap for their detector band (FUV or NUV).
-For example, ``raster["Mg II k 2796"][0].plot()`` shows the first scan with the NUV colormap.
-The full sequence of scans shown below uses ``viridis``.
+Raster cubes use the colormap for their detector band (FUV or NUV).
+Use the sliders to select a scan and a step within that scan.
 
 .. plot::
     :include-source:

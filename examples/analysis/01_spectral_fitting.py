@@ -46,16 +46,16 @@ raster = read_files(raster_filename, spectral_windows="Si IV 1403", uncertainty=
 si_iv_1403 = raster["Si IV 1403"][0]
 
 ###############################################################################
-# Before fitting, we shrink the data cube to make it easier to work with.
-# This is primarily to speed up the fitting in the online documentation build.
+# We select a sky region and keep all wavelengths and exposure times.
 
 iris_frame = si_iv_1403.wcs.pixel_to_world(0, 0, 0)[1].frame
 top_left = [None, SkyCoord(-360 * u.arcsec, 310 * u.arcsec, frame=iris_frame), None]
 bottom_right = [None, SkyCoord(-290 * u.arcsec, 260 * u.arcsec, frame=iris_frame), None]
 si_iv_1403 = si_iv_1403.crop(top_left, bottom_right)
-# We also average 2x2 spatial pixels, after trimming both spatial axes to an even length,
-# keeping the uncertainties. This improves the signal-to-noise of the faint Si IV line
-# and means 4x fewer fits.
+# We average 2 by 2 spatial pixels to improve the signal-to-noise ratio.
+# We start on an even detector row so the row pairs stay aligned after cropping.
+first_row = si_iv_1403.meta["slit row"][0] % 2
+si_iv_1403 = si_iv_1403[:, first_row:]
 ny, nx = (n // 2 * 2 for n in si_iv_1403.data.shape[:2])
 si_iv_1403 = si_iv_1403[:ny, :nx].rebin((2, 2, 1), propagate_uncertainties=True)
 

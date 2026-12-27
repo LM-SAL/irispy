@@ -1,12 +1,10 @@
 """
-==========================
-Deal with IRIS v34 rasters
-==========================
+=============================
+Compare IRIS V34 raster scans
+=============================
 
-In this example we show how ``irispy`` deals with a v34 dataset by default and how
-to undo that.
-
-v34 observations raster from west to east instead of the default east to west.
+IRIS V34 rasters scan from west to east. By default, ``irispy`` reverses the steps
+to match the east-to-west order of other rasters. We compare the two orders.
 """
 
 import matplotlib.pyplot as plt
@@ -22,8 +20,7 @@ from irispy.io import read_files
 # that only has the first raster scan of the Mg II k 2796 window, to keep the download small.
 # The full observation is available as a `Level 2 raster tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2025/03/28/20250328_225628_3400109360/iris_l2_20250328_225628_3400109360_raster.tar.gz>`__.
 #
-# This is a very large sparse 64-step raster with a field of view of 63"x175" for
-# a total of 8 complete raster scans.
+# The observation contains eight sparse scans, each with 64 steps over 63 by 175 arcsec.
 
 raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20250328_225628_3400109360_cutout_raster.tar.gz",
@@ -31,11 +28,9 @@ raster_filename = pooch.retrieve(
 )
 
 ###############################################################################
-# By default, ``irispy`` flips v34 data into the orientation of other IRIS rasters
-# and adjusts the WCS to match.
+# We read the same window in the default order and in acquisition order.
 
 raster = read_files(raster_filename, spectral_windows="Mg II k 2796")
-# We also undo the v34 handling and read the data as is.
 raster_unflipped = read_files(raster_filename, revert_v34=True, spectral_windows="Mg II k 2796")
 
 # Printing gives an overview of the file.
@@ -49,8 +44,7 @@ mg_ii_k_unflipped = raster_unflipped["Mg II k 2796"]
 print(mg_ii_k)
 
 ###############################################################################
-# To see the effect of the v34 handling, we plot a spectroheliogram at the
-# Mg II k core wavelength, by cropping with a `~astropy.coordinates.SpectralCoord`.
+# We compare images at the Mg II k line core (279.63 nm).
 
 # ``None`` means that axis is not cropped, and the same bound twice selects a single wavelength.
 lower_corner = [SpectralCoord(279.63, unit=u.nm), None, None]
@@ -60,29 +54,24 @@ mg_spec_unflipped_crop = mg_ii_k_unflipped[0].crop(lower_corner, lower_corner)
 
 fig = plt.figure(figsize=(6, 7))
 ax = fig.add_subplot(121, projection=mg_spec_crop.wcs)
-ax.set_title("v34 flipped")
+ax.set_title("V34 east to west")
 mg_spec_crop.plot(axes=ax, plot_axes=["x", "y"])
 
 ax2 = fig.add_subplot(122, projection=mg_spec_unflipped_crop.wcs)
-ax2.set_title("v34 unflipped")
+ax2.set_title("V34 west to east")
 mg_spec_unflipped_crop.plot(axes=ax2, plot_axes=["x", "y"])
 fig.tight_layout()
 
 ###############################################################################
-# The v34 data are flipped along the x-axis (the raster steps, which run
-# in longitude) and the WCS is adjusted accordingly.
-#
-# The same is true for the times in the raster:
+# Reversing the steps also reverses their exposure times and sky coordinates.
 
 print(f"Flipped time: {mg_ii_k.time[0, :5]}")
 print("*" * 50)
 print(f"Unflipped time: {mg_ii_k_unflipped.time[0, :5]}")
 
 ###############################################################################
-# Finally, the spectral profiles are the same either way.
-#
-# Use the measured position and time of one exposure in both orientations.
-# The two cubes contain that spectrum at opposite step indices.
+# We use the sky position and time of one exposure to recover the same
+# spectrum in both cubes. The two profiles should overlap.
 
 _, sky, time = mg_ii_k[0].wcs.pixel_to_world(0, 20, 60)
 mg_ii_k_unflipped_spectra = mg_ii_k_unflipped[0].crop([None, sky, time])
@@ -90,8 +79,8 @@ mg_ii_k_spectra = mg_ii_k[0].crop([None, sky, time])
 
 fig = plt.figure()
 ax = fig.add_subplot(111, projection=mg_ii_k_unflipped_spectra.wcs)
-mg_ii_k_unflipped_spectra.plot(axes=ax, color="red", label="v34 unflipped")
-mg_ii_k_spectra.plot(axes=ax, color="black", label="v34 flipped", linestyle="--")
+mg_ii_k_unflipped_spectra.plot(axes=ax, color="red", label="V34 west to east")
+mg_ii_k_spectra.plot(axes=ax, color="black", label="V34 east to west", linestyle="--")
 plt.legend()
 
 plt.show()

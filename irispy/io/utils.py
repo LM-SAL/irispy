@@ -242,11 +242,10 @@ def read_files(
     filenames : `list` of `str` or `pathlib.Path`, `str`, `pathlib.Path`
         Filename(s) or folder(s) to load. For a folder, every ``iris_l2_*``, ``aia_l2_*``, ``sot_l2_*``
         and ``sotsp_l2_*`` ``.fits``, ``.fits.gz`` and ``.tar.gz`` file directly in it is read. The folder
-        should hold either the tarballs of an observation downloaded from the IRIS archive or the files
-        extracted from them, not both: with both, each slit-jaw, AIA and SOT cube comes back twice and
-        each raster scan appears twice in its raster.
-        A file given more than once, by any path or symlink, is read once.
-        Tar files are extracted first. Full-disk mosaics are not read here: use `irispy.io.read_mosaic`.
+        should contain either the archives or their extracted files. Supplying both can
+        duplicate images and cause the raster reader to reject repeated exposure times.
+        Multiple paths or symlinks to the same file are read once.
+        Use `irispy.io.read_mosaic` for full-disk mosaics.
     spectral_windows : iterable of `str` or `str`, optional
         Spectral windows to extract from the raster files; slit-jaw, AIA and SOT files have none.
         Defaults to `None`, which extracts all spectral windows.

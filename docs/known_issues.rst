@@ -18,12 +18,12 @@ The slit-jaw and spectrograph readers use the pointing and rotation of each expo
 Spectrogram coordinates
 =======================
 
-The raster WCS uses detector time to distinguish repeated visits to the same position, including sit-and-stare observations.
-The time midpoint is in ``cube.time`` and is part of ``cube.wcs``.
-Pass wavelength, sky position and time to ``world_to_pixel``.
-A position outside the slit at that time gives an undefined slit row.
-The WCS interpolates between steps of one raster. Interpolation does not imply that a slit measured a position in a gap.
-Use `~irispy.utils.spectrograph.mask_raster_region` for the measured coverage of a sky box.
+The raster WCS uses exposure midpoints to distinguish repeated visits to the same position.
+Pass wavelength, sky position and time to ``cube.wcs.world_to_pixel``.
+If the position lies outside the slit at that time, the slit row is NaN.
+
+The WCS interpolates between steps within a scan, even across gaps between slits.
+Use `~irispy.utils.spectrograph.mask_raster_region` to keep only spectra that overlap a sky region.
 
 Read files from different observations or with different detector grids separately.
 The reader does not resample spectra to make them fit a common grid.
@@ -40,7 +40,7 @@ Observation time of the sky frame
 
 The slit-jaw and raster WCSes each use a single `~sunpy.coordinates.Helioprojective` frame.
 The frame's ``obstime`` is fixed at the first exposure for slit-jaw data and the first raster's reference time for spectra.
-The sky coordinates use the pointing of each exposure, and the time returned with them is its own midpoint.
+The WCS uses each exposure’s pointing and returns its midpoint as the time coordinate.
 This matters when transforming to frames that depend on the time, such as heliographic coordinates.
 A gWCS output frame cannot yet change its ``obstime`` from one pixel to the next (`#43 <https://github.com/LM-SAL/irispy/issues/43>`__).
 

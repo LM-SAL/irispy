@@ -178,11 +178,10 @@ def read_spectrograph_lvl2(
     Parameters
     ----------
     filenames: `str`, `pathlib.Path`, `astropy.io.fits.HDUList` or a `list` of them
-        Files to be read, or files already opened, which are left open. They must all be
-        from the same observation, with matching step counts and detector grids.
-        They are read in order of their ``DATE_OBS``,
-        whatever their order here. Open files with ``do_not_scale_image_data=True`` when using
-        ``memmap=True``, and without it otherwise. Open gzipped files with ``decompress_in_memory=True``.
+        Scans of one observation with matching step counts and detector grids.
+        Scans are sorted by observation time. Each exposure must have a unique time.
+        Open FITS files stay open. For an open file, set ``do_not_scale_image_data``
+        to match ``memmap`` and use ``decompress_in_memory=True`` for gzip files.
     spectral_windows: iterable of `str` or `str`
         Spectral windows to extract from files.
         Defaults to `None`, which extracts all spectral windows.
@@ -190,10 +189,9 @@ def read_spectrograph_lvl2(
         If `True`, compute the uncertainty for the data (slower and uses more memory).
         If ``memmap=True``, the uncertainty is never computed. Defaults to `False`.
     memmap : `bool`, optional
-        If `True`, do not load arrays into memory, and only read from the file into memory when
-        needed. This option is faster and uses a lot less memory. Because FITS scaling is not done
-        on the fly, integer data stay unscaled, in ``DN_IRIS_FUV_UNSCALED`` or
-        ``DN_IRIS_NUV_UNSCALED``, not the usual DN.
+        If `True`, read pixels on demand. A single scan uses a view of the FITS data.
+        Multiple scans use a lazy Dask array. Integer data keep their raw values in
+        ``DN_IRIS_FUV_UNSCALED`` or ``DN_IRIS_NUV_UNSCALED``.
         The ``-200`` DN fill value and the ``-199`` DN floor that lower pixels are clipped to (the
         raw integers ``-32768`` and ``-32764`` with ``memmap=True``) keep their value and are marked
         in the mask in either mode; with ``memmap=True`` it is a lazy Dask array, computed only for

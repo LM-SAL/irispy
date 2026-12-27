@@ -27,9 +27,7 @@ __all__ = ["MosaicCube", "RasterCollection", "SpectrogramCube", "SpectrogramCube
 
 class SpectrogramCube(SpecCube):
     """
-    Class representing spectrogram data described by a single WCS.
-
-    A spectral window holds all scans of an observation, including sit-and-stare data.
+    A spectral window with one WCS for all scans, including sit-and-stare data.
 
     Parameters
     ----------
@@ -542,10 +540,7 @@ class MosaicCube(SpectrogramCube):
 
 class SpectrogramCubeSequence(SpecSeq):
     """
-    Class representing spectrogram data described by a collection of separate WCSes.
-
-    Each individual `SpectrogramCube` within represents a single complete raster scan.
-    The sequence contains multiple such cubes till the end of the observation.
+    A sequence of `SpectrogramCube` objects, each with its own WCS.
 
     Parameters
     ----------
@@ -570,8 +565,9 @@ class SpectrogramCubeSequence(SpecSeq):
 
 class RasterCollection(NDCollection):
     """
-    Subclass of NDCollection for holding a collection of `.SpectrogramCube` or
-    `.SpectrogramCubeSequence` with keys being the spectral windows.
+    A collection of spectral windows keyed by name.
+
+    The raster reader returns one `.SpectrogramCube` per window.
     """
 
     def __str__(self) -> str:
