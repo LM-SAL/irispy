@@ -369,6 +369,62 @@ def test_starts_from_model_leaves_out_missing_pixels():
         np.testing.assert_array_equal(getattr(starts, name).value[1:], getattr(expected, name).value[1:])
 
 
+@pytest.mark.parametrize("width", [0.06 * u.AA, 0.006 * u.nm])
+@pytest.mark.parametrize(("bounds", "expected"), [((0.079, None), 0.079), ((None, 0.055), 0.055), ((0.05, 0.1), 0.06)])
+def test_starts_from_model_clips_free_parameters_in_fit_units(width, bounds, expected):
+    _, cube = _line_cube(np.random.default_rng(7))
+    cube = cube[:1, :2]
+    # Both limits can round outside the bounds when Astropy converts the width from nm to Å.
+    line = models.Gaussian1D(150 * u.DN, 1402.77 * u.AA, width, bounds={"stddev": bounds})
+    background = models.Linear1D(1 * u.DN / u.AA, 5 * u.DN, bounds={"slope": (-0.1, 0.1)})
+    model = background + line
+    starts = starts_from_model(model, cube)
+
+    assert model.stddev_1.quantity == width
+    assert model.slope_0.value == 1
+    assert starts.stddev_1.unit == width.unit
+    np.testing.assert_allclose(starts.stddev_1.quantity.to_value(u.AA), expected)
+    np.testing.assert_array_equal(starts.slope_0.value, 0.1)
+    intercept = np.percentile(cube.data - 0.1 * WAVELENGTH.value, 10, axis=-1)
+    np.testing.assert_allclose(starts.intercept_0.value, intercept)
+    fitted, _ = _fit(starts, cube.data, np.ones_like(cube.data), unit=cube.unit)
+    assert np.isfinite(fitted.parameters).all()
+
+
+def test_starts_from_model_uses_the_model_input_unit_for_bounds():
+    _, cube = _line_cube(np.random.default_rng(7))
+    cube = cube[:1, :2]
+    # The mean sets the input unit to nm, even with the width and wavelength grid in Å.
+    model = models.Gaussian1D(150 * u.DN, 140.277 * u.nm, 0.06 * u.AA, bounds={"stddev": (0.008, None)})
+    starts = starts_from_model(model, cube)
+    np.testing.assert_allclose(starts.stddev.quantity.to_value(u.AA), 0.08)
+    fitted, _ = _fit(starts, cube.data, np.ones_like(cube.data), unit=cube.unit)
+    assert np.isfinite(fitted.parameters).all()
+
+
+def test_starts_from_model_uses_bounded_width_for_peak_search():
+    _, cube = _line_cube(np.random.default_rng(7))
+    # The peak lies outside the initial search window but inside the one set by the lower bound.
+    line = models.Gaussian1D(150, 1402.65, 0.01, bounds={"stddev": (0.15, None)})
+    starts = starts_from_model(models.Const1D(5) + line, cube)
+    np.testing.assert_array_equal(starts.stddev_1.value, 0.15)
+    np.testing.assert_allclose(starts.mean_1.value, WAVELENGTH.value[cube.data.argmax(axis=-1)])
+
+
+def test_starts_from_model_keeps_fixed_and_tied_parameters_outside_bounds():
+    _, cube = _line_cube(np.random.default_rng(7))
+    model = models.Gaussian1D(50, 1402.77, 0.2) + models.Gaussian1D(150, 1402.77, 0.06)
+    model.stddev_0.fixed = True
+    model.stddev_0.bounds = (0, 0.1)
+    model.stddev_1.tied = lambda model: model.stddev_0 / 2
+    model.stddev_1.bounds = (0.12, None)
+    starts = starts_from_model(model, cube)
+    np.testing.assert_array_equal(starts.stddev_0.value, 0.2)
+    np.testing.assert_array_equal(starts.stddev_1.value, 0.06)
+    assert starts.tied == model.tied
+    assert starts.fixed == model.fixed
+
+
 def test_starts_from_model_units():
     _, cube = _line_cube(np.random.default_rng(9))
     in_angstrom = models.Const1D(5 * u.DN) + models.Gaussian1D(150 * u.DN, 1402.75 * u.AA, 0.06 * u.AA)

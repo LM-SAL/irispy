@@ -1,1 +1,2 @@
-``irispy.utils.fitting.starts_from_model`` uses each spectrum’s background and peaks to set starting values for fitting a cube with Astropy.
+``irispy.utils.fitting.starts_from_model`` estimates starting values for each spectrum in a cube.
+It accounts for fixed backgrounds and keeps free parameters within their bounds.

@@ -153,24 +153,47 @@ def line_model(lines):
     return model
 
 
+def _start_bounds(model, fit_units):
+    """
+    Return the bounds on free parameters in each parameter's original unit.
+    """
+    bounds = {}
+    for name, limits in model.bounds.items():
+        if model.fixed[name] or model.tied[name] or limits == (None, None):
+            continue
+        lower = -np.inf if limits[0] is None else limits[0]
+        upper = np.inf if limits[1] is None else limits[1]
+        unit = getattr(model, name).unit
+        if unit is not None:
+            # Astropy converts parameter values to the fitting units but leaves numeric bounds unchanged.
+            scale = unit.to(getattr(fit_units, name).unit or u.one)
+            lo, hi = lower / scale, upper / scale
+            # Round inward if conversion back to the fitting unit would put the start outside the bound.
+            lower = np.nextafter(lo, np.inf) if lo * scale < lower else lo
+            upper = np.nextafter(hi, -np.inf) if hi * scale > upper else hi
+        bounds[name] = (lower, upper)
+    return bounds
+
+
 def starts_from_model(model, cube):
     """
-    A model fitted to one spectrum, with a start for every spectrum of ``cube``.
+    Estimate starting values for fitting a model to each spectrum in a cube.
 
     Parameters
     ----------
     model : `~astropy.modeling.Model`
-        A model with one value per parameter, such as one from `line_model` or one fitted to a
-        spectrum of ``cube``, and the sum of its components, such as lines on a background.
-        Parameters without units are taken in Å and the unit of ``cube``.
+        A single component or a sum of components with one value per parameter.
+        Use `line_model` or a model fitted to one spectrum. For models without
+        units, use Å for wavelength and the cube's unit for intensity.
     cube : `~irispy.spectrograph.SpectrogramCube`
         The cube to fit, read with ``memmap=False`` and cropped to the wavelengths to fit.
 
     Returns
     -------
     `~astropy.modeling.Model`
-        A copy of ``model`` for `astropy.modeling.fitting.parallel_fit_dask`, with parameters
-        shaped like the spatial axes of ``cube`` and its fixed parameters, ties and bounds.
+        A copy of ``model`` for `astropy.modeling.fitting.parallel_fit_dask`.
+        Each parameter has the spatial shape of ``cube``. The copy retains
+        the model's fixed parameters, ties and bounds.
 
     Notes
     -----
@@ -190,12 +213,16 @@ def starts_from_model(model, cube):
     After subtracting fixed amplitudes, the remaining peak height is divided in
     proportion to the model amplitudes. If nothing remains, the amplitudes are unchanged.
 
-    Fixed and tied parameters and those of other components keep the values of ``model``, and the
-    others are clipped to their bounds. Masked and non-finite pixels are left out of the starts.
-    A line with no pixels left within two widths, or none above the background (below it for a
-    negative amplitude), keeps the center and amplitude of ``model``, and a spectrum with no
-    pixels at all gets a NaN background. A line centered outside the wavelengths of ``cube``
-    raises a `ValueError`.
+    All free starting values are clipped to their bounds. The background estimate
+    and peak search use the clipped slopes and widths. Fixed and tied parameters
+    keep their model values. Specify bounds in the units used by the fitter.
+    For wavelengths, use the model's input unit if set. Otherwise, use Å for
+    both the bounds and the wavelengths passed to the fitter.
+
+    The search excludes masked and non-finite pixels. If no peak or dip is found,
+    the line keeps its model center and amplitude within their bounds. A spectrum
+    with no usable pixels gets a NaN background estimate. A line centered outside
+    the wavelength range of ``cube`` raises a `ValueError`.
     """
     check_scaled(cube)
     if any(np.ndim(getattr(model, name).value) for name in model.param_names):
@@ -206,31 +233,40 @@ def starts_from_model(model, cube):
     if operators := sorted({node for node in nodes if isinstance(node, str)} - {"+"}):
         msg = f"model joins its components with {', '.join(map(repr, operators))}; pass a sum of backgrounds and lines."
         raise ValueError(msg)
-    wavelength = _wavelength(cube).value
+    leaves = [model[index] for index in range(model.n_submodels)] if compound else [model]
+    names = [
+        [name + (f"_{index}" if compound else "") for name in leaf.param_names] for index, leaf in enumerate(leaves)
+    ]
+    lines = (models.Gaussian1D, models.Lorentz1D)
+    line_names = [leaf_names for leaf, leaf_names in zip(leaves, names, strict=True) if isinstance(leaf, lines)]
+    # parallel_fit_dask uses the model's input unit when specified, otherwise the supplied wavelengths.
+    wavelength_unit = (model.input_units or {}).get(model.inputs[0], u.AA)
+    wavelength = _wavelength(cube).to_value(wavelength_unit)
     spectra = _spectra(cube)
-    # The values of model in Å and the unit of cube, a tied one where its tie puts it: the fitter evaluates the ties
-    # without units, in those of the wavelengths and data it is given. Like the fitter, convert only a model with
-    # units, as other components, such as a custom model, need not support the conversion.
-    if any(getattr(model, name).unit is not None for name in model.param_names):
-        untied = model.without_units_for_data(x=1 * u.AA, y=1 * cube.unit)
-    else:
-        untied = model.copy()
+    has_units = any(getattr(model, name).unit is not None for name in model.param_names)
+    units = {"x": 1 * wavelength_unit, "y": 1 * cube.unit}
+    bounds = _start_bounds(model, model.with_units_from_data(**units) if has_units else model)
+    seeded = model.copy()
+    # Keep the original centers and amplitudes for locating peaks and splitting blends.
+    peaks = {name for line in line_names for name in line[:2]}
+    for name, limits in bounds.items():
+        if name not in peaks:
+            parameter = getattr(seeded, name)
+            parameter.value = np.clip(parameter.value, *limits)
+    # Evaluate ties in the same units as the fitter, after bounding widths and slopes.
+    untied = seeded.without_units_for_data(**units) if has_units else seeded.copy()
     for name in model.param_names:
         if model.tied[name]:
             setattr(untied, name, model.tied[name](untied))
     fitted = dict(zip(model.param_names, untied.parameters, strict=True))
 
     starts = {}
-    leaves = [model[index] for index in range(model.n_submodels)] if compound else [model]
-    names = [
-        [name + (f"_{index}" if compound else "") for name in leaf.param_names] for index, leaf in enumerate(leaves)
-    ]
-    lines = (models.Gaussian1D, models.Lorentz1D)
-    centers = [fitted[leaf_names[1]] for leaf, leaf_names in zip(leaves, names, strict=True) if isinstance(leaf, lines)]
+    centers = [fitted[line[1]] for line in line_names]
     if outside := [center for center in centers if not wavelength.min() <= center <= wavelength.max()]:
         msg = (
-            f"model has lines at {', '.join(f'{center:.2f}' for center in outside)} Å, outside the cube's "
-            f"{wavelength.min():.2f}-{wavelength.max():.2f} Å; leave them out of the model or crop the cube to them."
+            f"model has lines at {', '.join(f'{center:.2f}' for center in outside)} {wavelength_unit:unicode}, "
+            f"outside the cube's {wavelength.min():.2f}-{wavelength.max():.2f} {wavelength_unit:unicode}; "
+            "leave them out of the model or crop the cube to them."
         )
         raise ValueError(msg)
     shape = np.zeros_like(wavelength)  # The started background less its value at the middle of the wavelengths.
@@ -261,7 +297,6 @@ def starts_from_model(model, cube):
         for constant, rest in constants.items():
             starts[constant] = (background - rest) * cube.unit
         level = background[..., np.newaxis] + shape
-    line_names = [leaf_names for leaf, leaf_names in zip(leaves, names, strict=True) if isinstance(leaf, lines)]
     amplitudes = [fitted[amplitude] for amplitude, _, _ in line_names]
     signs = [np.sign(amplitude) or 1 for amplitude in amplitudes]  # Negative for an absorption line.
     # Lines on the same side of the background with centers within a pixel of each other, such as a narrow core
@@ -295,21 +330,20 @@ def starts_from_model(model, cube):
         total = sum(abs(amplitudes[index]) for index in free)
         for index in group:
             amplitude, center, _ = line_names[index]
-            starts[center] = np.where(found, wavelength[peak], centers[index]) * u.AA
+            starts[center] = np.where(found, wavelength[peak], centers[index]) * wavelength_unit
             if index in free:
                 share = abs(amplitudes[index]) / total if total else 1 / len(free)
                 starts[amplitude] = np.where(found & (left > 0), sign * left * share, amplitudes[index]) * cube.unit
     values = {}
     for name in model.param_names:
-        parameter = getattr(model, name)
+        parameter = getattr(seeded, name)
         value = parameter.value
         if name in starts and not (model.fixed[name] or model.tied[name]):
             value = starts[name].value if parameter.unit is None else starts[name].to_value(parameter.unit)
-            lower, upper = model.bounds[name]
-            value = np.clip(value, -np.inf if lower is None else lower, np.inf if upper is None else upper)
+            if name in bounds:
+                value = np.clip(value, *bounds[name])
         value = np.broadcast_to(value, spectra.shape[:-1])
         values[name] = value if parameter.unit is None else value * parameter.unit
-    seeded = model.copy()
     # As parallel_fit_dask itself gives a model one spectrum's parameters, keeping its constraints.
     seeded._reset_parameters(**values)
     return seeded
