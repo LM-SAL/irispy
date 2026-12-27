@@ -725,6 +725,18 @@ def test_calculate_moments_mask_representations(mask):
     assert cube.mask is mask
 
 
+def test_average_window_has_no_single_wavelength(raster_sg_files):
+    cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    for spectra in (cube, cube.rebin((1, 2, 1, 1)), cube[1].rebin((2, 1, 1))):
+        result = average_window(spectra, [1402, 1404] * u.AA)
+        assert "wavelength" not in result.global_coords
+        assert "wavelength" not in result[1].global_coords
+    result = average_window(cube, [1402, 1404] * u.AA)
+    assert "wavelength" not in result[1, 2].global_coords
+    assert result[1, 2].time == cube.time[1, 2]
+    assert_quantity_allclose(cube[..., 1].global_coords["wavelength"], cube.spectral_axis[1])
+
+
 def test_average_window_real_data(sns_sg_file):
     cube = read_files(sns_sg_file, uncertainty=True)["C II 1336"][0]
     window = average_window(cube, [1335.2, 1336.2] * u.AA)

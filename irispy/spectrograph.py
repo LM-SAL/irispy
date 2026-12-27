@@ -1,4 +1,5 @@
 import textwrap
+from copy import deepcopy
 from typing import override
 from functools import wraps, cached_property
 
@@ -36,6 +37,26 @@ class _RasterSlice(SlicedLowLevelWCS):
     def __init__(self, cube, item):
         super().__init__(cube.wcs.low_level_wcs, item)
         self._epoch = _root_wcs(cube).output_frame.frames[-1].reference_frame
+        self._spectral_reduction = getattr(cube.wcs.low_level_wcs, "_spectral_reduction", False)
+
+    @property
+    @override
+    def dropped_world_dimensions(self):
+        dimensions = super().dropped_world_dimensions
+        types = dimensions.get("world_axis_physical_types", ())
+        if not self._spectral_reduction or "em.wl" not in types:
+            return dimensions
+        # A spectral map has no single wavelength. Preserve fixed times and sky positions.
+        if len(types) == 1:
+            return {}
+        dimensions = deepcopy(dimensions)
+        index = types.index("em.wl")
+        name = dimensions["world_axis_object_components"][index][0]
+        del dimensions["world_axis_object_classes"][name]
+        for values in dimensions.values():
+            if isinstance(values, list):
+                del values[index]
+        return dimensions
 
     @cached_property
     def _midpoints(self):
@@ -54,6 +75,9 @@ class _RasterSlice(SlicedLowLevelWCS):
 
     @override
     def world_to_pixel_values(self, *world_arrays):
+        # After slicing then rebinning, the inner slice already checks the fixed exposure.
+        if tuple(self._wcs.pixel_axis_names[-2:]) != ("step", "raster"):
+            return super().world_to_pixel_values(*world_arrays)
         raster, step = self._slices_array[:2]
         if isinstance(step, slice) and not isinstance(raster, slice):
             *pixels, scan = self._with_scan_axis.world_to_pixel_values(*world_arrays)
@@ -189,8 +213,7 @@ class SpectrogramCube(SpecCube):
     def _slice_wcs(self, item):
         if self.wcs is None:
             return None
-        low = self.wcs.low_level_wcs
-        if not isinstance(low, _RasterSlice) and tuple(low.pixel_axis_names[-2:]) != ("step", "raster"):
+        if tuple(_root_wcs(self).pixel_axis_names[-2:]) != ("step", "raster"):
             return super()._slice_wcs(item)
         try:
             return HighLevelWCSWrapper(_RasterSlice(self, item))

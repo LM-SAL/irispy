@@ -13,7 +13,7 @@ from astropy.nddata import StdDevUncertainty, UnknownUncertainty
 
 from ndcube import ExtraCoords
 
-from irispy.spectrograph import SpectrogramCube, _wavelength_indices
+from irispy.spectrograph import SpectrogramCube, _RasterSlice, _wavelength_indices
 from irispy.utils.lines import _BLEND_WIDTH, get_lines
 from irispy.utils.utils import _boolean_mask
 
@@ -227,6 +227,8 @@ def make_spatial_template(cube, wavelength_axis):
         template_wcs = cube.wcs.dropaxis(cube.data.ndim - 1 - wavelength_axis)
     else:
         template_wcs = sliced_template.wcs
+        if isinstance(template_wcs.low_level_wcs, _RasterSlice):
+            template_wcs.low_level_wcs._spectral_reduction = True
     return SpectrogramCube(
         sliced_template.data,
         template_wcs,
