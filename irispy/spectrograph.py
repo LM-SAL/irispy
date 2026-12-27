@@ -196,6 +196,9 @@ class SpectrogramCube(SpecCube):
         """
         Select exposures whose shutter intervals overlap the requested time range.
         """
+        if self._raster_binning["step"] > 1:
+            msg = "Crop by time before binning raster steps. Each step has its own shutter interval."
+            raise ValueError(msg)
         lower, upper = sorted((start, stop))
         epoch = _root_wcs(self).output_frame.frames[-1].reference_frame
         middle, half = self.time, self.exposure_time / 2
@@ -246,12 +249,7 @@ class SpectrogramCube(SpecCube):
 
         # A rectangular slice spanning a scan boundary can include both ends of the step axis.
         for axis, indices in enumerate(np.nonzero(selected), start=1):
-            first, last = indices.min(), indices.max()
-            if sky and names[-axis] == "step":
-                # Keep ndcube's larger spatial cutout for fractional step bounds.
-                for pixel in pixels:
-                    first, last = np.fmin(first, pixel[-axis]), np.fmax(last, pixel[-axis])
-            pixels[0][-axis], pixels[1][-axis] = first, last
+            pixels[0][-axis], pixels[1][-axis] = indices.min(), indices.max()
 
         if sky:
             (x0, y0), (x1, y1) = (p[-3:-1] for p in points)
@@ -268,8 +266,9 @@ class SpectrogramCube(SpecCube):
                 raise ValueError(msg)
             if "slit row" in names:
                 axis = names.index("slit row")
-                if not np.isfinite([p[axis] for p in pixels]).all():
-                    pixels[0][axis], pixels[1][axis] = rows[0], rows[-1]
+                corners = [p[axis] for p in pixels]
+                pixels[0][axis] = np.fmin.reduce([rows[0], *corners])
+                pixels[1][axis] = np.fmax.reduce([rows[-1], *corners])
 
         # Let ndcube round and clip the already transformed pixel coordinates.
         identity = WCS(naxis=self.data.ndim)

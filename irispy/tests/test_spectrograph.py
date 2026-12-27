@@ -25,19 +25,6 @@ from irispy.utils.moments import average_window
 from irispy.visualization import _registered_colormap
 
 
-def test_raster_crop_keeps_the_rows_of_its_corners_on_a_rolled_slit():
-    filename = get_test_filepath("unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits")
-    cube = _read_spectrograph_lvl2(filename, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"][0]
-    # At a roll of 70°, only rows 5 and 6 overlap the box. The first eight wavelength pixels are masked.
-    corners = cube.wcs.pixel_to_world(20, 3, 0.4), cube.wcs.pixel_to_world(24, 6, 1)
-    expected = cube.data[1, 3:7, 20:25]
-    np.testing.assert_array_equal(cube.crop(*corners).data, expected)
-    # The first corner still sets a row when the other is off the slit.
-    corners[1][-1] += 1 * u.s
-    for lower, upper in (corners, corners[::-1]):
-        np.testing.assert_array_equal(cube.crop(lower, upper).data, expected)
-
-
 def test_fits_data_comparison(sns_sg_file):
     """
     Make sure the data is the same in pyfits and irispy.
@@ -118,6 +105,40 @@ def test_slit_coverage_during_an_exposure(raster_sg_files):
     start[-1] = end[-1] = cube.time[1, 0]
     with pytest.raises(ValueError, match="No exposure"):
         cube.crop(start, end)
+
+
+def test_raster_crop_keeps_the_rows_of_its_corners_on_a_rolled_slit():
+    filename = get_test_filepath("unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits")
+    cube = _read_spectrograph_lvl2(filename, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"][0]
+    # At a roll of 70°, only rows 5 and 6 overlap the box. The first eight wavelength pixels are masked.
+    corners = cube.wcs.pixel_to_world(20, 3, 0.4), cube.wcs.pixel_to_world(24, 6, 1)
+    expected = cube.data[1, 3:7, 20:25]
+    np.testing.assert_array_equal(cube.crop(*corners).data, expected)
+    # The first corner still sets a row when the other is off the slit.
+    corners[1][-1] += 1 * u.s
+    for lower, upper in (corners, corners[::-1]):
+        np.testing.assert_array_equal(cube.crop(lower, upper).data, expected)
+
+
+@pytest.mark.parametrize(("first", "last", "step"), [(3.49, 4, 4), (3, 3.51, 3)])
+def test_sky_crop_does_not_add_a_closed_exposure(raster_sg_files, first, last, step):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+    # One limit falls in the shutter gap but rounds to the neighboring raster step.
+    lower = cube.wcs.pixel_to_world(4, 24, first)
+    upper = cube.wcs.pixel_to_world(12, 28, last)
+    for a, b in ((lower, upper), (upper, lower)):
+        cutout = cube.crop(a, b)
+        assert cutout.time.isscalar
+        assert cutout.time == cube.time[step]
+
+
+def test_time_crop_after_binning(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    point = [None, None, cube.time[0, 2]]
+    with pytest.raises(ValueError, match="Crop by time before binning raster steps"):
+        cube.rebin((1, 2, 1, 1)).crop(point)
+    rows = cube[:, :, :10].rebin((1, 1, 2, 1))
+    np.testing.assert_array_equal(rows.crop(point).data, rows.data[0, 2])
 
 
 def test_time_crop_at_fuv_shutter_edges(raster_sg_files):
@@ -252,8 +273,10 @@ def test_raster_crop_between_slits(raster_sg_files):
         cube.crop(start, end)
     end = [None, *cube.wcs.pixel_to_world(0, 26, 3.55)[1:]]
     cutout = cube.crop(start, end)
-    np.testing.assert_array_equal(cutout.data, cube.data[2:5, 23:27])
-    np.testing.assert_array_equal(cutout.mask, cube.mask[2:5, 23:27])
+    # Both endpoints fall between exposures. Only step 3 overlaps the interval.
+    assert cutout.time == cube.time[3]
+    np.testing.assert_array_equal(cutout.data, cube.data[3, 23:27])
+    np.testing.assert_array_equal(cutout.mask, cube.mask[3, 23:27])
     np.testing.assert_array_equal(stack.crop(start, end).data, cutout.data)
 
 
