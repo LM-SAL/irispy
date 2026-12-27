@@ -390,7 +390,8 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
           against in ``meta["fit_rest_wavelength"]``, in nm;
         * ``"quality"``, a `FitQualityFlag` for each spectrum, the most severe that applies;
         * ``"residual"``, unless ``residual`` is `False`, ``cube`` minus the fitted model,
-          retaining its WCS, uncertainty, mask and coordinates.
+          retaining its WCS, uncertainty, mask and coordinates. If a zero-width line is centered
+          exactly on a sampled wavelength, the residual there is NaN.
 
     Raises
     ------
@@ -596,7 +597,10 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     map_axes = tuple(range(len(shape)))
     if not residual:
         return RasterCollection(cubes, aligned_axes=(map_axes,) * len(cubes))
-    model_values = np.moveaxis(fitted_model(wavelength.reshape((-1,) + (1,) * len(shape))), 0, cube.wavelength_axis)
+    # Astropy divides by zero when evaluating a Gaussian or Lorentzian with zero width.
+    with np.errstate(divide="ignore", invalid="ignore"):
+        model_values = fitted_model(wavelength.reshape((-1,) + (1,) * len(shape)))
+    model_values = np.moveaxis(model_values, 0, cube.wavelength_axis)
     residual_values = np.asarray(cube.data) - model_values.to_value(cube.unit)
     cubes.append(("residual", make_map_cube(cube, residual_values, cube.unit, uncertainty=cube.uncertainty)))
     residual_axes = tuple(axis for axis in range(cube.data.ndim) if axis != cube.wavelength_axis)

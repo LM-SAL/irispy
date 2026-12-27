@@ -705,6 +705,26 @@ def test_maps_from_fit_without_residual():
             np.testing.assert_array_equal(without[name].uncertainty.array, maps[name].uncertainty.array)
 
 
+@pytest.mark.parametrize("profile", [models.Gaussian1D, models.Lorentz1D])
+def test_maps_from_fit_zero_width_residual(bursts_si_iv_raster, profile):
+    cube = bursts_si_iv_raster[0][50:51, 100:102]
+    wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
+    model = starts_from_model(models.Const1D(5) + profile(150, 1402.77, 0.1), cube)
+    fitted, fitter = _fit(model, cube.data, np.ones_like(cube.data), wavelength, cube.unit)
+
+    # Put one line center on a sampled wavelength and the other halfway between samples.
+    center, width = fitted.param_names[-2:]
+    middle = len(wavelength) // 2
+    left, right = wavelength.value[middle : middle + 2]
+    getattr(fitted, center).value[0] = [left, (left + right) / 2]
+    getattr(fitted, width).value[...] = 0
+
+    residual = maps_from_fit(fitted, cube, fitter=fitter)["residual"]
+    expected = cube.data - fitted.amplitude_0.value[..., None]
+    expected[0, 0, middle] = np.nan
+    np.testing.assert_allclose(residual.data, expected)
+
+
 def test_maps_from_fit_flags_masked_input():
     _, cube = _si_iv_cube(np.random.default_rng(3))
     fitted, fitter = _fit(
