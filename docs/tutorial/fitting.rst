@@ -224,7 +224,8 @@ Non-thermal velocities
 A fitted width holds the instrumental and thermal widths of the line as well.
 `~irispy.utils.fitting.non_thermal_velocity` removes both in quadrature from a ``fwhm_<n>`` map of `~irispy.utils.fitting.maps_from_fit`, using the spectral resolution of the passband and, for the thermal width, the ion's mass and its temperature of maximum abundance from the line catalog, log T = 4.9 for Si IV in CHIANTI's ionization equilibrium :cite:p:`dere2023`.
 Pass ``temperature`` to use another.
-Use only Gaussian widths here. Quadrature subtraction does not apply to Lorentzian or Moffat profiles.
+Use only Gaussian widths here.
+Quadrature subtraction does not apply to Lorentzian or Moffat profiles.
 
 .. code-block:: python
 
