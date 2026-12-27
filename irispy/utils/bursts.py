@@ -161,6 +161,11 @@ def find_bright_spectral_events(
         if not DN_UNIT[cube.meta.detector_band].is_equivalent(cube.unit):
             msg = f"The spectra must be in DN, not {cube.unit}; do not correct or calibrate them first"
             raise ValueError(msg)
+        duration = cube.exposure_time.to_value(u.s)
+        # The FITS reader has no binning history and retains the original durations.
+        if duration.shape != (cube.shape[0],):
+            msg = "Find bursts before binning exposures."
+            raise ValueError(msg)
         wavelength = u.Quantity(cube.axis_world_coords(cube.wavelength_axis)[0])
         velocity = wavelength.to(u.km / u.s, equivalencies=u.doppler_optical(rest_wavelength))
         bins = (velocity >= velocity_range[0]) & (velocity <= velocity_range[1])
@@ -178,7 +183,7 @@ def find_bright_spectral_events(
             left_out = _boolean_mask(cube) & ~_saturated_pixels(cube)
             data[left_out[..., bins]] = np.ma.masked
         mean = data.mean(axis=-1, dtype=float)
-        intensity = (mean / cube.meta["exposure time"].to_value(u.s)[:, np.newaxis]).filled(np.nan)
+        intensity = (mean / duration[:, np.newaxis]).filled(np.nan)
         burst = intensity >= threshold.to_value(cube.unit / u.s)
         if median_factor is not None:
             burst[burst] = mean[burst] < median_factor * np.ma.median(data[burst], axis=-1)

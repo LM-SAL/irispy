@@ -300,7 +300,7 @@ class SpectrogramCube(SpecCube):
         Exposure durations, or a scalar for a single exposure.
         """
         if self._raster_binning and self._raster_binning["step"] > 1:
-            msg = "Calibrate spectra before binning exposures. A bin has no single exposure duration."
+            msg = "A bin has no single exposure duration. Calibrate spectra or find bursts before binning exposures."
             raise ValueError(msg)
         return super().exposure_time
 

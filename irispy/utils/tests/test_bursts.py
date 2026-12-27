@@ -75,6 +75,21 @@ def test_raster_gwcs_burst_coordinates(bursts_si_iv_file, idl_si_iv):
     assert all(events["coordinate"] == cube.wcs.array_index_to_world(step, events["y"], 0)[1])
 
 
+def test_bursts_require_individual_exposures_in_a_sequence(raster_sg_file):
+    scan = read_spectrograph_lvl2(raster_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+    with pytest.raises(ValueError, match="before binning exposures"):
+        find_si_iv_bursts(scan.rebin((2, 1, 1)), threshold=80 * u.DN / u.s)
+
+
+def test_bursts_require_individual_exposures(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    binned = cube[0].rebin((2, 1, 1))
+    with pytest.raises(ValueError, match="no single exposure duration"):
+        find_si_iv_bursts(binned, threshold=80 * u.DN / u.s)
+    with pytest.raises(ValueError, match="no single exposure duration"):
+        find_bright_spectral_events(binned, 80 * u.DN / u.s)
+
+
 def test_si_iv_default_threshold(si_iv_cube, idl_si_iv):
     labels, events = find_si_iv_bursts(si_iv_cube)
     # IDL's threshold, halved because the data are not summed in wavelength
