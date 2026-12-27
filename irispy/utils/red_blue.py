@@ -64,7 +64,7 @@ class RBAQualityFlag(_QualityFlag):
     SATURATED = (8, "saturated")
 
 
-def _make_velocity_wcs(array_shape, velocity_axis, velocity_grid):
+def _make_velocity_wcs(array_shape, velocity_axis, velocity_grid, pixel_axis_names):
     """
     Return a profile WCS whose only meaningful world axis is Doppler velocity.
 
@@ -76,6 +76,9 @@ def _make_velocity_wcs(array_shape, velocity_axis, velocity_grid):
     cdelt = float(np.nanmean(np.diff(velocity_grid))) if velocity_grid.size > 1 else 1.0
 
     wcs = WCS(naxis=naxis)
+    # mpl-animators labels the sliders from the FITS world axis names.
+    wcs.wcs.cname = list(pixel_axis_names)
+    wcs.wcs.cname[wcs_axis] = "Velocity"
     wcs.wcs.ctype[wcs_axis] = "VELO"
     wcs.wcs.cunit[wcs_axis] = "km/s"
     wcs.wcs.crpix[wcs_axis] = 1.0
@@ -91,7 +94,7 @@ def _make_profile_cube(cube, *, data, velocity_grid, wavelength_axis, meta, unce
     axes = {key: dims for key, dims in getattr(cube.meta, "axes", {}).items() if wavelength_axis not in dims}
     profile = SpectrogramCube(
         data,
-        wcs=_make_velocity_wcs(data.shape, wavelength_axis, velocity_grid),
+        wcs=_make_velocity_wcs(data.shape, wavelength_axis, velocity_grid, cube.wcs.low_level_wcs.pixel_axis_names),
         uncertainty=uncertainty,
         unit=cube.unit,
         meta=NDMeta(meta, axes=axes, data_shape=data.shape),

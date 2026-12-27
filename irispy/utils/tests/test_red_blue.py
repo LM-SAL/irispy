@@ -187,6 +187,15 @@ def test_calculate_red_blue_asymmetry_flags_error_interpolation_failure(monkeypa
     assert RBAQualityFlag(result["quality"].data[0, 0]) is RBAQualityFlag.INTERP_FAILED
     assert np.isnan(result["red_blue_asymmetry"].data[0, 0])
 
+def test_red_blue_profile_slider_labels(raster_sg_files):
+    cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:23]
+    profile = calculate_red_blue_asymmetry(cube, velocity_range=(10, 30) * u.km / u.s)["interpolated_profile"]
+    fig = plt.figure()
+    try:
+        assert profile.plot(fig=fig).slider_labels == ["Scan number", "Raster step"]
+    finally:
+        plt.close(fig)
+
 
 def test_calculate_red_blue_asymmetry_centers_profiles_on_peak():
     velocity = np.arange(-200, 201, 10) * u.km / u.s

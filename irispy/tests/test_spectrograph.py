@@ -623,12 +623,16 @@ def test_raster_plot_skips_fixed_sliders(raster_sg_files):
             plt.close(fig)
 
 
-def test_spectrogram_cube_plot_uses_iris_slider_labels(raster_sg_files):
+@pytest.mark.parametrize(
+    ("plot_axes", "axis", "label"),
+    [(None, 1, "Raster step"), ([None, "y", None, "x"], 2, "Slit row")],
+)
+def test_spectrogram_cube_plot_uses_iris_slider_labels(raster_sg_files, plot_axes, axis, label):
     cube = read_files(raster_sg_files)["Si IV 1403"]
     fig = plt.figure()
-    animator = cube.plot(fig=fig)
-    assert animator.slider_axes == [0, 1]
-    assert animator.slider_labels == ["Scan number", "Raster step"]
+    animator = cube.plot(fig=fig, plot_axes=plot_axes)
+    assert animator.slider_axes == [0, axis]
+    assert animator.slider_labels == ["Scan number", label]
     plt.close(fig)
 
 

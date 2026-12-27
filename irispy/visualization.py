@@ -172,9 +172,9 @@ class IRISArrayAnimatorWCS(Plot2DMixin, ArrayAnimatorWCS):
         labels = super()._compute_slider_labels_from_wcs(slices)
         # Both scan and step change time, but a slider selects just one pixel axis.
         names = [name for name, axis in zip(self.wcs.pixel_axis_names, slices, strict=True) if axis not in ("x", "y")]
-        raster_labels = {"raster": "Scan number", "step": "Raster step"}
+        raster_labels = {"raster": "Scan number", "step": "Raster step", "slit row": "Slit row"}
         return [
-            raster_labels.get(name, _shorten_slider_label(label))
+            raster_labels.get(name or label, _shorten_slider_label(label))
             for name, label in zip(reversed(names), labels, strict=True)
         ]
 
