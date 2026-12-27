@@ -29,11 +29,11 @@ def test_raster_crop_keeps_the_rows_of_its_corners_on_a_rolled_slit():
     cube = _read_spectrograph_lvl2(filename, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"][0]
     # The box between two points of a slit rolled by 70 degrees holds rows 5 and 6 only
     corners = cube.wcs.pixel_to_world(2, 3, 0.4), cube.wcs.pixel_to_world(6, 6, 1)
-    np.testing.assert_array_equal(cube.crop(*corners).data, cube.data[:2, 3:7, 2:7])
-    # A corner at a time when its sky position is off the slit has no row or step: the other corner's stay
+    np.testing.assert_array_equal(cube.crop(*corners).data, cube.data[1, 3:7, 2:7])
+    # The first corner still sets a row when the other is off the slit.
     corners[1][-1] += 1 * u.s
     for lower, upper in (corners, corners[::-1]):
-        np.testing.assert_array_equal(cube.crop(lower, upper).data, cube.data[:2, 3:7, 2:7])
+        np.testing.assert_array_equal(cube.crop(lower, upper).data, cube.data[1, 3:7, 2:7])
 
 
 def test_fits_data_comparison(sns_sg_file):
@@ -62,6 +62,35 @@ def test_spectrogram_cube_slice_preserves_coordinates(sns_sg_file):
 
     assert "time" in tuple(sliced_cube.global_coords)
     assert "time" in tuple(sliced_sequence.extra_coords.keys())
+
+
+def test_raster_crop_single_exposure():
+    filename = get_test_filepath("moffat/iris_l2_20130902_182935_4000005156_raster_t000_r00000_moffat_test.fits")
+    cube = _read_spectrograph_lvl2(filename, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+    lower, upper = (cube.wcs.pixel_to_world(2, row, 0) for row in (2, 4))
+    opened = cube.meta["auxiliary times"][0]
+    for time in (opened, cube.time[0], opened + cube.exposure_time[0]):
+        cut = cube.crop([*lower[:2], time], [*upper[:2], time])
+        np.testing.assert_array_equal(cut.data, cube.data[0, 2:5, 2])
+    # A single exposure has no neighboring midpoint to constrain the time inverse.
+    values = [cube.wcs.low_level_wcs.pixel_to_world_values(2, row, 0) for row in (2, 4)]
+    for offset in (-600, 600):
+        points = [[w, sky, t + offset * u.s] for w, sky, t in (lower, upper)]
+        with pytest.raises(ValueError, match="No exposure"):
+            cube.crop(*points)
+        shifted = [[w, x, y, t + offset] for w, x, y, t in values]
+        with pytest.raises(ValueError, match="No exposure"):
+            cube.crop_by_values(*shifted, units=cube.wcs.world_axis_units)
+
+
+def test_raster_crop_single_point_and_spectrum(raster_sg_file):
+    cube = _read_spectrograph_lvl2(raster_sg_file, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"][0]
+    point = cube.wcs.low_level_wcs.pixel_to_world_values(3, 23, 2)
+    cut = cube.crop_by_values(point, units=cube.wcs.world_axis_units, keepdims=True)
+    np.testing.assert_array_equal(cut.data, cube.data[2:3, 23:24, 3:4])
+    spectrum = cube[2, 23]
+    cut = spectrum.crop([spectrum.spectral_axis[3]], [spectrum.spectral_axis[6]])
+    np.testing.assert_array_equal(cut.data, spectrum.data[3:7])
 
 
 def test_raster_crop_incomplete_corners(raster_sg_file):
@@ -112,6 +141,8 @@ def test_raster_crop_independent_sky_and_time_bounds(raster_sg_file):
         assert (cutout.time == expected.time).all()
     with pytest.raises(ValueError, match="No exposure"):
         cube[4:].crop(start, end)
+    with pytest.raises(ValueError, match="Crop the sky region before rebinning"):
+        cube[:, :30].rebin((1, 2, 1)).crop(start, end)
 
 
 def test_raster_crop_between_slits(raster_sg_file):
@@ -122,8 +153,10 @@ def test_raster_crop_between_slits(raster_sg_file):
         cube.crop(start, end)
     end = [None, *cube.wcs.pixel_to_world(0, 26, 3.55)[1:]]
     cutout = cube.crop(start, end)
-    np.testing.assert_array_equal(cutout.data, cube.data[2:5, 23:27])
-    np.testing.assert_array_equal(cutout.mask, cube.mask[2:5, 23:27])
+    # Both endpoints fall between exposures. Only step 3 overlaps the interval.
+    assert cutout.time == cube.time[3]
+    np.testing.assert_array_equal(cutout.data, cube.data[3, 23:27])
+    np.testing.assert_array_equal(cutout.mask, cube.mask[3, 23:27])
 
 
 def test_raster_crop_missing_pointing_at_both_times():
@@ -134,7 +167,7 @@ def test_raster_crop_missing_pointing_at_both_times():
     lower = fuv.wcs.pixel_to_world(0, 23, 2)[1]
     upper = fuv.wcs.pixel_to_world(0, 26, 2)[1]
     cutout = fuv.crop([None, lower, fuv.time[1]], [None, upper, fuv.time[4]])
-    np.testing.assert_array_equal(cutout.data, fuv.data[1:5, 23:27])
+    np.testing.assert_array_equal(cutout.data, fuv.data[2, 23:27])
     with pytest.raises(ValueError, match="No exposure"):
         nuv.crop([None, lower, nuv.time[1]], [None, upper, nuv.time[4]])
 
