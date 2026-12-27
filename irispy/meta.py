@@ -593,9 +593,9 @@ class SJIMeta(BaseMeta):
         return super().spectral_window.replace("SJI_", "")
 
 
-class _SliceHeaders(np.ndarray):
+class _SliceView(np.ndarray):
     """
-    Share FITS headers only while ndcube slices the metadata.
+    Share an array only while ndcube slices the metadata.
     """
 
     def __deepcopy__(self, memo):
@@ -603,7 +603,7 @@ class _SliceHeaders(np.ndarray):
         return np.asarray(self)
 
     def __getitem__(self, item):
-        # Return an ordinary array so a later deepcopy copies the selected headers.
+        # Return an ordinary array so an explicit deepcopy still copies its contents.
         return np.asarray(self)[item]
 
 
@@ -620,7 +620,8 @@ class SGMeta(BaseMeta):
     `number_of_missing_raster_files`, `number_of_missing_observation_files` and the statistics
     of the window (`window_mean`, `window_rms`, `window_median`, `window_min`, `window_max`,
     `window_saturated_pixels`, `window_spikes`).
-    Printing it gives a summary of the window.
+    Slices share FITS headers and saturation flags with their parent.
+    Use ``deepcopy(cube)`` before editing them independently.
 
     Parameters
     ----------
@@ -668,10 +669,12 @@ class SGMeta(BaseMeta):
 
     @property
     def slice(self):
-        if "raster headers" not in self.axes:
+        shared = self.axes.keys() & {"raster headers", "saturated"}
+        if not shared:
             return super().slice
         meta = copy(self)
-        meta["raster headers"] = self.fits_header.view(_SliceHeaders)
+        for key in shared:
+            meta[key] = self[key].view(_SliceView)
         return super(SGMeta, meta).slice
 
     @property
