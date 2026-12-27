@@ -512,6 +512,7 @@ def test_rebin_keeps_only_metadata_for_the_remaining_samples(raster_sg_files):
         assert not {"auxiliary times", "exposure time", "orbital phase", "slit geometry"}.intersection(binned.meta)
     np.testing.assert_array_equal(steps.meta["EXPTIME"], cube.meta["EXPTIME"])
     rows = cube[:, :10].rebin((1, 2, 1))
+    assert "slit row" not in rows.meta
     np.testing.assert_array_equal(rows.meta.exposure_mu, cube.meta.exposure_mu)
     np.testing.assert_array_equal(rows.meta.observer_radial_velocity, cube.meta.observer_radial_velocity)
 

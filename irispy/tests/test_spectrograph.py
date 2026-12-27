@@ -24,6 +24,18 @@ from irispy.utils.moments import average_window
 from irispy.visualization import _registered_colormap
 
 
+def test_raster_crop_keeps_the_rows_of_its_corners_on_a_rolled_slit():
+    filename = get_test_filepath("unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits")
+    cube = _read_spectrograph_lvl2(filename, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"][0]
+    # The box between two points of a slit rolled by 70 degrees holds rows 5 and 6 only
+    corners = cube.wcs.pixel_to_world(2, 3, 0.4), cube.wcs.pixel_to_world(6, 6, 1)
+    np.testing.assert_array_equal(cube.crop(*corners).data, cube.data[:2, 3:7, 2:7])
+    # A corner at a time when its sky position is off the slit has no row or step: the other corner's stay
+    corners[1][-1] += 1 * u.s
+    for lower, upper in (corners, corners[::-1]):
+        np.testing.assert_array_equal(cube.crop(lower, upper).data, cube.data[:2, 3:7, 2:7])
+
+
 def test_fits_data_comparison(sns_sg_file):
     """
     Make sure the data is the same in pyfits and irispy.

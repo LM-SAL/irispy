@@ -195,9 +195,8 @@ class SpectrogramCube(SpecCube):
                 raise ValueError(msg)
             w, row, step = self.wcs.low_level_wcs.world_to_pixel_values(0 if wave is None else wave, x, y, t)
             pixels.append([None if wave is None else w, row, step])
-        need_rows = not np.isfinite([p[1] for p in pixels]).all()
-        if need_rows:
-            pixels[0][1] = pixels[1][1] = None
+        rows = [p[1] for p in pixels]
+        pixels[0][1] = pixels[1][1] = None
         # Let ndcube round and clip the already transformed pixel coordinates.
         identity = WCS(naxis=3)
         identity.wcs.crpix = [1, 1, 1]
@@ -207,18 +206,17 @@ class SpectrogramCube(SpecCube):
                 pixels, identity, crop_by_values=True, keepdims=keepdims, original_shape=self.shape
             )
 
-        item = bounds(keepdims or need_rows)
+        item = bounds(keepdims=True)
         (_, x0, y0, _), (_, x1, y1, _) = points
         corners = SkyCoord([x0, x1, x1, x0], [y0, y0, y1, y1], unit=u.arcsec, frame=_celestial_frame_from_cube(self))
-        covered = self._slit_coverage(corners, steps=item[0])[:, item[1]]
+        covered = self._slit_coverage(corners, steps=item[0])
         if not covered.any():
             msg = "No exposure covers the requested sky region in this time interval."
             raise ValueError(msg)
-        if need_rows:
-            rows = np.flatnonzero(covered.any(axis=0))
-            pixels[0][1], pixels[1][1] = rows[0], rows[-1]
-            return bounds(keepdims)
-        return item
+        inside = np.flatnonzero(covered.any(axis=0))
+        pixels[0][1] = np.fmin.reduce([inside[0], *rows])
+        pixels[1][1] = np.fmax.reduce([inside[-1], *rows])
+        return bounds(keepdims)
 
     def _slit_coverage(self, corners, *, steps=slice(None)):
         if any(factor != 1 for factor in self._raster_binning.values()):
