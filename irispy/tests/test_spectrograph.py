@@ -107,6 +107,23 @@ def test_slit_coverage_during_an_exposure(raster_sg_files):
         cube.crop(start, end)
 
 
+def test_sky_and_time_crop_on_one_axis(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    steps = cube[0, :, 50, 5]
+    for series in (steps, cube[:, 3, 50, 5]):
+        point = series.wcs.pixel_to_world(1)
+        values = series.wcs.low_level_wcs.pixel_to_world_values(1)
+        for cutout in (
+            series.crop(point, keepdims=True),
+            series.crop_by_values(values, units=series.wcs.world_axis_units, keepdims=True),
+        ):
+            np.testing.assert_array_equal(cutout.data, series.data[1:2])
+            np.testing.assert_array_equal(cutout.time, series.time[1:2])
+    between = steps.wcs.pixel_to_world(2.5)[0]
+    with pytest.raises(ValueError, match="No exposure covers"):
+        steps.crop([between, steps.time[2]], keepdims=True)
+
+
 def test_raster_crop_keeps_the_rows_of_its_corners_on_a_rolled_slit():
     filename = get_test_filepath("unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits")
     cube = _read_spectrograph_lvl2(filename, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"][0]
