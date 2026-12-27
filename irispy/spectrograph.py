@@ -133,32 +133,41 @@ class SpectrogramCube(SpecCube):
     def _raster_binning(self):
         return self.meta.get("raster binning") if isinstance(self.meta, SGMeta) else None
 
-    def _check_raster_box(self, points, wcs, ncoords):
+    def _raster_box(self, points, wcs, ncoords):
         """
-        Check for a raster crop and reject incomplete corners.
+        Return the raster corners, or None for a crop handled by ndcube.
         """
         if not self._raster_binning or (wcs is not None and wcs is not self.wcs) or self.wcs.world_n_dim < 2:
-            return False
+            return None
         if len(points) not in (1, 2) or not all(isinstance(p, (tuple, list)) and len(p) == ncoords for p in points):
-            return False
+            return None
         axes = self.wcs.world_axis_physical_types
-        # Leave independent wavelength limits to ndcube.
+        if "em.wl" in axes:
+            # A wavelength limit paired with a point selects that spectrum over a range.
+            for limit, point in ((points[0], points[-1]), (points[-1], points[0])):
+                if limit[0] is None or any(v is not None for v in limit[1:]) or any(v is None for v in point[1:]):
+                    continue
+                if "time" in axes and not np.isfinite(getattr(point[-1], "jd", point[-1])):
+                    msg = "Give a finite time for the selected point."
+                    raise ValueError(msg)
+                return point, (limit[0], *point[1:])
         if "em.wl" in axes and any(all(v is None for v in point[1:]) for point in points):
-            return False
+            return None
         timed = "time" in axes
         if timed and (points[0][-1] is None) != (points[-1][-1] is None):
             msg = "Give a time at both corners or omit it at both."
             raise ValueError(msg)
-        return timed and points[0][-1] is not None
+        return points if timed and points[0][-1] is not None else None
 
     @override
     def _get_crop_item(self, *points, wcs=None, keepdims=False):
-        if not self._check_raster_box(points, wcs, self.wcs.world_n_dim - 1):
+        corners = self._raster_box(points, wcs, self.wcs.world_n_dim - 1)
+        if corners is None:
             return super()._get_crop_item(*points, wcs=wcs, keepdims=keepdims)
         # Astropy converts a complete coordinate. Restore the unconstrained axes afterwards.
         reference = self.wcs.pixel_to_world(*([0] * self.data.ndim))
         values = []
-        for point in points:
+        for point in corners:
             full = [ref if v is None else v for v, ref in zip(point, reference, strict=True)]
             converted = high_level_objects_to_values(*full, low_level_wcs=self.wcs.low_level_wcs)
             if point[-2] is None:
@@ -170,7 +179,8 @@ class SpectrogramCube(SpecCube):
 
     @override
     def _get_crop_by_values_item(self, *points, units=None, wcs=None, keepdims=False):
-        if not self._check_raster_box(points, wcs, self.wcs.world_n_dim):
+        corners = self._raster_box(points, wcs, self.wcs.world_n_dim)
+        if corners is None:
             return super()._get_crop_by_values_item(*points, units=units, wcs=wcs, keepdims=keepdims)
         units = (None,) * self.wcs.world_n_dim if units is None else units
         values = [
@@ -178,7 +188,7 @@ class SpectrogramCube(SpecCube):
                 None if v is None else u.Quantity(v, unit).to_value(target)
                 for v, unit, target in zip(point, units, self.wcs.world_axis_units, strict=True)
             ]
-            for point in points
+            for point in corners
         ]
         return self._raster_crop(values, keepdims)
 
@@ -192,11 +202,22 @@ class SpectrogramCube(SpecCube):
         # Form the edges in Time before converting to WCS seconds, as for the crop points.
         opened = (middle - half - epoch).to_value(u.s)
         closed = (middle + half - epoch).to_value(u.s)
-        return (half > 0 * u.s) & (closed >= lower) & (opened <= upper)
+        starts_in_time = opened <= upper
+        ends_in_time = closed >= lower
+        if self.meta.detector_band == "FUV":
+            # Reconstructing an edge from the midpoint can shift the FITS time by picoseconds.
+            first = self.meta["auxiliary times"]
+            starts_in_time |= upper == (first - epoch).sec
+            ends_in_time |= lower == (first + self.exposure_time - epoch).sec
+        return (half > 0 * u.s) & starts_in_time & ends_in_time
 
     def _raster_crop(self, points, keepdims):
         axes = self.wcs.world_axis_physical_types
         for point in points:
+            sky = point[-3:-1] if "time" in axes else point[-2:]
+            if any(v is not None and not np.isfinite(v) for v in sky):
+                msg = "A region requires finite sky coordinates at every corner."
+                raise ValueError(msg)
             if "time" in axes and point[-1] is not None and not np.isfinite(point[-1]):
                 msg = "Give a finite time at each corner of the raster crop."
                 raise ValueError(msg)

@@ -120,6 +120,40 @@ def test_slit_coverage_during_an_exposure(raster_sg_files):
         cube.crop(start, end)
 
 
+def test_time_crop_at_fuv_shutter_edges(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    opened = cube.meta["auxiliary times"]
+    for edge in (opened, opened + cube.exposure_time):
+        for index in np.ndindex(edge.shape):
+            assert cube.crop([None, None, edge[index]]).time == cube.time[index]
+
+
+@pytest.mark.parametrize("by_values", [False, True])
+def test_wavelength_limit_uses_shutter_interval(raster_sg_files, by_values):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    if by_values:
+        world = cube.wcs.low_level_wcs.pixel_to_world_values
+        crop = cube.crop_by_values
+        kwargs = {"units": cube.wcs.world_axis_units}
+        second = 1
+    else:
+        world = cube.wcs.pixel_to_world
+        crop = cube.crop
+        kwargs = {}
+        second = 1 * u.s
+    point = list(world(4, 24, 3, 0))
+    point[-1] += second
+    limit = [world(12, 24, 3, 0)[0]] + [None] * (len(point) - 1)
+    # The inverse can interpolate to a step in a gap, but the shutter is closed there.
+    gap = world(4, 24, 3.49, 0)
+    for reverse in (False, True):
+        corners = (limit, point) if reverse else (point, limit)
+        np.testing.assert_array_equal(crop(*corners, **kwargs).data, cube.data[0, 3, 24, 4:13])
+        corners = (limit, gap) if reverse else (gap, limit)
+        with pytest.raises(ValueError, match="No exposure overlaps"):
+            crop(*corners, **kwargs)
+
+
 def test_time_crop_at_shutter_edges(raster_sg_files):
     cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Mg II k 2796")["Mg II k 2796"]
     for edge in (cube.time - cube.exposure_time / 2, cube.time + cube.exposure_time / 2):
