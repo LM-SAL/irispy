@@ -271,6 +271,11 @@ def test_raster_gwcs_red_blue_profile_times(sns_sg_file):
 def test_red_blue_profile_times_follow_raster_and_step(raster_sg_files):
     cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:23]
     result = calculate_red_blue_asymmetry(cube, velocity_range=(10, 30) * u.km / u.s)
+    profile = result["interpolated_profile"]
+    with pytest.raises(ValueError, match="separate raster scans"):
+        profile.rebin((-1, 1, 1, 1))
+    with pytest.raises(ValueError, match="separate raster scans"):
+        profile[:, 3].rebin((-1, 1, 1))
     for item in (np.s_[:, 3], np.s_[1, 3], np.s_[1:, 2:5]):
         profile = result[item]["interpolated_profile"]
         np.testing.assert_array_equal(profile.time, cube.time[item])
