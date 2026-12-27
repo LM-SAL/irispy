@@ -34,6 +34,7 @@ LON_LABELS = [
 TIME_LABELS = ["time (utc)", "time"]
 WAVELENGTH_LABELS = ["wavelength", "wave", "em.wl"]
 SCAN_LABELS = set(LON_LABELS + LAT_LABELS)
+_RASTER_LABELS = {"raster": "Scan number", "step": "Raster step", "slit row": "Slit row"}
 LON_AXIS_LABEL = "Helioprojective Longitude [arcsec]"
 LAT_AXIS_LABEL = "Helioprojective Latitude [arcsec]"
 
@@ -62,9 +63,9 @@ def set_axis_properties(ax):
             # A narrow window drawn with equal aspect has no room to label every tick
             axis.set_ticklabel(exclude_overlapping=True)
             axis.set_axislabel("Wavelength [$\\mathrm{nm}$]")
-        elif axis.default_label in ("scan number", "raster step", "slit row"):
+        elif axis.default_label in _RASTER_LABELS:
             axis.set_major_formatter("x")
-            axis.set_axislabel(axis.default_label.capitalize())
+            axis.set_axislabel(_RASTER_LABELS[axis.default_label])
         elif axis.default_label.lower() in LAT_LABELS:
             _set_axis_properties(axis, LAT_AXIS_LABEL, "red")
         elif axis.default_label.lower() in LON_LABELS:
@@ -103,8 +104,7 @@ def _scan_plot_wcs(cube, plot_axes):
     # WCSAxes samples fractional pixels for ticks. Only integer scans have a pointing and time.
     display = WCS(naxis=len(names))
     display.wcs.crpix = np.ones(len(names))
-    labels = {"raster": "scan number", "step": "raster step"}
-    display.wcs.cname = [labels.get(name, name) for name in names]
+    display.wcs.cname = list(names)
     if "wavelength" in names:
         display.wcs.cunit[0] = "nm"
         display.wcs.crval[0] = cube.spectral_axis[0].to_value(u.nm)
@@ -172,9 +172,8 @@ class IRISArrayAnimatorWCS(Plot2DMixin, ArrayAnimatorWCS):
         labels = super()._compute_slider_labels_from_wcs(slices)
         # Both scan and step change time, but a slider selects just one pixel axis.
         names = [name for name, axis in zip(self.wcs.pixel_axis_names, slices, strict=True) if axis not in ("x", "y")]
-        raster_labels = {"raster": "Scan number", "step": "Raster step", "slit row": "Slit row"}
         return [
-            raster_labels.get(name or label, _shorten_slider_label(label))
+            _RASTER_LABELS.get(name or label, _shorten_slider_label(label))
             for name, label in zip(reversed(names), labels, strict=True)
         ]
 

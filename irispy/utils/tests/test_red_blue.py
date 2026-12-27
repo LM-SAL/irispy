@@ -312,6 +312,10 @@ def test_red_blue_profile_times_after_binning(raster_sg_files):
 def test_red_blue_profile_slider_labels(raster_sg_files):
     cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:23]
     profile = calculate_red_blue_asymmetry(cube, velocity_range=(10, 30) * u.km / u.s)["interpolated_profile"]
+    for indices in ((0, 0, 0), (2, 4, 1)):
+        velocity, *position = profile.wcs.pixel_to_world_values(profile.shape[-1] // 2, *indices)
+        np.testing.assert_array_equal(position, indices)
+        assert velocity == 0
     fig = plt.figure()
     try:
         assert profile.plot(fig=fig).slider_labels == ["Scan number", "Raster step"]

@@ -83,7 +83,8 @@ def _make_velocity_wcs(array_shape, velocity_axis, velocity_grid, pixel_axis_nam
     wcs.wcs.cname[wcs_axis] = "Velocity"
     wcs.wcs.ctype[wcs_axis] = "VELO"
     wcs.wcs.cunit[wcs_axis] = "km/s"
-    wcs.wcs.crpix[wcs_axis] = 1.0
+    # FITS pixel 1 is Python index 0 on every axis.
+    wcs.wcs.crpix = np.ones(naxis)
     wcs.wcs.crval[wcs_axis] = float(velocity_grid[0])
     wcs.wcs.cdelt[wcs_axis] = cdelt
     wcs.array_shape = tuple(array_shape)
@@ -191,9 +192,9 @@ def calculate_red_blue_asymmetry(
         If the input has uncertainties, the asymmetry map includes a
         `~astropy.nddata.StdDevUncertainty`.
         With ``return_profiles=True``, the last axis of ``"interpolated_profile"``
-        is velocity relative to each line peak. Exposure midpoints and durations
-        follow the selected scans and steps. Binning steps before or after
-        interpolation removes both from the profile.
+        is velocity relative to each line peak. The other axes count from zero.
+        Use ``profile.time`` for exposure midpoints and ``profile.exposure_time``
+        for durations. Binning steps before or after interpolation removes both.
 
     Raises
     ------
