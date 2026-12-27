@@ -1,5 +1,5 @@
 """
-The gWCS of slit-jaw, AIA, SOT and spectrograph cubes.
+Coordinate transforms for slit-jaw, AIA, SOT and spectrograph cubes.
 
 Its transform is made of astropy models, put together with its operators:
 
@@ -118,8 +118,7 @@ def _sky_and_time_frames(observer, obstime, start, sky_axes):
 
 def _tangent_basis(longitude, latitude):
     """
-    Unit vectors toward each pointing (in arcsec) and east and north in its tangent
-    plane.
+    Return the pointing vector and the east and north unit vectors in its tangent plane.
     """
     lon, lat = np.deg2rad(longitude / 3600), np.deg2rad(latitude / 3600)
     toward = np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=-1)
@@ -130,7 +129,7 @@ def _tangent_basis(longitude, latitude):
 
 def _time_models(t_obs):
     """
-    The exposure index to seconds since the first exposure, and back.
+    Convert exposure indices to seconds since the first exposure and back.
     """
     temporal = _table_lookup((t_obs - t_obs[0]).to_value(u.s) * u.s)
     if len(t_obs) > 1:
@@ -266,14 +265,14 @@ def _create_sji_gwcs(pc_table, crval_table, crpix, cdelt, t_obs):
 
 def _within(bounds):
     """
-    A term for a pixel coordinate, zero inside the bounds and NaN outside.
+    Return a model that adds zero inside the bounds and NaN outside.
     """
     return m.Tabular1D(bounds, np.zeros(bounds.size) * u.pix, bounds_error=False, fill_value=np.nan)
 
 
 def _slit_row(toward, per_row, ref):
     """
-    The slit row from a sky direction d and a step.
+    Recover the slit row from the sky direction and exposure index.
 
     Interpolate the vectors before inverting so a fractional step uses the same slit as
     the forward transform.
