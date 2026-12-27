@@ -184,7 +184,7 @@ class SpectrogramCube(SpecCube):
 
     def _exposure_overlap(self, start, stop):
         """
-        Select open shutters overlapping the interval in WCS seconds.
+        Select exposures whose shutter intervals overlap the requested time range.
         """
         lower, upper = sorted((start, stop))
         epoch = _root_wcs(self).output_frame.frames[-1].reference_frame

@@ -146,7 +146,7 @@ def _time_models(t_obs):
 
 def _time_to_raster(seconds):
     """
-    Return the step and raster of a detector time within a scan's measured midpoints.
+    Map detector times to steps and scans without interpolating across scans.
     """
     # Reversed V34 scans have decreasing times along the step axis.
     order = seconds.argsort(axis=None)
