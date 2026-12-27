@@ -35,11 +35,11 @@ def test_fits_reader_warns_and_skips_a_window_with_invalid_wcs(raster_sg_files, 
 
 
 def test_raster_reader_propagates_wcs_errors(raster_sg_file, monkeypatch):
-    def fail(*_args):
+    def fail(*_args, **_kwargs):
         msg = "Invalid slit geometry"
         raise ValueError(msg)
 
-    monkeypatch.setattr("irispy.io.spectrograph._create_raster_gwcs", fail)
+    monkeypatch.setattr("irispy.io.spectrograph._slit_geometry", fail)
     with pytest.raises(ValueError, match="Invalid slit geometry"):
         _read_spectrograph_lvl2(raster_sg_file, use_gwcs=True, spectral_windows="C II 1336")
 
@@ -95,6 +95,25 @@ def test_rebin_only_within_a_raster(raster_sg_files):
     expected = cube[0].rebin((2, 1, 1))
     np.testing.assert_array_equal(cube.rebin((1, 2, 1, 1)).data[0], expected.data)
     np.testing.assert_array_equal(cube[:1].rebin((-1, 2, 1, 1)).data[0], expected.data)
+
+
+def test_raster_grid_mismatch(raster_sg_file):
+    # Two cutouts of the same observation retain different numbers of slit rows.
+    other = get_test_filepath("data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r00067_test.fits")
+    with pytest.raises(ValueError, match=r"r00067_test.fits.*Si IV 1403.*NAXIS2.*110.*109"):
+        _read_spectrograph_lvl2([raster_sg_file, other], use_gwcs=True, spectral_windows="Si IV 1403")
+
+
+def test_saturation_first_appears_in_a_later_scan(raster_sg_files):
+    with fits.open(raster_sg_files[1]) as second:
+        window = second[0].header["TDESC1"]
+        second[1].data.flat[7] = SATURATION_LIMIT.value
+        files = [raster_sg_files[0], second, raster_sg_files[2]]
+        cube = _read_spectrograph_lvl2(files, use_gwcs=True, spectral_windows=window)[window]
+    saturated = cube.meta["saturated"]
+    assert saturated.sum() == 1
+    assert saturated[1].flat[7]
+    assert cube.mask[1].flat[7]
 
 
 def test_raster_window_cube(raster_sg_files):
