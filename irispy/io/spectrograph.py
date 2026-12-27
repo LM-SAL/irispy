@@ -396,15 +396,14 @@ def _read_spectrograph_lvl2(
                 base_time = Time(hdulist[0].header["DATE_OBS"] or aux_times[0])
                 observer = get_body_heliographic_stonyhurst("Earth", base_time)
                 start = hdulist[0].header.get("STARTOBS")
-            elif use_gwcs and (
-                hdulist[0].header["STARTOBS"] != start
-                or any(
-                    hdulist[0].header[f"TDESC{idx}"] != name
-                    for idx, name in zip(window_fits_indices, spectral_windows_req, strict=True)
-                )
-            ):
-                msg = "Raster files must be from the same observation and have matching spectral windows."
-                raise ValueError(msg)
+            elif use_gwcs:
+                if (actual := hdulist[0].header["STARTOBS"]) != start:
+                    msg = f"{given}: STARTOBS is {actual}, expected {start}. Read each observation separately."
+                    raise ValueError(msg)
+                for idx, name in zip(window_fits_indices, spectral_windows_req, strict=True):
+                    if (actual := hdulist[0].header.get(f"TDESC{idx}")) != name:
+                        msg = f"{given}: spectral window {idx} is {actual!r}, expected {name!r}."
+                        raise ValueError(msg)
             # Extract axis-aligned metadata.
             fov_center = SkyCoord(
                 *_exposure_pointing(hdulist[-2].data, hdulist[-2].header),
