@@ -65,6 +65,11 @@ def test_raster_crop_incomplete_corners(raster_sg_file):
         cube.crop([start[0], None, start[2]], end)
     values = list(cube.wcs.low_level_wcs.pixel_to_world_values(3, 23, 2))
     units = cube.wcs.world_axis_units
+    for axis in (1, 2):
+        corner = values.copy()
+        corner[axis] = np.inf
+        with pytest.raises(ValueError, match="finite sky"):
+            cube.crop_by_values(values, corner, units=units)
     with pytest.raises(ValueError, match="sky position"):
         cube.crop_by_values(values, [*values[:2], None, values[-1]], units=units)
     with pytest.raises(ValueError, match="time at both corners"):

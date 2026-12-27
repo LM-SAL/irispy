@@ -184,6 +184,9 @@ class SpectrogramCube(SpecCube):
         # A box describes an interval and a sky region. Its corners need not be on the slit at those times.
         pixels = []
         for wave, x, y, t in points:
+            if not np.isfinite(x) or not np.isfinite(y):
+                msg = "A region requires finite sky coordinates at every corner."
+                raise ValueError(msg)
             if wave is not None and not np.isfinite(wave):
                 msg = "Give a finite wavelength at each corner of the raster crop."
                 raise ValueError(msg)
