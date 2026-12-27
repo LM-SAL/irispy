@@ -370,7 +370,7 @@ def _slit_coverage(header, slit_geometry, exposure_time, corners):
 
 def _slit_row(toward, per_row, ref):
     """
-    The slit row from a sky direction d, a step and a raster.
+    Recover the slit row from the sky direction, step and scan.
 
     Interpolate the vectors before inverting so a fractional step uses the same slit as
     the forward transform.

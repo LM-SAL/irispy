@@ -330,9 +330,7 @@ class SpectrogramCube(SpecCube):
 
     def _raster_crop(self, points, keepdims):
         """
-        The item of the exposures open in the time interval whose slit crosses the sky
-        box, of the slit rows in the box, and of the wavelengths between the two
-        corners.
+        Return a rectangular slice spanning the selected pixels.
         """
         axes = self.wcs.world_axis_physical_types
         for point in points:
