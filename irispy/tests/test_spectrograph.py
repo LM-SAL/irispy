@@ -15,11 +15,12 @@ from astropy.wcs import WCS
 from ndcube import NDCubeSequence
 
 from irispy.data.test import get_test_filepath
-from irispy.io.spectrograph import read_spectrograph_lvl2
+from irispy.io.spectrograph import _read_spectrograph_lvl2, read_spectrograph_lvl2
 from irispy.io.utils import read_files
 from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube
 from irispy.utils.constants import SLIT_WIDTH
+from irispy.utils.moments import average_window
 from irispy.visualization import _registered_colormap
 
 
@@ -124,11 +125,8 @@ def test_length_one_step_axis(sns_sg_file):
     assert "('em.wl',)" in str(cube)
 
 
-@pytest.mark.parametrize(
-    ("property_name", "message"),
-    [("wavelength_axis", "wavelength axis"), ("spectral_dispersion", "no WAVE ctype")],
-)
-def test_spectral_properties_raise_without_wave(property_name, message):
+@pytest.mark.parametrize("property_name", ["wavelength_axis", "spectral_dispersion"])
+def test_spectral_properties_raise_without_wave(property_name):
     header = fits.Header()
     header["NAXIS"] = 2
     header["NAXIS1"] = 5
@@ -145,7 +143,7 @@ def test_spectral_properties_raise_without_wave(property_name, message):
     header["CUNIT2"] = "arcsec"
     wcs = WCS(header)
     cube = SpectrogramCube(np.ones((2, 5)), wcs=wcs, uncertainty=None, unit=u.DN, meta={}, mask=None)
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(ValueError, match="wavelength axis"):
         getattr(cube, property_name)
 
 
@@ -182,6 +180,17 @@ def test_spectral_dispersion_real_data(sns_sg_file):
     dispersion = cube.spectral_dispersion
     assert dispersion.unit.is_equivalent(u.nm)
     assert dispersion.value > 0
+
+
+@pytest.mark.parametrize("use_gwcs", [False, True])
+def test_spectral_dispersion_requires_wavelength_axis(sns_sg_file, use_gwcs):
+    raster = _read_spectrograph_lvl2(sns_sg_file, use_gwcs=use_gwcs, spectral_windows="Si IV 1403")
+    cube = raster["Si IV 1403"][0]
+    step = cube.spectral_axis[1] - cube.spectral_axis[0]
+    assert_quantity_allclose(cube[..., 3:4].spectral_dispersion, step)
+    for image in (cube[..., 3], average_window(cube, [1402, 1404] * u.AA)):
+        with pytest.raises(ValueError, match="wavelength axis"):
+            _ = image.spectral_dispersion
 
 
 def test_solid_angle_real_data(sns_sg_file):

@@ -148,16 +148,18 @@ class SpectrogramCube(SpecCube):
     @property
     def spectral_dispersion(self):
         """
-        Spectral dispersion per pixel along the wavelength axis.
+        Wavelength interval per pixel.
+
+        Raises `ValueError` if the cube has no wavelength axis.
         """
+        # A sliced WCS can retain the original wavelength scale after the axis is gone.
+        if "em.wl" not in self.wcs.world_axis_physical_types:
+            msg = "Spectral dispersion requires a wavelength axis."
+            raise ValueError(msg)
         if self._raster_binning:
             return self.meta["spectral dispersion"] * self._raster_binning["wavelength"]
         wcs = self._fits_wcs
-        mask = np.array([ctype == "WAVE" for ctype in wcs.ctype])
-        if not mask.any():
-            msg = "Cannot determine wavelength axis (no WAVE ctype in WCS) for spectral_dispersion"
-            raise ValueError(msg)
-        idx = np.argmax(mask)
+        idx = list(wcs.ctype).index("WAVE")
         return wcs.cdelt[idx] * u.Unit(wcs.cunit[idx])
 
     @property
