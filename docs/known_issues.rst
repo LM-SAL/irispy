@@ -24,12 +24,17 @@ If the position lies outside the slit at that time, the slit row is NaN.
 
 Use integer scan indices.
 At a fractional scan index, ``cube.wcs.pixel_to_world_values`` returns the wavelength and NaN for both sky coordinates and time.
+Astropy can warn when it converts an undefined time to UTC.
 For pixel corners, select a scan first, for example ``cube[0].axis_world_coords(pixel_corners=True)``.
 
 The WCS interpolates between steps within a scan, even across gaps between slits.
 For a single scan (``cube[0]``), times between exposure midpoints give fractional steps.
 For a fixed step (``series = cube[:, 3]``), use the exact midpoints in ``series.time``.
 At other times the inverse preserves the wavelength pixel but returns NaN for the scan and slit row.
+
+A plot across scans uses scan numbers because there is no observation between visits.
+For a light curve with the actual time intervals, plot the measured midpoints directly.
+Requesting ``axes_coordinates=["time"]`` can fail because WCSAxes samples fractional scan indices.
 
 Crops and masks use the full exposure duration.
 Use `~irispy.utils.spectrograph.mask_raster_region` to keep only spectra that overlap a sky region.

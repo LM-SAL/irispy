@@ -91,7 +91,7 @@ def _set_axis_properties(axis, label, color):
 
 def _scan_plot_wcs(cube, plot_axes):
     """
-    Use detector coordinates when scans appear on a plot axis.
+    Return a display WCS when scans appear on a plot axis, otherwise ``None``.
     """
     wcs = cube.wcs.low_level_wcs
     names = wcs.pixel_axis_names
@@ -106,6 +106,7 @@ def _scan_plot_wcs(cube, plot_axes):
     display.wcs.crpix = np.ones(len(names))
     display.wcs.cname = list(names)
     if "wavelength" in names:
+        # Wavelength is the first pixel axis whenever it remains in the slice.
         display.wcs.cunit[0] = "nm"
         display.wcs.crval[0] = cube.spectral_axis[0].to_value(u.nm)
         display.wcs.cdelt[0] = cube.spectral_dispersion.to_value(u.nm)
@@ -248,8 +249,10 @@ class _IRISPlotMixin:
         a Hinode/SOT-SP scan, is drawn with its true proportions unless ``aspect`` is
         given. Maps of a sit-and-stare keep square pixels.
 
-        When a plot axis spans scans, the labels show indices in the current slice and
-        wavelength where available. Select a scan to see sky coordinates.
+        When an axis spans scans, the plot shows indices in the current slice and
+        wavelength where available. Supply ``axes_units`` for these display axes in
+        array order. An explicit ``wcs`` or ``axes_coordinates`` overrides this choice.
+        Select one scan to see sky coordinates.
 
         By default the colors run linearly from the minimum to the maximum of the image,
         or of the first frame of an animation, which the other frames keep. A few bright

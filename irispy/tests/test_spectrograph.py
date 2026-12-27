@@ -649,6 +649,17 @@ def test_plot_across_scans(raster_sg_files, count, supply_axes):
             plt.close(ax.figure)
 
 
+def test_scan_axis_in_animation(raster_sg_files):
+    cube = read_spectrograph_lvl2(raster_sg_files[:2], spectral_windows="C II 1336")["C II 1336"]
+    fig = plt.figure()
+    try:
+        animator = cube.plot(fig=fig, plot_axes=["y", ..., "x"])
+        fig.canvas.draw()
+        assert animator.axes.get_ylabel() == "Scan number"
+    finally:
+        plt.close(fig)
+
+
 def test_spectrogram_cube_plot_defaults(sns_sg_file):
     cube = read_files(sns_sg_file)["Si IV 1403"][0][0]
     # The IRIS FUV color table, as sunpy registers it, for an FUV window
