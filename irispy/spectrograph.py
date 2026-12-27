@@ -331,6 +331,10 @@ class SpectrogramCube(SpecCube):
     def _raster_crop(self, points, keepdims):
         """
         Return a rectangular slice spanning the selected pixels.
+
+        Time selects exposures by shutter overlap. Without a time limit, the sky box
+        selects the exposures. Use ``mask_raster_region`` to exclude pixels outside the
+        box that the rectangular slice retains.
         """
         axes = self.wcs.world_axis_physical_types
         for point in points:
@@ -353,7 +357,7 @@ class SpectrogramCube(SpecCube):
             msg = "No exposure overlaps the requested time interval."
             raise ValueError(msg)
 
-        # The lower and the upper bound of each pixel axis: None leaves the axis whole
+        # Keep bounds by axis name because an integer slice can remove any axis.
         bounds = {name: [None, None] for name in names}
         rows = [np.nan, np.nan]
         for i, point in enumerate((lower, upper)):

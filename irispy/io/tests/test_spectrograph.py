@@ -40,14 +40,28 @@ def test_raster_gwcs_reader(v34_sg_file, revert_v34):
 
 def test_raster_indices_are_discrete(raster_sg_files):
     cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="C II 1336")["C II 1336"]
-    raster = np.array([-0.5, 0, 0.25, 0.5, np.nextafter(1.0, 0), 1, 1.75, 2, 2.5])
+    raster = np.array([-1, -0.5, 0, 0.25, 0.5, np.nextafter(1.0, 0), 1, 1.75, 2, 2.5, 3])
     wave, x, y, time = cube.wcs.pixel_to_world_values(1, 24, 0.5, raster)
     np.testing.assert_allclose(wave, cube.spectral_axis[1].to_value(u.nm))
     for coord in (x, y, time):
-        np.testing.assert_array_equal(np.isfinite(coord), raster == np.floor(raster))
+        np.testing.assert_array_equal(np.isfinite(coord), np.isin(raster, np.arange(cube.shape[0])))
     # A fixed step still spans separate visits.
     series = cube[:, 3].wcs.low_level_wcs
     assert np.isnan(series.pixel_to_world_values(1, 24, 0.5)[1:]).all()
+
+
+def test_pixel_corners_need_a_single_scan(raster_sg_files):
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="C II 1336")["C II 1336"]
+    # Corners lie between scans. Select a scan to get sky and time at step edges.
+    time, y, x, wave = cube.axis_world_coords_values(pixel_corners=True)
+    assert np.isnan(time).all()
+    assert np.isnan(x).all()
+    assert np.isnan(y).all()
+    assert np.isfinite(wave).all()
+    _, sky, time = cube[0].axis_world_coords(pixel_corners=True)
+    assert np.isfinite(time.jd).all()
+    assert np.isfinite(sky.Tx).all()
+    assert np.isfinite(sky.Ty).all()
 
 
 def test_rebin_only_within_a_raster(raster_sg_files):
@@ -61,7 +75,9 @@ def test_rebin_only_within_a_raster(raster_sg_files):
             window.rebin(bins)
     # After selecting a scan, the first array axis is the step axis.
     expected = cube[0].rebin((2, 1, 1))
-    np.testing.assert_array_equal(cube.rebin((1, 2, 1, 1)).data[0], expected.data)
+    binned = cube.rebin((1, 2, 1, 1))
+    assert np.isfinite(binned.time.jd).all()
+    np.testing.assert_array_equal(binned.data[0], expected.data)
     np.testing.assert_array_equal(cube[:1].rebin((-1, 2, 1, 1)).data[0], expected.data)
 
 
