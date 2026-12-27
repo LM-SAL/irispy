@@ -1,5 +1,5 @@
-Test data for raster files written during a data gap, from the same observation as
-raster/. The whole Level 2 files are in
+These Level 2 files contain data gaps. The two rasters come from the same observation
+as the files in raster/. The full raster files are available at
 https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2014/03/29/
 
 OBS 3860258481: Very large coarse 8-step raster 14x175 8s  Si IV   Mg II h/k   Mg II
@@ -31,3 +31,25 @@ wavelength sample of all 9 windows. The windows hold the scaled values as float3
 cut; the filename table declares TFIELDS = 9 for its 9 columns (the source says 7, see
 tools/compress.py). Every other keyword and both tables are as in the source files.
 Made:   python tools/compress.py <folder with the two source files>
+
+iris_l2_20150622_212524_3620104038_SJI_2832_t000_test.fits
+----------------------------------------------------------
+
+The original 2832 Å slit-jaw file is available as
+iris_l2_20150622_212524_3620104038_SJI_2832_t000.fits.gz at
+https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2015/06/22/20150622_212524_3620104038/
+
+OBS 3620104038: Medium sparse 16-step raster 15x60 16s, summed by 2.
+The file contains 480 frames of 207 rows by 232 columns. Frames 198 to 200
+(zero-based) contain only fill values.
+
+Kept:   frames 196 to 203, rows 0 to 59 and columns 20 to 99. Frames 2 to 4 of this
+        cutout are empty. The field of view follows the slit by 12 columns per frame.
+        SolarSoft's iris_check_wobble.pro trims the five nonempty frames to rows 7 to 59
+        and columns 23 to 79. The cutout preserves the pixel values and updates NAXIS1/2,
+        CRPIX1/2 and the slit position in the auxiliary table (SLTPX1IX, SLTPX2IX).
+Source: iris_l2_20150622_212524_3620104038_SJI_2832_t000.fits,
+        sha256 d3f59e47e89cd751641adae11e0196d9b48c0fcccf2b1a3554396b6bfe1d22c2
+Made:   python tools/cut.py iris_l2_20150622_212524_3620104038_SJI_2832_t000.fits \
+            iris_l2_20150622_212524_3620104038_SJI_2832_t000_test.fits \
+            --exposures 196:204 --rows 0:60 --columns 20:100
