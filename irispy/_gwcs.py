@@ -17,7 +17,7 @@ Its transform is made of astropy models, put together with its operators:
     Passes ``n`` inputs through unchanged.
 
 A value that changes from exposure to exposure is a lookup table over the pixel
-indices (``_table_lookup``). A fractional index interpolates between exposures, or
+indices (``_table_lookup``). A fractional step interpolates between exposures, or
 takes the nearest one in a table made with ``method="nearest"``. A value that is linear
 in other inputs, with such tables as its coefficients, is ``_rows``. The gWCS gives the
 helioprojective longitude and latitude in arcsec, from -180 to 180 degrees, and the
@@ -356,6 +356,15 @@ def _slit_row(toward, per_row, ref):
     return m.Mapping((0, 1, 2) + (3,) * 9) | m.Identity(3) & tables | row
 
 
+def _raster_index(count):
+    """
+    Return the scan index at integer pixels and NaN between scans.
+    """
+    index = m.Identity(1)
+    nearest = _table_lookup(np.arange(count) * u.pix, method="nearest")
+    return index + ((index - nearest) | _within([0] * u.pix))
+
+
 def _create_raster_gwcs(header, slit_geometry, t_obs, observer):
     """
     The gWCS of one window, from (wavelength pixel, slit row, step[, raster]) to
@@ -403,6 +412,8 @@ def _create_raster_gwcs(header, slit_geometry, t_obs, observer):
         | CartesianToSpherical(wrap_lon_at=180)
     )
     spatial_time = m.Mapping((0,) + tuple(range(1, 1 + n)) * 2) | sky & temporal
+    if n == 2:
+        spatial_time = m.Identity(2) & _raster_index(t_obs.shape[0]) | spatial_time
 
     if n == 1:
         spatial_time.inverse = (

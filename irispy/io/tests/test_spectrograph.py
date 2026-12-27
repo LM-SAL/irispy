@@ -70,6 +70,33 @@ def test_raster_gwcs_reader(v34_sg_file, revert_v34):
         assert (cutout.time == cube.time[1:5]).all()
 
 
+def test_raster_indices_are_discrete(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"]
+    raster = np.array([-0.5, 0, 0.25, 0.5, np.nextafter(1.0, 0), 1, 1.75, 2, 2.5])
+    wave, x, y, time = cube.wcs.pixel_to_world_values(1, 24, 0.5, raster)
+    np.testing.assert_allclose(wave, cube.spectral_axis[1].to_value(u.nm))
+    for coord in (x, y, time):
+        np.testing.assert_array_equal(np.isfinite(coord), raster == np.floor(raster))
+    # A fixed step still spans separate visits.
+    series = cube[:, 3].wcs.low_level_wcs
+    assert np.isnan(series.pixel_to_world_values(1, 24, 0.5)[1:]).all()
+
+
+def test_rebin_only_within_a_raster(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"]
+    for window, bins in (
+        (cube[:2], (2, 1, 1, 1)),
+        (cube[:, 3], (-1, 1, 1)),
+        (cube, [3, 1, 1, 1] * u.pix),
+    ):
+        with pytest.raises(ValueError, match="separate raster scans"):
+            window.rebin(bins)
+    # After selecting a scan, the first array axis is the step axis.
+    expected = cube[0].rebin((2, 1, 1))
+    np.testing.assert_array_equal(cube.rebin((1, 2, 1, 1)).data[0], expected.data)
+    np.testing.assert_array_equal(cube[:1].rebin((-1, 2, 1, 1)).data[0], expected.data)
+
+
 def test_raster_window_cube(raster_sg_files):
     windows = ["Si IV 1403", "Mg II k 2796"]
     rasters = _read_spectrograph_lvl2(raster_sg_files[::-1], use_gwcs=True, spectral_windows=windows, uncertainty=True)
@@ -108,6 +135,7 @@ def test_saved_raster_cube_times(raster_sg_files, tmp_path):
     path = tmp_path / "rasters.asdf"
     asdf.AsdfFile({"wcs": cube.wcs}).write_to(path)
     with asdf.open(path) as saved:
+        assert np.isnan(saved["wcs"].pixel_to_world_values(4, 23, 2.5, 0.5)[1:]).all()
         time = saved["wcs"].pixel_to_world(4, 23, step, raster)[-1]
         assert_quantity_allclose((time - world[-1]).to(u.s), 0 * u.s, atol=1 * u.ns)
 

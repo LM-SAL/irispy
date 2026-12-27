@@ -254,7 +254,7 @@ class SpectrogramCube(SpecCube):
         """
         Exposure durations, or a scalar for a single exposure.
         """
-        if self._raster_binning and (self._raster_binning["step"] > 1 or self._raster_binning.get("raster", 1) > 1):
+        if self._raster_binning and self._raster_binning["step"] > 1:
             msg = "Calibrate spectra before binning exposures. A bin has no single exposure duration."
             raise ValueError(msg)
         return super().exposure_time
@@ -301,6 +301,14 @@ class SpectrogramCube(SpecCube):
     @override
     @wraps(SpecCube.rebin)
     def rebin(self, bin_shape, operation=np.mean, operation_ignores_mask=False, *args, **kwargs):
+        if self._raster_binning and self.wcs.low_level_wcs.pixel_axis_names[-1] == "raster" and self.shape[0] > 1:
+            # Match ndcube's rounding and its -1 shorthand for the full axis.
+            bins = bin_shape.to_value(u.pix) if isinstance(bin_shape, u.Quantity) else bin_shape
+            if np.shape(bins) == (self.data.ndim,):
+                scans = np.rint(bins[0])
+                if scans == -1 or scans > 1:
+                    msg = "Cannot combine separate raster scans with rebin. Use a bin size of 1 on the raster axis."
+                    raise ValueError(msg)
         binned = super().rebin(bin_shape, operation, operation_ignores_mask, *args, **kwargs)
         native = _root_wcs(self)
         if (
@@ -320,7 +328,7 @@ class SpectrogramCube(SpecCube):
             return binned
         if factors:
             wavelength, slit = factors["wavelength"] != 1, factors["slit row"] != 1
-            exposure = factors["step"] != 1 or factors.get("raster", 1) != 1
+            exposure = factors["step"] != 1
         else:
             # FITS pixel scales retain earlier binning even after slicing away an axis.
             wavelength, slit, exposure = binned._fits_wcs.cdelt != native.wcs.cdelt
