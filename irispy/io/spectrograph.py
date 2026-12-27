@@ -18,7 +18,7 @@ from sunpy.coordinates.wcs_utils import _set_wcs_aux_obs_coord
 
 from irispy._gwcs import _create_raster_gwcs
 from irispy.io._level2 import _check_level2
-from irispy.io._mask import _check_scaled, _memmap_fill_mask
+from irispy.io._mask import _check_scaled, _memmap_data_and_mask
 from irispy.meta import SGMeta
 from irispy.spectrograph import RasterCollection, SpectrogramCube, SpectrogramCubeSequence
 from irispy.utils import calculate_uncertainty
@@ -263,7 +263,7 @@ class _RasterWindow:
         if self.count == 1:
             self.arrays[key] = array[None]
         elif self.memmap:
-            # Stack mapped scans only when building the cube.
+            # Stack Dask arrays without reading the mapped pixels.
             self.arrays.setdefault(key, []).append(array)
         else:
             if key not in self.arrays:
@@ -489,7 +489,10 @@ def _read_spectrograph_lvl2(
                 data = hdu.data[steps]
                 out_uncertainty = None
                 if memmap:
-                    data_mask = _memmap_fill_mask(data, header)
+                    mapped, data_mask = _memmap_data_and_mask(data, header)
+                    # Stacking NumPy views would copy every file into memory.
+                    if use_gwcs and len(filenames) > 1:
+                        data = mapped
                     if np.issubdtype(data.dtype, np.integer):  # the FITS integers, not DN
                         dn_unit = DN_UNIT[f"{meta.detector_band}_UNSCALED"]
                 else:
