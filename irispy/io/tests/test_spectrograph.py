@@ -97,6 +97,11 @@ def test_rebin_only_within_a_raster(raster_sg_files):
     np.testing.assert_array_equal(cube[:1].rebin((-1, 2, 1, 1)).data[0], expected.data)
 
 
+def test_duplicate_detector_times(raster_sg_file):
+    with pytest.raises(ValueError, match=r"r00000_test.fits.*step 0.*r00000_test.fits.*step 0"):
+        _read_spectrograph_lvl2([raster_sg_file, raster_sg_file], use_gwcs=True, spectral_windows="C II 1336")
+
+
 def test_raster_grid_mismatch(raster_sg_file):
     # Two cutouts of the same observation retain different numbers of slit rows.
     other = get_test_filepath("data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r00067_test.fits")

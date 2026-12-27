@@ -274,10 +274,10 @@ class _RasterWindow:
 
     def cube(self, observer):
         header = self.header
-        metas, times, units, _ = zip(*self.scans, strict=True)
+        metas, times, units, filenames = zip(*self.scans, strict=True)
         first = metas[0]
         geometry = tuple(np.stack(component) for component in zip(*(m["slit geometry"] for m in metas), strict=True))
-        wcs = _create_raster_gwcs(header, geometry, np.stack(times), observer)
+        wcs = _create_raster_gwcs(header, geometry, np.stack(times), observer, filenames=filenames)
         meta = SGMeta(dict(first), first.spectral_window, data_shape=wcs.array_shape)
         # Keep file-specific keywords aligned with the raster axis, including after an integer slice.
         originals = np.empty(len(metas), dtype=object)

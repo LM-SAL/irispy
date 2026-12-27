@@ -144,7 +144,7 @@ def _time_models(t_obs):
     return temporal, to_frame
 
 
-def _time_to_raster(seconds):
+def _time_to_raster(seconds, filenames):
     """
     Map detector times to steps and scans without interpolating across scans.
     """
@@ -152,8 +152,20 @@ def _time_to_raster(seconds):
     order = seconds.argsort(axis=None)
     times = seconds.ravel()[order]
     raster, step = np.unravel_index(order, seconds.shape)
-    if np.any(np.diff(times.value) <= 0) or np.any(np.diff(raster) < 0):
-        msg = "Detector times must uniquely identify exposures in non-overlapping rasters."
+    conflicts = np.flatnonzero((np.diff(times.value) <= 0) | (np.diff(raster) < 0))
+    if conflicts.size:
+        i = conflicts[0]
+        reason = "Duplicate detector time" if times[i] == times[i + 1] else "Overlapping raster scans"
+
+        def exposure(index):
+            scan = raster[index]
+            source = f" ({filenames[scan]})" if filenames is not None else ""
+            return f"scan {scan}{source}, step {step[index]}"
+
+        msg = (
+            f"{reason} at {exposure(i)} and {exposure(i + 1)}. "
+            "Each exposure must have a unique time and scans must not overlap."
+        )
         raise ValueError(msg)
 
     def lookup(indices, method="linear"):
@@ -387,7 +399,7 @@ def _raster_index(count):
     return index + ((index - nearest) | _within([0] * u.pix))
 
 
-def _create_raster_gwcs(header, slit_geometry, t_obs, observer):
+def _create_raster_gwcs(header, slit_geometry, t_obs, observer, *, filenames=None):
     """
     The gWCS of one window, from (wavelength pixel, slit row, step[, raster]) to
     wavelength, helioprojective longitude and latitude, and detector time.
@@ -412,7 +424,7 @@ def _create_raster_gwcs(header, slit_geometry, t_obs, observer):
         temporal, to_step = _time_models(t_obs)
     else:
         seconds = (t_obs - start).to(u.s)
-        temporal, to_step = _table_lookup(seconds.T), _time_to_raster(seconds)
+        temporal, to_step = _table_lookup(seconds.T), _time_to_raster(seconds, filenames)
     missing = np.isnan(x) | np.isnan(y)
     # A NaN in a linear table also spoils the preceding valid center. Mask the step
     # separately wherever either endpoint of the interpolation is missing.
