@@ -28,22 +28,22 @@ __all__ = [
 
 def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     """
-    Mask spectra outside a sky box, including on a rectangular crop.
+    Mask spectra outside the observed part of a sky region.
 
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
-        Raster data before binning slit rows, steps or rasters.
+        Raster data before binning slit rows or steps.
     bottom_left, top_right : `astropy.coordinates.SkyCoord`
-        Opposite corners in the sky. Pixels touching the boundary count.
+        Opposite corners of the sky region. Pixels that touch the boundary are included.
     time_range : pair of `astropy.time.Time`, optional
         Keep exposures overlapping this interval, including the endpoints.
 
     Returns
     -------
     `irispy.spectrograph.SpectrogramCube`
-        A new cube sharing the data, with the existing mask and all samples
-        outside the region masked.
+        A new cube that shares the data and preserves the existing mask.
+        It also masks pixels outside the region or time interval.
 
     Raises
     ------
