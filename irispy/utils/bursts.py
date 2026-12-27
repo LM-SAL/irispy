@@ -121,12 +121,14 @@ def find_bright_spectral_events(
     """
     Find compact bright events in the spectra of one line.
 
-    A pixel (raster step, slit position) is part of an event when the mean intensity of the
-    wavelength bins within ``velocity_range`` from ``rest_wavelength`` reaches ``threshold`` and
-    stays below ``median_factor`` times their median, which rejects particle hits. Pixels that
-    touch within a raster, including diagonally, form one event. For sit-and-stare data the step axis is time,
-    so events also link in time. Saturated pixels (see :ref:`irispy-tutorial-saturated-data`) count
-    at their value, as in IDL; other masked pixels are left out.
+    At each step and slit row, the mean intensity within ``velocity_range`` of
+    ``rest_wavelength`` must reach ``threshold`` and stay below ``median_factor``
+    times the median intensity. The second condition rejects particle hits.
+
+    Neighboring pixels, including diagonal neighbors, form one event within a scan.
+    In sit-and-stare data, adjacent steps are consecutive exposures.
+    Saturated pixels retain their measured values (see :ref:`irispy-tutorial-saturated-data`).
+    Other masked pixels are excluded.
 
     Parameters
     ----------
@@ -149,9 +151,9 @@ def find_bright_spectral_events(
     Returns
     -------
     labels : `~irispy.spectrograph.SpectrogramCube` or `~irispy.spectrograph.SpectrogramCubeSequence`
-        A cube with the wavelength axis removed, or a sequence of maps for sequence
-        input. A 4D input gives one (raster, step, slit) cube. Labels run from 1 to N
-        across all selected rasters, with 0 outside events.
+        A label map for each scan. A four-dimensional window gives one label
+        cube with axes (raster, step, slit row). Events are numbered consecutively
+        across scans starting at 1. Pixels outside events have label 0.
     events : `~astropy.table.QTable`
         One row per event: ``label``, ``raster`` index, number of pixels ``npix``, and the
         ``step``, ``y``, ``time``, ``coordinate`` and mean ``intensity`` of its brightest pixel.
