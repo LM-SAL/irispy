@@ -388,13 +388,10 @@ def _read_spectrograph_lvl2(
                         if file_wcs is None:
                             file_wcs = _create_tabular_wcs(header, slit_geometry, date_obs=base_time.utc.isot)
                         wcs = _with_spectral_axis(file_wcs, header)
-                except Exception as e:  # NOQA: BLE001
-                    msg = (
-                        f"WCS failed to load while reading one step of the raster due to {e}. "
-                        "The loading will continue but this will be missing in the final cube. "
-                        f"Spectral window: {window_name}, step {i} in file: {given}"
-                    )
-                    logger.warning(msg)
+                except Exception as e:
+                    if use_gwcs:
+                        raise
+                    logger.warning(f"Skipping window {window_name} in {given} because its WCS could not be built: {e}")
                     continue
                 data = hdulist[window_fits_indices[i]].data[steps]
                 out_uncertainty = None

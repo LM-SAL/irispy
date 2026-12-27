@@ -15,10 +15,26 @@ from irispy.io.spectrograph import _nuv_t_obs_from_source_filenames, _read_spect
 from irispy.utils.constants import BAD_PIXEL_VALUE_SCALED, DN_UNIT, SATURATION_LIMIT
 
 
+def test_raster_reader_propagates_wcs_errors(raster_sg_file, monkeypatch):
+    def fail(*_args):
+        msg = "Invalid slit geometry"
+        raise ValueError(msg)
+
+    monkeypatch.setattr("irispy.io.spectrograph._create_raster_gwcs", fail)
+    with pytest.raises(ValueError, match="Invalid slit geometry"):
+        _read_spectrograph_lvl2(raster_sg_file, use_gwcs=True, spectral_windows="C II 1336")
+
+
 @pytest.mark.parametrize("revert_v34", [False, True])
 def test_raster_gwcs_reader(v34_sg_file, revert_v34):
     reference = read_spectrograph_lvl2(v34_sg_file, revert_v34=revert_v34, uncertainty=True)
     raster = _read_spectrograph_lvl2(v34_sg_file, use_gwcs=True, revert_v34=revert_v34, uncertainty=True)
+    with fits.open(v34_sg_file) as hdulist:
+        auxiliary = hdulist[-2]
+        steps = slice(None) if revert_v34 else slice(None, None, -1)
+        for window, key in (("C II 1336", "EXPTIMEF"), ("Mg II k 2796", "EXPTIMEN")):
+            expected = auxiliary.data[steps, auxiliary.header[key]]
+            np.testing.assert_array_equal(raster[window][0].exposure_time.to_value(u.s), expected)
     for window in ("C II 1336", "Mg II k 2796"):
         cube, original = raster[window][0], reference[window][0]
         np.testing.assert_array_equal(cube.data, original.data)
