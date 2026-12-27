@@ -135,19 +135,25 @@ def _coerce_dust_mask(cube, data, dust_mask):
 
 def _local_median_fill(frame, invalid_mask, spatial_box, target_mask):
     """
-    Local ``nanmedian`` of ``frame`` at ``target_mask`` pixels, NaN elsewhere.
+    Fill each target with the median of the first box containing valid pixels.
 
-    Matches ``generic_filter`` with ``np.nanmedian`` and ``mode="nearest"`` at the
-    target pixels, without filtering the whole frame.
+    Edge padding matches ``generic_filter`` with ``mode="nearest"``. Only the original
+    pixels contribute to each median. Unfilled pixels remain NaN.
     """
     masked_frame = np.where(invalid_mask | ~np.isfinite(frame), np.nan, frame)
-    padded = np.pad(masked_frame, spatial_box // 2, mode="edge")
-    windows = np.lib.stride_tricks.sliding_window_view(padded, (spatial_box, spatial_box))
     rows, cols = np.nonzero(target_mask)
     spatial_fill = np.full(frame.shape, np.nan)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", category=RuntimeWarning)
-        spatial_fill[rows, cols] = np.nanmedian(windows[rows, cols].reshape(rows.size, spatial_box**2), axis=1)
+    for box in (spatial_box, 2 * spatial_box - 1, 4 * spatial_box - 3):
+        padded = np.pad(masked_frame, box // 2, mode="edge")
+        windows = np.lib.stride_tricks.sliding_window_view(padded, (box, box))
+        with warnings.catch_warnings():
+            # A box entirely inside a dust spot has no valid pixels.
+            warnings.filterwarnings("ignore", message="All-NaN slice encountered", category=RuntimeWarning)
+            spatial_fill[rows, cols] = np.nanmedian(windows[rows, cols].reshape(rows.size, box**2), axis=1)
+        left = np.isnan(spatial_fill[rows, cols])
+        rows, cols = rows[left], cols[left]
+        if not rows.size:
+            break
     return spatial_fill
 
 
@@ -189,8 +195,10 @@ def remove_dust(
         ``"spatial"`` applies a local median filter to the frame.
         None leaves those pixels masked.
     spatial_box : `int`, optional
-        Size of the local median filter used by the spatial fallback.
-        Defaults to 5.
+        Initial width of the square search box in pixels. For a width of :math:`n`,
+        the spatial median uses the first box of width :math:`n`, :math:`2n - 1` or
+        :math:`4n - 3` that contains valid pixels. The default is 5, so the boxes
+        are 5, 9 and 17 pixels wide. Values of 0 and 1 skip the spatial fallback.
 
     Returns
     -------
@@ -238,7 +246,7 @@ def remove_dust(
             clean_data[frame_index, rows[can_fill], cols[can_fill]] = temporal_fill[can_fill]
             filled_mask[frame_index, rows[can_fill], cols[can_fill]] = True
 
-    if fallback == "spatial":
+    if fallback == "spatial" and spatial_box not in (0, 1):
         if clean_data.ndim == 2:
             spatial_fill = _local_median_fill(clean_data, original_mask | dust_mask, spatial_box, dust_mask)
             can_fill = dust_mask & np.isfinite(spatial_fill)

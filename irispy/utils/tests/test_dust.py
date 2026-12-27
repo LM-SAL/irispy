@@ -154,15 +154,18 @@ def test_remove_dust_raises_for_incompatible_mask_shapes(sns_sjicube_1330, mask_
     assert "shape" in message
 
 
-@pytest.mark.parametrize(("fallback", "expected", "unfilled"), [("spatial", 5, False), (None, 0, True)])
-def test_remove_dust_spatial_fallback_for_single_images(sns_sjicube_1330, fallback, expected, unfilled):
+@pytest.mark.parametrize(
+    ("fallback", "spatial_box", "expected", "unfilled"),
+    [("spatial", 3, 5, False), ("spatial", 1, 0, True), ("spatial", 0, 0, True), (None, 3, 0, True)],
+)
+def test_remove_dust_spatial_fallback_for_single_images(sns_sjicube_1330, fallback, spatial_box, expected, unfilled):
     cube = sns_sjicube_1330[0, :3, :3]
     cube.data[...] = [[5, 5, 5], [5, 0, 9], [5, 5, 5]]
     cube.mask = np.zeros(cube.shape, dtype=bool)
     dust_mask = np.zeros(cube.shape, dtype=bool)
     dust_mask[1, 1] = True
 
-    cleaned = remove_dust(cube, dust_mask=dust_mask, temporal_window=0, spatial_box=3, fallback=fallback)
+    cleaned = remove_dust(cube, dust_mask=dust_mask, temporal_window=0, spatial_box=spatial_box, fallback=fallback)
 
     assert cleaned.data[1, 1] == expected
     np.testing.assert_array_equal(cleaned.mask, dust_mask if unfilled else np.zeros_like(dust_mask))
@@ -275,6 +278,31 @@ def test_calculate_dust_mask_covers_the_dust_of_images_summed_by_8(dust_sji_2796
         valid = np.isfinite(np.asarray(cube.data[frame]))
         assert _dark_fraction(cube.data[frame], valid) > 0.01
         assert _dark_fraction(cube.data[frame], valid & ~dust_mask[frame]) == 0
+
+
+@pytest.mark.parametrize("fixture", ["bursts_sji_1400_file", "dust_sji_2796_summed_file"])
+def test_remove_dust_fills_specks_wider_than_the_box(request, fixture):
+    # The same dust spots cover these pixels in neighboring frames.
+    cube = read_files(request.getfixturevalue(fixture))
+    dust_mask = calculate_dust_mask(cube)
+    needs_spatial_fill = remove_dust(cube, fallback=None).mask & dust_mask
+    cleaned = remove_dust(cube)
+    assert not cleaned.mask[dust_mask].any()
+    for frame in range(cube.shape[0]):
+        assert _dark_fraction(cube.data[frame], needs_spatial_fill[frame]) > 0.1
+        assert _dark_fraction(cleaned.data[frame], needs_spatial_fill[frame]) == 0
+
+
+def test_remove_dust_uses_the_first_box_with_valid_pixels(bursts_sji_1400_file):
+    image = read_files(bursts_sji_1400_file)[0]
+    valid = ~(image.mask | calculate_dust_mask(image))
+    cleaned = remove_dust(image, spatial_box=3)
+
+    # At these three pixels in one dust spot, the first usable boxes are 3, 5 and 9 pixels wide.
+    for row, radius in [(319, 1), (320, 2), (324, 4)]:
+        box = np.s_[row - radius : row + radius + 1, 294 - radius : 294 + radius + 1]
+        assert cleaned.data[row, 294] == np.median(image.data[box][valid[box]])
+        assert not cleaned.mask[row, 294]
 
 
 @pytest.mark.remote_data
