@@ -22,6 +22,10 @@ The raster WCS uses exposure midpoints to distinguish repeated visits to the sam
 Pass wavelength, sky position and time to ``cube.wcs.world_to_pixel``.
 If the position lies outside the slit at that time, the slit row is NaN.
 
+Use integer scan indices.
+At a fractional scan index, ``cube.wcs.pixel_to_world_values`` returns the wavelength and NaN for both sky coordinates and time.
+For pixel corners, select a scan first, for example ``cube[0].axis_world_coords(pixel_corners=True)``.
+
 The WCS interpolates between steps within a scan, even across gaps between slits.
 Use `~irispy.utils.spectrograph.mask_raster_region` to keep only spectra that overlap a sky region.
 

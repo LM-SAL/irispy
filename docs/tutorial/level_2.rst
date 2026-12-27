@@ -206,7 +206,38 @@ Use ``region.mask`` to exclude those spectra and previously masked pixels from a
 Pixels that touch the boundary count. A box that misses every slit raises ``ValueError``.
 
 Pass ``time_range=(start, stop)`` to `~irispy.utils.spectrograph.mask_raster_region` to keep only exposures that overlap the interval.
-Select the region before binning slit rows, steps or scans. Binning in wavelength preserves the slit footprints.
+Select the region before binning slit rows or steps. Binning in wavelength preserves the slit footprints.
+
+Averaging spectra across scans
+------------------------------
+
+Each scan is a separate visit. When rebinning a spectral window, use a bin size of 1 along the raster axis.
+To average visits, choose what stays fixed.
+These examples average unmasked count rates in DN per second at each wavelength.
+
+For the same detector pixels, use step 3 and slit row 200 in every scan.
+
+.. code-block:: python
+
+    >>> import numpy as np
+    >>> import astropy.units as u
+    >>> row = cube[:, 3, 200]  # doctest: +REMOTE_DATA
+    >>> counts = np.ma.array(row.data, mask=row.mask)  # doctest: +REMOTE_DATA
+    >>> detector_mean = (counts / row.exposure_time.to_value(u.s)[:, None]).mean(axis=0)  # doctest: +REMOTE_DATA
+
+For the same sky position, keep only slit pixels that cover the lower corner of the box.
+Each unmasked pixel has equal weight. A scan that misses the point contributes nothing.
+Solar rotation can carry different plasma through this fixed helioprojective position.
+Repeat for each position on a common sky grid.
+
+.. code-block:: python
+
+    >>> point = mask_raster_region(cutout, lower, lower)  # doctest: +REMOTE_DATA
+    >>> counts = np.ma.array(point.data, mask=point.mask)  # doctest: +REMOTE_DATA
+    >>> rates = counts / point.exposure_time.to_value(u.s)[..., None, None]  # doctest: +REMOTE_DATA
+    >>> sky_mean = rates.mean(axis=(0, 1, 2))  # doctest: +REMOTE_DATA
+    >>> detector_mean.shape, sky_mean.shape  # doctest: +REMOTE_DATA
+    ((1018,), (1018,))
 
 Raster metadata
 ---------------
