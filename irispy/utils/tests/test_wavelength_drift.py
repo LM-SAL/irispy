@@ -259,6 +259,14 @@ def test_window_chosen_by_its_wavelengths():
     )
 
 
+def test_drift_requires_individual_exposures():
+    key = "Mg II k 2796"
+    cube = _read_spectrograph_lvl2(CROP, use_gwcs=True, spectral_windows=key)[key]
+    binned = RasterCollection([(key, cube.rebin((1, 2, 1, 1)))], aligned_axes=(0, 1, 2))
+    with pytest.raises(ValueError, match="before binning raster steps"):
+        calculate_wavelength_drift(binned)
+
+
 def test_drift_requires_all_axes():
     raster = _read_spectrograph_lvl2(CROP, use_gwcs=True, spectral_windows="Mg II k 2796")
     for selection in (raster[0], raster[:, 1], raster[:, :, 1]):
