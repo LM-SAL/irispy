@@ -5,7 +5,7 @@ from mpl_animators import ArrayAnimatorWCS
 import astropy.units as u
 from astropy.visualization import AsymmetricPercentileInterval
 from astropy.wcs import WCS
-from astropy.wcs.wcsapi import HighLevelWCSWrapper
+from astropy.wcs.wcsapi import HighLevelWCSWrapper, SlicedLowLevelWCS
 
 import sunpy.visualization.colormaps as cm  # NOQA: F401
 from ndcube.visualization.mpl_plotter import MatplotlibPlotter
@@ -153,6 +153,21 @@ class Plot2DMixin:
 
 
 class IRISArrayAnimatorWCS(Plot2DMixin, ArrayAnimatorWCS):
+    # A fixed scan and step leave no slider to select or move.
+    def _set_active_slider(self, ind):
+        if self.num_sliders:
+            super()._set_active_slider(ind)
+
+    def _key_press(self, event):
+        if self.num_sliders:
+            super()._key_press(event)
+
+    def get_animation(self, *args, **kwargs):
+        if not self.num_sliders:
+            msg = "This plot has one frame. Select more than one scan or step to animate it."
+            raise ValueError(msg)
+        return super().get_animation(*args, **kwargs)
+
     def _compute_slider_labels_from_wcs(self, slices):
         labels = super()._compute_slider_labels_from_wcs(slices)
         # Both scan and step change time, but a slider selects just one pixel axis.
@@ -299,6 +314,20 @@ class IRISPlotter(_IRISPlotMixin, MatplotlibPlotter):
         # This is a copy of the super method, but with the replacement
         # of the ArrayAnimatorWCS with IRISArrayAnimatorWCS.
         data, wcs, plot_axes, coord_params = self._prep_animate_args(wcs, plot_axes, axes_units, data_unit)
+        # mpl-animators gives a one-position slider identical limits. Fix that axis in both data and WCS.
+        fixed = [axis == 0 and size == 1 for axis, size in zip(plot_axes, data.shape[::-1], strict=True)]
+        if any(fixed):
+            item = tuple(0 if drop else slice(None) for drop in reversed(fixed))
+            data = data[item]
+            wcs = SlicedLowLevelWCS(wcs, item)
+            coord_params = {k: v for k, v in coord_params.items() if k in wcs.world_axis_physical_types}
+            if "slider_labels" in kwargs:
+                # Slider labels follow array order, opposite to WCS pixel order.
+                sliders = [drop for axis, drop in zip(plot_axes, fixed, strict=True) if axis == 0][::-1]
+                kwargs["slider_labels"] = [
+                    label for i, label in enumerate(kwargs["slider_labels"]) if i >= len(sliders) or not sliders[i]
+                ]
+            plot_axes = [axis for axis, drop in zip(plot_axes, fixed, strict=True) if not drop]
         ax = IRISArrayAnimatorWCS(data, wcs, plot_axes, coord_params=coord_params, **kwargs)
         # We need to modify the visible axes after the axes object has been created.
         # This call affects only the initial draw

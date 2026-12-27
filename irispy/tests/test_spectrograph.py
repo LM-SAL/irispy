@@ -601,6 +601,28 @@ def test_spectrogram_figure(sns_sg_file):
     read_files(sns_sg_file)["Si IV 1403"][0][0].plot()
 
 
+def test_raster_plot_skips_fixed_sliders(raster_sg_files):
+    cube = read_files(raster_sg_files)["Si IV 1403"]
+    for view, options, labels in (
+        (cube[:1], {}, ["Raster step"]),
+        (cube[:, 3:4], {"slider_labels": ["Visit", "Step"]}, ["Visit"]),
+        (cube[:1, 3:4], {"axes_units": [u.s, u.arcsec, u.arcsec, u.nm]}, []),
+    ):
+        fig = plt.figure()
+        try:
+            animator = view.plot(fig=fig, **options)
+            assert animator.slider_labels == labels
+            np.testing.assert_array_equal(animator.im.get_array(), view.data[0, 0])
+            if labels:
+                animator.sliders[0]._slider.set_val(1)
+                np.testing.assert_array_equal(animator.im.get_array(), np.squeeze(view.data)[1])
+            else:
+                with pytest.raises(ValueError, match="one frame"):
+                    animator.get_animation()
+        finally:
+            plt.close(fig)
+
+
 def test_spectrogram_cube_plot_uses_iris_slider_labels(raster_sg_files):
     cube = read_files(raster_sg_files)["Si IV 1403"]
     fig = plt.figure()

@@ -176,11 +176,38 @@ A single file has one scan, so the first axis has length 1.
     >>> series.shape, series.time.shape  # doctest: +REMOTE_DATA
     ((5, 548, 1018), (5,))
 
-If you used a sequence of scans, use ``cube.shape[0]`` for the scan count and ``cube[i]`` for a scan with its coordinates.
-Use ``cube.data[i]`` for just the array.
+Moving from a sequence to a raster cube
+----------------------------------------
 
-``cube[:, 3]`` selects the fourth step of every scan.
-Use ``cube[:, 3:4]`` to keep the step axis for analyses such as burst detection.
+.. list-table::
+   :header-rows: 1
+
+   * - Task
+     - Previous sequence
+     - Raster cube
+   * - Count scans
+     - ``len(window)``
+     - ``cube.shape[0]``
+   * - Select a scan with its coordinates
+     - ``window.data[i]``
+     - ``cube[i]``
+   * - Select a scan's pixel values
+     - ``window.data[i].data``
+     - ``cube.data[i]``
+   * - Give a wavelength limit to ``scan.crop``
+     - ``[wave, None]``
+     - ``[wave, None, None]``
+
+**Check the order and units of numerical coordinates.**
+For a scan, ``pixel_to_world_values`` now returns wavelength in nm, longitude and latitude in arcsec, then time in seconds.
+Previously it returned wavelength in m, then latitude and longitude in degrees.
+A single exposure drops the time coordinate.
+Use ``sky.Tx`` for longitude and ``sky.Ty`` for latitude.
+
+Use ``cube[:, 3]`` for the fourth step of each scan or ``cube[:, 3:4]`` to keep the step axis for burst detection.
+For wavelength drift, keep all four axes. Select one scan with ``raster[:1]``.
+For exposure correction with SunRaster, select a scan or a fixed step first.
+Radiometric calibration accepts the full cube.
 
 Selecting a region on the Sun
 ------------------------------
@@ -188,7 +215,9 @@ Selecting a region on the Sun
 The pointing of a fixed step can move between scans.
 Use the sky coordinates to select the same region on each visit.
 The WCS gives wavelength, sky position and exposure midpoint, in that order.
-In a crop, leave any of these unconstrained with ``None``.
+Give ``crop`` one point or two opposite corners. Use ``None`` at both corners to leave a coordinate unconstrained.
+Use finite wavelengths and sky positions. Skip exposures with missing pointing when choosing corners.
+A wavelength limit paired with a complete point selects that point's spectrum over the wavelength range.
 For example, take a sky box around two measured positions across all five scans.
 
 .. code-block:: python
@@ -205,7 +234,13 @@ The rectangular crop can include spectra outside the box.
 Use ``region.mask`` to exclude those spectra and previously masked pixels from a fit.
 Pixels that touch the boundary count. A box that misses every slit raises ``ValueError``.
 
-Pass ``time_range=(start, stop)`` to `~irispy.utils.spectrograph.mask_raster_region` to keep only exposures that overlap the interval.
+A time limit selects exposures whose shutter was open during any part of the interval, including its endpoints.
+The crop can still include steps outside the sky box.
+Pass the same interval as ``time_range=(start, stop)`` to `~irispy.utils.spectrograph.mask_raster_region` to enforce both limits.
+
+Use `astropy.time.Time` with ``crop`` to specify absolute times.
+For ``crop_by_values``, seconds are relative to the original WCS reference time, even after slicing.
+Use ``-np.inf`` or ``np.inf`` for an open time limit.
 Select the region before binning slit rows or steps. Binning in wavelength preserves the slit footprints.
 
 Averaging spectra across scans
@@ -346,7 +381,8 @@ The time when the observation sequence started onboard IRIS is given by the keyw
     '2021-10-01T06:09:24.920'
 
 Automatic exposure compensation can shorten exposures during a flare.
-Use ``cube.exposure_time`` for the duration of each exposure and ``cube.meta.exposure_time`` for the mean from the header keyword ``EXPTIME``.
+Use ``cube.exposure_time`` for calculations. It gives the detector duration for each exposure.
+``cube.meta.exposure_time`` reports the mean recorded in the FITS header (``EXPTIME``).
 Here are the first two exposures.
 
 .. code-block:: python

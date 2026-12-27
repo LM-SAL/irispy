@@ -144,7 +144,7 @@ def _time_models(t_obs):
     return temporal, to_frame
 
 
-def _time_to_raster(seconds, filenames):
+def _time_to_raster(seconds, filenames=None):
     """
     Map detector times to steps and scans without interpolating across scans.
     """

@@ -151,7 +151,8 @@ def calculate_red_blue_asymmetry(
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
-        Input spectrogram cube.
+        Keep at least one axis besides wavelength for the output maps.
+        For one spectrum, use a slice such as ``cube[0, 3, 24:25]``.
     rest_wavelength : `astropy.units.Quantity`, optional
         Doppler reference. Defaults to ``cube.meta.rest_wavelength`` with a
         :ref:`catalog fallback <irispy-default-rest-wavelength>`. Required if neither is available.
