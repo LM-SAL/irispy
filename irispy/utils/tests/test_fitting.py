@@ -185,8 +185,7 @@ def test_starts_from_model_follows_each_spectrum(profile, background):
     else:
         np.testing.assert_allclose(starts.slope_0.value, 0.5)
         np.testing.assert_allclose(starts.intercept_0.value + starts.slope_0.value * WAVELENGTH.mean().value, level)
-    # Each line starts at its brightest sample, the nearest to its center, its height above the started background
-    # there, with the model's width and, for a Moffat, alpha.
+    # The brightest pixel sets the center and amplitude. The model sets the line shape.
     center = truth[1].param_names[1] + "_1"
     spacing = np.diff(WAVELENGTH.value)[0]
     assert np.all(np.abs(getattr(starts, center).value - getattr(truth, center).value) < spacing / 2)
@@ -250,21 +249,30 @@ def test_starts_from_model_rejects_lines_outside_the_cube():
         starts_from_model(line_model(["Si IV 1403", "O IV 1401"]), cube)
 
 
-# A fit can return a negative alpha when the spectrum is too short for the wings, and a gamma of zero at a bound.
-@pytest.mark.parametrize(("gamma", "alpha"), [(0.08, -0.01), (0, 2.5)])
-def test_starts_from_model_rejects_a_moffat_that_is_not_a_peak(gamma, alpha):
+@pytest.mark.parametrize(("gamma", "alpha"), [(0.08, -0.01), (0.08, 0), (0, 2.5)])
+def test_starts_from_model_rejects_invalid_moffat_parameters(gamma, alpha):
     _, cube = _line_cube(np.random.default_rng(13))
     model = models.Const1D(0 * cube.unit) + models.Moffat1D(50 * cube.unit, 1402.77 * u.AA, gamma * u.AA, alpha)
-    with pytest.raises(ValueError, match=rf"a gamma of {gamma:g} and an alpha of {alpha:g}, which is not a peak"):
+    with pytest.raises(ValueError, match=rf"gamma={gamma:g}, alpha={alpha:g}"):
         starts_from_model(model, cube)
 
 
-def test_starts_from_model_searches_every_pixel_for_a_moffat_that_is_all_wing():
+def test_starts_from_model_bounds_moffat_parameters_before_peak_search():
+    _, cube = _line_cube(np.random.default_rng(7))
+    # The peak is farther than twice gamma from the center but within twice the FWHM.
+    line = models.Moffat1D(50, 1402.55, 0, -0.1, bounds={"gamma": (0.08, None), "alpha": (1, None)})
+    starts = starts_from_model(models.Const1D(0, fixed={"amplitude": True}) + line, cube)
+    np.testing.assert_array_equal(starts.gamma_1.value, 0.08)
+    np.testing.assert_array_equal(starts.alpha_1.value, 1)
+    np.testing.assert_allclose(starts.x_0_1.value, WAVELENGTH.value[cube.data.argmax(axis=-1)])
+    np.testing.assert_allclose(starts.amplitude_1.value, cube.data.max(axis=-1))
+
+
+def test_starts_from_model_searches_the_full_window_for_small_alpha():
     truth, cube = _line_cube(np.random.default_rng(13))
-    # A fit bounded at zero can return such an alpha: the full width at half maximum is too large for a float.
+    # Near the lower bound of zero, the FWHM can exceed the largest finite float.
     model = models.Const1D(0 * cube.unit) + models.Moffat1D(50 * cube.unit, 1402.1 * u.AA, 0.08 * u.AA, 1e-10)
     starts = starts_from_model(model, cube)
-    # Far from the center of the model, each line is still found at the pixel nearest its center.
     assert np.all(np.abs(starts.x_0_1.value - truth.mean_1.value) < np.diff(WAVELENGTH.value)[0] / 2)
 
 
@@ -662,6 +670,21 @@ def test_maps_from_fit_formulas(profile, width, fwhm, area):
     np.testing.assert_allclose(maps["integrated_intensity_1"].data, area)
 
 
+def test_moffat_width_when_the_integral_diverges():
+    _, cube = _line_cube(np.random.default_rng(7))
+    cube = cube[:1, :4]
+    starts = starts_from_model(models.Moffat1D(100, 1402.77, 0.1, 2), cube)
+    fitted, fitter = _fit(starts, cube.data, np.ones_like(cube.data), unit=cube.unit)
+    # Set exact boundary values after fitting. The width at alpha = 1e-100 overflows.
+    fitted.alpha.value[0] = [-0.1, 0, 1e-100, 0.5]
+    fitted.gamma.value[:] = 0.1
+    maps = maps_from_fit(fitted, cube, fitter=fitter)
+    np.testing.assert_allclose(maps["fwhm_0"].data[0], [np.nan, np.nan, np.nan, 0.2 * np.sqrt(3)])
+    assert np.isfinite(maps["fwhm_0"].uncertainty.array[0, 3])
+    assert np.isnan(maps["integrated_intensity_0"].data).all()
+    assert np.isnan(maps["integrated_intensity_0"].uncertainty.array).all()
+
+
 def test_maps_from_fit_moffat_width_and_integral():
     alpha = np.array([[0.4, 1, 1.5], [2.5, 4, 8]])
     gamma = [[0.3, -0.1, 0.1], [0.1, -0.15, 0.2]] * u.AA
@@ -673,10 +696,6 @@ def test_maps_from_fit_moffat_width_and_integral():
     maps = maps_from_fit(fitted, make_test_spectrogram_cube(data, WAVELENGTH), fitter=fitter)
     assert maps["alpha_1"].unit == u.dimensionless_unscaled
     derived = ["fwhm_1", "integrated_intensity_1"]
-    # The integral of a Moffat with alpha up to 1/2 is not finite.
-    for name in [*derived, "fwhm_velocity_1"]:
-        assert np.isnan(maps[name].data[0, 0])
-        assert np.isnan(maps[name].uncertainty.array[0, 0])
 
     def measure(amplitude, gamma, alpha):
         """
@@ -684,15 +703,16 @@ def test_maps_from_fit_moffat_width_and_integral():
         """
         profile = models.Moffat1D(amplitude, 0, gamma, alpha)
         half = brentq(lambda x: profile(x) - amplitude / 2, 0, 100 * abs(gamma), xtol=1e-14)
-        return np.array([2 * half, quad(profile, -np.inf, np.inf, epsabs=0, epsrel=1e-11)[0]])
+        area = quad(profile, -np.inf, np.inf, epsabs=0, epsrel=1e-11)[0] if alpha > 0.5 else np.nan
+        return np.array([2 * half, area])
 
     names = ["amplitude_1", "gamma_1", "alpha_1"]
     columns = [fitted.param_names.index(name) for name in names]
     covariance = fitter.fit_info.get_property_as_array("param_cov")
-    for spectrum in [*np.ndindex(2, 3)][1:]:
+    for spectrum in np.ndindex(alpha.shape):
         point = np.array([getattr(fitted, name).value[spectrum] for name in names])
         np.testing.assert_allclose([maps[name].data[spectrum] for name in derived], measure(*point), rtol=1e-9)
-        # The uncertainties against the covariance of the fit, propagated through numerical gradients of the two.
+        # Check the propagated uncertainties using numerical derivatives.
         steps = np.diag(1e-5 * point)
         gradient = np.array(
             [(measure(*(point + step)) - measure(*(point - step))) / (2 * step.sum()) for step in steps]
@@ -710,23 +730,22 @@ def test_moffat_fit_matches_iris_mpfitpeak():
     idl = QTable.read(get_test_filepath("moffat/iris_mpfitpeak_moffat.ecsv"))
     cube = read_spectrograph_lvl2(get_test_filepath(MOFFAT_FILE))["Si IV 1403"][0]
     wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
-    # IDL's a[0] to a[4] are the parameters of astropy's profile, as they give IDL's sum of squared residuals.
+    # Check the parameter order by reproducing IDL's sum of squared residuals.
     profile = models.Const1D(idl["background"]) + models.Moffat1D(*(idl[name].value for name in idl.colnames[1:5]))
     residual = cube.data[0] - profile(wavelength.value[:, np.newaxis]).T
     np.testing.assert_allclose(np.sum(residual**2, axis=-1), idl["chisq"], rtol=1e-9)
     start = starts_from_model(
         models.Const1D(0 * cube.unit) + models.Moffat1D(50 * cube.unit, 1402.77 * u.AA, 0.08 * u.AA, 1), cube
     )
-    # With equal weights, as iris_mpfitpeak fits without ERROR or WEIGHTS.
+    # iris_mpfitpeak uses equal weights by default.
     fitted, fitter = _fit(start, cube.data, np.ones(cube.data.shape), wavelength, cube.unit)
     maps = maps_from_fit(fitted, cube, fitter=fitter)
     assert np.all(maps["quality"].data == FitQualityFlag.OK)
-    names = {"amplitude_1": "amplitude", "x_0_1": "center", "gamma_1": "gamma", "alpha_1": "alpha"}
-    for name, column in {**names, "amplitude_0": "background"}.items():
-        # Each fitter stops at its own tolerance: they differ by 3e-5 at most, a ten-thousandth of the fit's 1 sigma.
-        # The center is within 2e-7 Å; a relative tolerance on a wavelength would pass any center in the window.
-        tolerance = {"rtol": 0, "atol": 1e-5} if column == "center" else {"rtol": 1e-3}
-        np.testing.assert_allclose(maps[name].data[0], idl[column].value, **tolerance, err_msg=name)
+    # A relative tolerance on the wavelength would accept any center in the window.
+    np.testing.assert_allclose(maps["x_0_1"].data[0], idl["center"].value, rtol=0, atol=1e-5)
+    for name in ("amplitude", "gamma", "alpha"):
+        np.testing.assert_allclose(maps[f"{name}_1"].data[0], idl[name].value, rtol=1e-3, err_msg=name)
+    np.testing.assert_allclose(maps["amplitude_0"].data[0], idl["background"].value, rtol=1e-3)
 
 
 def test_maps_from_fit_takes_absolute_widths():
