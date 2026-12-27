@@ -188,15 +188,6 @@ def test_sky_crop_does_not_add_a_closed_exposure(raster_sg_files, first, last, s
         assert cutout.time == cube.time[step]
 
 
-def test_time_crop_after_binning(raster_sg_files):
-    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    point = [None, None, cube.time[0, 2]]
-    with pytest.raises(ValueError, match="Crop by time before binning raster steps"):
-        cube.rebin((1, 2, 1, 1)).crop(point)
-    rows = cube[:, :, :10].rebin((1, 1, 2, 1))
-    np.testing.assert_array_equal(rows.crop(point).data, rows.data[0, 2])
-
-
 def test_time_crop_at_fuv_shutter_edges(raster_sg_files):
     cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     opened = cube.meta["auxiliary times"]
@@ -258,6 +249,15 @@ def test_time_crop_at_shutter_edges(raster_sg_files):
         for index in np.ndindex(edge.shape):
             cutout = cube.crop([None, None, edge[index]])
             assert cutout.time == cube.time[index]
+
+
+def test_time_crop_after_binning(raster_sg_files):
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    point = [None, None, cube.time[0, 2]]
+    with pytest.raises(ValueError, match="Crop by time before binning raster steps"):
+        cube.rebin((1, 2, 1, 1)).crop(point)
+    rows = cube[:, :, :10].rebin((1, 1, 2, 1))
+    np.testing.assert_array_equal(rows.crop(point).data, rows.data[0, 2])
 
 
 def _delayed_raster(raster_sg_files, hours):
