@@ -323,13 +323,19 @@ def test_solid_angle_real_data(sns_sg_file):
 
 
 @pytest.mark.parametrize("count", [2, 3])
-def test_plot_across_scans(raster_sg_files, count):
+@pytest.mark.parametrize("supply_axes", [False, True])
+def test_plot_across_scans(raster_sg_files, count, supply_axes):
     cube = _read_spectrograph_lvl2(raster_sg_files[:count], use_gwcs=True, spectral_windows="C II 1336")["C II 1336"]
     for view in (cube[:, 3, 50, 5], cube[:, 3, :, 5], cube[:, 3, 50, 1:]):
-        ax = view.plot()
+        axes = plt.subplot(projection=view.wcs) if supply_axes else None
+        ax = view.plot(axes=axes)
         try:
-            ax.figure.canvas.draw()
-            assert ax.coords["scan number"].get_ticklabel_visible()
+            svg = io.StringIO()
+            with mpl.rc_context({"svg.fonttype": "none"}):
+                ax.figure.savefig(svg, format="svg")
+            labels = re.findall(r">([^<]+)</text>", svg.getvalue())
+            assert "Scan number" in labels
+            assert all(str(i) in labels for i in range(count))
             if "wavelength" in view.wcs.low_level_wcs.pixel_axis_names:
                 wave, scan = ax.wcs.pixel_to_world_values(2, 1)
                 assert wave == pytest.approx(cube.spectral_axis[3].to_value(u.nm))

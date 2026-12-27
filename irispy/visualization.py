@@ -245,6 +245,10 @@ class _IRISPlotMixin:
             if kwargs.get("wcs") is None and (display := _scan_plot_wcs(self._ndcube, plot_axes)) is not None:
                 kwargs["wcs"] = display
                 kwargs["axes_coordinates"] = display.world_axis_names
+                # ndcube resets a supplied image projection, but keeps it for a line plot.
+                axes = args[0] if args else kwargs.get("axes")
+                if display.pixel_n_dim == 1 and axes is not None:
+                    axes.reset_wcs(wcs=display)
         ax = super().plot(*args, **kwargs)
         set_axis_properties(ax)
         return ax
