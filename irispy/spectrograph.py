@@ -39,30 +39,31 @@ class _RasterSlice(SlicedLowLevelWCS):
 
     @cached_property
     def _midpoints(self):
-        # Use the full remaining axis so range slices still give off-array pixels.
-        raster, step = self._slices_array[:2]
-        if isinstance(raster, slice):
-            raster = np.arange(self._wcs.array_shape[0])
-        else:
-            step = np.array([0, self._wcs.array_shape[1] - 1])
+        # A fixed step accepts only its exact detector times, including UTC round trips.
+        raster = np.arange(self._wcs.array_shape[0])
+        step = self._slices_array[1]
         # ndcube's rebinned WCS needs pixel arrays of the same shape.
         pixels = np.broadcast_arrays(*([0] * (self._wcs.pixel_n_dim - 2)), step, raster)
         seconds = self._wcs.pixel_to_world_values(*pixels)[-1]
         return seconds, (self._epoch + seconds * u.s - self._epoch).sec
 
+    @cached_property
+    def _with_scan_axis(self):
+        # Keep the scan pixel to check its identity even outside the first and last bin centers.
+        return SlicedLowLevelWCS(self._wcs, (slice(None), *self._slices_array[1:]))
+
     @override
     def world_to_pixel_values(self, *world_arrays):
         raster, step = self._slices_array[:2]
-        if isinstance(raster, slice) != isinstance(step, slice):
-            time = np.asanyarray(world_arrays[-1])
-            seconds, returned = self._midpoints
-            valid = np.isin(time, returned)
-            if isinstance(step, slice):
-                valid |= (seconds.min() <= time) & (time <= seconds.max())
-            else:
-                valid |= np.isin(time, seconds)
-            # An undefined time leaves the independent wavelength inverse intact.
-            world_arrays = (*world_arrays[:-1], np.where(valid, time, np.nan))
+        if isinstance(step, slice) and not isinstance(raster, slice):
+            *pixels, scan = self._with_scan_axis.world_to_pixel_values(*world_arrays)
+            for i, name in enumerate(self.pixel_axis_names):
+                if name != "wavelength":
+                    pixels[i] = np.where(scan == raster, pixels[i], np.nan)
+            return pixels[0] if self.pixel_n_dim == 1 else tuple(pixels)
+        if isinstance(raster, slice) and not isinstance(step, slice):
+            time = world_arrays[-1]
+            world_arrays = (*world_arrays[:-1], np.where(np.isin(time, self._midpoints), time, np.nan))
         return super().world_to_pixel_values(*world_arrays)
 
 
