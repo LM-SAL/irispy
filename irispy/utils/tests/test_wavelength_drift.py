@@ -259,16 +259,32 @@ def test_window_chosen_by_its_wavelengths():
     )
 
 
-def test_memmap_mask_is_not_computed(monkeypatch):
-    # The lazy fill mask of memmap=True spans the whole raster, which the fit never reads
-    monkeypatch.setattr(_mask, "_fill_mask_values", lambda *_: pytest.fail("the lazy mask was computed"))
-    cube = read_spectrograph_lvl2(CROP, memmap=True)["Mg II k 2796"].data[0]
-    assert isinstance(cube.mask, da.Array)  # fixture check
-    assert np.isfinite(_line_shifts(cube, _wavelengths(cube), *_LINES["Ni I"])).any()
+def test_drift_requires_all_axes():
+    raster = _read_spectrograph_lvl2(CROP, use_gwcs=True, spectral_windows="Mg II k 2796")
+    for selection in (raster[0], raster[:, 1], raster[:, :, 1]):
+        with pytest.raises(ValueError, match=r"retain.*scan.*step.*slit.*wavelength"):
+            calculate_wavelength_drift(selection)
+
+
+def test_memmap_drift_reads_only_selected_steps(monkeypatch):
+    reads = []
+    getitem = _mask._MappedArray.__getitem__
+
+    def logged(self, item):
+        reads.append(item[0])
+        return getitem(self, item)
+
+    monkeypatch.setattr(_mask._MappedArray, "__getitem__", logged)
+    cube = _read_spectrograph_lvl2(CROP, use_gwcs=True, memmap=True)["Mg II k 2796"][0, :2]
+    cube.mask = cube.mask | (np.arange(2)[:, None, None] == 1)
+    assert not reads
+    shifts = _line_shifts(cube, _wavelengths(cube), *_LINES["Ni I"])
+    assert np.isfinite(shifts[0])
+    assert np.isnan(shifts[1])
+    assert sorted((s.start, s.stop) for s in reads) == [(0, 1), (1, 2)]
 
 
 def test_dask_mask_on_scaled_data_is_applied():
-    # Only the lazy fill mask of memmap=True, over the unscaled integers, goes unread
     wavelengths = 1355.05 + 0.05 * np.arange(30)
     data = np.broadcast_to(50 * np.exp(-0.5 * ((wavelengths - 1355.62) / 0.04) ** 2), (2, 3, 30)).copy()
     data[..., 17] += 20  # a positive spike at the end of the fit range
