@@ -1,5 +1,6 @@
 import textwrap
 import warnings
+from typing import override
 from functools import cached_property
 
 import numpy as np
@@ -18,6 +19,26 @@ from irispy.utils.constants import SPECTRAL_BAND
 from irispy.utils.lines import get_lines
 
 __all__ = ["BaseMeta", "MosaicMeta", "SGMeta", "SJIMeta"]
+
+
+def _drop_binned_samples(meta, binned):
+    # ndcube detaches these arrays from combined axes but keeps the original values.
+    samples = {
+        "time",
+        "auxiliary times",
+        "exposure time",
+        "exposure FOV center",
+        "observer radial velocity",
+        "orbital phase",
+        "slit geometry",
+        "slit row",
+        "saturated",
+    }
+    for key in samples & (meta.axes.keys() - binned.axes.keys()):
+        del binned[key]
+    if "exposure time" in meta.axes and "exposure time" not in binned.axes:
+        binned.pop("slit geometry", None)
+    return binned
 
 
 def _mu(center):
@@ -628,6 +649,11 @@ class SGMeta(BaseMeta):
                 msg,
             )
         self._iwin = np.arange(len(spectral_windows))[window_mask][0] + 1
+
+    @override
+    def rebin(self, bin_shape):
+        binned = super().rebin(bin_shape)
+        return _drop_binned_samples(self, binned) if "raster binning" in self else binned
 
     @property
     def rest_wavelength(self):

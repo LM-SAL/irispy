@@ -187,6 +187,10 @@ def find_bright_spectral_events(
         labels[labels > 0] += offset
         template = make_spatial_template(cube, cube.wavelength_axis)
         coordinate = template.wcs.array_index_to_world(step, y)
+        if "time" in template.wcs.world_axis_physical_types:
+            coordinate, time = coordinate
+        else:
+            time = cube.time[step]
         if tables:
             # Rasters read separately have their own obstime, which vstack rejects
             coordinate = SkyCoord(tables[0]["coordinate"].frame.realize_frame(coordinate.data))
@@ -197,7 +201,7 @@ def find_bright_spectral_events(
                 "npix": npix,
                 "step": step,
                 "y": y,
-                "time": cube.axis_world_coords("time", wcs=cube.extra_coords)[0][step],
+                "time": time,
                 "coordinate": coordinate,
                 "intensity": intensity[step, y] * cube.unit / u.s,
             },

@@ -90,7 +90,12 @@ def _map_aspect(cube, wcs, plot_axes):
 
     ``plot_axes`` is in pixel order, as `ndcube` passes it to ``_plot_2D_cube``.
     """
-    spatial = set(wcs.world_axis_physical_types) == {"custom:pos.helioprojective.lon", "custom:pos.helioprojective.lat"}
+    axes = set(wcs.world_axis_physical_types)
+    # A raster map also gives the detector time of each step.
+    timed_scan = "step" in wcs.pixel_axis_names and "time" in axes
+    if timed_scan:
+        axes.remove("time")
+    spatial = axes == {"custom:pos.helioprojective.lon", "custom:pos.helioprojective.lat"}
     # The step axis of a sit-and-stare is time, along which the slit only follows solar rotation; without
     # metadata a cube cannot tell one from a raster.
     if not spatial or not cube.meta or cube.meta.get("NRASTERP") == 1:
@@ -100,10 +105,11 @@ def _map_aspect(cube, wcs, plot_axes):
     scale = []
     # The mean pixel spacing across the middle of the map, which pointing jitter barely changes. Steps
     # without an exposure have no pointing, so measure between the finite ends of each line.
-    for line in (
+    for world in (
         wcs.pixel_to_world(np.arange(nx), np.full(nx, ny // 2)),
         wcs.pixel_to_world(np.full(ny, nx // 2), np.arange(ny)),
     ):
+        line = world[0] if timed_scan else world
         finite = np.flatnonzero(np.isfinite(line.Tx))
         if finite.size < 2:
             return None

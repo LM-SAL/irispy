@@ -11,8 +11,62 @@ from astropy.time import Time
 from sunpy.coordinates import Helioprojective
 
 from irispy.data.test import get_test_filepath
-from irispy.io.spectrograph import _nuv_t_obs_from_source_filenames, read_spectrograph_lvl2
+from irispy.io import spectrograph
+from irispy.io.spectrograph import _nuv_t_obs_from_source_filenames, _read_spectrograph_lvl2, read_spectrograph_lvl2
 from irispy.utils.constants import BAD_PIXEL_VALUE_SCALED, DN_UNIT, SATURATION_LIMIT
+
+
+def test_fits_reader_warns_and_skips_a_window_with_invalid_wcs(raster_sg_files, monkeypatch, caplog):
+    create_wcs = spectrograph._create_tabular_wcs
+
+    def fail_once(*_args, **_kwargs):
+        monkeypatch.setattr(spectrograph, "_create_tabular_wcs", create_wcs)
+        msg = "Invalid slit geometry"
+        raise ValueError(msg)
+
+    monkeypatch.setattr(spectrograph, "_create_tabular_wcs", fail_once)
+    with caplog.at_level("WARNING", logger="sunpy"):
+        raster = read_spectrograph_lvl2(raster_sg_files[:2], spectral_windows="C II 1336")
+    assert "Skipping window C II 1336" in caplog.text
+    assert str(raster_sg_files[0]) in caplog.text
+    assert "Invalid slit geometry" in caplog.text
+    assert len(raster["C II 1336"]) == 1
+
+
+def test_raster_reader_propagates_wcs_errors(raster_sg_file, monkeypatch):
+    def fail(*_args):
+        msg = "Invalid slit geometry"
+        raise ValueError(msg)
+
+    monkeypatch.setattr("irispy.io.spectrograph._create_raster_gwcs", fail)
+    with pytest.raises(ValueError, match="Invalid slit geometry"):
+        _read_spectrograph_lvl2(raster_sg_file, use_gwcs=True, spectral_windows="C II 1336")
+
+
+@pytest.mark.parametrize("revert_v34", [False, True])
+def test_raster_gwcs_reader(v34_sg_file, revert_v34):
+    reference = read_spectrograph_lvl2(v34_sg_file, revert_v34=revert_v34, uncertainty=True)
+    raster = _read_spectrograph_lvl2(v34_sg_file, use_gwcs=True, revert_v34=revert_v34, uncertainty=True)
+    with fits.open(v34_sg_file) as hdulist:
+        auxiliary = hdulist[-2]
+        steps = slice(None) if revert_v34 else slice(None, None, -1)
+        for window, key in (("C II 1336", "EXPTIMEF"), ("Mg II k 2796", "EXPTIMEN")):
+            expected = auxiliary.data[steps, auxiliary.header[key]]
+            np.testing.assert_array_equal(raster[window][0].exposure_time.to_value(u.s), expected)
+    for window in ("C II 1336", "Mg II k 2796"):
+        cube, original = raster[window][0], reference[window][0]
+        np.testing.assert_array_equal(cube.data, original.data)
+        np.testing.assert_array_equal(cube.mask, original.mask)
+        np.testing.assert_array_equal(cube.uncertainty.array, original.uncertainty.array)
+        assert cube.extra_coords.is_empty
+        assert_quantity_allclose(cube.spectral_axis, original.spectral_axis)
+        assert_quantity_allclose((cube.time - original.time).to(u.s), 0 * u.s, atol=1 * u.ns)
+        assert cube[1:5][-1].time == cube.time[4]
+        start = cube.wcs.pixel_to_world(3, 8, 1)
+        end = cube.wcs.pixel_to_world(7, 15, 4)
+        cutout = cube.crop(start, end)
+        np.testing.assert_array_equal(cutout.data, original.data[1:5, 8:16, 3:8])
+        assert (cutout.time == cube.time[1:5]).all()
 
 
 @pytest.mark.parametrize("container", [list, np.array])
@@ -465,6 +519,31 @@ def test_unscaled_opened_file_needs_memmap():
             read_spectrograph_lvl2(hdulist, spectral_windows="Mg II k 2796")
         cube = read_spectrograph_lvl2(hdulist, spectral_windows="Mg II k 2796", memmap=True)["Mg II k 2796"][0]
     assert cube.unit == DN_UNIT["NUV_UNSCALED"]
+
+
+def test_rebin_keeps_only_metadata_for_the_remaining_samples(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files[0], use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+    steps = cube.rebin((2, 1, 1))
+    for binned in (steps, steps[2]):
+        assert binned.meta.exposure_mu is None
+        assert binned.meta.observer_radial_velocity is None
+        assert not {"auxiliary times", "exposure time", "orbital phase", "slit geometry"}.intersection(binned.meta)
+    np.testing.assert_array_equal(steps.meta["EXPTIME"], cube.meta["EXPTIME"])
+    rows = cube[:, :10].rebin((1, 2, 1))
+    assert "slit row" not in rows.meta
+    np.testing.assert_array_equal(rows.meta.exposure_mu, cube.meta.exposure_mu)
+    np.testing.assert_array_equal(rows.meta.observer_radial_velocity, cube.meta.observer_radial_velocity)
+
+
+def test_rebin_drops_saturation_flags(sns_sg_file):
+    with fits.open(sns_sg_file, memmap=False) as hdul:
+        window = hdul[0].header["TDESC1"]
+        hdul[1].data.flat[7] = SATURATION_LIMIT.value
+        cube = _read_spectrograph_lvl2(hdul, use_gwcs=True, spectral_windows=window)[window][0]
+    binned = cube.rebin((1, 2, 1))
+    assert "saturated" not in binned.meta
+    assert cube.rebin((1, 1, 1)).meta["saturated"].flat[7]
+    assert cube.meta["saturated"].flat[7]
 
 
 def test_read_spectrograph_masks_clipped_pixels(tmp_path, sns_sg_file):
