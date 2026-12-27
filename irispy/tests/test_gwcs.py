@@ -61,7 +61,7 @@ def _raster_window(filename, extension=1):
     cube, header, geometry = _raster_inputs(filename, extension)
     observer = cube.meta["exposure FOV center"].observer
     full = _create_raster_gwcs(header, [v[None, :] for v in geometry], cube.time[None, :], observer)
-    return cube, full, NDCube(cube.data[None], wcs=full)[0].wcs
+    return cube, full, SpectrogramCube(cube.data[None], wcs=full)[0].wcs
 
 
 def test_saved_midpoint_roundoff_does_not_extend_a_scan(raster_sg_file, tmp_path):
