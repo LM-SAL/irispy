@@ -166,6 +166,7 @@ def test_indexing_a_raster_shares_the_headers(raster_sg_files, monkeypatch):
     # A copy of every header for each raster made a loop over 256 rasters take minutes
     monkeypatch.setattr(fits.Header, "__deepcopy__", lambda *_: pytest.fail("copied a header"))
     assert cube[1].meta.fits_header is cube.meta.fits_header[1]
+    assert cube[1][3].meta.fits_header is cube[1, 3].meta.fits_header
     assert cube[:, 3].meta.fits_header[1] is cube.meta.fits_header[1]
 
 
@@ -175,6 +176,9 @@ def test_deepcopy_keeps_raster_headers_independent(raster_sg_files):
         duplicate = deepcopy(window)
         duplicate.meta.fits_header[0]["TESTCOPY"] = True
         assert "TESTCOPY" not in window.meta.fits_header[0]
+    scan = cube[1]
+    deepcopy(scan).meta.fits_header["TESTCOPY"] = True
+    assert "TESTCOPY" not in scan.meta.fits_header
 
 
 def test_raster_grid_mismatch(raster_sg_file):

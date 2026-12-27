@@ -593,18 +593,24 @@ class SJIMeta(BaseMeta):
         return super().spectral_window.replace("SJI_", "")
 
 
-class _SliceView(np.ndarray):
+class _SliceView:
     """
-    Share an array only while ndcube slices the metadata.
+    Share a FITS header or array only while ndcube slices the metadata.
     """
+
+    def __init__(self, value):
+        self.value = value
+        self.shape = getattr(value, "shape", ())
+
+    def __len__(self):
+        return len(self.value)
 
     def __deepcopy__(self, memo):
-        # NDMeta copies the metadata before replacing each axis-dependent value with its slice.
-        return np.asarray(self)
+        # NDMeta copies all values before slicing the ones that still have axes.
+        return self.value
 
     def __getitem__(self, item):
-        # Return an ordinary array so an explicit deepcopy still copies its contents.
-        return np.asarray(self)[item]
+        return self.value[item]
 
 
 class SGMeta(BaseMeta):
@@ -669,12 +675,12 @@ class SGMeta(BaseMeta):
 
     @property
     def slice(self):
-        shared = self.axes.keys() & {"raster headers", "saturated"}
+        shared = self.keys() & {"raster headers", "saturated"}
         if not shared:
             return super().slice
         meta = copy(self)
         for key in shared:
-            meta[key] = self[key].view(_SliceView)
+            meta[key] = _SliceView(self[key])
         return super(SGMeta, meta).slice
 
     @property
