@@ -131,7 +131,7 @@ class SpectrogramCube(SpecCube):
     @property
     def exposure_time(self):
         """
-        The duration of each exposure, or a single duration for one exposure.
+        Exposure durations, or a scalar for a single exposure.
         """
         if self._raster_binning and self._raster_binning["step"] > 1:
             msg = "Calibrate spectra before binning exposures. A bin has no single exposure duration."
