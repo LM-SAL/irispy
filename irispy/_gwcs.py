@@ -274,7 +274,7 @@ def _within(bounds):
 
 def _slit_coverage(header, slit_geometry, exposure_time, corners):
     """
-    Return a boolean (step, slit row) array of detector pixels touching a sky region.
+    Return a boolean mask of slit pixels that touch the sky region in each exposure.
 
     ``corners`` are the ordered vertices of a convex region in the raster's
     helioprojective frame. Great-circle edges project to straight lines in each
