@@ -198,12 +198,11 @@ moffat = fitter(start, wavelength, spectrum.data * spectrum.unit, weights=1 / si
 
 ###############################################################################
 # We recover the Gaussian fit by subtracting its residuals from the data.
-# We divide each residual by the measurement uncertainty at that wavelength.
-# All 73 wavelength pixels are valid here.
+# We calculate reduced chi-square using all 73 valid wavelength pixels.
 # Including the background, the Gaussian has four free parameters and the Moffat has five.
 
 gaussian = spectrum.data - maps["residual"].data[pixel]
-fig, (ax, residual_ax) = plt.subplots(2, 1, sharex=True, figsize=(8, 6), height_ratios=[2, 1], layout="constrained")
+fig, ax = plt.subplots(figsize=(8, 5), layout="constrained")
 ax.errorbar(wavelength.value, spectrum.data, yerr=sigma, fmt=".", color="black", label="Si IV 1403")
 for name, prediction, n_params in [
     ("Gaussian", gaussian, 4),
@@ -212,17 +211,13 @@ for name, prediction, n_params in [
     residual = (spectrum.data - prediction) / sigma
     reduced_chi2 = np.sum(residual**2) / (residual.size - n_params)
     ax.plot(wavelength.value, prediction, label=rf"{name} ($\chi^2_\nu = {reduced_chi2:.2f}$)")
-    residual_ax.plot(wavelength.value, residual)
 
-ax.set_ylabel("Intensity [DN]")
+ax.set(xlabel="Wavelength [Å]", ylabel="Intensity [DN]")
 ax.legend()
-residual_ax.axhline(0, color="black", linewidth=0.8)
-residual_ax.set(xlabel="Wavelength [Å]", ylabel=r"Residual / $\sigma$")
 plt.show()
 
 ###############################################################################
-# The Moffat fit reduces the positive residuals in both wings.
-# The reduced chi-square falls from 5.11 to 2.13. Both fits still underestimate
+# The Moffat profile fits both wings better, though it still underestimates
 # the intensity in part of the blue wing.
 
 # sphinx_gallery_thumbnail_number = 2

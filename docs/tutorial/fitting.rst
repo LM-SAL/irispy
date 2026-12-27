@@ -279,7 +279,7 @@ Things to know
   Build such a model with astropy, as for the mean spectrum above, and start it with `~irispy.utils.fitting.starts_from_model`.
 * **Lines with broad wings**
   If a Gaussian underestimates the wings of a spectral line, try `~astropy.modeling.functional_models.Moffat1D`.
-  The :ref:`Si IV example <sphx_glr_generated_gallery_analysis_01_spectral_fitting.py>` compares the two fits and their residuals for one spectrum.
+  The :ref:`Si IV example <sphx_glr_generated_gallery_analysis_01_spectral_fitting.py>` compares both profiles for one spectrum.
   Include enough of the wings to distinguish them from the background.
   If you know the background, fix it to help constrain the wing shape (``alpha``) and integrated intensity.
 
