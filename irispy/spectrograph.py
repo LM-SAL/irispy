@@ -111,7 +111,9 @@ class SpectrogramCube(SpecCube):
     @property
     def time(self):
         """
-        Exposure midpoints as an `~astropy.time.Time`, one per raster and step.
+        Exposure midpoints as an `~astropy.time.Time`, one per scan and step.
+
+        After binning steps, these are the WCS times at the bin centers.
         """
         if "Time (UTC)" in self.global_coords:
             return self.global_coords["Time (UTC)"]
@@ -418,6 +420,17 @@ class SpectrogramCube(SpecCube):
             axes = None if area is None or area.isscalar else tuple(range(area.ndim))
             binned.meta.add(key, area, axes=axes, overwrite=True)
         return binned
+
+    @property
+    @override
+    def spectral_axis(self):
+        """
+        Wavelengths of the spectrum or Doppler velocities of an interpolated profile.
+        """
+        # SunRaster looks for wavelength, frequency or energy, but not Doppler velocity.
+        if "spect.dopplerVeloc" in self.wcs.world_axis_physical_types:
+            return self.axis_world_coords(-1)[0]
+        return super().spectral_axis
 
     @property
     def wavelength_axis(self):
