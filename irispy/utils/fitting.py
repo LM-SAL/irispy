@@ -153,50 +153,77 @@ def line_model(lines):
     return model
 
 
+def _start_bounds(model, fit_units):
+    """
+    Return the bounds on free parameters in each parameter's original unit.
+    """
+    bounds = {}
+    for name, limits in model.bounds.items():
+        if model.fixed[name] or model.tied[name] or limits == (None, None):
+            continue
+        lower = -np.inf if limits[0] is None else limits[0]
+        upper = np.inf if limits[1] is None else limits[1]
+        unit = getattr(model, name).unit
+        if unit is not None:
+            # Astropy converts parameter values to the fitting units but leaves numeric bounds unchanged.
+            scale = unit.to(getattr(fit_units, name).unit or u.one)
+            lo, hi = lower / scale, upper / scale
+            # Round inward if conversion back to the fitting unit would put the start outside the bound.
+            lower = np.nextafter(lo, np.inf) if lo * scale < lower else lo
+            upper = np.nextafter(hi, -np.inf) if hi * scale > upper else hi
+        bounds[name] = (lower, upper)
+    return bounds
+
+
 def starts_from_model(model, cube):
     """
-    A model fitted to one spectrum, with a start for every spectrum of ``cube``.
+    Estimate starting values for fitting a model to each spectrum in a cube.
 
     Parameters
     ----------
     model : `~astropy.modeling.Model`
-        A model with one value per parameter, such as one from `line_model` or one fitted to a
-        spectrum of ``cube``, and the sum of its components, such as lines on a background.
-        Parameters without units are taken in Å and the unit of ``cube``.
+        A single component or a sum of components with one value per parameter.
+        Use `line_model` or a model fitted to one spectrum. For models without
+        units, use Å for wavelength and the cube's unit for intensity.
     cube : `~irispy.spectrograph.SpectrogramCube`
         The cube to fit, read with ``memmap=False`` and cropped to the wavelengths to fit.
 
     Returns
     -------
     `~astropy.modeling.Model`
-        A copy of ``model`` for `astropy.modeling.fitting.parallel_fit_dask`, with parameters
-        shaped like the spatial axes of ``cube`` and its fixed parameters, ties and bounds.
+        A copy of ``model`` for `astropy.modeling.fitting.parallel_fit_dask`.
+        Each parameter has the spatial shape of ``cube``. The copy retains
+        the model's fixed parameters, ties and bounds.
 
     Notes
     -----
-    Each spectrum is started from its own data, as ``scale_guess`` in EISPAC does for EIS fits.
-    A `~astropy.modeling.functional_models.Const1D` background starts at the spectrum's 10th
-    percentile. A `~astropy.modeling.functional_models.Linear1D` or
-    `~astropy.modeling.polynomial.Polynomial1D` one keeps the slope or the higher terms of
-    ``model``, and passes through the 10th percentile of the spectrum less those terms at the
-    middle of the wavelengths, so that a steep slope does not lower it. A Gaussian or Lorentzian
-    line starts at the spectrum's peak above that background, at each wavelength, within two
-    widths of the center of ``model``. Its center starts at the peak's wavelength and its amplitude
-    at the peak's height, below the background for a line with a negative amplitude. Its width is
-    that of ``model``. In a blend, such as the Mg II k2v and k2r peaks, each line searches only
-    the pixels nearer its own center in ``model`` than any other line's, so the lines start at
-    their own peaks. Lines on the same side of the background whose centers in ``model``, a tied
-    one where its tie puts it, lie within a pixel of each other, such as a narrow core and a
-    broad component with one center, search the pixels within two widths of any of them. They
-    share the peak, less the amplitudes of fixed ones, in the ratio of their amplitudes in
-    ``model``; where that leaves nothing, they keep the amplitudes of ``model``.
+    A constant background starts at the 10th percentile of each spectrum. For a linear
+    or polynomial background, the slope and higher-order terms are subtracted before
+    estimating the constant term. Line heights are measured relative to the
+    background after applying the model's constraints.
 
-    Fixed and tied parameters and those of other components keep the values of ``model``, and the
-    others are clipped to their bounds. Masked and non-finite pixels are left out of the starts.
-    A line with no pixels left within two widths, or none above the background (below it for a
-    negative amplitude), keeps the center and amplitude of ``model``, and a spectrum with no
-    pixels at all gets a NaN background. A line centered outside the wavelengths of ``cube``
-    raises a `ValueError`.
+    Each line starts at the strongest peak within two widths of its model center.
+    The width is the standard deviation for a Gaussian and the full width at half
+    maximum for a Lorentzian. The amplitude is the peak intensity minus the background
+    at that wavelength. For absorption, the search finds the deepest dip. If the
+    bounds allow both emission and absorption, a negative amplitude selects absorption.
+
+    In a blend, each line searches the pixels closest to its own center. Lines on
+    the same side of the background with centers less than a pixel apart share a
+    peak. Their search covers the pixels within two widths of any of those centers.
+    After subtracting fixed amplitudes, the remaining peak height is divided in
+    proportion to the model amplitudes. If nothing remains, the amplitudes are unchanged.
+
+    All free starting values are clipped to their bounds. The background estimate
+    and peak search use the clipped slopes and widths. Fixed and tied parameters
+    keep their model values. Specify bounds in the units used by the fitter.
+    For wavelengths, use the model's input unit if set. Otherwise, use Å for
+    both the bounds and the wavelengths passed to the fitter.
+
+    The search excludes masked and non-finite pixels. If no peak or dip is found,
+    the line keeps its model center and amplitude within their bounds. A spectrum
+    with no usable pixels gets a NaN background estimate. A line centered outside
+    the wavelength range of ``cube`` raises a `ValueError`.
     """
     check_scaled(cube)
     if any(np.ndim(getattr(model, name).value) for name in model.param_names):
@@ -207,31 +234,40 @@ def starts_from_model(model, cube):
     if operators := sorted({node for node in nodes if isinstance(node, str)} - {"+"}):
         msg = f"model joins its components with {', '.join(map(repr, operators))}; pass a sum of backgrounds and lines."
         raise ValueError(msg)
-    wavelength = _wavelength(cube).value
+    leaves = [model[index] for index in range(model.n_submodels)] if compound else [model]
+    names = [
+        [name + (f"_{index}" if compound else "") for name in leaf.param_names] for index, leaf in enumerate(leaves)
+    ]
+    lines = (models.Gaussian1D, models.Lorentz1D)
+    line_names = [leaf_names for leaf, leaf_names in zip(leaves, names, strict=True) if isinstance(leaf, lines)]
+    # parallel_fit_dask uses the model's input unit when specified, otherwise the supplied wavelengths.
+    wavelength_unit = (model.input_units or {}).get(model.inputs[0], u.AA)
+    wavelength = _wavelength(cube).to_value(wavelength_unit)
     spectra = _spectra(cube)
-    # The values of model in Å and the unit of cube, a tied one where its tie puts it: the fitter evaluates the ties
-    # without units, in those of the wavelengths and data it is given. Like the fitter, convert only a model with
-    # units, as other components, such as a custom model, need not support the conversion.
-    if any(getattr(model, name).unit is not None for name in model.param_names):
-        untied = model.without_units_for_data(x=1 * u.AA, y=1 * cube.unit)
-    else:
-        untied = model.copy()
+    has_units = any(getattr(model, name).unit is not None for name in model.param_names)
+    units = {"x": 1 * wavelength_unit, "y": 1 * cube.unit}
+    bounds = _start_bounds(model, model.with_units_from_data(**units) if has_units else model)
+    seeded = model.copy()
+    # Keep the original centers and amplitudes for locating peaks and splitting blends.
+    peaks = {name for line in line_names for name in line[:2]}
+    for name, limits in bounds.items():
+        if name not in peaks:
+            parameter = getattr(seeded, name)
+            parameter.value = np.clip(parameter.value, *limits)
+    # Evaluate ties in the same units as the fitter, after bounding widths and slopes.
+    untied = seeded.without_units_for_data(**units) if has_units else seeded.copy()
     for name in model.param_names:
         if model.tied[name]:
             setattr(untied, name, model.tied[name](untied))
     fitted = dict(zip(model.param_names, untied.parameters, strict=True))
 
     starts = {}
-    leaves = [model[index] for index in range(model.n_submodels)] if compound else [model]
-    names = [
-        [name + (f"_{index}" if compound else "") for name in leaf.param_names] for index, leaf in enumerate(leaves)
-    ]
-    lines = (models.Gaussian1D, models.Lorentz1D)
-    centers = [fitted[leaf_names[1]] for leaf, leaf_names in zip(leaves, names, strict=True) if isinstance(leaf, lines)]
+    centers = [fitted[line[1]] for line in line_names]
     if outside := [center for center in centers if not wavelength.min() <= center <= wavelength.max()]:
         msg = (
-            f"model has lines at {', '.join(f'{center:.2f}' for center in outside)} Å, outside the cube's "
-            f"{wavelength.min():.2f}-{wavelength.max():.2f} Å; leave them out of the model or crop the cube to them."
+            f"model has lines at {', '.join(f'{center:.2f}' for center in outside)} {wavelength_unit:unicode}, "
+            f"outside the cube's {wavelength.min():.2f}-{wavelength.max():.2f} {wavelength_unit:unicode}; "
+            "leave them out of the model or crop the cube to them."
         )
         raise ValueError(msg)
     shape = np.zeros_like(wavelength)  # The started background less its value at the middle of the wavelengths.
@@ -255,14 +291,24 @@ def starts_from_model(model, cube):
                 )
             constants[constant] = terms[-1]
             shape += terms[:-1] - terms[-1]
-    # The level of each spectrum with the shape of the background removed, which a steep slope would lower.
-    background = _background_level(spectra - shape)
-    for constant, rest in constants.items():
-        starts[constant] = (background - rest) * cube.unit
-    level = background[..., np.newaxis] + shape  # The started background at each wavelength.
-    line_names = [leaf_names for leaf, leaf_names in zip(leaves, names, strict=True) if isinstance(leaf, lines)]
+    free_constants = [name for name in constants if not (model.fixed[name] or model.tied[name])]
+    # Subtract fixed and tied contributions before estimating the remaining background.
+    level = shape + sum(fitted[name] + offset for name, offset in constants.items() if name not in free_constants)
+    if not constants:
+        level = _background_level(spectra)[..., np.newaxis]
+    elif free_constants:
+        background = _background_level(spectra - level)
+        for name in free_constants:
+            value = background - constants[name]
+            if name in bounds:
+                value = np.clip(value, *model.bounds[name])  # Already in the fitter's intensity unit.
+            starts[name] = value * cube.unit
+            level = level + (value + constants[name])[..., np.newaxis]
     amplitudes = [fitted[amplitude] for amplitude, _, _ in line_names]
-    signs = [np.sign(amplitude) or 1 for amplitude in amplitudes]  # Negative for an absorption line.
+    signs = []
+    for (name, _, _), amplitude in zip(line_names, amplitudes, strict=True):
+        lower, upper = bounds.get(name, (-np.inf, np.inf))
+        signs.append(-1 if upper <= 0 or (lower < 0 and amplitude < 0) else 1)
     # Lines on the same side of the background with centers within a pixel of each other, such as a narrow core
     # and a broad component of one line, share one peak rather than split the pixels at the midpoint of their centers.
     spacing = np.min(np.abs(np.diff(wavelength)), initial=np.inf)
@@ -294,21 +340,20 @@ def starts_from_model(model, cube):
         total = sum(abs(amplitudes[index]) for index in free)
         for index in group:
             amplitude, center, _ = line_names[index]
-            starts[center] = np.where(found, wavelength[peak], centers[index]) * u.AA
+            starts[center] = np.where(found, wavelength[peak], centers[index]) * wavelength_unit
             if index in free:
                 share = abs(amplitudes[index]) / total if total else 1 / len(free)
                 starts[amplitude] = np.where(found & (left > 0), sign * left * share, amplitudes[index]) * cube.unit
     values = {}
     for name in model.param_names:
-        parameter = getattr(model, name)
+        parameter = getattr(seeded, name)
         value = parameter.value
         if name in starts and not (model.fixed[name] or model.tied[name]):
             value = starts[name].value if parameter.unit is None else starts[name].to_value(parameter.unit)
-            lower, upper = model.bounds[name]
-            value = np.clip(value, -np.inf if lower is None else lower, np.inf if upper is None else upper)
-        value = np.broadcast_to(value, background.shape)
+            if name in bounds:
+                value = np.clip(value, *bounds[name])
+        value = np.broadcast_to(value, spectra.shape[:-1])
         values[name] = value if parameter.unit is None else value * parameter.unit
-    seeded = model.copy()
     # As parallel_fit_dask itself gives a model one spectrum's parameters, keeping its constraints.
     seeded._reset_parameters(**values)
     return seeded
@@ -390,7 +435,8 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
           against in ``meta["fit_rest_wavelength"]``, in nm;
         * ``"quality"``, a `FitQualityFlag` for each spectrum, the most severe that applies;
         * ``"residual"``, unless ``residual`` is `False`, ``cube`` minus the fitted model,
-          retaining its WCS, uncertainty, mask and coordinates.
+          retaining its WCS, uncertainty, mask and coordinates. If a zero-width line is centered
+          exactly on a sampled wavelength, the residual there is NaN.
 
     Raises
     ------
@@ -596,7 +642,10 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     map_axes = tuple(range(len(shape)))
     if not residual:
         return RasterCollection(cubes, aligned_axes=(map_axes,) * len(cubes))
-    model_values = np.moveaxis(fitted_model(wavelength.reshape((-1,) + (1,) * len(shape))), 0, cube.wavelength_axis)
+    # Astropy divides by zero when evaluating a Gaussian or Lorentzian with zero width.
+    with np.errstate(divide="ignore", invalid="ignore"):
+        model_values = fitted_model(wavelength.reshape((-1,) + (1,) * len(shape)))
+    model_values = np.moveaxis(model_values, 0, cube.wavelength_axis)
     residual_values = np.asarray(cube.data) - model_values.to_value(cube.unit)
     cubes.append(("residual", make_map_cube(cube, residual_values, cube.unit, uncertainty=cube.uncertainty)))
     residual_axes = tuple(axis for axis in range(cube.data.ndim) if axis != cube.wavelength_axis)

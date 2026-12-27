@@ -293,9 +293,11 @@ def test_starts_from_model_keeps_polynomial_constraints(constraint):
         np.testing.assert_array_equal(getattr(starts, name).value, getattr(model, name).value)
 
 
-def test_starts_from_model_keeps_absorption():
+@pytest.mark.parametrize(("amplitude", "upper"), [(-40, None), (40, 0), (40, -1)])
+def test_starts_from_model_keeps_absorption(amplitude, upper):
     truth, cube = _line_cube(np.random.default_rng(6), amplitudes=(-60, -20), background_level=100)
-    model = models.Const1D(100 * u.DN) + models.Gaussian1D(-40 * u.DN, 1402.75 * u.AA, 0.06 * u.AA)
+    model = models.Const1D(100 * u.DN) + models.Gaussian1D(amplitude * u.DN, 1402.75 * u.AA, 0.06 * u.AA)
+    model.amplitude_1.bounds = (None, upper)
     starts = starts_from_model(model, cube)
     assert np.all(np.abs(starts.mean_1.value - truth.mean_1.value) < np.diff(WAVELENGTH.value)[0] / 2)
     np.testing.assert_allclose(starts.amplitude_1.value, cube.data.min(axis=-1) - np.percentile(cube.data, 10, axis=-1))
@@ -327,6 +329,34 @@ def test_starts_from_model_keeps_constraints():
     assert np.any(starts.mean_1.value == 1402.76)
 
 
+@pytest.mark.parametrize(
+    ("background", "level"),
+    [
+        (models.Const1D(0, fixed={"amplitude": True}), 0),
+        (models.Linear1D(0.001, 0, fixed={"intercept": True}), 0.001 * WAVELENGTH.value),
+        (models.Const1D(0, bounds={"amplitude": (None, 1)}), 1),
+        (
+            models.Linear1D(0.001, 0, tied={"intercept": lambda model: -1402.77 * model.slope_0}),
+            0.001 * (WAVELENGTH.value - 1402.77),
+        ),
+    ],
+)
+def test_starts_from_model_measures_peaks_above_constrained_background(background, level):
+    _, cube = _line_cube(np.random.default_rng(11))
+    line = models.Gaussian1D(150, 1402.77, 0.06)
+    starts = starts_from_model(background + line, cube)
+    np.testing.assert_allclose(starts.amplitude_1.value, (cube.data - level).max(axis=-1))
+
+
+def test_starts_from_model_counts_fixed_background_once():
+    _, cube = _line_cube(np.random.default_rng(7))
+    background = models.Const1D(3, fixed={"amplitude": True}) + models.Const1D(2)
+    starts = starts_from_model(background + models.Gaussian1D(150, 1402.77, 0.06), cube)
+    level = np.percentile(cube.data, 10, axis=-1)
+    np.testing.assert_allclose(starts.amplitude_1.value, level - 3)
+    np.testing.assert_allclose(starts.amplitude_2.value, cube.data.max(axis=-1) - level)
+
+
 def test_starts_from_model_leaves_out_missing_pixels():
     _, cube = _line_cube(np.random.default_rng(8))
     # Without units, the model is in Å and the unit of the cube.
@@ -352,6 +382,62 @@ def test_starts_from_model_leaves_out_missing_pixels():
     assert (starts.mean_1.value[0, 2], starts.amplitude_1.value[0, 2]) == (1402.77, 150)
     for name in model.param_names:
         np.testing.assert_array_equal(getattr(starts, name).value[1:], getattr(expected, name).value[1:])
+
+
+@pytest.mark.parametrize("width", [0.06 * u.AA, 0.006 * u.nm])
+@pytest.mark.parametrize(("bounds", "expected"), [((0.079, None), 0.079), ((None, 0.055), 0.055), ((0.05, 0.1), 0.06)])
+def test_starts_from_model_clips_free_parameters_in_fit_units(width, bounds, expected):
+    _, cube = _line_cube(np.random.default_rng(7))
+    cube = cube[:1, :2]
+    # Both limits can round outside the bounds when Astropy converts the width from nm to Å.
+    line = models.Gaussian1D(150 * u.DN, 1402.77 * u.AA, width, bounds={"stddev": bounds})
+    background = models.Linear1D(1 * u.DN / u.AA, 5 * u.DN, bounds={"slope": (-0.1, 0.1)})
+    model = background + line
+    starts = starts_from_model(model, cube)
+
+    assert model.stddev_1.quantity == width
+    assert model.slope_0.value == 1
+    assert starts.stddev_1.unit == width.unit
+    np.testing.assert_allclose(starts.stddev_1.quantity.to_value(u.AA), expected)
+    np.testing.assert_array_equal(starts.slope_0.value, 0.1)
+    intercept = np.percentile(cube.data - 0.1 * WAVELENGTH.value, 10, axis=-1)
+    np.testing.assert_allclose(starts.intercept_0.value, intercept)
+    fitted, _ = _fit(starts, cube.data, np.ones_like(cube.data), unit=cube.unit)
+    assert np.isfinite(fitted.parameters).all()
+
+
+def test_starts_from_model_uses_the_model_input_unit_for_bounds():
+    _, cube = _line_cube(np.random.default_rng(7))
+    cube = cube[:1, :2]
+    # The mean sets the input unit to nm, even with the width and wavelength grid in Å.
+    model = models.Gaussian1D(150 * u.DN, 140.277 * u.nm, 0.06 * u.AA, bounds={"stddev": (0.008, None)})
+    starts = starts_from_model(model, cube)
+    np.testing.assert_allclose(starts.stddev.quantity.to_value(u.AA), 0.08)
+    fitted, _ = _fit(starts, cube.data, np.ones_like(cube.data), unit=cube.unit)
+    assert np.isfinite(fitted.parameters).all()
+
+
+def test_starts_from_model_uses_bounded_width_for_peak_search():
+    _, cube = _line_cube(np.random.default_rng(7))
+    # The peak lies outside the initial search window but inside the one set by the lower bound.
+    line = models.Gaussian1D(150, 1402.65, 0.01, bounds={"stddev": (0.15, None)})
+    starts = starts_from_model(models.Const1D(5) + line, cube)
+    np.testing.assert_array_equal(starts.stddev_1.value, 0.15)
+    np.testing.assert_allclose(starts.mean_1.value, WAVELENGTH.value[cube.data.argmax(axis=-1)])
+
+
+def test_starts_from_model_keeps_fixed_and_tied_parameters_outside_bounds():
+    _, cube = _line_cube(np.random.default_rng(7))
+    model = models.Gaussian1D(50, 1402.77, 0.2) + models.Gaussian1D(150, 1402.77, 0.06)
+    model.stddev_0.fixed = True
+    model.stddev_0.bounds = (0, 0.1)
+    model.stddev_1.tied = lambda model: model.stddev_0 / 2
+    model.stddev_1.bounds = (0.12, None)
+    starts = starts_from_model(model, cube)
+    np.testing.assert_array_equal(starts.stddev_0.value, 0.2)
+    np.testing.assert_array_equal(starts.stddev_1.value, 0.06)
+    assert starts.tied == model.tied
+    assert starts.fixed == model.fixed
 
 
 def test_starts_from_model_units():
@@ -703,6 +789,26 @@ def test_maps_from_fit_without_residual():
         np.testing.assert_array_equal(without[name].data, maps[name].data)
         if maps[name].uncertainty is not None:
             np.testing.assert_array_equal(without[name].uncertainty.array, maps[name].uncertainty.array)
+
+
+@pytest.mark.parametrize("profile", [models.Gaussian1D, models.Lorentz1D])
+def test_maps_from_fit_zero_width_residual(bursts_si_iv_raster, profile):
+    cube = bursts_si_iv_raster[0][50:51, 100:102]
+    wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
+    model = starts_from_model(models.Const1D(5) + profile(150, 1402.77, 0.1), cube)
+    fitted, fitter = _fit(model, cube.data, np.ones_like(cube.data), wavelength, cube.unit)
+
+    # Put one line center on a sampled wavelength and the other halfway between samples.
+    center, width = fitted.param_names[-2:]
+    middle = len(wavelength) // 2
+    left, right = wavelength.value[middle : middle + 2]
+    getattr(fitted, center).value[0] = [left, (left + right) / 2]
+    getattr(fitted, width).value[...] = 0
+
+    residual = maps_from_fit(fitted, cube, fitter=fitter)["residual"]
+    expected = cube.data - fitted.amplitude_0.value[..., None]
+    expected[0, 0, middle] = np.nan
+    np.testing.assert_allclose(residual.data, expected)
 
 
 def test_maps_from_fit_flags_masked_input():
