@@ -230,7 +230,7 @@ def read_spectrograph_lvl2(
 
 def _stack_raster_window(records, observer):
     """
-    Combine aligned exposures in file order, with one WCS for the window.
+    Stack scans of one spectral window in observation order.
     """
     data, masks, errors, metas, times, headers, units = zip(*records, strict=True)
     first = metas[0]

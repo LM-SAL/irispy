@@ -658,7 +658,7 @@ class SGMeta(BaseMeta):
     @property
     def fits_header(self):
         """
-        The primary FITS header, one per raster when the raster axis is present.
+        The primary FITS header of each scan, or a single header after selecting a scan.
         """
         return self.get("raster headers", self._fits_header)
 
