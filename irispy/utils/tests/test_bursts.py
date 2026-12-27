@@ -129,11 +129,21 @@ def test_bursts_require_individual_exposures_in_a_sequence(raster_sg_file):
 
 def test_bursts_require_individual_exposures(raster_sg_files):
     cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
-    binned = cube[0].rebin((2, 1, 1))
-    with pytest.raises(ValueError, match="no single exposure duration"):
-        find_si_iv_bursts(binned, threshold=80 * u.DN / u.s)
-    with pytest.raises(ValueError, match="no single exposure duration"):
-        find_bright_spectral_events(binned, 80 * u.DN / u.s)
+    for binned in (cube[0].rebin((2, 1, 1)), cube.rebin((1, 2, 1, 1)), cube.rebin((1, -1, 1, 1))):
+        with pytest.raises(ValueError, match="no single exposure duration"):
+            find_si_iv_bursts(binned, threshold=80 * u.DN / u.s)
+        with pytest.raises(ValueError, match="no single exposure duration"):
+            find_bright_spectral_events(binned, 80 * u.DN / u.s)
+
+
+def test_bursts_without_events(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    labels, events = find_bright_spectral_events(cube, 1e6 * u.DN / u.s)
+    assert not labels.data.any()
+    assert labels.shape == cube.shape[:-1]
+    assert len(events) == 0
+    assert events["intensity"].unit == cube.unit / u.s
+    assert events.meta["threshold"] == 1e6 * cube.unit / u.s
 
 
 def test_si_iv_default_threshold(si_iv_cube, idl_si_iv):
