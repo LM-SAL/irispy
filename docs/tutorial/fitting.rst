@@ -224,7 +224,8 @@ Non-thermal velocities
 A fitted width holds the instrumental and thermal widths of the line as well.
 `~irispy.utils.fitting.non_thermal_velocity` removes both in quadrature from a ``fwhm_<n>`` map of `~irispy.utils.fitting.maps_from_fit`, using the spectral resolution of the passband and, for the thermal width, the ion's mass and its temperature of maximum abundance from the line catalog, log T = 4.9 for Si IV in CHIANTI's ionization equilibrium :cite:p:`dere2023`.
 Pass ``temperature`` to use another.
-The quadrature subtraction assumes Gaussian profiles; do not pass the width of a Lorentzian fit:
+Use only Gaussian widths here.
+Quadrature subtraction does not apply to Lorentzian or Moffat profiles.
 
 .. code-block:: python
 
@@ -277,3 +278,11 @@ Things to know
   Several components per line depend on what is observed:
   a narrow and a broad Gaussian with one centroid in active-region loops :cite:p:`dudik2017`, a static and a redshifted component in flare ribbons :cite:p:`yu2020`, and components tens of km/s from the line center in UV bursts :cite:p:`peter2014,young2018`.
   Build such a model with astropy, as for the mean spectrum above, and start it with `~irispy.utils.fitting.starts_from_model`.
+* **Lines with broad wings**
+  If a Gaussian underestimates the wings of a spectral line, try `~astropy.modeling.functional_models.Moffat1D`.
+  The :ref:`Si IV example <sphx_glr_generated_gallery_analysis_01_spectral_fitting.py>` compares both profiles for one spectrum.
+  Include enough of the wings to distinguish them from the background.
+  If you know the background, fix it to help constrain the wing shape (``alpha``) and integrated intensity.
+
+  A Moffat profile has a full width at half maximum for :math:`\alpha > 0`, but its integrated intensity is finite only for :math:`\alpha > 1/2`.
+  For the κ profile in :cite:t:`dudik2017`, set :math:`\alpha = \kappa > 3/2` and :math:`\gamma^2 = 2(\kappa - 3/2)w_\kappa^2`, where :math:`w_\kappa` is the characteristic width.
