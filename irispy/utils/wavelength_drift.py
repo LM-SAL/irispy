@@ -49,11 +49,11 @@ def calculate_wavelength_drift(raster):
     Parameters
     ----------
     raster : `~irispy.spectrograph.RasterCollection`
-        Level 2 spectra: the whole collection that `irispy.io.read_files` returns for raster files,
-        not one window; the windows with the reference lines are found in it. They may be read with
-        ``memmap=True``: only the fit ranges are read, and scaled to DN. The spectra are averaged
-        along the whole slit; to leave out rows with flows, such as in a flare, slice the collection
-        along the slit first, for example ``raster[:, :, 300:700]``.
+        The full Level 2 raster collection returned by `irispy.io.read_files`.
+        The fit uses the windows that contain the reference lines. With ``memmap=True``,
+        only the fitted wavelength ranges are read and converted to DN.
+        To exclude rows with strong flows from the slit average, slice the collection
+        first, for example ``raster[:, :, 300:700]``.
 
     Returns
     -------
