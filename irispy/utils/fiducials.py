@@ -108,8 +108,8 @@ def find_fiducials(cube, *, min_depth=0.5):
 
     The fiducial marks are two short gaps in the slit, one in each half, that let no light into the
     spectrograph, so they show up as dark rows across the whole spectrum :cite:p:`depontieu2014`.
-    The marks are the dips in the slit profile, the mean over all selected rasters, steps
-    and wavelengths, leaving out masked and non-finite values.
+    The slit profile is the mean intensity at each row over the selected scans, steps and
+    wavelengths. Masked and non-finite pixels do not contribute to the mean.
     Each mark is placed to a fraction of a pixel, as the IRIS team measures the marks
     (:cite:t:`depontieu2014`, Section 7.6.1).
 
