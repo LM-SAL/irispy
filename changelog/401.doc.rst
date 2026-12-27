@@ -1,0 +1,1 @@
+A new example shows how to use multiple exposures to estimate and subtract the residual background in FUV spectra.

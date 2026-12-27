@@ -54,6 +54,12 @@ The fitted background is then evaluated and subtracted at every wavelength, incl
     ax.legend()
     plt.show()
 
+`~irispy.utils.spectrograph.subtract_background` fits each spectrum separately.
+Errors in the fitted background are correlated across wavelengths and can add up when you integrate a faint line.
+
+If the background pattern along the slit is stable, fitting it across many exposures can reduce this source of noise.
+See :ref:`sphx_glr_generated_gallery_calibration_05_observation_background.py`.
+
 Co-alignment between passbands and SJI & spectra
 ================================================
 
