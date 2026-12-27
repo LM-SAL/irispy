@@ -322,6 +322,22 @@ def test_solid_angle_real_data(sns_sg_file):
     assert angle.value > 0
 
 
+@pytest.mark.parametrize("count", [2, 3])
+def test_plot_across_scans(raster_sg_files, count):
+    cube = _read_spectrograph_lvl2(raster_sg_files[:count], use_gwcs=True, spectral_windows="C II 1336")["C II 1336"]
+    for view in (cube[:, 3, 50, 5], cube[:, 3, :, 5], cube[:, 3, 50, 1:]):
+        ax = view.plot()
+        try:
+            ax.figure.canvas.draw()
+            assert ax.coords["scan number"].get_ticklabel_visible()
+            if "wavelength" in view.wcs.low_level_wcs.pixel_axis_names:
+                wave, scan = ax.wcs.pixel_to_world_values(2, 1)
+                assert wave == pytest.approx(cube.spectral_axis[3].to_value(u.nm))
+                assert scan == 1
+        finally:
+            plt.close(ax.figure)
+
+
 def test_spectrogram_cube_plot_defaults(sns_sg_file):
     cube = read_files(sns_sg_file)["Si IV 1403"][0][0]
     # The IRIS FUV color table, as sunpy registers it, for an FUV window
