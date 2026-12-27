@@ -3,8 +3,10 @@ import pytest
 
 import asdf
 import astropy.units as u
+from astropy.coordinates import SkyCoord
 from astropy.io import fits
 from astropy.tests.helper import assert_quantity_allclose
+from astropy.wcs import WCS
 
 from ndcube import NDCube
 
@@ -26,15 +28,55 @@ def test_table_lookup_reaches_the_outer_pixel_edges_and_no_further():
     assert_quantity_allclose(_table_lookup(values, hold=True)(beyond), [5, 50] * u.s)
 
 
-def _raster_window(filename, extension=1):
+def _raster_inputs(filename, extension=1):
     with fits.open(filename) as hdulist:
         window = hdulist[0].header[f"TDESC{extension}"]
         cube = read_spectrograph_lvl2(hdulist, spectral_windows=window)[window][0]
         header = hdulist[extension].header
         steps = slice(None, None, -1) if hdulist[0].header["STEPS_AV"] < -0.01 else slice(None)
         geometry = _slit_geometry(header, hdulist[-2], steps)
-        wcs = _create_raster_gwcs(header, geometry, cube.time, cube.meta["exposure FOV center"].observer)
+    return cube, header, geometry
+
+
+def _raster_window(filename, extension=1):
+    cube, header, geometry = _raster_inputs(filename, extension)
+    wcs = _create_raster_gwcs(header, geometry, cube.time, cube.meta["exposure FOV center"].observer)
     return cube, wcs
+
+
+def _slit_plane(header, geometry, step):
+    """
+    Use WCSLIB to project distances across the slit in arcsec and rows along it.
+    """
+    x, y, dx, dy = (values[step] for values in geometry)
+    scale = np.hypot(dx, dy)
+    plane = WCS(naxis=2)
+    plane.wcs.ctype = ["HPLN-TAN", "HPLT-TAN"]
+    plane.wcs.crpix = [1, header["CRPIX2"]]
+    plane.wcs.crval = np.array([x, y]) / 3600
+    plane.wcs.cd = np.array([[dy / scale, dx], [-dx / scale, dy]]) / 3600
+    return plane
+
+
+@pytest.mark.parametrize("rolled", [False, True])
+def test_raster_gwcs_includes_both_slit_edges(raster_sg_file, rolled):
+    if rolled:
+        raster_sg_file = get_test_filepath(
+            "unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits"
+        )
+    cube, header, geometry = _raster_inputs(raster_sg_file)
+    wcs = _raster_window(raster_sg_file)[-1]
+    # Check both nominal edges and the half-millionth of a pixel allowed for roundoff.
+    for step in range(cube.shape[0]):
+        plane = _slit_plane(header, geometry, step)
+        scale = np.hypot(geometry[2][step], geometry[3][step])
+        right = 0.165 + np.array([-1, 0, 0.25, 0.75]) * 1e-6 * scale
+        distances = np.r_[-right[::-1], right]
+        lon, lat = plane.pixel_to_world_values(distances, 24)
+        wave, center, time = wcs.pixel_to_world(1, 24, step)
+        positions = SkyCoord(lon, lat, unit=u.deg, frame=center.frame)
+        rows = wcs.world_to_pixel(wave, positions, time)[1]
+        np.testing.assert_allclose(rows, [np.nan, 24, 24, 24, 24, 24, 24, np.nan], rtol=0, atol=1e-7)
 
 
 def test_raster_gwcs_sit_and_stare(sns_sg_file):

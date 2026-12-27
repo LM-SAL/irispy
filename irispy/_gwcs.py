@@ -39,6 +39,8 @@ from sunpy.coordinates.frames import Helioprojective
 
 from irispy.utils.constants import SLIT_WIDTH
 
+# Match the pixel rounding in ndcube.utils.cube.get_crop_item_from_points.
+_PIXEL_TOLERANCE = 5e-7
 _FAR = 1e15  # pixels: further out than any index asked of a held lookup table
 
 
@@ -278,13 +280,15 @@ def _slit_row(toward, per_row, ref):
     the forward transform.
 
     A ray meets the slit plane where a multiple of d equals toward + offset * per_row +
-    distance * across. Solve for the row offset and distance in radians with scalar
-    triple products (Cramer's rule).
+    distance * across. Solve for the row offset and distance in slit half-widths with
+    scalar triple products (Cramer's rule).
     """
     across = np.cross(toward, per_row)
     length = np.linalg.norm(across, axis=1, keepdims=True)
     np.divide(across, length, out=across, where=length != 0)
-    vectors = [*toward.T * u.one, *per_row.T / u.pix, *across.T / u.rad]
+    # Scale the normal to one slit half-width plus the local pixel roundoff allowance.
+    across *= SLIT_WIDTH.to_value(u.rad) / 2 + _PIXEL_TOLERANCE * length
+    vectors = [*toward.T * u.one, *per_row.T / u.pix, *across.T * u.one]
     tables = reduce(operator.and_, [_table_lookup(v, hold=True) for v in vectors])
     # The three components of each of d, toward, per_row and across, in that order.
     d, center, along, normal = (
@@ -301,8 +305,8 @@ def _slit_row(toward, per_row, ref):
     offset = triple(normal, center) / denominator
     distance = triple(center, along) / denominator
     # An antipodal ray has the same ratios but meets the plane behind the observer.
-    in_front = denominator | _within([0, np.inf] / (u.pix * u.rad))
-    in_slit = distance | _within([-0.5, 0.5] * SLIT_WIDTH.to(u.rad))
+    in_front = denominator | _within([0, np.inf] / u.pix)
+    in_slit = distance | _within([-1, 1] * u.one)
     row = (offset | m.Shift(ref * u.pix)) + in_front + in_slit
     return m.Mapping((0, 1, 2) + (3,) * 9) | m.Identity(3) & tables | row
 
