@@ -113,10 +113,11 @@ def test_fixed_step_inverse_after_wavelength_rebin(raster_sg_files):
     cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][..., :28]
     world = cube.wcs.pixel_to_world(4.5, 23, [3, 4], 1)
     for series in (cube.rebin((1, 1, 1, 2))[:, 3], cube[:, 3].rebin((1, 1, 2))):
-        wave, row, raster = series.wcs.world_to_pixel(*world)
-        np.testing.assert_allclose(wave, 2)
-        np.testing.assert_allclose(row, [23, np.nan])
-        np.testing.assert_allclose(raster, [1, np.nan])
+        for view, expected_row in ((series, 23), (series[:, 10:50], 13)):
+            wave, row, raster = view.wcs.world_to_pixel(*world)
+            np.testing.assert_allclose(wave, 2)
+            np.testing.assert_allclose(row, [expected_row, np.nan])
+            np.testing.assert_allclose(raster, [1, np.nan])
 
 
 @pytest.mark.parametrize("size", [2, 8])
