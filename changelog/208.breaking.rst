@@ -1,1 +1,1 @@
-``irispy`` now requires Python 3.13 or later and Dask 2024.10.0 or later. It adds ``filelock`` as a dependency and drops ``pandas``.
+``irispy`` now requires Python 3.13 or later and Dask 2025.9.0 or later. It adds ``filelock`` as a dependency and drops ``pandas``.

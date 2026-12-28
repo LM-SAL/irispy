@@ -1,3 +1,5 @@
+import os
+from uuid import uuid4
 from pathlib import Path
 from contextlib import nullcontext
 
@@ -15,7 +17,7 @@ from sunpy.coordinates.frames import Helioprojective
 
 from irispy._gwcs import _create_raster_gwcs
 from irispy.io._level2 import _check_level2
-from irispy.io._mask import _check_scaled, _memmap_data_and_mask
+from irispy.io._mask import _check_scaled, _fill_mask_values, _memmap_data_and_mask, _raw_fill_values
 from irispy.meta import SGMeta
 from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.utils import calculate_uncertainty
@@ -86,6 +88,53 @@ def _slit_geometry(header, auxiliary, steps):
     return x, y, dx, dy
 
 
+class _RasterFile:
+    """
+    Read one step from a plain FITS image in its original storage dtype.
+    """
+
+    def __init__(self, filename, offset, data, steps):
+        self.filename = Path(os.fsdecode(filename)).resolve()
+        self.offset = offset
+        self.shape, self.dtype = data.shape, data.dtype
+        self.steps = range(data.shape[0])[steps]
+
+    def __getitem__(self, step):
+        # A step is contiguous on disk. V34 scans can run in reverse order.
+        pixels = np.empty(self.shape[1:], dtype=self.dtype)
+        with self.filename.open("rb") as stream:
+            stream.seek(self.offset + self.steps[step] * pixels.nbytes)
+            if stream.readinto(pixels) != pixels.nbytes:
+                msg = f"Could not read all pixels for step {step} from {self.filename}"
+                raise OSError(msg)
+        return pixels
+
+
+def _lazy_raster(scans, fills):
+    """
+    Share one read per scan and step between the data and the fill mask.
+    """
+    import dask.array as da  # NOQA: PLC0415
+
+    steps, rows, wavelengths = scans[0].shape
+    chunks = ((1,) * len(scans), (1,) * steps, (rows,), (wavelengths,))
+    dtype = np.result_type(*(scan.dtype for scan in scans))
+
+    def read_step(block_id=None):
+        scan, step = block_id[:2]
+        return np.asarray(scans[scan][step], dtype=dtype)[None, None]
+
+    def mask_step(data, block_id=None):
+        return _fill_mask_values(data, *fills[block_id[0]])
+
+    # Give the graph a unique name so Dask does not hash pixels from open HDU lists.
+    data = da.map_blocks(
+        read_step, chunks=chunks, dtype=dtype, meta=np.empty((0,) * 4, dtype=dtype), name=f"raster-{uuid4().hex}"
+    )
+    mask = data.map_blocks(mask_step, dtype=bool, meta=np.empty((0,) * 4, dtype=bool))
+    return {"data": data, "mask": mask}
+
+
 class _RasterWindow:
     """
     Assemble one spectral window in scan order without retaining a second copy of the
@@ -121,7 +170,6 @@ class _RasterWindow:
         if self.count == 1:
             self.arrays[key] = array[None]
         elif self.memmap:
-            # Stack Dask arrays without reading the mapped pixels.
             self.arrays.setdefault(key, []).append(array)
         else:
             if key not in self.arrays:
@@ -134,6 +182,12 @@ class _RasterWindow:
         header = self.header
         metas, times, units, filenames = zip(*self.scans, strict=True)
         first = metas[0]
+        if any(unit != units[0] for unit in units[1:]):
+            msg = (
+                f"Cannot combine scaled DN and raw FITS integers in {first.spectral_window}. "
+                "Pass filenames with memmap=False to read all scans in DN."
+            )
+            raise ValueError(msg)
         geometry = tuple(np.stack(component) for component in zip(*(m["slit geometry"] for m in metas), strict=True))
         wcs = _create_raster_gwcs(header, geometry, np.stack(times), observer, filenames=filenames)
         meta = SGMeta(dict(first), first.spectral_window, data_shape=wcs.array_shape)
@@ -149,7 +203,7 @@ class _RasterWindow:
             meta.add(key, np.stack([m[key] for m in metas]), axes=(0, 1), overwrite=True)
         arrays = self.arrays
         if self.memmap and self.count > 1:
-            arrays = {key: np.stack(scans) for key, scans in arrays.items()}
+            arrays = _lazy_raster(arrays["data"], [_raw_fill_values(m) for m in metas])
         if "saturated" in arrays:
             meta.add("saturated", arrays["saturated"], axes=(0, 1, 2, 3))
         # Keep each exposure and detector row aligned through slicing and wavelength rebinning.
@@ -180,6 +234,7 @@ def read_spectrograph_lvl2(
     filenames : `str`, `pathlib.Path`, `astropy.io.fits.HDUList` or a `list` of them
         Scans of one observation with matching step counts and detector grids.
         Scans are sorted by observation time. Each exposure must have a unique time.
+        All scans in a spectral window must have the same unit.
         Open FITS files stay open. For an open file, set ``do_not_scale_image_data``
         to match ``memmap`` and use ``decompress_in_memory=True`` for gzip files.
     spectral_windows : `str` or iterable of `str`, optional
@@ -188,9 +243,12 @@ def read_spectrograph_lvl2(
         Compute uncertainties for each pixel. Ignored when ``memmap=True``.
         Defaults to `False`.
     memmap : `bool`, optional
-        If `True`, read pixels on demand. A single scan uses a view of the FITS data.
-        Multiple scans use a lazy Dask array. Integer data keep their raw values in
-        ``DN_IRIS_FUV_UNSCALED`` or ``DN_IRIS_NUV_UNSCALED``.
+        If `True`, keep raw pixel values without applying FITS scaling.
+        A single uncompressed file uses a memory map. For multiple files, Dask
+        opens each file to read the requested steps, then closes it.
+        Keep the files in place and unchanged while using the cube.
+        Gzip files are decompressed into memory.
+        Raw integers have units of ``DN_IRIS_FUV_UNSCALED`` or ``DN_IRIS_NUV_UNSCALED``.
         Both modes mask the fill value (-200 DN) and the lower clipping limit
         (-199 DN) without changing the pixel values. With ``memmap=True``, the
         mask is a lazy Dask array and the raw integer codes are -32768 and -32764.
@@ -327,7 +385,8 @@ def read_spectrograph_lvl2(
                 obstime=base_time,
             )
             obs_vrix = hdulist[-2].data[:, hdulist[-2].header["OBS_VRIX"]] * u.m / u.s
-            ophaseix = hdulist[-2].data[:, hdulist[-2].header["OPHASEIX"]]
+            # A view of this column would keep each scan mapped until the metadata are stacked.
+            ophaseix = hdulist[-2].data[:, hdulist[-2].header["OPHASEIX"]].copy()
             exposure_times_fuv = hdulist[-2].data[:, hdulist[-2].header["EXPTIMEF"]] * u.s
             exposure_times_nuv = hdulist[-2].data[:, hdulist[-2].header["EXPTIMEN"]] * u.s
             t_obs_nuv = None
@@ -375,8 +434,6 @@ def read_spectrograph_lvl2(
                 meta.add("exposure FOV center", fov_center[steps], None, 0)
                 meta.add("observer radial velocity", obs_vrix[steps], None, 0)
                 meta.add("orbital phase", ophaseix[steps], None, 0)
-                if memmap:  # the data stay the FITS integers, which these scale to DN
-                    meta["BSCALE"], meta["BZERO"] = header.get("BSCALE", 1), header.get("BZERO", 0)
                 times = t_obs[steps]
                 # All windows in a file share the slit pointing and spatial pixel scale.
                 if slit_geometry is None:
@@ -388,10 +445,16 @@ def read_spectrograph_lvl2(
                 data = hdu.data[steps]
                 out_uncertainty = None
                 if memmap:
-                    mapped, data_mask = _memmap_data_and_mask(data, header)
-                    # Stacking NumPy views would copy every file into memory.
-                    if len(filenames) > 1:
-                        data = mapped
+                    # Astropy can remove the scaling keywords when it loads an open HDU's data.
+                    meta["BSCALE"], meta["BZERO"] = header.get("BSCALE", 1), header.get("BZERO", 0)
+                    data_mask = None
+                    if len(filenames) == 1:
+                        _, data_mask = _memmap_data_and_mask(data, header)
+                    elif not isinstance(filename, fits.HDUList):
+                        info = hdu.fileinfo()
+                        # Only a plain image stores contiguous pixel rows at the FITS data offset.
+                        if type(hdu) is fits.ImageHDU and info["file"].memmap and not info["file"].compression:
+                            data = _RasterFile(given, info["datLoc"], data, steps)
                     if np.issubdtype(data.dtype, np.integer):  # the FITS integers, not DN
                         dn_unit = DN_UNIT[f"{meta.detector_band}_UNSCALED"]
                 else:
@@ -401,7 +464,8 @@ def read_spectrograph_lvl2(
                     if uncertainty:
                         out_uncertainty = calculate_uncertainty(data, readout_noise, dn_unit)
                 window.store(file_index, "data", data)
-                window.store(file_index, "mask", data_mask)
+                if data_mask is not None:
+                    window.store(file_index, "mask", data_mask)
                 if out_uncertainty is not None:
                     window.store(file_index, "error", out_uncertainty)
                 if not memmap and saturated.any():

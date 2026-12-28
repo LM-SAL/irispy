@@ -290,7 +290,7 @@ def test_drift_requires_all_axes():
             calculate_wavelength_drift(selection)
 
 
-def test_memmap_drift_reads_only_selected_steps(monkeypatch, raster_sg_files):
+def test_memmap_drift_reads_only_selected_steps(monkeypatch):
     reads = []
     getitem = _mask._MappedArray.__getitem__
 
@@ -307,13 +307,13 @@ def test_memmap_drift_reads_only_selected_steps(monkeypatch, raster_sg_files):
     assert np.isnan(shifts[1])
     assert sorted((s.start, s.stop) for s in reads) == [(0, 1), (1, 2)]
 
-    # Multi-file reads have Dask data and masks backed by the same FITS chunks.
-    reads.clear()
+
+def test_memmap_drift_shares_data_and_mask_reads(raster_sg_files, raster_step_reads):
     key = "Mg II k 2796"
     window = read_spectrograph_lvl2(raster_sg_files, memmap=True, spectral_windows=key)[key]
     scan = window[1, 3:5]
     _line_shifts(scan, _wavelengths(scan), *_LINES["Ni I"])
-    assert sorted((s.start, s.stop) for s in reads) == [(3, 4), (4, 5)]
+    assert sorted(step for _, step in raster_step_reads) == [3, 4]
 
 
 def test_dask_mask_on_scaled_data_is_applied():

@@ -257,6 +257,9 @@ def read_files(
         Raw IRIS integers have ``DN_IRIS_*_UNSCALED`` units. Use the default
         ``memmap=False`` for analysis that requires scaled data.
         AIA and Hinode/SOT data keep their original units.
+        The reader maps a single uncompressed raster file into memory.
+        For multiple files, Dask reads each requested step on demand.
+        Keep the files in place and unchanged while using the cube.
     allow_errors : `bool`, optional
         If `True`, log a warning and skip a file or archive that fails to load.
         An unreadable primary header affects only that file. Once raster files
