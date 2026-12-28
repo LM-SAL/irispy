@@ -75,19 +75,22 @@ class BaseMeta(NDMeta):
       `build_version`, `reformat_version`, `reformat_date`.
     * The instrument: `instrument`, `observatory`, `camera`, `detector`, `detector_band`,
       `spectral_window`, `spectral_range`, `spectral_band`, `rest_wavelength`.
-    * The times: `date_reference`, `date_start`, `date_end`, `cadence_executed_average`.
+    * The times: `date_reference`, `date_start`, `date_end`, `cadence_planned_average`,
+      `cadence_planned_stddev`, `cadence_executed_average`, `cadence_executed_stddev`.
     * The observing mode: `observing_mode_id`, `observing_mode_description`, `observing_label`,
       `observing_title`, `observing_campaign_start`, `observing_campaign_end`, `lut_id`,
-      `automatic_exposure_control_enabled`, `tracking_mode`, `spatial_summing_factor`,
-      `spectral_summing_factor`, `exposure_time`, `exposure_time_min`, `exposure_time_max`.
+      `automatic_exposure_control_enabled`, `tracking_mode`, `exposure_time`,
+      `exposure_time_min`, `exposure_time_max`.
     * The pointing and the Sun: `fov_center`, `raster_fov_width_x`, `raster_fov_width_y`,
       `sun_angular_radius`, `distance_to_sun`, `observer_radial_velocity`, `mu`,
       `satellite_rotation`, `high_latitude_zone_code`, `mostly_in_saa`.
     * The raster: `number_of_unique_raster_positions`, `number_of_raster_repetitions`,
       `number_of_exposures`, `exposures_per_position`, `number_of_exposures_observation`,
-      `exposure_control_triggers_in_raster`, `exposure_control_triggers_in_observation`.
+      `number_of_missing_observation_files`, `exposure_control_triggers_in_raster`,
+      `exposure_control_triggers_in_observation`.
     * Statistics of the data: `data_mean`, `data_rms`, `data_median`, `data_min`, `data_max`,
-      `percent_data`, `number_of_saturated_pixels`, `number_of_spikes`.
+      `file_recorded_pixels`, `file_missing_pixels`, `file_percent_present`,
+      `number_of_saturated_pixels`, `number_of_spikes`.
     """
 
     _iwin = 1
@@ -113,9 +116,9 @@ class BaseMeta(NDMeta):
 
     def _quantity(self, key, unit):
         """
-        The header value ``key`` in ``unit``, or `None` when the header lacks it.
+        The header value in ``unit``, or `None` if blank or missing.
         """
-        val = self.get(key)
+        val = self._nonblank(key)
         return None if val is None else np.asarray(val, dtype=float) * unit
 
     @property
@@ -202,6 +205,20 @@ class BaseMeta(NDMeta):
         return self._construct_time("DATE_END")
 
     @property
+    def cadence_planned_average(self):
+        """
+        Mean planned cadence in seconds.
+        """
+        return self._quantity("CADPL_AV", u.s)
+
+    @property
+    def cadence_planned_stddev(self):
+        """
+        Standard deviation of the planned cadence in seconds.
+        """
+        return self._quantity("CADPL_DV", u.s)
+
+    @property
     def cadence_executed_average(self):
         """
         Mean cadence reported in the header (``CADEX_AV``), in seconds.
@@ -210,6 +227,13 @@ class BaseMeta(NDMeta):
         and slit-jaw images it is the exposure cadence.
         """
         return self._quantity("CADEX_AV", u.s)
+
+    @property
+    def cadence_executed_stddev(self):
+        """
+        Standard deviation of the measured cadence in seconds.
+        """
+        return self._quantity("CADEX_DV", u.s)
 
     @property
     def observing_mode_id(self):
@@ -402,22 +426,6 @@ class BaseMeta(NDMeta):
         return self._nonblank("HLZ")
 
     @property
-    def spatial_summing_factor(self):
-        """
-        Number of pixels summed together in the spatial (Y/slit) direction.
-        """
-        return self.get("SUMSPAT")
-
-    @property
-    def spectral_summing_factor(self):
-        """
-        Number of pixels summed together in the spectral direction.
-        """
-        if "fuv" in self.detector.lower():
-            return self.get("SUMSPTRF")
-        return self.get("SUMSPTRN")
-
-    @property
     def exposure_time(self):
         """
         Mean exposure duration (shutter open time).
@@ -523,6 +531,13 @@ class BaseMeta(NDMeta):
         return self.get("NEXPOBS")
 
     @property
+    def number_of_missing_observation_files(self):
+        """
+        Number of missing Level 1 files in the whole observation.
+        """
+        return self._nonblank("MISSOBS")
+
+    @property
     def number_of_saturated_pixels(self):
         """
         Number of saturated pixels.
@@ -537,11 +552,25 @@ class BaseMeta(NDMeta):
         return self.get("NSPIKES")
 
     @property
-    def percent_data(self):
+    def file_recorded_pixels(self):
         """
-        Percentage of valid data values.
+        Number of pixels recorded across all windows in the original file.
         """
-        return self.get("PERCENTD")
+        return self._nonblank("DATAVALS")
+
+    @property
+    def file_missing_pixels(self):
+        """
+        Number of pixels missing across all windows in the original file.
+        """
+        return self._nonblank("MISSVALS")
+
+    @property
+    def file_percent_present(self):
+        """
+        Percentage of pixels recorded across all windows in the original file.
+        """
+        return self._nonblank("PERCENTD")
 
     @property
     def data_mean(self):
@@ -583,8 +612,9 @@ class SJIMeta(BaseMeta):
     """
     Metadata of an IRIS slit-jaw image file (also AIA and Hinode/SOT files).
 
-    It has the properties of `~irispy.meta.BaseMeta`; `spectral_window` is the passband
-    name without the ``SJI_`` prefix, such as ``"1330"``. Printing it gives a summary of the file.
+    In addition to the properties of `~irispy.meta.BaseMeta`, images have
+    `x_summing_factor`, `y_summing_factor` and `number_of_missing_frames`.
+    `spectral_window` gives the passband without the ``SJI_`` prefix, such as ``"1330"``.
 
     Parameters
     ----------
@@ -616,6 +646,27 @@ class SJIMeta(BaseMeta):
     def spectral_window(self):
         return super().spectral_window.replace("SJI_", "")
 
+    @property
+    def x_summing_factor(self):
+        """
+        Number of detector pixels summed along the image X axis.
+        """
+        return self._nonblank("SUMSPTRL")
+
+    @property
+    def y_summing_factor(self):
+        """
+        Number of detector pixels summed along the image Y axis.
+        """
+        return self._nonblank("SUMSPAT")
+
+    @property
+    def number_of_missing_frames(self):
+        """
+        Number of missing frames in the original slit-jaw file.
+        """
+        return self._nonblank("MISSRAS")
+
 
 class _SliceView:
     """
@@ -637,7 +688,25 @@ class _SliceView:
         return self.value[item]
 
 
-class SGMeta(BaseMeta):
+class _SpectralMeta(BaseMeta):
+    @property
+    def spatial_summing_factor(self):
+        """
+        Number of detector pixels summed along the slit.
+        """
+        return self.get("SUMSPAT")
+
+    @property
+    def spectral_summing_factor(self):
+        """
+        Number of detector pixels summed along the wavelength axis.
+        """
+        if "fuv" in self.detector.lower():
+            return self.get("SUMSPTRF")
+        return self.get("SUMSPTRN")
+
+
+class SGMeta(_SpectralMeta):
     """
     Metadata of one spectral window of an IRIS raster file.
 
@@ -646,14 +715,14 @@ class SGMeta(BaseMeta):
     `window_mean` covers the selected window.
     Values that vary between scans follow the scan axis when you slice the cube.
 
-    The raster properties include `observer`, `exposure_mu`, `number_of_spectral_windows`,
-    `raster_repetition`, `raster_type_index`, `raster_type_total`, the average and standard
-    deviation of the step size, step time and planned and executed cadence
-    (`step_size_average`, `step_size_stddev`, `step_time_average`, `step_time_stddev`,
-    `cadence_planned_average`, `cadence_planned_stddev`, `cadence_executed_stddev`),
-    `number_of_missing_raster_files`, `number_of_missing_observation_files` and the statistics
-    of the window (`window_mean`, `window_rms`, `window_median`, `window_min`, `window_max`,
-    `window_saturated_pixels`, `window_spikes`).
+    * The scan: `observer`, `exposure_mu`, `number_of_spectral_windows`, `raster_repetition`,
+      `raster_type_index`, `raster_type_total`, `number_of_missing_raster_files`.
+    * The steps: `step_size_average`, `step_size_stddev`, `step_time_average`, `step_time_stddev`.
+    * The detector: `spatial_summing_factor`, `spectral_summing_factor`.
+    * The window: `window_nominal_wavelength`, `window_recorded_pixels`, `window_missing_pixels`,
+      `window_percent_present`, `window_mean`, `window_rms`, `window_median`, `window_min`,
+      `window_max`, `window_saturated_pixels`, `window_spikes`.
+
     Slices of a 4D raster share the original FITS headers and saturation flags.
     Use ``copy.deepcopy(cube)`` to edit them independently.
 
@@ -728,14 +797,21 @@ class SGMeta(BaseMeta):
         return MappingProxyType(self.fits_header)
 
     @property
+    def window_nominal_wavelength(self):
+        """
+        Nominal wavelength of the selected window from the FITS header, in nm.
+        """
+        return super().rest_wavelength
+
+    @property
     def rest_wavelength(self):
         """
         Rest wavelength of the window's line from the IRIS line catalog.
 
-        The window center ``TWAVE`` for a continuum window such as ``'2832'``; `None`
-        when the window has no usable ``TWAVE`` keyword.
+        Continuum windows such as ``'2832'`` use `window_nominal_wavelength`. Both
+        properties return `None` if the header lacks a usable wavelength.
         """
-        twave = super().rest_wavelength
+        twave = self.window_nominal_wavelength
         if twave is None:
             return None
         # TWAVE is a rounded planning value. In real files it is at most 0.152 Å from its line (Mg II k), and a
@@ -808,27 +884,6 @@ class SGMeta(BaseMeta):
         return self.get("STEPT_DV")
 
     @property
-    def cadence_planned_average(self):
-        """
-        Mean cadence of the raster as planned.
-        """
-        return self._quantity("CADPL_AV", u.s)
-
-    @property
-    def cadence_planned_stddev(self):
-        """
-        Standard deviation of the planned raster cadence.
-        """
-        return self._quantity("CADPL_DV", u.s)
-
-    @property
-    def cadence_executed_stddev(self):
-        """
-        Standard deviation of the executed raster cadence.
-        """
-        return self._quantity("CADEX_DV", u.s)
-
-    @property
     def raster_type_index(self):
         """
         Raster type number.
@@ -850,11 +905,25 @@ class SGMeta(BaseMeta):
         return self.get("MISSRAS")
 
     @property
-    def number_of_missing_observation_files(self):
+    def window_recorded_pixels(self):
         """
-        Number of missing Level 1 files in the whole observation.
+        Number of pixels recorded in this spectral window in the original file.
         """
-        return self.get("MISSOBS")
+        return self._nonblank(f"TDVALS{self._iwin}")
+
+    @property
+    def window_missing_pixels(self):
+        """
+        Number of pixels missing from this spectral window in the original file.
+        """
+        return self._nonblank(f"TMISSV{self._iwin}")
+
+    @property
+    def window_percent_present(self):
+        """
+        Percentage of pixels recorded in this spectral window in the original file.
+        """
+        return self._nonblank(f"TPCTD{self._iwin}")
 
     @property
     def window_mean(self):
@@ -924,12 +993,12 @@ class SGMeta(BaseMeta):
         )
 
 
-class MosaicMeta(BaseMeta):
+class MosaicMeta(_SpectralMeta):
     """
     Metadata of an IRIS full-disk mosaic.
 
-    It has the properties of `~irispy.meta.BaseMeta`, except that `rest_wavelength` and
-    `detector` come from the mosaic's wavelength. Printing it gives a summary of the mosaic.
+    Mosaics have the properties of `~irispy.meta.BaseMeta` plus `spatial_summing_factor`
+    and `spectral_summing_factor`. The mosaic wavelength sets `rest_wavelength` and `detector`.
 
     Parameters
     ----------

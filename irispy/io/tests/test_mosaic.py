@@ -122,6 +122,9 @@ def test_read_mosaic(mosaic_file):
 def test_read_mosaic_archive_cut():
     # A cut of the archive file, see data/test/mosaic/overview.txt
     cube = read_mosaic(get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits"))
+    assert cube.meta.file_recorded_pixels is None
+    assert cube.meta.file_missing_pixels is None
+    assert cube.meta.file_percent_present is None
     # The position no raster covered (raw -31968, 0 DN) and the one Level 2 fill value (raw -32764, -199 DN)
     assert cube.mask.sum() == 20 * 16 + 1
     assert cube.mask[0].all()
@@ -215,6 +218,7 @@ def test_mosaic_to_map(mosaic_file):
 def test_mosaic_detector(tmp_path, keywords, detector, spectral_summing, cmap):
     cube = read_mosaic(_write_mosaic(tmp_path / "mosaic.fits.gz", **keywords))
     assert cube.meta.detector == detector
+    assert cube.meta.spatial_summing_factor == 2
     assert cube.meta.spectral_summing_factor == spectral_summing
     assert cube.unit == DN_UNIT[detector]
     assert cube.to_map(cube.meta.rest_wavelength).plot_settings["cmap"] == cmap

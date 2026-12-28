@@ -34,12 +34,14 @@ def test_sgmeta_rest_wavelength():
 
 
 @pytest.mark.parametrize(
-    ("spectral_window", "rest_wavelength"),
-    [("Mg II k 2796", 2796.352 * u.AA), ("2832", 2832.982 * u.AA)],
+    ("spectral_window", "nominal_wavelength", "rest_wavelength"),
+    [("Mg II k 2796", 2796.200 * u.AA, 2796.352 * u.AA), ("2832", 2832.982 * u.AA, 2832.982 * u.AA)],
     ids=["line", "continuum"],
 )
-def test_sgmeta_rest_wavelength_from_line_catalog(sns_sg_file, spectral_window, rest_wavelength):
+def test_sgmeta_window_wavelengths(sns_sg_file, spectral_window, nominal_wavelength, rest_wavelength):
     meta = SGMeta(fits.getheader(sns_sg_file), spectral_window)
+    assert meta.window_nominal_wavelength.unit == u.nm
+    assert u.isclose(meta.window_nominal_wavelength, nominal_wavelength, atol=1 * u.mAA, rtol=0)
     assert u.isclose(meta.rest_wavelength, rest_wavelength, atol=1 * u.mAA, rtol=0)
 
 
@@ -181,7 +183,7 @@ def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
         ("NEXPOBS", 400, "number_of_exposures_observation", 400),
         ("NSATPIX", 42, "number_of_saturated_pixels", 42),
         ("NSPIKES", 15, "number_of_spikes", 15),
-        ("PERCENTD", 98.5, "percent_data", 98.5),
+        ("PERCENTD", 98.5, "file_percent_present", 98.5),
         ("DATAMEAN", 120.5, "data_mean", 120.5),
         ("DATARMS", 45.2, "data_rms", 45.2),
         ("DATAMEDN", 110.0, "data_median", 110.0),
