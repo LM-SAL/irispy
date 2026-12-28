@@ -10,7 +10,6 @@ import astropy.units as u
 from irispy.spectrograph import SpectrogramCubeSequence
 from irispy.utils._spectral import check_scaled
 from irispy.utils.constants import SLIT_WIDTH
-from irispy.utils.utils import _boolean_mask
 
 __all__ = ["find_fiducials"]
 
@@ -27,12 +26,6 @@ _MARK_ROWS = np.array([238.0, 777.1])
 # Some FUV windows show a dark row that is not a mark this far below the lower mark, measured in Level 2
 # observations from 2014 to 2021; it can stand out from the noise more than the mark
 _DARK_ROW = 10.1 * u.arcsec
-
-
-def _cubes(cube_or_sequence):
-    if isinstance(cube_or_sequence, SpectrogramCubeSequence) or cube_or_sequence.data.ndim == 4:
-        return cube_or_sequence
-    return [cube_or_sequence]
 
 
 def _plate_scale(cube):
@@ -55,21 +48,28 @@ def _mark_rows(cube):
     return (_MARK_ROWS - (summing - 1) / 2) / summing - (start - 1)
 
 
-def _candidates(cube_or_sequence, min_depth):
+def _candidates(cubes, min_depth):
     """
     Dark rows along the slit: their positions, depths and significance.
     """
     sums = counts = 0
-    for cube in _cubes(cube_or_sequence):
+    for cube in cubes:
         check_scaled(cube)
         if cube._raster_binning and "slit row" not in cube.wcs.low_level_wcs.pixel_axis_names:
             msg = "Finding fiducials requires the slit axis. Slice it with a range."
             raise ValueError(msg)
-        data = np.ma.masked_array(cube.data, mask=_boolean_mask(cube) | ~np.isfinite(cube.data))
-        # Level 2 arrays are (..., slit, wavelength)
-        axes = tuple(axis for axis in range(data.ndim) if axis != cube.wavelength_axis - 1)
-        sums = sums + data.sum(axis=axes, dtype=float).filled(0)
-        counts = counts + data.count(axis=axes)
+        mask = np.broadcast_to(False if cube.mask is None else cube.mask, cube.shape)
+        if cube.data.ndim == 4:
+            # Accumulate one scan at a time without copying its WCS and metadata.
+            scans = zip(cube.data, mask, strict=True)
+            axes = (0, 2)  # step and wavelength
+        else:
+            scans = [(cube.data, mask)]
+            axes = tuple(axis for axis in range(cube.data.ndim) if axis != cube.wavelength_axis - 1)
+        for pixels, bad in scans:
+            data = np.ma.masked_array(pixels, mask=np.asarray(bad, dtype=bool) | ~np.isfinite(pixels))
+            sums = sums + data.sum(axis=axes, dtype=float).filled(0)
+            counts = counts + data.count(axis=axes)
     with np.errstate(invalid="ignore", divide="ignore"):
         profile = sums / counts
     valid = np.isfinite(profile)
@@ -150,10 +150,13 @@ def find_fiducials(cube, *, min_depth=0.5):
     half the slit holds at most one of them; see :ref:`irispy-tutorial-data-idiosyncrasies`. When
     in doubt, compare with the NUV windows, where the marks are clear.
     """
-    positions, depths, significance = _candidates(cube, min_depth)
+    cubes = cube if isinstance(cube, SpectrogramCubeSequence) else [cube]
+    positions, depths, significance = _candidates(cubes, min_depth)
     if positions.size < 2:
         return positions, depths
-    window = _cubes(cube)[0]
+    window = cubes[0]
+    if window.data.ndim == 4:
+        window = window[0]
     plate_scale = _plate_scale(window)
     separation = (_SEPARATION / plate_scale).to_value(u.pix)
     first, second = np.nonzero(np.abs(positions - positions[:, np.newaxis] - separation) < 2)
