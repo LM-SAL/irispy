@@ -241,7 +241,7 @@ def read_raster(
         A raster tarball or the FITS scans of one observation with matching step counts and detector grids.
         Scans are sorted by observation time. Each exposure must have a unique time.
         All scans in a spectral window must have the same unit.
-        The reader warns if scans have different processing versions (``IPRPVER``).
+        The reader warns if the headers report different processing versions (``IPRPVER``).
         Open FITS files stay open. For an open file, set ``do_not_scale_image_data``
         to match ``memmap`` and use ``decompress_in_memory=True`` for gzip files.
     spectral_windows : `str` or iterable of `str`, optional
@@ -487,8 +487,8 @@ def read_raster(
     if len(processing_versions) > 1:
         versions = ", ".join(sorted(processing_versions))
         logger.warning(
-            f"Raster scans use different IRIS processing versions {versions} (IPRPVER). "
-            "For consistent processing, read scans from a single raster archive."
+            f"Raster headers report different processing versions (IPRPVER = {versions}). "
+            "Check the input files before comparing scans."
         )
     return RasterCollection(
         [(name, window.cube(observer)) for name, window in data_dict.items()],

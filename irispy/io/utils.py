@@ -143,10 +143,11 @@ def _image_key(meta, file, products):
         name = f"{name} {meta.get('BTYPE', '')}".strip()
     if name not in products:
         return name
-    key = f"{name} ({file.stem})"
+    stem = file.name.removesuffix(".gz").removesuffix(".fits")
+    key = f"{name} ({stem})"
     suffix = 2
     while key in products:
-        key = f"{name} ({file.stem}, {suffix})"
+        key = f"{name} ({stem}, {suffix})"
         suffix += 1
     return key
 
@@ -228,7 +229,7 @@ def read_observation(
     observation = None
     for file in _observation_files(given, extract_dir, allow_errors):
         if "IRISMosaic_" in file.name:
-            msg = f"{file} is a full-disk mosaic; read it with irispy.io.read_mosaic"
+            msg = f"{file} is a full-disk mosaic. Read it with irispy.io.read_mosaic."
             raise ValueError(msg)
         try:
             product, current = _identify_file(file)

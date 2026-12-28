@@ -89,7 +89,7 @@ def test_decompresses_file_once(tmp_path, monkeypatch, memmap, source, reader):
 
     cube = first_cube(reader(filename, memmap=memmap))
 
-    # Inflated once for the data; read_observation reads the primary header first, not the whole file.
+    # read_observation reads the primary header before decompressing the full file.
     assert sum(inflated) < 2 * Path(source).stat().st_size
     np.testing.assert_array_equal(cube.data, expected.data)
     np.testing.assert_array_equal(cube.mask, expected.mask)
@@ -224,14 +224,16 @@ def test_read_observation_aligned_image_subfolders(tmp_path, request, folder, fi
     assert list(read_observation(tmp_path)) == [key]
 
 
-def test_read_observation_keeps_deconvolved_images_but_skips_compressed_copies(tmp_path, sns_sji_1400_file):
-    image = Path(shutil.copy(sns_sji_1400_file, tmp_path))
+def test_read_observation_keeps_deconvolved_images_but_skips_compressed_copies(tmp_path, sns_sji_2796_file):
+    image = Path(shutil.copy(sns_sji_2796_file, tmp_path))
     with gzip.open(image.with_suffix(".fits.gz"), "wb") as compressed:
         compressed.write(image.read_bytes())
     deconvolved = image.with_stem(f"{image.stem}_deconvolved")
+    shutil.copy(image.with_suffix(".fits.gz"), deconvolved.with_suffix(".fits.gz"))
+    keys = {"SJI_2796", f"SJI_2796 ({deconvolved.stem})"}
+    assert set(read_observation(tmp_path)) == keys
     shutil.copy(image, deconvolved)
-
-    assert set(read_observation(tmp_path)) == {"SJI_1400", f"SJI_1400 ({deconvolved.stem})"}
+    assert set(read_observation(tmp_path)) == keys
 
 
 def test_read_observation_prefers_loose_scans_and_fills_gaps_from_archive(tmp_path, raster_sg_files, caplog):
@@ -250,13 +252,17 @@ def test_read_observation_prefers_loose_scans_and_fills_gaps_from_archive(tmp_pa
     cube = obs["raster"]["Si IV 1403"]
     assert cube.shape[0] == 3
     assert cube[0].meta.fits_header["IPRPVER"] == 2.67000007629
-    assert caplog.text.count("IRIS processing versions 2.65, 2.67") == 1
-    assert not (_extract_target(tmp_path / "cache", archive) / first.name).exists()
+    assert caplog.text.count("IPRPVER = 2.65, 2.67") == 1
+    target = _extract_target(tmp_path / "cache", archive)
+    assert not (target / first.name).exists()
 
-    # Reading the archive alone must still return all the archived scans.
+    # A lazy reader may still be using the cached scans when a second reader asks for all of them.
+    cached = target / Path(raster_sg_files[1]).name
+    os.utime(cached, (1000000000, 1000000000))
     archived = read_raster(archive, extract_dir=tmp_path / "cache")["Si IV 1403"]
     assert archived.shape == cube.shape
     assert archived[0].meta.fits_header["IPRPVER"] == cube[1].meta.fits_header["IPRPVER"]
+    assert cached.stat().st_mtime == 1000000000
 
 
 def test_read_observation_names_a_folder_with_no_iris_files(tmp_path):

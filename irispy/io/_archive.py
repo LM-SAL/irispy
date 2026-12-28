@@ -26,6 +26,21 @@ def _extract_tarfile(filename, extract_dir=None, *, present=()):
     def needed(name):
         return Path(name).name.removesuffix(".gz") not in present
 
+    def missing_members(archive):
+        for member in archive:
+            if not member.isfile():
+                continue
+            # The data filter strips leading slashes from member names.
+            name = member.name.lstrip("/" + os.sep)
+            if files.get(name) is not None:
+                continue
+            if needed(name):
+                files[name] = member.size
+                yield member
+            else:
+                # A later call may request the archive without the loose copy.
+                files[name] = None
+
     filename = Path(filename)
     root = Path(get_cache_dir("irispy") if extract_dir is None else extract_dir)
     stem = filename.name.removesuffix(".tar.gz")
@@ -44,21 +59,15 @@ def _extract_tarfile(filename, extract_dir=None, *, present=()):
                 extracted = {}
             if extracted.get("source") == source and isinstance(extracted.get("files"), dict):
                 files = extracted["files"]
-        if not files or not all(
-            (target / name).is_file() and (target / name).stat().st_size == size
+        if any(
+            not (target / name).is_file() or (target / name).stat().st_size != size
             for name, size in files.items()
-            if needed(name)
+            if size is not None
         ):
+            files = {}
+        if not files or any(size is None and needed(name) for name, size in files.items()):
             marker.unlink(missing_ok=True)
             with tarfile.open(filename) as tar:
-                members = (member for member in tar if needed(member.name))
-                tar.extractall(target, members=members, filter="data")
-                # Record skipped files with no size so a later request for the full archive extracts them.
-                # The data filter strips leading slashes from member names.
-                files = {
-                    member.name.lstrip("/" + os.sep): member.size if needed(member.name) else None
-                    for member in tar.getmembers()
-                    if member.isfile()
-                }
+                tar.extractall(target, members=missing_members(tar), filter="data")
             marker.write_text(json.dumps({"source": source, "files": files}))
     return [target / name for name in files if needed(name)]

@@ -138,7 +138,8 @@ To keep the archive's own layout, ``level2/YYYY/MM/DD/<observation>/``, put the 
 
 which puts the files in ``~/iris/level2/2021/10/01/20211001_060925_3683602040/``.
 
-`~irispy.io.read_observation` extracts the raster, SDO and Hinode/SOT tarballs into the ``irispy`` cache folder, not next to the tarballs; :ref:`irispy-known-issues-extracted-archives` says how much space they take and how to extract them elsewhere.
+`~irispy.io.read_observation` extracts missing files from raster, SDO and Hinode/SOT archives into the ``irispy`` cache.
+See :ref:`irispy-known-issues-extracted-archives` for disk space requirements and how to change the cache location.
 
 IRIS data search website
 ========================

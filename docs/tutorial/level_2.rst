@@ -377,7 +377,7 @@ The result is a collection even if only one product is present.
     sji = obs["SJI_1330"]
 
 If a file also appears in an archive, the reader uses the extracted copy.
-It warns if the raster scans have different processing versions (``IPRPVER``).
+It warns if the raster headers report different processing versions (``IPRPVER``).
 To use only the archived scans, pass the tarball to `~irispy.io.read_raster`.
 
 Use `~irispy.io.fits_info` to inspect the structure of a file before loading it.
