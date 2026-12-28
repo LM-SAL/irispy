@@ -4,6 +4,7 @@ Red-blue asymmetry utilities for IRIS spectrogram cubes.
 
 import warnings
 from copy import deepcopy
+from typing import override
 
 import numpy as np
 from scipy.interpolate import BSpline, make_interp_spline
@@ -13,6 +14,9 @@ from astropy import constants
 from astropy.nddata import StdDevUncertainty
 from astropy.wcs import WCS
 
+from ndcube import NDMeta
+
+from irispy.meta import _drop_binned_samples
 from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.utils._spectral import (
     _QualityFlag,
@@ -20,9 +24,9 @@ from irispy.utils._spectral import (
     check_scaled,
     check_velocity_range,
     default_rest_wavelength,
-    drop_extra_coords_dependent_on_axis,
     make_map_cube,
     make_spatial_template,
+    spectral_extra_coords,
     standard_deviation,
 )
 from irispy.utils.utils import _boolean_mask, _saturated_pixels
@@ -62,7 +66,7 @@ class RBAQualityFlag(_QualityFlag):
     SATURATED = (8, "saturated")
 
 
-def _make_velocity_wcs(array_shape, velocity_axis, velocity_grid):
+def _make_velocity_wcs(array_shape, velocity_axis, velocity_grid, pixel_axis_names):
     """
     Return a profile WCS whose only meaningful world axis is Doppler velocity.
 
@@ -74,9 +78,13 @@ def _make_velocity_wcs(array_shape, velocity_axis, velocity_grid):
     cdelt = float(np.nanmean(np.diff(velocity_grid))) if velocity_grid.size > 1 else 1.0
 
     wcs = WCS(naxis=naxis)
+    # mpl-animators labels the sliders from the FITS world axis names.
+    wcs.wcs.cname = list(pixel_axis_names)
+    wcs.wcs.cname[wcs_axis] = "Velocity"
     wcs.wcs.ctype[wcs_axis] = "VELO"
     wcs.wcs.cunit[wcs_axis] = "km/s"
-    wcs.wcs.crpix[wcs_axis] = 1.0
+    # FITS pixel 1 is Python index 0 on every axis.
+    wcs.wcs.crpix = np.ones(naxis)
     wcs.wcs.crval[wcs_axis] = float(velocity_grid[0])
     wcs.wcs.cdelt[wcs_axis] = cdelt
     wcs.array_shape = tuple(array_shape)
@@ -84,22 +92,30 @@ def _make_velocity_wcs(array_shape, velocity_axis, velocity_grid):
     return wcs
 
 
+class _ProfileMeta(NDMeta):
+    @override
+    def rebin(self, bin_shape):
+        return _drop_binned_samples(self, super().rebin(bin_shape))
+
+
 def _make_profile_cube(cube, *, data, velocity_grid, wavelength_axis, meta, uncertainty=None, mask=None):
-    profile = SpectrogramCube(
+    # The velocity grid replaces the wavelength samples but leaves the other axes in place.
+    axes = {key: dims for key, dims in getattr(cube.meta, "axes", {}).items() if wavelength_axis not in dims}
+    for key in ("saturated", "calibration solid angle", "raster binning"):
+        meta.pop(key, None)
+    if "exposure time" in meta:
+        meta["time"] = cube.time
+        if "exposure time" in axes:
+            axes["time"] = axes["exposure time"]
+    return SpectrogramCube(
         data,
-        wcs=_make_velocity_wcs(data.shape, wavelength_axis, velocity_grid),
+        wcs=_make_velocity_wcs(data.shape, wavelength_axis, velocity_grid, cube.wcs.low_level_wcs.pixel_axis_names),
         uncertainty=uncertainty,
         unit=cube.unit,
-        meta=meta,
+        meta=_ProfileMeta(deepcopy(meta), axes=axes, data_shape=data.shape),
         mask=mask,
-        extra_coords=drop_extra_coords_dependent_on_axis(cube.extra_coords, wavelength_axis, reindex=False),
+        extra_coords=spectral_extra_coords(cube.extra_coords, wavelength_axis, profile=True),
     )
-    # The velocity WCS replaces the wavelength WCS, including its detector times.
-    if "time" in cube.wcs.world_axis_physical_types:
-        profile.extra_coords.add("time", 0, cube.time, physical_types="time")
-    elif "Time (UTC)" in cube.global_coords:
-        profile.global_coords.add("Time (UTC)", "time", cube.time)
-    return profile
 
 
 def _prepare_data(cube, wavelength_axis):
@@ -143,7 +159,8 @@ def calculate_red_blue_asymmetry(
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
-        Input spectrogram cube.
+        Keep at least one axis besides wavelength for the output maps.
+        For one spectrum from a single scan, use ``scan[3, 24:25]``.
     rest_wavelength : `astropy.units.Quantity`, optional
         Doppler reference. Defaults to ``cube.meta.rest_wavelength`` with a
         :ref:`catalog fallback <irispy-default-rest-wavelength>`. Required if neither is available.
@@ -161,18 +178,20 @@ def calculate_red_blue_asymmetry(
         Profiles below this threshold are assigned quality flag
         `~irispy.utils.red_blue.RBAQualityFlag.LOW_SIGNAL`. ``u.DN`` stands for the data's DN.
     return_profiles : `bool`, optional
-        If `True`, include the 3D ``"interpolated_profile"`` cube in the output.
+        If `True`, include the ``"interpolated_profile"`` cube in the output.
 
     Returns
     -------
     `irispy.spectrograph.RasterCollection`
-        Always contains ``"red_blue_asymmetry"`` and ``"quality"`` 2D maps. The asymmetry is NaN and
-        masked wherever ``"quality"`` is not `~irispy.utils.red_blue.RBAQualityFlag.OK`.
-        When the input cube has an uncertainty, the ``"red_blue_asymmetry"`` map carries
-        its uncertainty as a `~astropy.nddata.StdDevUncertainty`.
-        The ``"interpolated_profile"`` 3D cube is added when ``return_profiles=True``;
-        its velocity axis is measured from the peak of each profile. Slicing the
-        collection slices the spatial axes of every cube.
+        The ``"red_blue_asymmetry"`` and ``"quality"`` maps retain all axes except wavelength.
+        The asymmetry is NaN and masked wherever ``"quality"`` is not
+        `~irispy.utils.red_blue.RBAQualityFlag.OK`.
+        If the input has uncertainties, the asymmetry map includes a
+        `~astropy.nddata.StdDevUncertainty`.
+        With ``return_profiles=True``, the last axis of ``"interpolated_profile"``
+        is velocity relative to each line peak. The other axes count from zero.
+        Use ``profile.time`` for exposure midpoints and ``profile.exposure_time``
+        for durations. Binning steps before or after interpolation removes both.
 
     Raises
     ------
@@ -487,7 +506,7 @@ def calculate_red_blue_asymmetry(
                     data=interpolated_data,
                     velocity_grid=interp_velocity,
                     wavelength_axis=wavelength_axis,
-                    meta=deepcopy({**cube.meta, **meta, "rba_profile": "interpolated_peak_centered"}),
+                    meta={**cube.meta, **meta, "rba_profile": "interpolated_peak_centered"},
                     uncertainty=interpolated_uncertainty,
                     mask=~np.isfinite(interpolated_data),
                 ),

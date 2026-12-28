@@ -8,10 +8,11 @@ import pytest
 import astropy.units as u
 
 from irispy.io.sji import read_sji_lvl2
-from irispy.io.spectrograph import read_spectrograph_lvl2
+from irispy.io.spectrograph import _read_spectrograph_lvl2, read_spectrograph_lvl2
 from irispy.tests.helpers import mark_saturated
 from irispy.utils.constants import SATURATION_LIMIT
 from irispy.utils.cosmic_rays import remove_cosmic_rays
+from irispy.utils.red_blue import calculate_red_blue_asymmetry
 
 
 def test_remove_cosmic_rays_rsliding(sns_sjicube_1330):
@@ -26,6 +27,18 @@ def test_remove_cosmic_rays_rsliding(sns_sjicube_1330):
 
     np.testing.assert_allclose(cleaned_cube.data[1, 1], 5.0, atol=2.0)
     np.testing.assert_array_equal(cleaned_cube.mask, mask)
+
+
+def test_remove_cosmic_rays_keeps_scans_separate(raster_sg_files):
+    pytest.importorskip("rsliding")
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    profile = calculate_red_blue_asymmetry(cube, velocity_range=(10, 30) * u.km / u.s)["interpolated_profile"]
+    for view in (cube, cube[:, 3], profile):
+        expected = np.stack([remove_cosmic_rays(scan).data for scan in view])
+        np.testing.assert_array_equal(remove_cosmic_rays(view).data, expected)
+
+        stacked = remove_cosmic_rays(view, method_kwargs={"kernel": 3})
+        assert not np.array_equal(stacked.data, expected, equal_nan=True)
 
 
 def test_remove_cosmic_rays_astroscrappy(sns_sjicube_1330):
@@ -282,7 +295,10 @@ def test_remove_cosmic_rays_spectrogram_cube(sns_sg_file, monkeypatch):
     assert captured["method_kwargs"]["batch_size"] == 16
     np.testing.assert_array_equal(captured["mask"], cube.mask)
     # WCS is deep-copied, so check equivalence not identity
-    assert dict(cleaned_cube.wcs.to_header()) == dict(cube.wcs.to_header())
+    for actual, expected in zip(
+        cleaned_cube.wcs.pixel_to_world(0, 0, 0), cube.wcs.pixel_to_world(0, 0, 0), strict=True
+    ):
+        assert actual == expected
     assert list(cleaned_cube.global_coords) == list(cube.global_coords)
     assert cleaned_cube.unit == cube.unit
     # meta is an NDMeta subclass that may contain arrays; compare keys only

@@ -1,5 +1,5 @@
 import textwrap
-from copy import deepcopy
+from copy import copy, deepcopy
 from typing import override
 from functools import wraps, cached_property
 
@@ -18,7 +18,13 @@ from sunraster import SpectrogramCube as SpecCube
 from sunraster import SpectrogramSequence as SpecSeq
 
 from irispy._gwcs import _slit_coverage
-from irispy._wcs import _celestial_frame_from_cube, _raster_epoch, _root_wcs, _wcs_array_axis_physical_types
+from irispy._wcs import (
+    _celestial_frame_from_cube,
+    _has_raster_axis,
+    _raster_epoch,
+    _root_wcs,
+    _wcs_array_axis_physical_types,
+)
 from irispy.meta import SGMeta
 from irispy.utils.constants import SLIT_WIDTH
 from irispy.visualization import IRISPlotter, IRISSequencePlotter, _make_map
@@ -462,7 +468,7 @@ class SpectrogramCube(SpecCube):
     @override
     @wraps(SpecCube.rebin)
     def rebin(self, bin_shape, operation=np.mean, operation_ignores_mask=False, *args, **kwargs):
-        if self._raster_binning and self.wcs.low_level_wcs.pixel_axis_names[-1] == "raster" and self.shape[0] > 1:
+        if _has_raster_axis(self) and self.shape[0] > 1:
             # Match ndcube's rounding and its -1 shorthand for the full axis.
             bins = bin_shape.to_value(u.pix) if isinstance(bin_shape, u.Quantity) else bin_shape
             if np.shape(bins) == (self.data.ndim,):
@@ -480,6 +486,12 @@ class SpectrogramCube(SpecCube):
         ):
             return binned
 
+        # ndcube 2.4 rebinds the input's global coordinates to the output, hiding the input's fixed time.
+        if binned.global_coords is self.global_coords:
+            self._global_coords = copy(self.global_coords)
+        # The resampled WCS omits the fixed time when binning rows or wavelengths of one exposure.
+        if "exposure time" in self.meta and "exposure time" not in self.meta.axes:
+            binned.meta["time"] = self.time
         if factors := binned._raster_binning:
             # Accumulate by name so an integer slice between rebins cannot shift or lose a factor.
             names = self.wcs.low_level_wcs.pixel_axis_names[::-1]
@@ -507,6 +519,17 @@ class SpectrogramCube(SpecCube):
             axes = None if area is None or area.isscalar else tuple(range(area.ndim))
             binned.meta.add(key, area, axes=axes, overwrite=True)
         return binned
+
+    @property
+    @override
+    def spectral_axis(self):
+        """
+        Wavelengths of the spectrum or Doppler velocities of an interpolated profile.
+        """
+        # SunRaster looks for wavelength, frequency or energy, but not Doppler velocity.
+        if "spect.dopplerVeloc" in self.wcs.world_axis_physical_types:
+            return self.axis_world_coords(-1)[0]
+        return super().spectral_axis
 
     @property
     def wavelength_axis(self):

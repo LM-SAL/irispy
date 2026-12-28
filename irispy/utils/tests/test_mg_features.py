@@ -9,9 +9,9 @@ from scipy.io import readsav
 import astropy.units as u
 
 from irispy.data.test import get_test_filepath
-from irispy.io.spectrograph import read_spectrograph_lvl2
+from irispy.io.spectrograph import _read_spectrograph_lvl2, read_spectrograph_lvl2
 from irispy.spectrograph import SpectrogramCube
-from irispy.tests.helpers import mark_saturated
+from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
 from irispy.utils.constants import SATURATION_LIMIT
 from irispy.utils.mg_features import _center_vertex, _maxima, _peak_vertex, _peaks, _spline, calculate_mg_features
 
@@ -104,11 +104,20 @@ def test_output(raster):
     assert set(features.aligned_axes.values()) == {(0, 1)}
 
 
+def test_fixed_step_across_rasters(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Mg II k 2796")["Mg II k 2796"]
+    series = calculate_mg_features(cube[:, 3], lines=("k",))["k3_velocity"]
+    assert (series.time == cube.time[:, 3]).all()
+    for i in range(cube.shape[0]):
+        scan = calculate_mg_features(cube[i], lines=("k",))["k3_velocity"]
+        np.testing.assert_array_equal(series.data[i], scan.data[3])
+
+
 @pytest.fixture(scope="module")
 def both_lines(raster):
     # The two windows put back at their place in the file's Mg II window, with zeros between them.
     k, h = raster["Mg II k 2796"][0], raster["Mg II h 2803"][0]
-    offset = int(k.wcs.wcs.crpix[0] - h.wcs.wcs.crpix[0])
+    offset = round(((h.spectral_axis[0] - k.spectral_axis[0]) / k.spectral_dispersion).to_value(u.one))
     data = np.zeros((*k.data.shape[:2], offset + h.data.shape[-1]), dtype=k.data.dtype)
     mask = np.zeros(data.shape, dtype=bool)
     data[..., : k.data.shape[-1]], data[..., offset:] = k.data, h.data
@@ -227,16 +236,23 @@ def test_rejects_unscaled_data():
         calculate_mg_features(raster["Mg II k 2796"][0], lines=("k",))
 
 
-def test_rejects_other_input(raster):
+def test_rejects_sequence_and_single_row(raster):
     with pytest.raises(TypeError, match="index it"):
         calculate_mg_features(raster["Mg II k 2796"])
-    with pytest.raises(ValueError, match="slice it with ranges"):
+    with pytest.raises(ValueError, match="slit axis"):
         calculate_mg_features(raster["Mg II k 2796"][0][:, 300])
-    cube = raster["Mg II k 2796"][0]
-    wcs = cube.wcs.deepcopy()
-    wcs.wcs.cdelt[0] *= -1
+
+
+def test_rejects_other_input():
+    cube = _read_spectrograph_lvl2(get_test_filepath(TEST_FILE), use_gwcs=True)["Mg II k 2796"]
+    with pytest.raises(ValueError, match="step, slit, wavelength"):
+        calculate_mg_features(cube)
+    for row in (cube[:, :, 450], cube[0, :, 450]):
+        with pytest.raises(ValueError, match="slit axis"):
+            calculate_mg_features(row, lines=("k",))
+    reversed_cube = make_test_spectrogram_cube(cube[0].data[..., ::-1], cube.spectral_axis[::-1], unit=cube.unit)
     with pytest.raises(ValueError, match="wavelengths must increase"):
-        calculate_mg_features(SpectrogramCube(cube.data[..., ::-1], wcs, unit=cube.unit), lines=("k",))
+        calculate_mg_features(reversed_cube, lines=("k",))
 
 
 @pytest.mark.parametrize(
