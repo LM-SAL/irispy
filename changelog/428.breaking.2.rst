@@ -1,0 +1,1 @@
+``read_spectrograph_lvl2`` and ``read_sji_lvl2`` are now ``read_raster`` and ``read_sji`` in ``irispy.io``. You can pass a raster tarball directly to ``read_raster``.
