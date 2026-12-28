@@ -54,11 +54,14 @@ class BaseMeta(NDMeta):
     """
     Metadata of a Level 2 file, read from its primary FITS header.
 
-    This is a dictionary of the header keywords, with sliceable per-exposure entries
-    (see `ndcube.meta.NDMeta`), and a set of properties that give the common keywords
-    names, units and types. A property that reads one keyword is `None` when the header lacks it;
-    a property derived from a keyword needs that keyword.
-    It is not created by hand: the cubes from `irispy.io.read_files` carry it as ``cube.meta``.
+    The cubes from `irispy.io.read_files` carry this dictionary as ``cube.meta``.
+    Its properties give common keywords descriptive names, units and types.
+    A property that reads one keyword returns `None` when that keyword is missing.
+    Derived properties require their input keywords.
+
+    Pixel counts and detector summing factors describe the original file, even after
+    slicing or rebinning. Missing pixels include padding at the edges.
+    Per-exposure entries follow the selection (see `ndcube.meta.NDMeta`).
 
     Parameters
     ----------
@@ -561,7 +564,7 @@ class BaseMeta(NDMeta):
     @property
     def file_missing_pixels(self):
         """
-        Number of pixels missing across all windows in the original file.
+        Number of pixels the file reports as missing, including edge padding.
         """
         return self._nonblank("MISSVALS")
 
@@ -914,7 +917,7 @@ class SGMeta(_SpectralMeta):
     @property
     def window_missing_pixels(self):
         """
-        Number of pixels missing from this spectral window in the original file.
+        Number of missing pixels in this spectral window, including edge padding.
         """
         return self._nonblank(f"TMISSV{self._iwin}")
 

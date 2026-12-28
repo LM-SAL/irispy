@@ -252,6 +252,8 @@ def test_raster_cube_starts_with_missing_pointing():
     ]
     cube = read_spectrograph_lvl2(files, spectral_windows="C II 1336")["C II 1336"]
     assert cube[0].mask.all()
+    assert cube[0].meta.file_recorded_pixels == 0
+    assert cube[0].meta.window_percent_present == 0
     assert np.isfinite(cube.time.jd).all()
     sky = cube.wcs.pixel_to_world(0, 23, 2, [0, 1])[1]
     assert np.isnan(sky.Tx[0])
