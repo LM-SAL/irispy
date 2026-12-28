@@ -194,9 +194,15 @@ Moving from a sequence to a raster cube
    * - Select a scan's pixel values
      - ``window.data[i].data``
      - ``cube.data[i]``
-   * - Get exposure midpoints
-     - ``scan.axis_world_coords("time", wcs=scan.extra_coords)[0]``
-     - ``scan.time``
+   * - Get all exposure midpoints in scan order
+     - ``window.time``
+     - ``cube.time.ravel()``
+   * - Get all exposure durations in scan order
+     - ``window.exposure_time``
+     - ``cube.exposure_time.ravel()``
+   * - Get the wavelengths in one scan
+     - ``window.spectral_axis[i]``
+     - ``cube.spectral_axis``
    * - Get the sky coordinate frame
      - ``wcs_to_celestial_frame(scan.wcs.celestial)``
      - ``scan.wcs.pixel_to_world(0, 0, 0)[1].frame``
@@ -204,12 +210,23 @@ Moving from a sequence to a raster cube
      - ``[wave, None]``
      - ``[wave, None, None]``
 
+Both ``cube.time`` and ``cube.exposure_time`` have shape (scan, step).
+For the first five exposure midpoints in one scan, use ``cube.time[0, :5]``.
+All scans share one wavelength grid.
+Use ``cube.spectral_axis.to_value(u.nm)`` and ``cube.spectral_dispersion.to_value(u.nm)`` to get numerical values in nanometers.
+The old reader used meters for both.
+
 **Check the order and units of numerical coordinates.**
+
+After slicing, use ``scan.wcs.low_level_wcs`` for ``pixel_shape`` and numerical coordinate transforms.
+Use ``scan.spectral_dispersion`` and ``scan.solid_angle`` for the wavelength interval and solid angle per pixel.
+
 ``scan.wcs.low_level_wcs.pixel_to_world_values(w, y, step)`` returns wavelength in nm, longitude and latitude in arcsec, then time in seconds.
 Previously it returned wavelength in m, then latitude and longitude in degrees.
-A single exposure drops the time coordinate.
+Selecting one exposure with ``scan[step]`` drops the time axis. Its midpoint is still available as ``scan[step].time``.
 To keep the units, use ``wave, sky, time = scan.wcs.pixel_to_world(w, y, step)``.
 Use ``sky.Tx`` for longitude and ``sky.Ty`` for latitude.
+On raster maps the two axes have swapped order. Refer to them by name with ``ax.coords["longitude"]`` and ``ax.coords["latitude"]``.
 
 Use ``cube[:, 3]`` for the fourth step of each scan or ``cube[:, 3:4]`` to keep the step axis for burst detection.
 Binning steps removes the individual exposure durations, shutter times, pointing and observer velocities from the metadata.
@@ -243,7 +260,7 @@ The rectangular crop can include spectra outside the box.
 Use ``region.mask`` to exclude those spectra and previously masked pixels from a fit.
 Pixels that touch the boundary count. A box that misses every slit raises ``ValueError``.
 
-A time limit selects exposures whose shutter was open during any part of the interval, including its endpoints.
+A time interval selects exposures whose shutters were open during any part of the interval, including its endpoints.
 The crop can still include steps outside the sky box.
 Pass the same interval as ``time_range=(start, stop)`` to `~irispy.utils.spectrograph.mask_raster_region` to enforce both limits.
 

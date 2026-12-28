@@ -47,20 +47,16 @@ sji_1400 = read_files(sji_filename, memmap=True)
 mg_ii = raster["Mg II k 2796"][0]
 c_ii = raster["C II 1336"][0]
 
-# Instead of using a pixel index, we can crop the data in wavelength space.
-lower_corner = [SpectralCoord(279.63, unit=u.nm), None, None]
-upper_corner = [SpectralCoord(279.63, unit=u.nm), None, None]
-mg_crop = mg_ii.crop(lower_corner, upper_corner)
+mg_crop = mg_ii.crop([SpectralCoord(279.63 * u.nm), None, None])
 
-fig = plt.figure()
+fig = plt.figure(layout="constrained")
 ax = fig.add_subplot(111, projection=mg_crop.wcs)
 # The image is much taller than it is wide, so we let it fill the axes.
 mg_crop.plot(axes=ax, aspect="auto")
 
 ###############################################################################
-# This is a sit-and-stare observation, so the slit stays in almost the same place and
-# the vertical axis is time: the small change in longitude along it is the slit
-# following the solar rotation.
+# In this sit-and-stare observation, the right axis shows elapsed time.
+# The small change in longitude on the left reflects tracking of solar rotation.
 #
 # The middle section between 60" and 75" is on the umbra of a sunspot, even though it is
 # not obvious from this image. The umbral oscillations show as a regular pattern of

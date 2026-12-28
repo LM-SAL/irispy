@@ -39,6 +39,15 @@ A plot across scans uses scan numbers because there is no observation between vi
 For a light curve with the actual time intervals, plot the measured midpoints directly.
 Requesting ``axes_coordinates=["time"]`` can fail because WCSAxes samples fractional scan indices.
 
+A raster map at one wavelength still has a time coordinate.
+``ax.plot_coord(sky)`` supplies only the sky position, but the raster WCS also requires the exposure midpoint.
+For a map plotted with ``plot_axes=["x", "y"]``, convert the sky position and exposure midpoint to pixels before plotting a marker.
+
+.. code-block:: python
+
+    row, step = image.wcs.world_to_pixel(sky, time)
+    ax.plot(step, row, "o")
+
 Crops and masks use the full exposure duration.
 Use `~irispy.utils.spectrograph.mask_raster_region` to keep only spectra that overlap a sky region.
 
@@ -78,7 +87,7 @@ The WCS uses each exposure’s pointing and returns its midpoint as the time coo
 This matters when transforming to frames that depend on the time, such as heliographic coordinates.
 A gWCS output frame cannot yet change its ``obstime`` from one pixel to the next (`#43 <https://github.com/LM-SAL/irispy/issues/43>`__).
 
-For slit-jaw data, if you need the frame at a given exposure, use the FITS WCS of that exposure, ``sji_cube.fits_wcs[i]`` (see `irispy.sji.SJICube.fits_wcs`), or its map, ``sji_cube.to_maps(i)`` (see `irispy.sji.SJICube.to_maps`); both use the time of that exposure.
+For a slit-jaw frame at its exposure time, use `sji_cube.fits_wcs[i] <irispy.sji.SJICube.fits_wcs>` or `sji_cube.to_maps(i) <irispy.sji.SJICube.to_maps>`.
 
 .. _irispy-known-issues-memory:
 
@@ -88,21 +97,24 @@ Memory use when reading data
 Level 2 files store 16-bit integers with a scale and offset (``BSCALE`` and ``BZERO``).
 `irispy.io.read_files` loads the scaled values into memory as 32-bit floats, so the data take twice the size of the file and the mask of fill values another half of it.
 For example, reading every spectral window of a 630 MB raster file holds about 1.6 GB of memory, and briefly about 1.9 GB while reading.
+If any pixel saturates, the saturation mask takes one more byte per pixel across the whole spectral window.
 
 To use less memory:
 
-* Read only the spectral windows you need with ``spectral_windows``; the memory goes down in proportion.
+* Use ``spectral_windows`` to read only the windows you need.
+* If you need one scan, read just its file.
+  With ``memmap=False``, ``cube[i]`` is a view that keeps the full window in memory.
 * Leave ``uncertainty=False`` (the default); ``uncertainty=True`` adds an array of the data's type and size.
 * Pass ``memmap=True``, which maps the raw, unscaled integers instead of allocating scaled data numbers (DN); AIA and Hinode/SOT data are stored unscaled and keep their units.
   For multiple raster files, the data and mask are lazy Dask arrays.
-  A lazy Dask mask marks both fill values without reading the mapped data at open.
+  The mask identifies fill values when you access the pixels.
   Computing the entire mask takes one byte per pixel.
   Plotting a multi-file raster loads the data and mask for the whole selection.
   Use ``cube[i].plot()`` to load just one scan.
   No uncertainty is computed in this mode.
   Most analysis functions refuse these raw IRIS data and need ``memmap=False``, the only mode that marks pixels at the Level 2 clipping ceiling (see :ref:`irispy-tutorial-saturated-data`).
 
-Compressed SJI files are decompressed into memory once, so ``memmap=True`` cannot provide disk-backed arrays for them.
+The reader decompresses gzip files into memory, so ``memmap=True`` cannot map their pixels directly from disk.
 
 Loading the scaled and masked data lazily, only when they are used, is tracked in `#14 <https://github.com/LM-SAL/irispy/issues/14>`__.
 

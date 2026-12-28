@@ -46,7 +46,7 @@ raster = read_files(raster_filename, spectral_windows="Si IV 1403", uncertainty=
 si_iv_1403 = raster["Si IV 1403"][0]
 
 ###############################################################################
-# We select a sky region and keep all wavelengths and exposure times.
+# We crop the scan to a sky region and keep all wavelengths.
 
 iris_frame = si_iv_1403.wcs.pixel_to_world(0, 0, 0)[1].frame
 top_left = [None, SkyCoord(-360 * u.arcsec, 310 * u.arcsec, frame=iris_frame), None]
@@ -73,7 +73,7 @@ si_iv_1403 = si_iv_1403.crop(lower_corner, upper_corner)
 ###############################################################################
 # We get the full field of view at the line core.
 
-si_iv_spec_crop = si_iv_1403.crop([SpectralCoord(si_iv_core), None, None], [SpectralCoord(si_iv_core), None, None])
+si_iv_spec_crop = si_iv_1403.crop([SpectralCoord(si_iv_core), None, None])
 
 ###############################################################################
 # We start a Gaussian at Si IV in every spectrum and fit them all, as

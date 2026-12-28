@@ -37,9 +37,7 @@ raster_filename = pooch.retrieve(
 raster = read_files(raster_filename, spectral_windows="Si IV 1403")
 
 ###############################################################################
-# We select the Si IV 1403 line with its key.
-
-# There is only one complete scan, so we index that away.
+# We select the only scan of the Si IV 1403 window.
 si_iv_1403 = raster["Si IV 1403"][0]
 
 # We first crop the field of view to keep the example light.
@@ -52,9 +50,7 @@ si_iv_1403 = si_iv_1403.crop(top_left, bottom_right)
 # We check the full field of view at the line core.
 
 si_iv_core = 140.277 * u.nm
-lower_corner = [SpectralCoord(si_iv_core), None, None]
-upper_corner = [SpectralCoord(si_iv_core), None, None]
-si_iv_spec_crop = si_iv_1403.crop(lower_corner, upper_corner)
+si_iv_spec_crop = si_iv_1403.crop([SpectralCoord(si_iv_core), None, None])
 
 ###############################################################################
 # `~irispy.utils.moments.calculate_moments` computes the moments along the wavelength

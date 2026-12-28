@@ -85,7 +85,7 @@ animator = mg_ii_k_line.plot(fig=fig, plot_axes=["x", "y", None], aspect="auto",
 wavelength_animation = animator.get_animation()
 
 ###############################################################################
-# We plot a spectrum at raster step 8 and slit pixel 200 using the data directly.
+# We plot the spectrum at raster step 8 and slit row 200.
 # We read the wavelengths of the Mg window by calling
 # `ndcube.NDCube.axis_world_coords` for ``"wl"`` (wavelength).
 
@@ -99,7 +99,7 @@ ax.set_ylabel(f"Intensity [{mg_ii.unit}]")
 
 ###############################################################################
 # We use the WCS to find the wavelength pixel at the Mg II k line core (279.63 nm).
-# The exposure time distinguishes repeated visits to the same position.
+# The exposure midpoint distinguishes repeated visits to the same position.
 #
 # If you are unfamiliar with WCS, see the `astropy WCS <https://docs.astropy.org/en/stable/wcs/index.html>`__
 # and `WCSAxes <https://docs.astropy.org/en/stable/visualization/wcsaxes/index.html>`__ documentation, and

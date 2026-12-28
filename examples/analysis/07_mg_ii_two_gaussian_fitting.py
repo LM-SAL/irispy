@@ -53,8 +53,8 @@ mg_ii_k = mg_ii_k.crop(top_left, bottom_right)
 lower_corner = [SpectralCoord(279.40, unit=u.nm), None, None]
 upper_corner = [SpectralCoord(279.80, unit=u.nm), None, None]
 mg_ii_k = mg_ii_k.crop(lower_corner, upper_corner)
-# We also average 2x2 spatial pixels, after trimming both spatial axes to an even length,
-# keeping the uncertainties, which means 4x fewer spectra to fit.
+# We trim both spatial axes to even lengths and average each block of four pixels.
+# This propagates the uncertainties and leaves a quarter as many spectra to fit.
 ny, nx = (n // 2 * 2 for n in mg_ii_k.data.shape[:2])
 mg_ii_k = mg_ii_k[:ny, :nx].rebin((2, 2, 1), propagate_uncertainties=True)
 
@@ -101,7 +101,7 @@ plt.legend()
 # ``meta.rest_wavelength`` holds the Mg II k rest wavelength from the line catalog.
 
 mg_ii_core = mg_ii_k.meta.rest_wavelength
-line_core = mg_ii_k.crop([SpectralCoord(mg_ii_core), None, None], [SpectralCoord(mg_ii_core), None, None])
+line_core = mg_ii_k.crop([SpectralCoord(mg_ii_core), None, None])
 
 # We turn the fit into maps, with the Doppler velocities against the Mg II k rest wavelength.
 maps = maps_from_fit(mg_ii_model_fit, mg_ii_k, fitter=fitter)

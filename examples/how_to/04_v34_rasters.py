@@ -46,11 +46,11 @@ print(mg_ii_k)
 ###############################################################################
 # We compare images at the Mg II k line core (279.63 nm).
 
-# ``None`` means that axis is not cropped, and the same bound twice selects a single wavelength.
-lower_corner = [SpectralCoord(279.63, unit=u.nm), None, None]
+# Leave sky position and time unconstrained to keep every slit pixel.
+line_core = SpectralCoord(279.63 * u.nm)
 
-mg_spec_crop = mg_ii_k[0].crop(lower_corner, lower_corner)
-mg_spec_unflipped_crop = mg_ii_k_unflipped[0].crop(lower_corner, lower_corner)
+mg_spec_crop = mg_ii_k[0].crop([line_core, None, None])
+mg_spec_unflipped_crop = mg_ii_k_unflipped[0].crop([line_core, None, None])
 
 fig = plt.figure(figsize=(6, 7))
 ax = fig.add_subplot(121, projection=mg_spec_crop.wcs)
@@ -63,11 +63,10 @@ mg_spec_unflipped_crop.plot(axes=ax2, plot_axes=["x", "y"])
 fig.tight_layout()
 
 ###############################################################################
-# Reversing the steps also reverses their exposure times and sky coordinates.
+# The exposure midpoints and sky positions follow the step order.
 
-print(f"Flipped time: {mg_ii_k.time[0, :5]}")
-print("*" * 50)
-print(f"Unflipped time: {mg_ii_k_unflipped.time[0, :5]}")
+print("East to west", mg_ii_k.time[0, :5])
+print("West to east", mg_ii_k_unflipped.time[0, :5])
 
 ###############################################################################
 # We use the sky position and time of one exposure to recover the same
