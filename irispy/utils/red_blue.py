@@ -112,7 +112,7 @@ def _make_profile_cube(cube, *, data, velocity_grid, wavelength_axis, meta, unce
         wcs=_make_velocity_wcs(data.shape, wavelength_axis, velocity_grid, cube.wcs.low_level_wcs.pixel_axis_names),
         uncertainty=uncertainty,
         unit=cube.unit,
-        meta=_ProfileMeta(meta, axes=axes, data_shape=data.shape),
+        meta=_ProfileMeta(deepcopy(meta), axes=axes, data_shape=data.shape),
         mask=mask,
         extra_coords=drop_extra_coords_dependent_on_axis(cube.extra_coords, wavelength_axis, reindex=False),
     )
@@ -509,7 +509,7 @@ def calculate_red_blue_asymmetry(
                     data=interpolated_data,
                     velocity_grid=interp_velocity,
                     wavelength_axis=wavelength_axis,
-                    meta=deepcopy({**cube.meta, **meta, "rba_profile": "interpolated_peak_centered"}),
+                    meta={**cube.meta, **meta, "rba_profile": "interpolated_peak_centered"},
                     uncertainty=interpolated_uncertainty,
                     mask=~np.isfinite(interpolated_data),
                 ),
