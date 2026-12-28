@@ -325,6 +325,16 @@ def test_crop_slit_with_sky_coordinates(raster_sg_files):
     # Both corners miss the slit, but the box crosses it.
     for corners in ((lower, upper), ([lower], [upper]), (upper, [lower])):
         np.testing.assert_array_equal(slit.crop(*corners).data, slit.data[23:27])
+    sky = [(p.Tx, p.Ty) for p in (lower, upper)]
+    values = [(x.deg, y.deg) for x, y in sky]
+    np.testing.assert_array_equal(slit.crop_by_values(*sky).data, slit.data[23:27])
+    np.testing.assert_array_equal(slit.crop_by_values(*values, units=(u.deg, u.deg)).data, slit.data[23:27])
+    with pytest.raises(TypeError, match="units="):
+        slit.crop_by_values(*values)
+    with pytest.raises(TypeError, match="units="):
+        slit.crop_by_values(*values, units=(u.deg, None))
+    with pytest.raises(ValueError, match="one unit"):
+        slit.crop_by_values(*values, units=(u.deg,))
 
 
 def test_raster_crop_between_slits(raster_sg_files):
