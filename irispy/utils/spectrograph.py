@@ -6,6 +6,7 @@ import numpy as np
 
 import astropy.units as u
 from astropy import constants
+from astropy.coordinates import SkyCoord
 from astropy.nddata import StdDevUncertainty
 from astropy.time import Time
 
@@ -38,9 +39,9 @@ def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     cube : `irispy.spectrograph.SpectrogramCube`
         Raster data before binning slit rows or steps.
     bottom_left, top_right : `astropy.coordinates.SkyCoord`
-        Opposite corners of the sky region. Pixels that touch the boundary are included.
+        Two scalar coordinates at opposite corners of the sky region. Pixels that touch the boundary are included.
     time_range : pair of `astropy.time.Time`, optional
-        Keep exposures overlapping this interval, including the endpoints.
+        Two scalar times or a two-element time array. Keep exposures that overlap this interval, including its endpoints.
 
     Returns
     -------
@@ -50,17 +51,37 @@ def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
 
     Raises
     ------
+    TypeError
+        If a corner is not a scalar SkyCoord or the interval does not contain two Time values.
     ValueError
-        If either corner has no pointing or no exposure covers the region.
+        If a coordinate is masked, a corner has no pointing or no exposure covers the region.
     """
     if not cube._raster_binning:
         msg = "Masking a sky region requires a raster with measured slit positions."
+        raise ValueError(msg)
+    if not all(isinstance(point, SkyCoord) and point.isscalar for point in (bottom_left, top_right)):
+        msg = "Give each corner as a scalar SkyCoord."
+        raise TypeError(msg)
+    if bottom_left.mask or top_right.mask:
+        msg = "Sky corners cannot be masked."
         raise ValueError(msg)
     frame = _celestial_frame_from_cube(cube)
     corners = [point.transform_to(frame) for point in (bottom_left, top_right)]
     interval = (None, None)
     if time_range is not None:
-        interval = (Time(time_range) - _raster_epoch(cube)).sec
+        if (
+            isinstance(time_range, (tuple, list))
+            and len(time_range) == 2
+            and all(isinstance(t, Time) and t.isscalar for t in time_range)
+        ):
+            time_range = Time(time_range)
+        if not isinstance(time_range, Time) or time_range.shape != (2,):
+            msg = "Give time_range as two scalar Time values or a two-element Time array."
+            raise TypeError(msg)
+        if time_range.mask.any():
+            msg = "Exposure interval endpoints cannot be masked."
+            raise ValueError(msg)
+        interval = (time_range - _raster_epoch(cube)).sec
     selected = cube._exposure_overlap(*interval, sky=True)
     covered = cube._slit_coverage(*[(p.Tx.arcsec, p.Ty.arcsec) for p in corners], selected)
     inside = np.zeros((*selected.shape, covered.shape[1]), dtype=bool)

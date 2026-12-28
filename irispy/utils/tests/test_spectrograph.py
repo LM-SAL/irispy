@@ -54,6 +54,30 @@ def test_mask_at_fuv_shutter_edges(raster_sg_files):
             assert region.mask[0, step - 1].all()
 
 
+def test_mask_raster_region_inputs(raster_sg_files):
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    sky = cube.wcs.pixel_to_world(0, 23, 3, 1)[1]
+    for corner in ((sky.Tx, sky.Ty), sky.frame, sky.reshape(1)):
+        with pytest.raises(TypeError, match="scalar SkyCoord"):
+            mask_raster_region(cube, sky, corner)
+    times = cube.time[1]
+    for interval in (times[3], times[:1], times[:3], cube.time[:2, :2], times[:2].isot.tolist(), (times[:1], times[3])):
+        with pytest.raises(TypeError, match="two scalar Time"):
+            mask_raster_region(cube, sky, sky, time_range=interval)
+
+
+def test_mask_raster_region_missing_coordinates(raster_sg_files):
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    sky = cube.wcs.pixel_to_world(0, [23, 25], 3, 1)[1]
+    sky[1] = np.ma.masked
+    with pytest.raises(ValueError, match="masked"):
+        mask_raster_region(cube, sky[0], sky[1])
+    interval = cube.time[1, 2:4].copy()
+    interval[0] = np.ma.masked
+    with pytest.raises(ValueError, match="masked"):
+        mask_raster_region(cube, sky[0], sky[0], time_range=interval)
+
+
 def test_mask_raster_region(raster_sg_files):
     cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403", uncertainty=True)["Si IV 1403"]
     lower = cube.wcs.pixel_to_world(0, 23, 2.45, 1)[1]
