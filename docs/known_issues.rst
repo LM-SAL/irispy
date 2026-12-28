@@ -22,6 +22,9 @@ The raster WCS uses exposure midpoints to distinguish repeated visits to the sam
 Pass wavelength, sky position and time to ``cube.wcs.world_to_pixel``.
 If the position lies outside the slit at that time, the slit row is NaN.
 
+Check that the pixel coordinates are finite and within the cube before indexing the data.
+The low-level ``world_to_array_index_values()`` method can convert NaN to index 0 on some platforms.
+
 Use integer scan indices.
 At a fractional scan index, ``cube.wcs.pixel_to_world_values`` returns the wavelength and NaN for both sky coordinates and time.
 Astropy can warn when it converts an undefined time to UTC.
@@ -41,6 +44,13 @@ Use `~irispy.utils.spectrograph.mask_raster_region` to keep only spectra that ov
 
 Read files from different observations or with different detector grids separately.
 The reader does not resample spectra to make them fit a common grid.
+
+Saving a raster WCS
+-------------------
+
+ASDF can save the WCS of a full raster cube.
+It cannot yet save the WCS of a slice such as ``cube[0]``.
+To reproduce a slice, keep the Level 2 files and the indices you used.
 
 .. _irispy-raster-reprojection:
 
