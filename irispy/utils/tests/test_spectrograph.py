@@ -70,6 +70,8 @@ def test_mask_raster_region(raster_sg_files):
     expected = np.ones(cube.shape, dtype=bool)
     expected[1, 3, 23:27] = before[1, 3, 23:27]
     np.testing.assert_array_equal(result.mask, expected)
+    row = mask_raster_region(cube[:, :, 24], lower, upper, time_range=time_range)
+    np.testing.assert_array_equal(row.mask, expected[:, :, 24])
     np.testing.assert_array_equal(cube.mask, before)
     assert result.meta["saturated"].sum() == 1
     assert cube.meta["saturated"].sum() == 2
@@ -78,6 +80,9 @@ def test_mask_raster_region(raster_sg_files):
     cutout = cube.crop([None, lower, time_range[0]], [None, upper, time_range[1]], keepdims=True)
     masked = mask_raster_region(cutout, lower, upper)
     np.testing.assert_array_equal(masked.mask, expected[1:2, 2:5, 23:27])
+    wave = cube.spectral_axis
+    window = cube.crop([wave[3], lower, None], [wave[5], upper, None], keepdims=True)
+    np.testing.assert_array_equal(window.data, cube.data[:, 3:4, 23:27, 3:6])
     exposure = cube[1, 3]
     np.testing.assert_array_equal(mask_raster_region(exposure, lower, upper).mask, expected[1, 3])
     np.testing.assert_array_equal(exposure.crop([None, lower], [None, upper]).data, exposure.data[23:27])
