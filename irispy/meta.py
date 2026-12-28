@@ -1,5 +1,6 @@
 import textwrap
 import warnings
+from copy import copy
 from types import MappingProxyType
 from typing import override
 
@@ -592,6 +593,26 @@ class SJIMeta(BaseMeta):
         return super().spectral_window.replace("SJI_", "")
 
 
+class _SliceView:
+    """
+    Share a FITS header or array only while ndcube slices the metadata.
+    """
+
+    def __init__(self, value):
+        self.value = value
+        self.shape = getattr(value, "shape", ())
+
+    def __len__(self):
+        return len(self.value)
+
+    def __deepcopy__(self, memo):
+        # NDMeta copies all values before slicing the ones that still have axes.
+        return self.value
+
+    def __getitem__(self, item):
+        return self.value[item]
+
+
 class SGMeta(BaseMeta):
     """
     Metadata of one spectral window of an IRIS raster file.
@@ -605,7 +626,8 @@ class SGMeta(BaseMeta):
     `number_of_missing_raster_files`, `number_of_missing_observation_files` and the statistics
     of the window (`window_mean`, `window_rms`, `window_median`, `window_min`, `window_max`,
     `window_saturated_pixels`, `window_spikes`).
-    Printing it gives a summary of the window.
+    Slices share FITS headers and saturation flags with their parent.
+    Use ``deepcopy(cube)`` before editing them independently.
 
     Parameters
     ----------
@@ -651,6 +673,16 @@ class SGMeta(BaseMeta):
     def rebin(self, bin_shape):
         binned = super().rebin(bin_shape)
         return _drop_binned_samples(self, binned) if "raster binning" in self else binned
+
+    @property
+    def slice(self):
+        shared = self.keys() & {"raster headers", "saturated"}
+        if not shared:
+            return super().slice
+        meta = copy(self)
+        for key in shared:
+            meta[key] = _SliceView(self[key])
+        return super(SGMeta, meta).slice
 
     @property
     def fits_header(self):
