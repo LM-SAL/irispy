@@ -1,0 +1,1 @@
+Maps derived from spectra no longer inherit saturation flags from the first wavelength pixel. Check the input cube for saturation in the selected wavelength range.
