@@ -130,6 +130,7 @@ def test_raster_window_cube(raster_sg_files):
             assert cube[i].meta.date_reference == scan.meta.date_reference
             assert cube[i].meta.fits_header["RASRPT"] == scan.meta.raster_repetition
             assert cube[i].meta.original_meta["DATE_OBS"] == scan.meta["DATE_OBS"]
+            assert cube.meta.original_meta["DATE_OBS"][i] == scan.meta["DATE_OBS"]
             assert cube.meta.exposure_time[i] == scan.meta.exposure_time
             assert_quantity_allclose(cube[i].spectral_axis, scan.spectral_axis)
             assert_quantity_allclose((cube[i].time - scan.time).to(u.s), 0 * u.s, atol=1 * u.ns)
