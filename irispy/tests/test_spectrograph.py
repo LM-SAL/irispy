@@ -788,6 +788,32 @@ def test_sequence_plot_keeps_only_axes_that_vary(raster_sg_files):
             plt.close(fig)
 
 
+@pytest.mark.parametrize("start", [0, 7])
+def test_sequence_plot_includes_every_exposure_in_partial_scans(raster_sg_files, start):
+    window = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    sequence = SpectrogramCubeSequence([window[0], window[1]], common_axis=0)
+    partial = sequence.index_as_cube[start : start + 9]
+    fig = plt.figure()
+    try:
+        animator = partial.plot(fig=fig, axes_units=[..., u.AA])
+        assert animator.slider_labels == ["Exposure"]
+        for i in range(9):
+            animator.sliders[0]._slider.set_val(i)
+            scan, step = divmod(start + i, 8)
+            np.testing.assert_array_equal(animator.im.get_array(), window[scan].data[step])
+            expected = window[scan][step].wcs.low_level_wcs.pixel_to_world_values(3, 10)
+            np.testing.assert_allclose(animator.wcs.pixel_to_world_values(3, 10), expected)
+        with pytest.raises(ValueError, match="plot each scan"):
+            partial.plot(plot_axes=["y", None, "x"])
+        with pytest.raises(ValueError, match="plot each scan"):
+            partial.plot(axes_coordinates=["em.wl"])
+        with pytest.raises(ValueError, match="plot each scan"):
+            partial[:, :, 10].plot()
+        assert animator.axes.coords[0].get_format_unit() == u.AA
+    finally:
+        plt.close(fig)
+
+
 def test_plot_single_spectrum_across_steps(sns_sg_file):
     scan = read_files(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0][:3, 20:21]
     fig = plt.figure()
@@ -852,7 +878,7 @@ def test_sit_and_stare_map_shows_time(sns_sg_file):
 def test_raster_plot_skips_fixed_sliders(raster_sg_files):
     cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True)["Si IV 1403"]
     for view, options, labels in (
-        (cube[:1], {}, ["Raster step"]),
+        (cube[:1], {"clip_interval": (1, 99.5) * u.percent}, ["Raster step"]),
         (cube[:, 3:4], {"slider_labels": ["Visit", "Step"]}, ["Visit"]),
         (cube[:1, 3:4], {"axes_units": [u.s, u.arcsec, u.arcsec, u.nm]}, []),
     ):

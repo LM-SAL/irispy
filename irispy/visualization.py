@@ -228,9 +228,20 @@ class IRISSequenceAnimator(SequenceAnimator, IRISArrayAnimatorWCS):
     def __init__(self, sequence, **kwargs):
         cube = sequence.data[0]
         axes, _, _ = prep_plot_kwargs(cube.data.ndim, cube.wcs, kwargs.get("plot_axes"), None, None)
-        _prepare_slider_labels(cube, axes, kwargs, len(sequence.data))
-        if len(sequence.data) == 1:
-            kwargs.update(slider_functions=[], slider_ranges=[])
+        if isinstance(sequence.shape[1], tuple):
+            if list(axes) != ["x", "y", None] or kwargs.get("axes_coordinates") is not None:
+                msg = "Scans have different numbers of steps. To use these axes, plot each scan separately."
+                raise ValueError(msg)
+            # ndcube's explode_along_axis uses the length of the first scan for every scan.
+            frames = [scan[i] for scan in sequence.data for i in range(scan.shape[0])]
+            sequence = type(sequence)(frames, common_axis=None)
+            kwargs.pop("plot_axes", None)
+            if kwargs.get("slider_labels") is None:
+                kwargs["slider_labels"] = ["Exposure"]
+        else:
+            _prepare_slider_labels(cube, axes, kwargs, len(sequence.data))
+            if len(sequence.data) == 1:
+                kwargs.update(slider_functions=[], slider_ranges=[])
         super().__init__(sequence, **kwargs)
 
     def _sequence_slider_function(self, val, artist, slider):
@@ -310,6 +321,9 @@ class _IRISPlotMixin:
         frame, use ``fig.savefig()`` to save the image. ``get_animation()`` requires
         more than one frame.
 
+        For 3D scans with different numbers of steps, one slider shows all exposures in
+        order. Select one scan before choosing other axes or coordinates.
+
         By default the colors run linearly from the minimum to the maximum of the image,
         or of the first frame of an animation, which the other frames keep. A few bright
         pixels, such as cosmic-ray hits, can then leave little contrast.
@@ -332,12 +346,15 @@ class _IRISPlotMixin:
                     axes.reset_wcs(wcs=display)
             elif len(self._ndcube.shape) > 1:
                 # Keep both sky coordinates on a scan map. Time also varies with the step.
-                wcs = (kwargs.get("wcs") or self._ndcube.wcs).low_level_wcs
+                projection = kwargs.get("wcs") or self._ndcube.wcs
+                wcs = projection.low_level_wcs
                 if "spect.dopplerVeloc" in wcs.world_axis_physical_types:
                     kwargs["axes_coordinates"] = list(wcs.world_axis_names)
                 elif {"step", "slit row"}.issubset(wcs.pixel_axis_names) and self._ndcube.meta.get("NRASTERP") != 1:
                     kwargs["axes_coordinates"] = [name for name in wcs.world_axis_physical_types if name != "time"]
-                    kwargs["wcs"] = kwargs.get("wcs") or self._ndcube.wcs
+                if kwargs.get("axes_coordinates") is not None:
+                    # ndcube otherwise adds extra coordinates when given explicit axis names.
+                    kwargs["wcs"] = projection
         ax = super().plot(*args, **kwargs)
         if isinstance(ax, IRISArrayAnimatorWCS):
             # Give the sliders the full figure width even for narrow spectral windows.
