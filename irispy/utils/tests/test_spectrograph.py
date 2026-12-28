@@ -82,8 +82,9 @@ def test_mask_raster_region_with_shared_wavelength_mask(raster_sg_files):
     cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     cube = cube[..., 4:25]  # Exclude the masked edges of the window.
     cube.mask = cube.mask.any(axis=-1, keepdims=True)
-    sky = cube.wcs.pixel_to_world(0, 23, 3, 1)[1]
-    region = mask_raster_region(cube, sky, sky)
+    cube.mask[1, 3, 24] = True
+    lower, upper = cube.wcs.pixel_to_world(0, [23, 24], 3, 1)[1]
+    region = mask_raster_region(cube, lower, upper)
     assert region.mask.shape == cube.shape
     np.testing.assert_array_equal(region.data[~region.mask], cube.data[1, 3, 23])
 
