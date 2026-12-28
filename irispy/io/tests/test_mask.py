@@ -115,12 +115,24 @@ def test_memmap_rejects_mixed_pixel_units(integer_rasters, opened):
             read_spectrograph_lvl2(files, memmap=True, spectral_windows="C II 1336")
 
 
-def test_memmap_keeps_edits_to_open_raster_separate_from_disk(raster_sg_files):
+def test_memmap_reports_a_short_read(integer_rasters):
+    cube = read_spectrograph_lvl2(integer_rasters, memmap=True, spectral_windows="C II 1336")["C II 1336"]
+    integer_rasters[0].write_bytes(b"")  # Truncate the temporary copy before Dask reads it.
+    with pytest.raises(OSError, match="Could not read all pixels for step 3"):
+        cube.data[0, 3].compute()
+
+
+def test_memmap_keeps_edits_to_open_raster_separate_from_disk(integer_rasters):
+    class Pixels(np.ndarray):
+        def __reduce_ex__(self, protocol):
+            pytest.fail("Creating Dask tasks serialized the pixels of an open FITS file")
+
     window = "C II 1336"
-    original = read_spectrograph_lvl2(raster_sg_files, memmap=True, spectral_windows=window)[window]
-    with fits.open(raster_sg_files[0], memmap=False, do_not_scale_image_data=True) as hdus:
-        hdus[1].data[3] = -200  # Fill value in this floating-point cutout.
-        edited = read_spectrograph_lvl2([hdus, *raster_sg_files[1:]], memmap=True, spectral_windows=window)[window]
+    original = read_spectrograph_lvl2(integer_rasters, memmap=True, spectral_windows=window)[window]
+    with fits.open(integer_rasters[0], memmap=False, do_not_scale_image_data=True) as hdus:
+        hdus[1].data = hdus[1].data.view(Pixels)
+        hdus[1].data[3] = -32768  # Raw fill value.
+        edited = read_spectrograph_lvl2([hdus, integer_rasters[1]], memmap=True, spectral_windows=window)[window]
         # Computing both at once exercises the task names of two identical grids.
         before, after = da.compute(original.mask[0, 3], edited.mask[0, 3])
         assert not before.all()
