@@ -70,7 +70,9 @@ To use less memory:
 * Pass ``memmap=True``, which maps the raw, unscaled integers instead of allocating scaled data numbers (DN); AIA and Hinode/SOT data are stored unscaled and keep their units.
   For multiple raster files, the data and mask are lazy Dask arrays.
   A lazy Dask mask marks both fill values without reading the mapped data at open.
-  Only the mask slices that are used read data; computing the entire mask takes one byte per pixel.
+  Computing the entire mask takes one byte per pixel.
+  Plotting a multi-file raster loads the data and mask for the whole selection.
+  Use ``cube[i].plot()`` to load just one scan.
   No uncertainty is computed in this mode.
   Most analysis functions refuse these raw IRIS data and need ``memmap=False``, the only mode that marks pixels at the Level 2 clipping ceiling (see :ref:`irispy-tutorial-saturated-data`).
 

@@ -205,9 +205,10 @@ Moving from a sequence to a raster cube
      - ``[wave, None, None]``
 
 **Check the order and units of numerical coordinates.**
-For a scan, ``pixel_to_world_values`` now returns wavelength in nm, longitude and latitude in arcsec, then time in seconds.
+``scan.wcs.low_level_wcs.pixel_to_world_values(w, y, step)`` returns wavelength in nm, longitude and latitude in arcsec, then time in seconds.
 Previously it returned wavelength in m, then latitude and longitude in degrees.
 A single exposure drops the time coordinate.
+To keep the units, use ``wave, sky, time = scan.wcs.pixel_to_world(w, y, step)``.
 Use ``sky.Tx`` for longitude and ``sky.Ty`` for latitude.
 
 Use ``cube[:, 3]`` for the fourth step of each scan or ``cube[:, 3:4]`` to keep the step axis for burst detection.
