@@ -68,19 +68,20 @@ print(mg_ii)
 ###############################################################################
 # We animate the first scan.
 
-fig = plt.figure()
+fig = plt.figure(figsize=(8, 5))
 # ``get_animation`` lets Sphinx Gallery render the sequence as an animation.
 raster_animation = mg_ii.plot(fig=fig).get_animation()
 
 ###############################################################################
-# We animate the spatial map as a function of wavelength.
+# We select a nearly square patch around solar Y = 400 arcsec.
+# The animation shows how the intensity varies with wavelength.
 # We crop to the Mg II k line to skip masked pixels at the edge of the window.
 # We set the intensity limits because ``plot`` otherwise uses only the first image.
 
-mg_ii_k_line = mg_ii.crop([SpectralCoord(279.4, unit=u.nm), None, None], [SpectralCoord(279.9, unit=u.nm), None, None])
-fig = plt.figure()
-animator = mg_ii_k_line.plot(fig=fig, plot_axes=["x", "y", None], vmin=0, vmax=100)
-animator.axes.coords["longitude"].set_ticklabel(exclude_overlapping=True)
+patch = mg_ii[:, 275:325]
+mg_ii_k_line = patch.crop([SpectralCoord(279.4 * u.nm), None, None], [SpectralCoord(279.9 * u.nm), None, None])
+fig = plt.figure(figsize=(6.5, 8.5))
+animator = mg_ii_k_line.plot(fig=fig, plot_axes=["x", "y", None], aspect="auto", vmin=0, vmax=100)
 wavelength_animation = animator.get_animation()
 
 ###############################################################################
@@ -110,30 +111,25 @@ mg_index = int(np.round(wcs_loc[0]))
 print(mg_index)
 
 ###############################################################################
-# We plot a spectroheliogram at the Mg II k core wavelength, by cropping
-# with a `~astropy.coordinates.SpectralCoord`.
+# We return to the same patch and plot a spectroheliogram at the Mg II k line core.
 
 # The bounds are in world axis order and ``None`` means that axis is not cropped.
-lower_corner = [SpectralCoord(279.63, unit=u.nm), None, None]
-upper_corner = [SpectralCoord(279.63, unit=u.nm), None, None]
-mg_spec_crop = mg_ii.crop(lower_corner, upper_corner)
+mg_spec_crop = patch.crop([SpectralCoord(279.63 * u.nm), None, None])
 
 fig = plt.figure()
 ax = fig.add_subplot(111, projection=mg_spec_crop.wcs)
 # Put the raster steps along x, so that longitude runs horizontally.
 mg_spec_crop.plot(axes=ax, plot_axes=["x", "y"])
-ax.coords["longitude"].set_ticklabel(exclude_overlapping=True)
 
 ###############################################################################
-# `~irispy.utils.moments.average_window` averages the pixels in a wavelength window
-# into a map; here 279.4 to 279.9 nm around the Mg II k core.
+# We compare the line core with the mean intensity from 279.4 to 279.9 nm
+# using `~irispy.utils.moments.average_window`.
 
-mg_ii_k_map = average_window(mg_ii, [279.4, 279.9] * u.nm)
+mg_ii_k_map = average_window(patch, [279.4, 279.9] * u.nm)
 
 fig = plt.figure()
 ax = fig.add_subplot(111, projection=mg_ii_k_map.wcs)
 mg_ii_k_map.plot(axes=ax, plot_axes=["x", "y"])
-ax.coords["longitude"].set_ticklabel(exclude_overlapping=True)
 
 ###############################################################################
 # We leave time unconstrained to select the spectrum at a sky position.
