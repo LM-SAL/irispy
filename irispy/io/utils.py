@@ -246,30 +246,25 @@ def read_files(
         duplicate images and cause the raster reader to reject repeated exposure times.
         Multiple paths or symlinks to the same file are read once.
         Use `irispy.io.read_mosaic` for full-disk mosaics.
-    spectral_windows : iterable of `str` or `str`, optional
-        Spectral windows to extract from the raster files; slit-jaw, AIA and SOT files have none.
-        Defaults to `None`, which extracts all spectral windows.
+    spectral_windows : `str` or iterable of `str`, optional
+        Names of the raster spectral windows to read. By default, read all windows.
+        This option has no effect on slit-jaw, AIA or SOT files.
     uncertainty : `bool`, optional
-        If `True`, compute the uncertainty for the data (slower and uses more memory).
-        If ``memmap=True``, the uncertainty is never computed. Defaults to `False`.
-    memmap : `bool`, optional
-        If `True`, FITS data are opened using Astropy/NumPy
-        memory mapping rather than being fully read into memory at once. This
-        can keep memory usage low when working with many files, since array
-        data are accessed from disk on demand. In this mode FITS image scaling
-        is disabled, so IRIS data are the raw integers of the file, in the
-        ``DN_IRIS_*_UNSCALED`` units, which the analysis functions refuse; AIA and
-        Hinode/SOT data are stored unscaled and keep their units.
+        Compute uncertainties for each pixel. Ignored when ``memmap=True``.
         Defaults to `False`.
+    memmap : `bool`, optional
+        If `True`, read pixels on demand without applying FITS scaling.
+        Raw IRIS integers have ``DN_IRIS_*_UNSCALED`` units. Use the default
+        ``memmap=False`` for analysis that requires scaled data.
+        AIA and Hinode/SOT data keep their original units.
     allow_errors : `bool`, optional
         If `True`, log a warning and skip a file or archive that fails to load.
         An unreadable primary header affects only that file. Once raster files
         are grouped by observation, a read error skips the entire group.
         Defaults to `False`.
     revert_v34 : `bool`, optional
-        Undo the flipping of the raster step axis made to V34 observations.
-        Passed to `irispy.io.read_spectrograph_lvl2` only; slit-jaw, AIA and SOT files are not affected.
-        Defaults to `False`.
+        If `True`, keep the steps of each V34 scan in acquisition order. By default,
+        `irispy.io.read_spectrograph_lvl2` reverses the steps for V34 rasters.
     extract_dir : `str` or `pathlib.Path`, optional
         The folder that tar files are extracted into, each in a subfolder named after it and its path.
         Defaults to the ``irispy`` cache folder, ``astropy.config.paths.get_cache_dir("irispy")``
