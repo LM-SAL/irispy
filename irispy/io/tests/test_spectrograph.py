@@ -140,13 +140,17 @@ def test_saturation_first_appears_in_a_later_scan(raster_sg_files):
         assert np.shares_memory(flags, saturated)
         assert not np.shares_memory(deepcopy(view).meta["saturated"], saturated)
 
-    # The final view can share memory even if slicing made and discarded a full copy.
+    # A deep copy of one scan should only copy that scan's flags.
+    copied = []
+
     class Flags(np.ndarray):
         def __deepcopy__(self, memo):
-            pytest.fail("copied all saturation flags while slicing")
+            copied.append(self.shape)
+            return super().__deepcopy__(memo)
 
     cube.meta["saturated"] = saturated.view(Flags)
-    assert cube[1].meta["saturated"][3, 0, 7]
+    deepcopy(cube[1])
+    assert copied == [cube.shape[1:]]
 
 
 def test_observer_follows_scan_selection(raster_sg_files):
