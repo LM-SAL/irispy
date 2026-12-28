@@ -170,7 +170,7 @@ def test_calibrate_before_binning_raster_exposures(sns_sg_file):
     cube = raster["C II 1336"][0][:4, :4]
     binned = cube.rebin((4, 1, 1))
     # After dropping the step axis the four original durations broadcast onto the four slit rows.
-    with pytest.raises(ValueError, match="Calibrate spectra before binning exposures"):
+    with pytest.raises(ValueError, match="no single exposure duration"):
         radiometric_calibration(binned[0])
     assert radiometric_calibration(cube).rebin((4, 1, 1)).shape == binned.shape
 

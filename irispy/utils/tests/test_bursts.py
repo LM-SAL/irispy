@@ -12,7 +12,7 @@ from astropy.time import Time
 from irispy.data.test import get_test_filepath
 from irispy.io.sji import read_sji_lvl2
 from irispy.io.spectrograph import _read_spectrograph_lvl2, read_spectrograph_lvl2
-from irispy.spectrograph import SpectrogramCubeSequence
+from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
 from irispy.tests.helpers import mark_saturated
 from irispy.utils.bursts import find_bright_image_events, find_bright_spectral_events, find_si_iv_bursts
 from irispy.utils.constants import DN_UNIT, SATURATION_LIMIT
@@ -73,6 +73,77 @@ def test_raster_gwcs_burst_coordinates(bursts_si_iv_file, idl_si_iv):
     step = events["step"]
     assert all(events["time"] == cube.time[step])
     assert all(events["coordinate"] == cube.wcs.array_index_to_world(step, events["y"], 0)[1])
+
+
+def test_bursts_require_step_and_slit_axes(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    for cut in (cube[:, 5], cube[:, :, 50]):
+        for raster in (cut, SpectrogramCubeSequence([cut])):
+            with pytest.raises(ValueError, match="slice with a range"):
+                find_si_iv_bursts(raster, threshold=80 * u.DN / u.s)
+            with pytest.raises(ValueError, match="slice with a range"):
+                find_bright_spectral_events(raster, 80 * u.DN / u.s)
+
+
+def test_bursts_at_one_step_stay_separate_between_rasters(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    # Row 50 is bright at step 5 on each visit. Index the cutout relative to its own origin.
+    cut = cube[:, 5:6, 40:60]
+    labels, events = find_si_iv_bursts(cut, threshold=80 * u.DN / u.s)
+    assert isinstance(labels, SpectrogramCube)
+    assert labels.shape == (3, 1, 20)
+    assert len(events) == 3
+    for i, event in enumerate(events):
+        assert event["label"] == labels.data[i, 0, 10] == i + 1
+        assert (event["raster"], event["step"], event["y"]) == (i, 0, 10)
+        _, sky, time = cube.wcs.array_index_to_world(i, 5, 50, 0)
+        label_sky, label_time = labels.wcs.array_index_to_world(i, 0, 10)
+        assert event["coordinate"] == label_sky == sky
+        assert event["time"] == label_time == time
+
+
+def test_burst_window_uses_first_selected_scan(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    labels, events = find_si_iv_bursts(cube[1:])
+    _, first = find_si_iv_bursts(cube[1])
+    assert events.meta["threshold"] == first.meta["threshold"]
+    assert labels.shape == (2, 8, 109)
+    np.testing.assert_array_equal(labels.mask, cube.mask[1:].all(axis=-1))
+    assert (labels.time == cube.time[1:]).all()
+    assert list(events["raster"]) == [0]
+    assert events["time"][0] == first["time"][0]
+
+
+def test_spectral_events_keep_a_single_raster_axis(bursts_si_iv_file, idl_si_iv):
+    cube = _read_spectrograph_lvl2(bursts_si_iv_file, use_gwcs=True)["Si IV 1403"]
+    labels, events = find_bright_spectral_events(cube, 40 * u.DN / u.s)
+    assert labels.shape == cube.shape[:-1]
+    assert_si_iv_matches_idl(labels.data[0], events, idl_si_iv, idl_si_iv.meta["y_offset"])
+
+
+def test_bursts_require_individual_exposures_in_a_sequence(raster_sg_file):
+    scan = read_spectrograph_lvl2(raster_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+    with pytest.raises(ValueError, match="before binning exposures"):
+        find_si_iv_bursts(scan.rebin((2, 1, 1)), threshold=80 * u.DN / u.s)
+
+
+def test_bursts_require_individual_exposures(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    for binned in (cube[0].rebin((2, 1, 1)), cube.rebin((1, 2, 1, 1)), cube.rebin((1, -1, 1, 1))):
+        with pytest.raises(ValueError, match="no single exposure duration"):
+            find_si_iv_bursts(binned, threshold=80 * u.DN / u.s)
+        with pytest.raises(ValueError, match="no single exposure duration"):
+            find_bright_spectral_events(binned, 80 * u.DN / u.s)
+
+
+def test_bursts_without_events(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    labels, events = find_bright_spectral_events(cube, 1e6 * u.DN / u.s)
+    assert not labels.data.any()
+    assert labels.shape == cube.shape[:-1]
+    assert len(events) == 0
+    assert events["intensity"].unit == cube.unit / u.s
+    assert events.meta["threshold"] == 1e6 * cube.unit / u.s
 
 
 def test_si_iv_default_threshold(si_iv_cube, idl_si_iv):

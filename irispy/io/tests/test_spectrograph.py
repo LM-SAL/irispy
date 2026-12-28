@@ -102,13 +102,6 @@ def test_duplicate_detector_times(raster_sg_file):
         _read_spectrograph_lvl2([raster_sg_file, raster_sg_file], use_gwcs=True, spectral_windows="C II 1336")
 
 
-def test_raster_grid_mismatch(raster_sg_file):
-    # Two cutouts of the same observation retain different numbers of slit rows.
-    other = get_test_filepath("data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r00067_test.fits")
-    with pytest.raises(ValueError, match=r"r00067_test.fits.*Si IV 1403.*NAXIS2.*110.*109"):
-        _read_spectrograph_lvl2([raster_sg_file, other], use_gwcs=True, spectral_windows="Si IV 1403")
-
-
 def test_saturation_first_appears_in_a_later_scan(raster_sg_files):
     with fits.open(raster_sg_files[1]) as second:
         window = second[0].header["TDESC1"]
@@ -179,6 +172,26 @@ def test_saved_raster_cube_times(raster_sg_files, tmp_path, count):
         assert_quantity_allclose((time - world[-1]).to(u.s), 0 * u.s, atol=1 * u.ns)
         for actual, expected in zip(saved["wcs"].world_to_pixel(*world), (4, 23, step, raster), strict=True):
             np.testing.assert_allclose(actual, expected, atol=1e-9)
+
+
+def test_raster_grid_mismatch(raster_sg_file):
+    # Two cutouts of the same observation retain different numbers of slit rows.
+    other = get_test_filepath("data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r00067_test.fits")
+    with pytest.raises(ValueError, match=r"r00067_test.fits.*Si IV 1403.*NAXIS2.*110.*109"):
+        _read_spectrograph_lvl2([raster_sg_file, other], use_gwcs=True, spectral_windows="Si IV 1403")
+
+
+def test_raster_window_mismatch(bursts_si_iv_file):
+    other = get_test_filepath("mg_features/iris_l2_20130902_182935_4000005156_raster_t000_r00000_mg_features_test.fits")
+    with pytest.raises(
+        ValueError, match=r"mg_features_test.fits.*spectral window 1 is 'Mg II k 2796', expected 'Si IV 1403'"
+    ):
+        _read_spectrograph_lvl2([bursts_si_iv_file, other], use_gwcs=True)
+
+
+def test_raster_observation_mismatch(raster_sg_file, sns_sg_file):
+    with pytest.raises(ValueError, match=r"\.fits.*STARTOBS.*expected"):
+        _read_spectrograph_lvl2([raster_sg_file, sns_sg_file], use_gwcs=True)
 
 
 def test_raster_cube_starts_with_missing_pointing():

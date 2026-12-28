@@ -67,3 +67,16 @@ def test_memmap_reads_only_the_selected_step_across_rasters(raster_sg_files, rea
         scan = read_spectrograph_lvl2(filename, memmap=True, spectral_windows=window)[window][0]
         np.testing.assert_array_equal(data[i], scan.data[3])
         np.testing.assert_array_equal(mask[i], scan.mask[3].compute())
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+def test_shared_mask_follows_raster_slice(raster_sg_files, lazy):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    mask = np.arange(cube.shape[-1]) == 5
+    cube.mask = da.from_array(mask) if lazy else mask
+
+    cut = cube[1, 2:4, 10:12, 3:7]
+
+    assert isinstance(cut.mask, da.Array) == lazy
+    np.testing.assert_array_equal(cut.mask, np.broadcast_to(mask[3:7], cut.shape))
+    assert cube.mask.shape == mask.shape
