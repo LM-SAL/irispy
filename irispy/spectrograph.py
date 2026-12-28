@@ -129,6 +129,17 @@ class SpectrogramCube(SpecCube):
                 return coordinate.table.copy()
         return super().time
 
+    @override
+    def _slice_mask(self, item):
+        # Astropy indexes the mask with all data axes, even when scans share a mask.
+        if (
+            self.mask is not None
+            and np.shape(self.mask) != self.shape
+            and tuple(_root_wcs(self).pixel_axis_names[-2:]) == ("step", "raster")
+        ):
+            return np.broadcast_to(self.mask, self.shape)[item]
+        return super()._slice_mask(item)
+
     @property
     def _raster_binning(self):
         return self.meta.get("raster binning") if isinstance(self.meta, SGMeta) else None
