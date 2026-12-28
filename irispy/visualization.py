@@ -136,14 +136,24 @@ def _map_aspect(cube, wcs, plot_axes):
         return None
     nx, ny = cube.data.shape[::-1]
     wcs = HighLevelWCSWrapper(wcs)
+
+    def sky(x, y):
+        world = wcs.pixel_to_world(x, y)
+        return world[0] if timed_scan else world
+
+    # Raster pixel axes are (slit row, step). Measure the slit at the nearest step with pointing.
+    vertical = sky(np.full(ny, nx // 2), np.arange(ny))
+    middle = ny // 2
+    if timed_scan and not np.isfinite(vertical.Tx[middle]):
+        valid = np.flatnonzero(np.isfinite(vertical.Tx))
+        if valid.size < 2:
+            return None
+        middle = valid[np.abs(valid - middle).argmin()]
+    horizontal = sky(np.arange(nx), np.full(nx, middle))
+
+    # Average the spacing between the first and last measured pixels to reduce pointing jitter.
     scale = []
-    # The mean pixel spacing across the middle of the map, which pointing jitter barely changes. Steps
-    # without an exposure have no pointing, so measure between the finite ends of each line.
-    for world in (
-        wcs.pixel_to_world(np.arange(nx), np.full(nx, ny // 2)),
-        wcs.pixel_to_world(np.full(ny, nx // 2), np.arange(ny)),
-    ):
-        line = world[0] if timed_scan else world
+    for line in (horizontal, vertical):
         finite = np.flatnonzero(np.isfinite(line.Tx))
         if finite.size < 2:
             return None

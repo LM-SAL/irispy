@@ -53,3 +53,17 @@ Source: iris_l2_20150622_212524_3620104038_SJI_2832_t000.fits,
 Made:   python tools/cut.py iris_l2_20150622_212524_3620104038_SJI_2832_t000.fits \
             iris_l2_20150622_212524_3620104038_SJI_2832_t000_test.fits \
             --exposures 196:204 --rows 0:60 --columns 20:100
+
+iris_l2_20150622_212524_3620104038_raster_t000_r00049_test.fits
+--------------------------------------------------------------
+
+This raster comes from the same observation as the 2832 Å slit-jaw images above.
+Only steps 0 to 6 have data. Both detectors lack exposures at steps 7 to 15,
+including the middle step used to measure the slit pixel scale in a map.
+
+Kept:   all 16 steps, slit rows 96 to 110 and wavelength pixels 112 to 119 of C II 1336.
+Source: iris_l2_20150622_212524_3620104038_raster_t000_r00049.fits,
+        sha256 a4ce0346c6c4b177d28f821cc7c67d8356327f91a817d671e3258686153d2c91
+Made:   python tools/cut.py iris_l2_20150622_212524_3620104038_raster_t000_r00049.fits \
+            iris_l2_20150622_212524_3620104038_raster_t000_r00049_test.fits \
+            --rows 96:111 --window "C II 1336" 112:120

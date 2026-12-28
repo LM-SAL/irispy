@@ -756,6 +756,17 @@ def test_raster_map_is_drawn_with_its_true_proportions(request, file_fixture, pl
     plt.close("all")
 
 
+@pytest.mark.parametrize("plot_axes", [None, ["x", "y"]])
+def test_raster_map_with_missing_middle_step_keeps_its_scale(plot_axes):
+    filename = get_test_filepath("data_gap/iris_l2_20150622_212524_3620104038_raster_t000_r00049_test.fits")
+    raster_map = read_files(filename)["C II 1336"][0, :, :, 4]
+    # Steps 7 to 15 have no pointing. Including them should not stretch the seven measured steps.
+    measured = raster_map[:7].plot(plot_axes=plot_axes).get_aspect()
+    assert measured != 1  # Square pixels would mean the measured steps also fell back.
+    assert raster_map.plot(plot_axes=plot_axes).get_aspect() == pytest.approx(measured)
+    plt.close("all")
+
+
 @pytest.mark.parametrize("raster", ["r00066", "r00067"])
 def test_raster_map_with_a_data_gap_plots(raster):
     """
