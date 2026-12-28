@@ -11,7 +11,7 @@ from astropy.tests.helper import assert_quantity_allclose
 from sunpy.time import parse_time
 
 from irispy.data.test import get_test_filepath
-from irispy.io.spectrograph import _read_spectrograph_lvl2, read_spectrograph_lvl2
+from irispy.io.spectrograph import read_spectrograph_lvl2
 from irispy.io.utils import read_files
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
@@ -32,7 +32,7 @@ def test_raster_region_needs_two_finite_corners():
         get_test_filepath(f"data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r000{n}_test.fits")
         for n in (66, 67)
     ]
-    cube = _read_spectrograph_lvl2(files, use_gwcs=True, spectral_windows="C II 1336")["C II 1336"]
+    cube = read_spectrograph_lvl2(files, spectral_windows="C II 1336")["C II 1336"]
     missing, valid = cube.wcs.pixel_to_world(0, 23, 2, [0, 1])[1]
     with pytest.raises(ValueError, match="finite sky"):
         cube.crop([cube.spectral_axis[0], None, None], [cube.spectral_axis[5], missing, cube.time[0, 2]])
@@ -44,7 +44,7 @@ def test_raster_region_needs_two_finite_corners():
 
 
 def test_mask_at_fuv_shutter_edges(raster_sg_files):
-    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     for step in (5, 7):
         sky = cube.wcs.pixel_to_world(4, 24, step, 0)[1]
         opened = cube.meta["auxiliary times"][0, step]
@@ -128,7 +128,7 @@ def test_mask_raster_region(raster_sg_files):
 
 
 def test_raster_region_binning(raster_sg_files):
-    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     sub = cube[1:, 3, 20:32, 1:]
     lower = cube.wcs.pixel_to_world(0, 23, 3, 1)[1]
     upper = cube.wcs.pixel_to_world(0, 26, 3, 1)[1]
@@ -264,7 +264,7 @@ def test_calibrate_before_combining_slit_bins(sns_sg_file):
 
 def test_calibrate_a_raster_series(raster_sg_files):
     window = "Si IV 1403"
-    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows=window, uncertainty=True)[window]
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows=window, uncertainty=True)[window]
     calibrated = radiometric_calibration(cube)
     series = radiometric_calibration(cube[:, 3])
     for i, file in enumerate(raster_sg_files):
@@ -276,7 +276,7 @@ def test_calibrate_a_raster_series(raster_sg_files):
 
 
 def test_calibrate_before_binning_raster_exposures(sns_sg_file):
-    raster = _read_spectrograph_lvl2(sns_sg_file, use_gwcs=True, spectral_windows="C II 1336")
+    raster = read_spectrograph_lvl2(sns_sg_file, spectral_windows="C II 1336")
     cube = raster["C II 1336"][0][:4, :4]
     binned = cube.rebin((4, 1, 1))
     # After dropping the step axis the four original durations broadcast onto the four slit rows.
