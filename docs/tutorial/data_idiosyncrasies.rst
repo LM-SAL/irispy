@@ -104,6 +104,9 @@ Cosmic rays
 Energetic particles can leave bright spikes on the CCD, especially when IRIS passes through the South Atlantic Anomaly (SAA).
 To avoid introducing artifacts, the Level 2 pipeline leaves these spikes in the data.
 
+``cube.meta.mostly_in_saa`` tells you whether IRIS spent most of the observation in the SAA :cite:p:`nelson2022`.
+Even when it returns ``False``, individual exposures may have been taken during a passage.
+
 Use `~irispy.utils.cosmic_rays.remove_cosmic_rays` to clean a raster or slit-jaw cube.
 The :ref:`spectrograph example <sphx_glr_generated_gallery_calibration_01_remove_spikes_sg.py>` uses sliding sigma clipping with `rsliding <https://git.ias.u-psud.fr/avoyeux/rsliding>`__.
 The :ref:`slit-jaw example <sphx_glr_generated_gallery_calibration_02_remove_spikes_sji.py>` uses `astroscrappy <https://astroscrappy.readthedocs.io/>`__.

@@ -141,6 +141,10 @@ def test_sgmeta_exposure_mu(raster_sg_file):
     np.testing.assert_array_equal(cube[1:3].meta.exposure_mu, exposure_mu[1:3])
 
 
+def test_sgmeta_preserves_high_latitude_zone_code(bursts_si_iv_raster):
+    assert bursts_si_iv_raster.meta.high_latitude_zone_code == 2
+
+
 def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
     # Level 2 primary headers have no OBS_VR, only the per-exposure OBS_VRIX
     meta = read_files(sns_sg_file)["Si IV 1403"][0].meta
@@ -154,6 +158,7 @@ def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
     ("keyword", "value", "name", "expected"),
     [
         ("CAMERA", 1, "camera", 1),
+        ("SAA", "           1", "mostly_in_saa", True),
         ("RSUN_OBS", 975.0, "sun_angular_radius", 975.0 * u.arcsec),
         ("CADEX_AV", 9.264, "cadence_executed_average", 9.264 * u.s),
         ("OBS_VR", 3500.0, "observer_radial_velocity", 3500.0 * u.m / u.s),
@@ -244,6 +249,9 @@ def test_sjimeta_aia_cutout_header():
         "sun_angular_radius",
         "mu",
         "satellite_rotation",
+        "mostly_in_saa",
+        "high_latitude_zone_code",
+        "tracking_mode",
         "exposure_time",
         "processing_level",
         "raster_fov_width_x",

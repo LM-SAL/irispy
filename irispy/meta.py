@@ -78,11 +78,11 @@ class BaseMeta(NDMeta):
     * The times: `date_reference`, `date_start`, `date_end`, `cadence_executed_average`.
     * The observing mode: `observing_mode_id`, `observing_mode_description`, `observing_label`,
       `observing_title`, `observing_campaign_start`, `observing_campaign_end`, `lut_id`,
-      `automatic_exposure_control_enabled`, `tracking_mode_enabled`, `spatial_summing_factor`,
+      `automatic_exposure_control_enabled`, `tracking_mode`, `spatial_summing_factor`,
       `spectral_summing_factor`, `exposure_time`, `exposure_time_min`, `exposure_time_max`.
     * The pointing and the Sun: `fov_center`, `raster_fov_width_x`, `raster_fov_width_y`,
       `sun_angular_radius`, `distance_to_sun`, `observer_radial_velocity`, `mu`,
-      `satellite_rotation`, `observatory_at_high_latitude`, `observation_includes_saa`.
+      `satellite_rotation`, `high_latitude_zone_code`, `mostly_in_saa`.
     * The raster: `number_of_unique_raster_positions`, `number_of_raster_repetitions`,
       `number_of_exposures`, `exposures_per_position`, `number_of_exposures_observation`,
       `exposure_control_triggers_in_raster`, `exposure_control_triggers_in_observation`.
@@ -98,6 +98,13 @@ class BaseMeta(NDMeta):
 
     def __repr__(self) -> str:
         return f"{object.__repr__(self)}\n{self!s}"
+
+    def _nonblank(self, key):
+        # Aligned AIA and Hinode files leave some IRIS fields blank. Keep numeric zeros.
+        value = self.get(key)
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
 
     def _construct_time(self, key):
         val = self.get(key)
@@ -230,11 +237,15 @@ class BaseMeta(NDMeta):
         return self._construct_time("ENDOBS")
 
     @property
-    def observation_includes_saa(self):
+    def mostly_in_saa(self):
         """
-        Whether IRIS passed through SAA during observations.
+        Whether IRIS spent most of the observation in the South Atlantic Anomaly.
+
+        A short passage can still occur when this is `False`. A blank or missing ``SAA``
+        flag gives `None`.
         """
-        return bool(self.get("SAA"))
+        flag = self._nonblank("SAA")
+        return None if flag is None else int(flag) == 1
 
     @property
     def satellite_rotation(self):
@@ -377,15 +388,18 @@ class BaseMeta(NDMeta):
         return None if flag is None else flag == "YES"
 
     @property
-    def tracking_mode_enabled(self):
-        return bool(self.get("TR_MODE"))
+    def tracking_mode(self):
+        """
+        Tracking mode (``TR_MODE``), or `None` if blank or missing.
+        """
+        return self._nonblank("TR_MODE")
 
     @property
-    def observatory_at_high_latitude(self):
+    def high_latitude_zone_code(self):
         """
-        Whether IRIS passed through high Earth latitude during observations.
+        High-latitude zone code (``HLZ``), or `None` if blank or missing.
         """
-        return bool(self.get("HLZ"))
+        return self._nonblank("HLZ")
 
     @property
     def spatial_summing_factor(self):
