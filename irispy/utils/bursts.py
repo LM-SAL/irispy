@@ -34,9 +34,7 @@ def _burst_scans(raster):
     # A fixed-step series also has three dimensions, but adjacent rasters are separate visits.
     for cube in cubes:
         if cube._raster_binning and not {"step", "slit row"}.issubset(cube.wcs.low_level_wcs.pixel_axis_names):
-            msg = (
-                "Burst detection needs both step and slit axes. For one step, slice with a range such as cube[:, 5:6]."
-            )
+            msg = "Burst detection needs both step and slit axes. To keep either axis, slice with a range such as 5:6."
             raise ValueError(msg)
     return raster if not sequence and raster.data.ndim == 4 else cubes
 
