@@ -748,6 +748,53 @@ def test_spectrogram_sequence_plot_uses_iris_slider_labels(sns_sg_file):
     plt.close(fig)
 
 
+def test_scan_axis_in_animation(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files[:2], use_gwcs=True, spectral_windows="C II 1336")["C II 1336"]
+    fig = plt.figure()
+    try:
+        animator = cube.plot(fig=fig, plot_axes=["y", ..., "x"])
+        fig.canvas.draw()
+        assert animator.axes.get_ylabel() == "Scan number"
+    finally:
+        plt.close(fig)
+
+
+def test_raster_plot_skips_fixed_sliders(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True)["Si IV 1403"]
+    for view, options, labels in (
+        (cube[:1], {}, ["Raster step"]),
+        (cube[:, 3:4], {"slider_labels": ["Visit", "Step"]}, ["Visit"]),
+        (cube[:1, 3:4], {"axes_units": [u.s, u.arcsec, u.arcsec, u.nm]}, []),
+    ):
+        fig = plt.figure()
+        try:
+            animator = view.plot(fig=fig, **options)
+            assert animator.slider_labels == labels
+            np.testing.assert_array_equal(animator.im.get_array(), view.data[0, 0])
+            event = mpl.backend_bases.KeyEvent("key_press_event", fig.canvas, key="right")
+            fig.canvas.callbacks.process(event.name, event)
+            if labels:
+                np.testing.assert_array_equal(animator.im.get_array(), np.squeeze(view.data)[1])
+            else:
+                with pytest.raises(ValueError, match="one frame"):
+                    animator.get_animation()
+        finally:
+            plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    ("plot_axes", "axis", "label"),
+    [(None, 1, "Raster step"), ([None, "y", None, "x"], 2, "Slit row")],
+)
+def test_spectrogram_cube_plot_uses_iris_slider_labels(raster_sg_files, plot_axes, axis, label):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True)["Si IV 1403"]
+    fig = plt.figure()
+    animator = cube.plot(fig=fig, plot_axes=plot_axes)
+    assert animator.slider_axes == [0, axis]
+    assert animator.slider_labels == ["Scan number", label]
+    plt.close(fig)
+
+
 def test_spectrogram_cube_from_data_and_wcs():
     # For example, a map of fitted line parameters with the WCS of the cube they came from.
     wcs = WCS(naxis=2)

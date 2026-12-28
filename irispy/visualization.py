@@ -5,7 +5,7 @@ from mpl_animators import ArrayAnimatorWCS
 import astropy.units as u
 from astropy.visualization import AsymmetricPercentileInterval
 from astropy.wcs import WCS
-from astropy.wcs.wcsapi import HighLevelWCSWrapper
+from astropy.wcs.wcsapi import HighLevelWCSWrapper, SlicedLowLevelWCS
 
 import sunpy.visualization.colormaps as cm  # NOQA: F401
 from ndcube.visualization.mpl_plotter import MatplotlibPlotter
@@ -34,6 +34,7 @@ LON_LABELS = [
 TIME_LABELS = ["time (utc)", "time"]
 WAVELENGTH_LABELS = ["wavelength", "wave", "em.wl"]
 SCAN_LABELS = set(LON_LABELS + LAT_LABELS)
+_RASTER_LABELS = {"raster": "Scan number", "step": "Raster step", "slit row": "Slit row"}
 LON_AXIS_LABEL = "Helioprojective Longitude [arcsec]"
 LAT_AXIS_LABEL = "Helioprojective Latitude [arcsec]"
 
@@ -62,9 +63,9 @@ def set_axis_properties(ax):
             # A narrow window drawn with equal aspect has no room to label every tick
             axis.set_ticklabel(exclude_overlapping=True)
             axis.set_axislabel("Wavelength [$\\mathrm{nm}$]")
-        elif axis.default_label in ("scan number", "raster step", "slit row"):
+        elif axis.default_label in _RASTER_LABELS:
             axis.set_major_formatter("x")
-            axis.set_axislabel(axis.default_label.capitalize())
+            axis.set_axislabel(_RASTER_LABELS[axis.default_label])
         elif axis.default_label.lower() in LAT_LABELS:
             _set_axis_properties(axis, LAT_AXIS_LABEL, "red")
         elif axis.default_label.lower() in LON_LABELS:
@@ -90,7 +91,7 @@ def _set_axis_properties(axis, label, color):
 
 def _scan_plot_wcs(cube, plot_axes):
     """
-    Use detector coordinates when scans appear on a plot axis.
+    Return a display WCS when scans appear on a plot axis, otherwise ``None``.
     """
     wcs = cube.wcs.low_level_wcs
     names = wcs.pixel_axis_names
@@ -103,9 +104,9 @@ def _scan_plot_wcs(cube, plot_axes):
     # WCSAxes samples fractional pixels for ticks. Only integer scans have a pointing and time.
     display = WCS(naxis=len(names))
     display.wcs.crpix = np.ones(len(names))
-    labels = {"raster": "scan number", "step": "raster step"}
-    display.wcs.cname = [labels.get(name, name) for name in names]
+    display.wcs.cname = list(names)
     if "wavelength" in names:
+        # Wavelength is the first pixel axis whenever it remains in the slice.
         display.wcs.cunit[0] = "nm"
         display.wcs.crval[0] = cube.spectral_axis[0].to_value(u.nm)
         display.wcs.cdelt[0] = cube.spectral_dispersion.to_value(u.nm)
@@ -153,8 +154,29 @@ class Plot2DMixin:
 
 
 class IRISArrayAnimatorWCS(Plot2DMixin, ArrayAnimatorWCS):
+    # A fixed scan and step leave no slider to select or move.
+    def _set_active_slider(self, ind):
+        if self.num_sliders:
+            super()._set_active_slider(ind)
+
+    def _key_press(self, event):
+        if self.num_sliders:
+            super()._key_press(event)
+
+    def get_animation(self, *args, **kwargs):
+        if not self.num_sliders:
+            msg = "This plot has one frame. Select more than one scan or step to animate it."
+            raise ValueError(msg)
+        return super().get_animation(*args, **kwargs)
+
     def _compute_slider_labels_from_wcs(self, slices):
-        return [_shorten_slider_label(label) for label in super()._compute_slider_labels_from_wcs(slices)]
+        labels = super()._compute_slider_labels_from_wcs(slices)
+        # Both scan and step change time, but a slider selects just one pixel axis.
+        names = [name for name, axis in zip(self.wcs.pixel_axis_names, slices, strict=True) if axis not in ("x", "y")]
+        return [
+            _RASTER_LABELS.get(name or label, _shorten_slider_label(label))
+            for name, label in zip(reversed(names), labels, strict=True)
+        ]
 
 
 class IRISSequenceAnimator(Plot2DMixin, SequenceAnimator):
@@ -227,8 +249,10 @@ class _IRISPlotMixin:
         a Hinode/SOT-SP scan, is drawn with its true proportions unless ``aspect`` is
         given. Maps of a sit-and-stare keep square pixels.
 
-        When a plot axis spans scans, the labels show indices in the current slice and
-        wavelength where available. Select a scan to see sky coordinates.
+        When an axis spans scans, the plot shows indices in the current slice and
+        wavelength where available. Supply ``axes_units`` for these display axes in
+        array order. An explicit ``wcs`` or ``axes_coordinates`` overrides this choice.
+        Select one scan to see sky coordinates.
 
         By default the colors run linearly from the minimum to the maximum of the image,
         or of the first frame of an animation, which the other frames keep. A few bright
@@ -249,6 +273,11 @@ class _IRISPlotMixin:
                 axes = args[0] if args else kwargs.get("axes")
                 if display.pixel_n_dim == 1 and axes is not None:
                     axes.reset_wcs(wcs=display)
+            elif len(self._ndcube.shape) > 1:
+                # Keep both sky coordinates on a scan map. Time also varies with the step.
+                wcs = (kwargs.get("wcs") or self._ndcube.wcs).low_level_wcs
+                if {"step", "slit row"}.issubset(wcs.pixel_axis_names):
+                    kwargs["axes_coordinates"] = [name for name in wcs.world_axis_physical_types if name != "time"]
         ax = super().plot(*args, **kwargs)
         set_axis_properties(ax)
         return ax
@@ -269,7 +298,11 @@ class IRISPlotter(_IRISPlotMixin, MatplotlibPlotter):
             data = self._ndcube.data if data_unit is None else self._ndcube.quantity.to_value(data_unit)
             interval = AsymmetricPercentileInterval(*clip_interval.to_value(u.percent))
             kwargs["vmin"], kwargs["vmax"] = interval.get_limits(np.ma.masked_array(data, self._ndcube.mask))
-        return super()._plot_2D_cube(wcs, axes, plot_axes, axes_coordinates, axes_units, data_unit, **kwargs)
+        ax = super()._plot_2D_cube(wcs, axes, plot_axes, axes_coordinates, axes_units, data_unit, **kwargs)
+        # Both sky coordinates vary along the slit. Keep latitude on the primary axis.
+        if tuple(wcs.pixel_axis_names) == ("wavelength", "slit row"):
+            ax.coords["latitude"].set_ticklabel_position("l" if plot_axes[0] == "x" else "b")
+        return ax
 
     def _animate_cube(
         self,
@@ -283,6 +316,20 @@ class IRISPlotter(_IRISPlotMixin, MatplotlibPlotter):
         # This is a copy of the super method, but with the replacement
         # of the ArrayAnimatorWCS with IRISArrayAnimatorWCS.
         data, wcs, plot_axes, coord_params = self._prep_animate_args(wcs, plot_axes, axes_units, data_unit)
+        # mpl-animators gives a one-position slider identical limits. Fix that axis in both data and WCS.
+        fixed = [axis == 0 and size == 1 for axis, size in zip(plot_axes, data.shape[::-1], strict=True)]
+        if any(fixed):
+            item = tuple(0 if drop else slice(None) for drop in reversed(fixed))
+            data = data[item]
+            wcs = SlicedLowLevelWCS(wcs, item)
+            coord_params = {k: v for k, v in coord_params.items() if k in wcs.world_axis_physical_types}
+            if "slider_labels" in kwargs:
+                # Slider labels follow array order, opposite to WCS pixel order.
+                sliders = [drop for axis, drop in zip(plot_axes, fixed, strict=True) if axis == 0][::-1]
+                kwargs["slider_labels"] = [
+                    label for i, label in enumerate(kwargs["slider_labels"]) if i >= len(sliders) or not sliders[i]
+                ]
+            plot_axes = [axis for axis, drop in zip(plot_axes, fixed, strict=True) if not drop]
         ax = IRISArrayAnimatorWCS(data, wcs, plot_axes, coord_params=coord_params, **kwargs)
         # We need to modify the visible axes after the axes object has been created.
         # This call affects only the initial draw
