@@ -675,6 +675,8 @@ def test_average_window_saturated_is_nan_and_masked():
     )
     mark_saturated(cube, cube.data >= SATURATION_LIMIT.value)
     window = average_window(cube, [5005, 5025] * u.AA)
+    assert "saturated" not in window.meta
+    assert cube.meta["saturated"][0, 0, 1]
     assert np.isnan(window.data[0, 0])
     assert window.mask[0, 0]
     assert window.data[0, 1] == 3
@@ -735,6 +737,19 @@ def test_average_window_has_no_single_wavelength(raster_sg_files):
     assert "wavelength" not in result[1, 2].global_coords
     assert result[1, 2].time == cube.time[1, 2]
     assert_quantity_allclose(cube[..., 1].global_coords["wavelength"], cube.spectral_axis[1])
+
+
+def test_average_window_drops_saturation_flags(raster_sg_files):
+    cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    saturated = np.zeros(cube.shape, dtype=bool)
+    saturated[0, 0, 0, 0] = True
+    mark_saturated(cube, saturated)
+
+    result = average_window(cube, cube.spectral_axis[[2, 4]])
+
+    assert "saturated" not in result.meta
+    assert "saturated" not in result.meta.axes
+    assert cube.meta["saturated"][0, 0, 0, 0]
 
 
 def test_average_window_real_data(sns_sg_file):

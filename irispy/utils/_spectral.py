@@ -229,12 +229,18 @@ def make_spatial_template(cube, wavelength_axis):
         template_wcs = sliced_template.wcs
         if isinstance(template_wcs.low_level_wcs, _RasterSlice):
             template_wcs.low_level_wcs._spectral_reduction = True
+    # The first wavelength can lie outside the measured range.
+    meta = sliced_template.meta
+    if "saturated" in meta:
+        if meta is cube.meta:
+            meta = meta.copy()  # ndcube shares plain dictionaries when slicing.
+        del meta["saturated"]
     return SpectrogramCube(
         sliced_template.data,
         template_wcs,
         sliced_template.uncertainty,
         sliced_template.unit,
-        sliced_template.meta,
+        meta,
         mask=template_mask,
         extra_coords=drop_extra_coords_dependent_on_axis(cube.extra_coords, wavelength_axis, reindex=True),
     )
