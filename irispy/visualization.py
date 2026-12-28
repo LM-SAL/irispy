@@ -4,11 +4,13 @@ from mpl_animators import ArrayAnimatorWCS
 
 import astropy.units as u
 from astropy.visualization import AsymmetricPercentileInterval
+from astropy.wcs import WCS
 from astropy.wcs.wcsapi import HighLevelWCSWrapper
 
 import sunpy.visualization.colormaps as cm  # NOQA: F401
 from ndcube.visualization.mpl_plotter import MatplotlibPlotter
 from ndcube.visualization.mpl_sequence_plotter import MatplotlibSequencePlotter, SequenceAnimator
+from ndcube.visualization.plotting_utils import prep_plot_kwargs
 
 __all__ = []
 
@@ -60,6 +62,9 @@ def set_axis_properties(ax):
             # A narrow window drawn with equal aspect has no room to label every tick
             axis.set_ticklabel(exclude_overlapping=True)
             axis.set_axislabel("Wavelength [$\\mathrm{nm}$]")
+        elif axis.default_label in ("scan number", "raster step", "slit row"):
+            axis.set_major_formatter("x")
+            axis.set_axislabel(axis.default_label.capitalize())
         elif axis.default_label.lower() in LAT_LABELS:
             _set_axis_properties(axis, LAT_AXIS_LABEL, "red")
         elif axis.default_label.lower() in LON_LABELS:
@@ -81,6 +86,30 @@ def _set_axis_properties(axis, label, color):
     """
     axis.set_ticklabel(color, fontsize=8)
     axis.set_axislabel(label, color=color, fontsize=8)
+
+
+def _scan_plot_wcs(cube, plot_axes):
+    """
+    Use detector coordinates when scans appear on a plot axis.
+    """
+    wcs = cube.wcs.low_level_wcs
+    names = wcs.pixel_axis_names
+    if "raster" not in names:
+        return None
+    axes, _, _ = prep_plot_kwargs(len(names), wcs, plot_axes, None, None)
+    if axes[names.index("raster")] not in ("x", "y"):
+        return None
+
+    # WCSAxes samples fractional pixels for ticks. Only integer scans have a pointing and time.
+    display = WCS(naxis=len(names))
+    display.wcs.crpix = np.ones(len(names))
+    labels = {"raster": "scan number", "step": "raster step"}
+    display.wcs.cname = [labels.get(name, name) for name in names]
+    if "wavelength" in names:
+        display.wcs.cunit[0] = "nm"
+        display.wcs.crval[0] = cube.spectral_axis[0].to_value(u.nm)
+        display.wcs.cdelt[0] = cube.spectral_dispersion.to_value(u.nm)
+    return display
 
 
 def _map_aspect(cube, wcs, plot_axes):
@@ -198,6 +227,9 @@ class _IRISPlotMixin:
         a Hinode/SOT-SP scan, is drawn with its true proportions unless ``aspect`` is
         given. Maps of a sit-and-stare keep square pixels.
 
+        When a plot axis spans scans, the labels show indices in the current slice and
+        wavelength where available. Select a scan to see sky coordinates.
+
         By default the colors run linearly from the minimum to the maximum of the image,
         or of the first frame of an animation, which the other frames keep. A few bright
         pixels, such as cosmic-ray hits, can then leave little contrast.
@@ -208,6 +240,15 @@ class _IRISPlotMixin:
         kwargs["cmap"] = kwargs.get("cmap") or self._default_cmap_name()
         if len(self._ndcube.shape) == 1:
             kwargs.pop("cmap")
+        if isinstance(self, MatplotlibPlotter) and len(args) < 3 and kwargs.get("axes_coordinates") is None:
+            plot_axes = args[1] if len(args) > 1 else kwargs.get("plot_axes")
+            if kwargs.get("wcs") is None and (display := _scan_plot_wcs(self._ndcube, plot_axes)) is not None:
+                kwargs["wcs"] = display
+                kwargs["axes_coordinates"] = display.world_axis_names
+                # ndcube resets a supplied image projection, but keeps it for a line plot.
+                axes = args[0] if args else kwargs.get("axes")
+                if display.pixel_n_dim == 1 and axes is not None:
+                    axes.reset_wcs(wcs=display)
         ax = super().plot(*args, **kwargs)
         set_axis_properties(ax)
         return ax

@@ -1,7 +1,7 @@
 import textwrap
 import warnings
+from types import MappingProxyType
 from typing import override
-from functools import cached_property
 
 import numpy as np
 
@@ -107,11 +107,10 @@ class BaseMeta(NDMeta):
 
     def _quantity(self, key, unit):
         """
-        The header value ``key`` as a float in ``unit``, or `None` when the header lacks
-        it.
+        The header value ``key`` in ``unit``, or `None` when the header lacks it.
         """
         val = self.get(key)
-        return None if val is None else float(val) * unit
+        return None if val is None else np.asarray(val, dtype=float) * unit
 
     @property
     def fits_header(self):
@@ -180,7 +179,7 @@ class BaseMeta(NDMeta):
     @property
     def distance_to_sun(self):
         # SOT files use DSUN_OBS = 0 for an unknown distance.
-        return self._quantity("DSUN_OBS", u.m).to(u.AU) if self.get("DSUN_OBS") else None
+        return self._quantity("DSUN_OBS", u.m).to(u.AU) if np.any(self.get("DSUN_OBS")) else None
 
     @property
     def date_reference(self):
@@ -656,6 +655,22 @@ class SGMeta(BaseMeta):
         return _drop_binned_samples(self, binned) if "raster binning" in self else binned
 
     @property
+    def fits_header(self):
+        """
+        The primary FITS header of each scan, or a single header after selecting a scan.
+        """
+        return self.get("raster headers", self._fits_header)
+
+    @property
+    def original_meta(self):
+        if "raster headers" not in self:
+            return super().original_meta
+        if "raster headers" in self.axes:
+            headers = self.fits_header
+            return MappingProxyType({k: tuple(h.get(k) for h in headers) for k in headers[0]})
+        return MappingProxyType(self.fits_header)
+
+    @property
     def rest_wavelength(self):
         """
         Rest wavelength of the window's line from the IRIS line catalog.
@@ -673,12 +688,13 @@ class SGMeta(BaseMeta):
             return twave
         return lines[np.argmin(np.abs(lines - twave))].to(u.nm)
 
-    @cached_property
+    @property
     def observer(self):
         """
-        The IRIS observer location at the observation start, assumed to be at Earth.
+        Earth's position at the start of each scan, used as the IRIS observer location.
         """
-        return get_earth(self.date_reference or self.observing_campaign_start)
+        date = self.date_reference
+        return get_earth(self.observing_campaign_start if date is None else date)
 
     @property
     def exposure_mu(self):

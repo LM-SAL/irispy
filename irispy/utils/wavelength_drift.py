@@ -49,11 +49,12 @@ def calculate_wavelength_drift(raster):
     Parameters
     ----------
     raster : `~irispy.spectrograph.RasterCollection`
-        Level 2 spectra: the whole collection that `irispy.io.read_files` returns for raster files,
-        not one window; the windows with the reference lines are found in it. They may be read with
-        ``memmap=True``: only the fit ranges are read, and scaled to DN. The spectra are averaged
-        along the whole slit; to leave out rows with flows, such as in a flare, slice the collection
-        along the slit first, for example ``raster[:, :, 300:700]``.
+        The full Level 2 raster collection returned by `irispy.io.read_files`.
+        Keep all four axes. For one scan, use ``raster[:1]``.
+        With ``memmap=True``, the mask is read in chunks of one exposure.
+        Only the fitted wavelength ranges are converted to DN.
+        To exclude rows with strong flows from the slit average, slice the collection
+        first, for example ``raster[:, :, 300:700]``.
 
     Returns
     -------
@@ -70,7 +71,7 @@ def calculate_wavelength_drift(raster):
     Raises
     ------
     ValueError
-        If no window contains any of the reference lines.
+        If a slice drops an axis, a bin combines raster steps or no window contains a reference line.
 
     Notes
     -----
@@ -97,13 +98,21 @@ def calculate_wavelength_drift(raster):
       data with unflipped times.
     * IDL's ``/nosmooth`` and ``/nosine`` options are not ported.
     """
+    if any(len(window.shape) != 4 for window in raster.values()):
+        msg = "For wavelength drift, retain the scan, step, slit and wavelength axes. Use raster[:1] for one scan."
+        raise ValueError(msg)
+    if any(
+        getattr(window, "_raster_binning", None) and window._raster_binning["step"] > 1 for window in raster.values()
+    ):
+        msg = "Measure wavelength drift before binning raster steps. Each shift needs an individual exposure time."
+        raise ValueError(msg)
     windows = {name: _window(raster, rest) for name, (rest, *_) in _LINES.items()}
     used = [key for key in dict.fromkeys(windows.values()) if key is not None]
     if not used:
         msg = f"The raster has no window with any of the reference lines {list(_LINES)}"
         raise ValueError(msg)
-    # The cubes of each window used, with their wavelengths
-    cubes = {key: [(cube, _wavelengths(cube)) for cube in raster[key].data] for key in used}
+    # Iterating over the window keeps each scan's coordinates and exposure metadata.
+    cubes = {key: [(cube, _wavelengths(cube)) for cube in raster[key]] for key in used}
     table = vstack(
         [
             QTable(
@@ -113,7 +122,7 @@ def calculate_wavelength_drift(raster):
                     "step": np.arange(len(cube.data)),
                 }
             )
-            for index, cube in enumerate(raster[used[0]].data)
+            for index, (cube, _) in enumerate(cubes[used[0]])
         ]
     )
     for name, key in windows.items():
@@ -139,7 +148,7 @@ def _window(raster, wavelength):
     The key of the first window whose wavelengths cover ``wavelength``, or None.
     """
     for key, window in raster.items():
-        grid = _wavelengths(window.data[0])
+        grid = _wavelengths(window[0])
         if grid.min() <= wavelength <= grid.max():
             return key
     return None
@@ -158,13 +167,15 @@ def _line_shifts(cube, wavelength, rest, fit_range, min_intensity, sign):
     # The fit bins in DN, which memmap=True leaves as the FITS integers, averaged along the slit
     # with bad, masked, +Inf and negative pixels as zero, as in IDL
     data = cube.data[..., bins]
-    unscaled = np.issubdtype(data.dtype, np.integer)
-    if unscaled:
+    if isinstance(cube.mask, da.Array):
+        # Compute both slices together so Dask reads each exposure only once.
+        data, mask = da.compute(data, da.broadcast_to(cube.mask, cube.data.shape)[..., bins])
+    else:
+        data = np.asarray(data)
+        mask = _boolean_mask(cube)[..., bins]
+    if np.issubdtype(data.dtype, np.integer):
         data = data.astype(np.float32) * cube.meta["BSCALE"] + cube.meta["BZERO"]
-    # The lazy mask of memmap=True, over the unscaled integers, spans the whole raster and marks
-    # the fill values only, which are negative, so the clip below zeroes them without computing it
-    if not (unscaled and isinstance(cube.mask, da.Array)):
-        data[_boolean_mask(cube)[..., bins]] = 0
+    data[np.asarray(mask, dtype=bool)] = 0
     profiles = np.clip(np.nan_to_num(data, copy=False, posinf=0), 0, None, out=data).mean(axis=1, dtype=float)
     offset = wavelength[bins] - rest
     for step in np.flatnonzero(profiles.mean(axis=1) > min_intensity):

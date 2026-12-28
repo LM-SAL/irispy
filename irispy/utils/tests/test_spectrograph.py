@@ -152,6 +152,19 @@ def test_calibrate_before_combining_slit_bins(sns_sg_file, use_gwcs):
             radiometric_calibration(binned)
 
 
+def test_calibrate_a_raster_series(raster_sg_files):
+    window = "Si IV 1403"
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows=window, uncertainty=True)[window]
+    calibrated = radiometric_calibration(cube)
+    series = radiometric_calibration(cube[:, 3])
+    for i, file in enumerate(raster_sg_files):
+        scan = read_files(file, spectral_windows=window, uncertainty=True)[window][0]
+        expected = radiometric_calibration(scan)
+        np.testing.assert_array_equal(calibrated.data[i], expected.data)
+        np.testing.assert_array_equal(series.data[i], expected.data[3])
+        np.testing.assert_array_equal(series.uncertainty.array[i], expected.uncertainty.array[3])
+
+
 def test_calibrate_before_binning_raster_exposures(sns_sg_file):
     raster = _read_spectrograph_lvl2(sns_sg_file, use_gwcs=True, spectral_windows="C II 1336")
     cube = raster["C II 1336"][0][:4, :4]
