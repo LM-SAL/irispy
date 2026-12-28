@@ -33,6 +33,10 @@ Here are the active region observations of the morning of 1 October 2021:
     ...     a.Provider("LMSAL"),
     ...     a.iris.Target("AR"),
     ... )  # doctest: +REMOTE_DATA
+    >>> result.errors  # doctest: +REMOTE_DATA
+    []
+
+Check ``result.errors`` before reading the table. A failed search can return a table with no columns.
 
 By default, each observation has one row for the raster archive and one for each slit-jaw file.
 Use ``result["iris"].keys()`` to list the columns and ``show`` to select which ones to display.
@@ -78,12 +82,12 @@ Combining the two products with ``|`` returns one table for Hinode/SOT and anoth
     ...     a.iris.XCen(700 * u.arcsec, 1000 * u.arcsec),
     ...     a.iris.Product("sot") | a.iris.Product("sdo"),
     ... )  # doctest: +REMOTE_DATA
+    >>> limb_result.errors  # doctest: +REMOTE_DATA
+    []
     >>> for block in limb_result:  # doctest: +REMOTE_DATA
     ...     print(block["Product"][0], len(block))
     sot 6
     sdo 6
-
-Failed searches are reported in the returned `~sunpy.net.fido_factory.UnifiedResponse` and in the ``errors`` attribute of each `~sunpy.net.base_client.QueryResponseTable` in it.
 
 Downloading data
 ----------------
@@ -96,17 +100,13 @@ This example downloads the 1400 Å slit-jaw file (3 MiB) from the active region 
     >>> table = result["iris"]  # doctest: +REMOTE_DATA
     >>> sji_1400 = table[table["Filename"] == "iris_l2_20211001_060925_3683602040_SJI_1400_t000.fits.gz"]  # doctest: +REMOTE_DATA
     >>> files = Fido.fetch(sji_1400)  # doctest: +REMOTE_DATA
+    >>> files.errors  # doctest: +REMOTE_DATA
+    []
     >>> files  # doctest: +REMOTE_DATA
     <parfive.results.Results object at ...>
     ['.../20211001_060925_3683602040/iris_l2_20211001_060925_3683602040_SJI_1400_t000.fits.gz']
 
-If any files failed to download, the `parfive.Results` object lists the URLs that failed and why in its ``errors`` attribute:
-
-.. code-block:: python
-
-    >>> print(files.errors)  # doctest: +REMOTE_DATA
-    []
-
+If a download fails, ``files.errors`` lists the URL and the cause.
 To retry, pass the `parfive.Results` object back to `Fido.fetch <sunpy.net.fido_factory.UnifiedDownloaderFactory.fetch>`:
 
 .. code-block:: python

@@ -269,11 +269,14 @@ def test_fetch_near_real_time(hcr, tmp_path):
 @pytest.mark.remote_data
 def test_search_fetch_remote(tmp_path):
     result = Fido.search(a.Time("2021-10-01 06:09", "2021-10-01 06:12"), a.Instrument.iris, a.iris.Product.sji)
+    assert not result.errors, result.errors
     table = result["iris"]
+    assert len(table), "The IRIS archive returned no slit-jaw files for the requested time range."
     assert set(table["OBSID"]) == {3683602040}
     files = Fido.fetch(
         table[table["Filename"] == "iris_l2_20211001_060925_3683602040_SJI_1400_t000.fits.gz"], path=tmp_path
     )
+    assert not files.errors, files.errors
     assert files == [
         str(tmp_path / "20211001_060925_3683602040" / "iris_l2_20211001_060925_3683602040_SJI_1400_t000.fits.gz")
     ]
