@@ -13,7 +13,8 @@ In reverse, time identifies the scan and step. Projecting the sky direction
 onto that slit gives the row. Crops use the full slit width and exposure
 duration because a region can overlap an exposure without covering its center.
 
-Astropy models keep the transforms serializable in ASDF. They combine as follows.
+ASDF can store the full raster WCS. It cannot yet store a sliced raster WCS.
+The transforms use these Astropy model operators.
 
 ``a | b``
     Pass the outputs of ``a`` to ``b``.
