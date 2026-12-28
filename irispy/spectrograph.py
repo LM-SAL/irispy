@@ -142,22 +142,23 @@ class SpectrogramCube(SpecCube):
         if len(points) not in (1, 2) or not all(isinstance(p, (tuple, list)) and len(p) == ncoords for p in points):
             return None
         axes = self.wcs.world_axis_physical_types
+        if "time" not in axes:
+            return None
         if "em.wl" in axes:
             # A wavelength limit paired with a point selects that spectrum over a range.
             for limit, point in ((points[0], points[-1]), (points[-1], points[0])):
                 if limit[0] is None or any(v is not None for v in limit[1:]) or any(v is None for v in point[1:]):
                     continue
-                if "time" in axes and not np.isfinite(getattr(point[-1], "jd", point[-1])):
+                if not np.isfinite(getattr(point[-1], "jd", point[-1])):
                     msg = "Give a finite time for the selected point."
                     raise ValueError(msg)
                 return point, (limit[0], *point[1:])
-        if "em.wl" in axes and any(all(v is None for v in point[1:]) for point in points):
-            return None
-        timed = "time" in axes
-        if timed and (points[0][-1] is None) != (points[-1][-1] is None):
+            if any(all(v is None for v in point[1:]) for point in points):
+                return None
+        if (points[0][-1] is None) != (points[-1][-1] is None):
             msg = "Give a time at both corners or omit it at both."
             raise ValueError(msg)
-        return points if timed and points[0][-1] is not None else None
+        return points if points[0][-1] is not None else None
 
     @override
     def _get_crop_item(self, *points, wcs=None, keepdims=False):
@@ -217,11 +218,11 @@ class SpectrogramCube(SpecCube):
     def _raster_crop(self, points, keepdims):
         axes = self.wcs.world_axis_physical_types
         for point in points:
-            sky = point[-3:-1] if "time" in axes else point[-2:]
+            sky = point[-3:-1]
             if any(v is not None and not np.isfinite(v) for v in sky):
                 msg = "A region requires finite sky coordinates at every corner."
                 raise ValueError(msg)
-            if "time" in axes and point[-1] is not None and not np.isfinite(point[-1]):
+            if not np.isfinite(point[-1]):
                 msg = "Give a finite time at each corner of the raster crop."
                 raise ValueError(msg)
             if "em.wl" in axes and point[0] is not None and not np.isfinite(point[0]):

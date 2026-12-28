@@ -184,12 +184,33 @@ def test_wavelength_limit_uses_shutter_interval(raster_sg_files, by_values):
     limit = [world(12, 24, 3, 0)[0]] + [None] * (len(point) - 1)
     # The inverse can interpolate to a step in a gap, but the shutter is closed there.
     gap = world(4, 24, 3.49, 0)
+    if by_values:
+        with pytest.raises(ValueError, match="finite time"):
+            crop([*point[:-1], np.nan], limit, **kwargs)
     for reverse in (False, True):
         corners = (limit, point) if reverse else (point, limit)
         np.testing.assert_array_equal(crop(*corners, **kwargs).data, cube.data[0, 3, 24, 4:13])
         corners = (limit, gap) if reverse else (gap, limit)
         with pytest.raises(ValueError, match="No exposure overlaps"):
             crop(*corners, **kwargs)
+
+
+@pytest.mark.parametrize("by_values", [False, True])
+def test_wavelength_limit_on_one_exposure(raster_sg_files, by_values):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    exposure = cube[0, 3]
+    if by_values:
+        world = exposure.wcs.low_level_wcs.pixel_to_world_values
+        crop = exposure.crop_by_values
+        kwargs = {"units": exposure.wcs.world_axis_units}
+    else:
+        world = exposure.wcs.pixel_to_world
+        crop = exposure.crop
+        kwargs = {}
+    point = world(4, 24)
+    limit = [world(12, 24)[0]] + [None] * (len(point) - 1)
+    for corners in ((point, limit), (limit, point)):
+        np.testing.assert_array_equal(crop(*corners, **kwargs).data, exposure.data[24, 4:13])
 
 
 def test_time_crop_at_shutter_edges(raster_sg_files):
