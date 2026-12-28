@@ -1,0 +1,1 @@
+Call ``radiometric_calibration`` before combining wavelength pixels with ``rebin``. Calibrating afterward now raises ``ValueError`` because it can give incorrect spectral radiance.

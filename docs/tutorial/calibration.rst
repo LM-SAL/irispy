@@ -68,7 +68,11 @@ IRIS Technical Note 24 :cite:p:`itn24` discusses in detail the radiometric calib
    The Level 2 FITS headers have only one value for the exposure time (the value without AEC).
    The sequence-dependent exposure times are available in the auxiliary metadata in the FITS files (see :ref:`irispy-tutorial-lev2`), with table index given by ``EXPTIMEF``, ``EXPTIMEN``, and ``EXPTIME`` for FUV, NUV, and slit-jaw, respectively.
 
-The routine that converts DN to physical units is described in this example :ref:`sphx_glr_generated_gallery_calibration_03_radiometric_calibration.py`; IRIS Technical Note 26 :cite:p:`itn26` describes the calibration process it follows.
+Calibrate spectra before combining wavelength pixels.
+The effective area varies with wavelength, and averaging the counts first can underestimate the spectral radiance.
+For a 4D raster with an even number of wavelength pixels, use ``radiometric_calibration(cube).rebin((1, 1, 1, 2))`` to average adjacent pairs.
+
+See :ref:`sphx_glr_generated_gallery_calibration_03_radiometric_calibration.py` and IRIS Technical Note 26 :cite:p:`itn26` for details.
 
 Other units
 -----------

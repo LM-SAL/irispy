@@ -249,6 +249,28 @@ def test_radiometric_calibration_after_slit_binning(sns_sg_file, operation):
     np.testing.assert_allclose(actual.uncertainty.array[valid], expected.uncertainty.array[valid], rtol=1e-6)
 
 
+@pytest.mark.parametrize("operation", [np.mean, np.sum])
+def test_calibrate_before_wavelength_binning(raster_sg_files, operation):
+    window = "Si IV 1403"
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows=window)[window][..., :28]
+    bins = (1, 1, 1, 2)
+    binned = cube.rebin(bins, operation=operation)
+    for spectra in (
+        binned,
+        binned[0],
+        cube[0, 1].rebin((1, 2), operation=operation),
+        binned[0, 1].rebin((1, 2)),
+    ):
+        with pytest.raises(ValueError, match="Calibrate spectra before binning along the wavelength axis"):
+            radiometric_calibration(spectra)
+    calibrated = radiometric_calibration(cube)
+    averaged = calibrated.rebin(bins)
+    pairs = np.ma.array(calibrated.data, mask=calibrated.mask).reshape(*binned.shape, 2)
+    expected = pairs.mean(axis=-1)
+    np.testing.assert_array_equal(averaged.mask, expected.mask)
+    np.testing.assert_allclose(averaged.data[~averaged.mask], expected.compressed())
+
+
 def test_calibrate_before_combining_slit_bins(sns_sg_file):
     cube = read_spectrograph_lvl2(sns_sg_file, spectral_windows="C II 1336")["C II 1336"][0][:4]
     slit, wavelength = (1, 2, 1), (1, 1, 2)
