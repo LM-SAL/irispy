@@ -194,6 +194,9 @@ Moving from a sequence to a raster cube
    * - Select a scan's pixel values
      - ``window.data[i].data``
      - ``cube.data[i]``
+   * - Get the exposure midpoints in one scan
+     - ``scan.axis_world_coords("time", wcs=scan.extra_coords)[0]``
+     - ``scan.time``
    * - Get all exposure midpoints in scan order
      - ``window.time``
      - ``cube.time.ravel()``

@@ -1,1 +1,1 @@
-Raster coordinates now include the exposure midpoint. Use ``wave, sky, time = scan.wcs.pixel_to_world(w, row, step)`` and ``scan.crop([wave, None, None])`` to select a wavelength.
+Raster times have moved from ``extra_coords`` to the WCS. Use ``scan.time`` for exposure midpoints and ``scan.crop([wave, None, None])`` to select a wavelength.
