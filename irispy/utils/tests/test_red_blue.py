@@ -346,7 +346,10 @@ def test_red_blue_profile_slider_labels(raster_sg_files):
         assert velocity == 0
     fig = plt.figure()
     try:
-        assert profile.plot(fig=fig).slider_labels == ["Scan number", "Raster step"]
+        animator = profile.plot(fig=fig)
+        assert animator.slider_labels == ["Scan number", "Raster step"]
+        assert animator.axes.coords["velocity"].get_ticklabel_visible()
+        assert animator.axes.coords["slit row"].get_ticklabel_visible()
     finally:
         plt.close(fig)
 
