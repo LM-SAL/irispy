@@ -183,6 +183,17 @@ def test_sji_plot_slider_labels(sns_sjicube_1330, kwargs, expected):
     plt.close(fig)
 
 
+def test_one_frame_plot_has_no_slider(sns_sjicube_1330):
+    fig = plt.figure()
+    try:
+        animator = sns_sjicube_1330[:1].plot(fig=fig)
+        assert not animator.sliders
+        with pytest.raises(ValueError, match="savefig"):
+            animator.get_animation()
+    finally:
+        plt.close(fig)
+
+
 def test_sji_plot_slider_updates_the_frame(sns_sjicube_1330):
     fig = plt.figure()
     animator = sns_sjicube_1330.plot(fig=fig)

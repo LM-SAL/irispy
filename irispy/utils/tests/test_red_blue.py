@@ -344,6 +344,14 @@ def test_red_blue_profile_slider_labels(raster_sg_files):
         velocity, *position = profile.wcs.pixel_to_world_values(profile.shape[-1] // 2, *indices)
         np.testing.assert_array_equal(position, indices)
         assert velocity == 0
+    fig = plt.figure()
+    try:
+        animator = profile.plot(fig=fig)
+        assert animator.slider_labels == ["Scan number", "Raster step"]
+        assert animator.axes.coords["velocity"].get_ticklabel_visible()
+        assert animator.axes.coords["slit row"].get_ticklabel_visible()
+    finally:
+        plt.close(fig)
 
 
 def test_calculate_red_blue_asymmetry_can_skip_profile_outputs():

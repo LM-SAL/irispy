@@ -739,12 +739,181 @@ def test_spectrogram_figure(sns_sg_file):
     read_files(sns_sg_file)["Si IV 1403"][0][0].plot()
 
 
-@pytest.mark.filterwarnings("ignore:Attempting to set identical low and high xlims")
-def test_spectrogram_sequence_plot_uses_iris_slider_labels(sns_sg_file):
-    sequence = read_files(sns_sg_file)["Si IV 1403"]
+def test_scan_axis_in_animation(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files[:2], use_gwcs=True, spectral_windows="C II 1336")["C II 1336"]
     fig = plt.figure()
-    animator = sequence.plot(fig=fig)
-    assert animator.slider_labels == ["Raster step", "Scan number"]
+    try:
+        animator = cube.plot(fig=fig, plot_axes=["y", ..., "x"], axes_units=[None, None, None, u.AA])
+        assert animator.axes.coords["wavelength"].get_format_unit() == u.AA
+        fig.canvas.draw()
+        assert animator.axes.get_ylabel() == "Scan number"
+        event = mpl.backend_bases.KeyEvent("key_press_event", fig.canvas, key="right")
+        fig.canvas.callbacks.process(event.name, event)
+        assert animator.axes.coords["wavelength"].get_format_unit() == u.AA
+    finally:
+        plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    ("plot_axes", "labels"),
+    [(None, ["Raster step", "Scan number"]), (["y", None, "x"], ["Slit row", "Scan number"])],
+)
+def test_spectrogram_sequence_plot_uses_iris_slider_labels(raster_sg_files, plot_axes, labels):
+    window = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    sequence = SpectrogramCubeSequence([window[0], window[1]], common_axis=0)
+    fig = plt.figure()
+    try:
+        assert sequence.plot(fig=fig, plot_axes=plot_axes).slider_labels == labels
+    finally:
+        plt.close(fig)
+
+
+def test_sequence_plot_keeps_only_axes_that_vary(raster_sg_files):
+    window = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    for scans, labels in (
+        ([window[0]], ["Raster step"]),
+        ([window[0][:1]], []),
+        ([window[0][:1], window[1][:1]], ["Scan number"]),
+        ([window[0][0], window[1][0]], ["Scan number"]),
+    ):
+        fig = plt.figure()
+        try:
+            animator = SpectrogramCubeSequence(scans, common_axis=0).plot(fig=fig)
+            assert animator.slider_labels == labels
+            if len(scans) > 1:
+                event = mpl.backend_bases.KeyEvent("key_press_event", fig.canvas, key="right")
+                fig.canvas.callbacks.process(event.name, event)
+                np.testing.assert_array_equal(animator.im.get_array(), np.squeeze(scans[1].data))
+        finally:
+            plt.close(fig)
+
+
+@pytest.mark.parametrize("start", [0, 7])
+def test_sequence_plot_includes_every_exposure_in_partial_scans(raster_sg_files, start):
+    window = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    sequence = SpectrogramCubeSequence([window[0], window[1]], common_axis=0)
+    partial = sequence.index_as_cube[start : start + 9]
+    fig = plt.figure()
+    try:
+        animator = partial.plot(fig=fig, axes_units=[..., u.AA])
+        assert animator.slider_labels == ["Exposure"]
+        for i in range(9):
+            animator.sliders[0]._slider.set_val(i)
+            scan, step = divmod(start + i, 8)
+            np.testing.assert_array_equal(animator.im.get_array(), window[scan].data[step])
+            expected = window[scan][step].wcs.low_level_wcs.pixel_to_world_values(3, 10)
+            np.testing.assert_allclose(animator.wcs.pixel_to_world_values(3, 10), expected)
+        with pytest.raises(ValueError, match="plot each scan"):
+            partial.plot(plot_axes=["y", None, "x"])
+        with pytest.raises(ValueError, match="plot each scan"):
+            partial.plot(axes_coordinates=["em.wl"])
+        with pytest.raises(ValueError, match="plot each scan"):
+            partial[:, :, 10].plot()
+        assert animator.axes.coords[0].get_format_unit() == u.AA
+    finally:
+        plt.close(fig)
+
+
+def test_plot_single_spectrum_across_steps(sns_sg_file):
+    scan = read_files(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0][:3, 20:21]
+    fig = plt.figure()
+    try:
+        animator = scan.plot(fig=fig, plot_axes=[..., "x"])
+        assert animator.slider_labels == ["Raster step"]
+        event = mpl.backend_bases.KeyEvent("key_press_event", fig.canvas, key="right")
+        fig.canvas.callbacks.process(event.name, event)
+        np.testing.assert_array_equal(animator.im.get_ydata(), scan.data[1, 0])
+        assert animator.axes.coords[0].get_format_unit() == u.nm
+    finally:
+        plt.close(fig)
+
+
+def test_plot_masked_slit_row_with_percentile_limits(raster_sg_files):
+    scan = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+    view = scan[:2, :1]
+    assert view.mask[0].all()
+    clip = (1, 99.5) * u.percent
+    ax = view[0].plot(clip_interval=clip)
+    try:
+        assert ax.images[0].get_array().mask.all()
+    finally:
+        plt.close(ax.figure)
+    fig = plt.figure()
+    try:
+        animator = view.plot(fig=fig, clip_interval=clip)
+        assert animator.im.get_array().mask.all()
+    finally:
+        plt.close(fig)
+
+
+def test_line_slider_can_return_from_a_masked_spectrum(raster_sg_files):
+    scan = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+    fig = plt.figure()
+    try:
+        animator = scan[0, :2].plot(fig=fig, plot_axes=[None, "x"])
+        for key in ("right", "left", "right"):
+            event = mpl.backend_bases.KeyEvent("key_press_event", fig.canvas, key=key)
+            fig.canvas.callbacks.process(event.name, event)
+        np.testing.assert_array_equal(animator.im.get_ydata(), scan.data[0, 1])
+    finally:
+        plt.close(fig)
+
+
+def test_sit_and_stare_map_shows_time(sns_sg_file):
+    cube = _read_spectrograph_lvl2(sns_sg_file, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    ax = cube[0, 0].plot()
+    try:
+        assert "l" in ax.coords["latitude"].get_ticklabel_position()
+    finally:
+        plt.close(ax.figure)
+    ax = cube[0, :, :, 5].plot()
+    try:
+        ax.figure.canvas.draw()
+        assert ax.coords["time"].get_ticklabel_visible()
+        assert ax.coords["time"].get_ticklabel_position()
+    finally:
+        plt.close(ax.figure)
+
+
+def test_raster_plot_skips_fixed_sliders(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True)["Si IV 1403"]
+    for view, options, labels in (
+        (cube[:1], {"clip_interval": (1, 99.5) * u.percent}, ["Raster step"]),
+        (cube[:, 3:4], {"slider_labels": ["Visit", "Step"]}, ["Visit"]),
+        (cube[:1, 3:4], {"axes_units": [u.s, u.arcsec, u.arcsec, u.nm]}, []),
+    ):
+        fig = plt.figure()
+        try:
+            animator = view.plot(fig=fig, **options)
+            assert animator.slider_labels == labels
+            np.testing.assert_array_equal(animator.im.get_array(), view.data[0, 0])
+            event = mpl.backend_bases.KeyEvent("key_press_event", fig.canvas, key="right")
+            fig.canvas.callbacks.process(event.name, event)
+            if labels:
+                fig.canvas.draw()
+                slider = animator.sliders[0]
+                assert slider.get_window_extent().width > slider.texts[0].get_window_extent().width
+                movie = animator.get_animation()
+                assert len(list(movie.new_frame_seq())) == np.squeeze(view.data).shape[0]
+                fig.canvas.draw()
+                np.testing.assert_array_equal(animator.im.get_array(), np.squeeze(view.data)[1])
+            else:
+                with pytest.raises(ValueError, match="one frame"):
+                    animator.get_animation()
+        finally:
+            plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    ("plot_axes", "axis", "label"),
+    [(None, 1, "Raster step"), ([None, "y", None, "x"], 2, "Slit row")],
+)
+def test_spectrogram_cube_plot_uses_iris_slider_labels(raster_sg_files, plot_axes, axis, label):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True)["Si IV 1403"]
+    fig = plt.figure()
+    animator = cube.plot(fig=fig, plot_axes=plot_axes)
+    assert animator.slider_axes == [0, axis]
+    assert animator.slider_labels == ["Scan number", label]
     plt.close(fig)
 
 
