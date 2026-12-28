@@ -508,6 +508,32 @@ def test_time_is_the_time_coordinate(sns_sg_file):
         assert exposure == expected
 
 
+def test_raster_time_uses_exposure_midpoints(raster_sg_files):
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    scan = cube[1]
+    midpoints = scan.time
+    starts = scan.meta["auxiliary times"]
+    scan.extra_coords.add("time", 0, starts, physical_types="time")
+    np.testing.assert_array_equal(scan.time, midpoints)
+    assert scan[3].time == midpoints[3]
+    extra = scan.axis_world_coords("time", wcs=scan.extra_coords)[0]
+    assert_quantity_allclose((extra - starts).to(u.s), 0 * u.s, atol=1 * u.ns)
+    np.testing.assert_array_equal(scan.crop([None, None, midpoints[3]]).data, scan.data[3])
+
+    # A single scan still has one midpoint per step.
+    cube.extra_coords.add("time", 0, cube.meta["auxiliary times"][:, 0], physical_types="time")
+    np.testing.assert_array_equal(cube[1].time, midpoints)
+    assert cube[1, 3].time == midpoints[3]
+
+
+def test_time_from_extra_coordinates_after_slicing():
+    cube = make_test_spectrogram_cube(np.ones((3, 4, 2)), [1402.77, 1402.80] * u.AA)
+    times = Time("2026-10-07") + np.arange(3) * 0.37 * u.s
+    cube.extra_coords.add("time", 0, times, physical_types="time")
+    assert_quantity_allclose((cube.time - times).to(u.s), 0 * u.s, atol=1 * u.ns)
+    assert cube[1].time == times[1]
+
+
 def test_spectrogram_cube_negative_indices(sns_sg_file):
     cube = read_spectrograph_lvl2(sns_sg_file)["C II 1336"][0]
     last = cube.shape[0] - 1

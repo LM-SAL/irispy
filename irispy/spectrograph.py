@@ -182,19 +182,13 @@ class SpectrogramCube(SpecCube):
         """
         Exposure midpoints as an `~astropy.time.Time`, one per scan and step.
 
-        After binning steps, these are the WCS times at the bin centers.
+        The raster WCS takes precedence over a time table in ``extra_coords``. After
+        binning steps, these are the WCS times at the bin centers.
         """
-        if "Time (UTC)" in self.global_coords:
-            return self.global_coords["Time (UTC)"]
-        # sunraster evaluates ndcube's gWCS of the extra coordinates for the times, about 1 ms a cube, and the
-        # table of the "time" coordinate holds them; ndcube 2.4 has no public route to the table
-        for _, coordinate in self.extra_coords._lookup_tables:
-            if coordinate.names == ["time"]:
-                return coordinate.table.copy()  # a copy, as a change to it must not move the coordinate
-        # Indexing one exposure moves the coordinate to the dropped tables, where sunraster does not look
-        for coordinate in self.extra_coords._dropped_tables:
-            if coordinate.names == ["time"]:
-                return coordinate.table.copy()
+        if "time" not in self.wcs.world_axis_physical_types:
+            for name in ("Time (UTC)", "time"):
+                if name in self.global_coords:
+                    return self.global_coords[name]
         return super().time
 
     @override
