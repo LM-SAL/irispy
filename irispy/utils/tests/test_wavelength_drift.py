@@ -12,6 +12,7 @@ from irispy.io import _mask
 from irispy.io.spectrograph import _read_spectrograph_lvl2, read_spectrograph_lvl2
 from irispy.spectrograph import RasterCollection, SpectrogramCubeSequence
 from irispy.tests.helpers import make_test_spectrogram_cube
+from irispy.utils.spectrograph import _mask_raster_region
 from irispy.utils.wavelength_drift import _LINES, _fit_drift, _line_shifts, _wavelengths, calculate_wavelength_drift
 
 IRISPY_DATA = "https://github.com/LM-SAL/irispy-data/releases/download/v1"
@@ -257,6 +258,22 @@ def test_window_chosen_by_its_wavelengths():
     np.testing.assert_array_equal(
         calculate_wavelength_drift(first_cut)["Ni I"], calculate_wavelength_drift(raster)["Ni I"]
     )
+
+
+def test_drift_in_a_masked_region():
+    key = "Mg II k 2796"
+    shifts = []
+    for mapped in (False, True):
+        cube = _read_spectrograph_lvl2(CROP, use_gwcs=True, spectral_windows=key, memmap=mapped)[key]
+        lower = cube.wcs.pixel_to_world(0, 0, 0, 0)[1]
+        upper = cube.wcs.pixel_to_world(0, cube.shape[2] - 1, 0, 0)[1]
+        region = _mask_raster_region(cube, lower, upper, time_range=[cube.time[0, 0]] * 2)
+        raster = RasterCollection([(key, region)], aligned_axes=(0, 1, 2))
+        with pytest.warns(UserWarning, match="Too few shifts to fit the NUV drift"):
+            shifts.append(calculate_wavelength_drift(raster)["Ni I"])
+        assert np.isfinite(shifts[-1][0])
+        assert np.isnan(shifts[-1][1:]).all()
+    np.testing.assert_array_equal(*shifts)
 
 
 def test_drift_requires_individual_exposures():

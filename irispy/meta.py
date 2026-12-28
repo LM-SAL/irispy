@@ -36,8 +36,6 @@ def _drop_binned_samples(meta, binned):
     }
     for key in samples & (meta.axes.keys() - binned.axes.keys()):
         del binned[key]
-    if "exposure time" in meta.axes and "exposure time" not in binned.axes:
-        binned.pop("slit geometry", None)
     return binned
 
 
