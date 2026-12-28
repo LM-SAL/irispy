@@ -6,7 +6,11 @@ import numpy as np
 from scipy import ndimage, signal
 
 import astropy.units as u
+from astropy.wcs import WCS
 
+from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
+
+from irispy._wcs import _root_wcs
 from irispy.spectrograph import SpectrogramCubeSequence
 from irispy.utils._spectral import check_scaled
 from irispy.utils.constants import SLIT_WIDTH
@@ -55,7 +59,13 @@ def _candidates(cubes, min_depth):
     sums = counts = 0
     for cube in cubes:
         check_scaled(cube)
-        if cube._raster_binning and "slit row" not in cube.wcs.low_level_wcs.pixel_axis_names:
+        if isinstance(_root_wcs(cube), WCS):
+            # FITS raster axes are unnamed. The slit is the second axis from the end in array order.
+            _, dropped = unwrap_wcs_to_fitswcs(cube.wcs)
+            has_slit = not dropped[-2]
+        else:
+            has_slit = "slit row" in cube.wcs.low_level_wcs.pixel_axis_names
+        if not has_slit:
             msg = "Finding fiducials requires the slit axis. Slice it with a range."
             raise ValueError(msg)
         mask = np.broadcast_to(False if cube.mask is None else cube.mask, cube.shape)
