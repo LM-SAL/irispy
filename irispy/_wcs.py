@@ -17,6 +17,11 @@ from ndcube.utils.wcs import pixel_axis_to_physical_types
 from ndcube.wcs.wrappers import ResampledLowLevelWCS
 
 
+def _has_raster_axis(cube):
+    # Velocity profiles keep the scan axis in their metadata but have only velocity in the WCS.
+    return "raster" in cube.wcs.low_level_wcs.pixel_axis_names or "raster headers" in getattr(cube.meta, "axes", {})
+
+
 def _root_wcs(cube):
     """
     The WCS of ``cube`` before any slicing or rebinning.
