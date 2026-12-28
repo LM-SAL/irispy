@@ -95,7 +95,7 @@ Memory use when reading data
 ============================
 
 Level 2 files store 16-bit integers with a scale and offset (``BSCALE`` and ``BZERO``).
-`irispy.io.read_files` loads the scaled values into memory as 32-bit floats, so the data take twice the size of the file and the mask of fill values another half of it.
+`irispy.io.read_observation` loads the scaled values into memory as 32-bit floats, so the data take twice the size of the file and the mask of fill values another half of it.
 For example, reading every spectral window of a 630 MB raster file holds about 1.6 GB of memory, and briefly about 1.9 GB while reading.
 If any pixel saturates, the saturation mask takes one more byte per pixel across the whole spectral window.
 
@@ -126,7 +126,8 @@ Loading the scaled and masked data lazily, only when they are used, is tracked i
 Disk use of extracted archives
 ==============================
 
-`irispy.io.read_files` extracts the raster, SDO and Hinode/SOT tarballs to disk before reading them, each into its own folder in the ``irispy`` cache folder, ``~/.cache/irispy`` unless ``XDG_CACHE_HOME`` is set.
+`irispy.io.read_observation` and `irispy.io.read_raster` extract each tarball into a separate folder in the ``irispy`` cache.
+The default location is ``~/.cache/irispy`` unless ``XDG_CACHE_HOME`` is set.
 The extracted files take about twice the space of the archive, and up to three times: a 913 MB raster tarball extracts to 2.0 GB.
 They stay there until you delete them; an archive that is copied, moved or renamed is extracted again into a new folder, and the old folder stays.
 

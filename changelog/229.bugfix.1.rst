@@ -1,1 +1,1 @@
-``read_files`` now keeps all cubes for the same passband, using filenames and numbered suffixes to distinguish them.
+``read_observation`` now keeps all cubes for the same passband, using filenames and numbered suffixes to distinguish them.

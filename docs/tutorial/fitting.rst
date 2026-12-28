@@ -28,10 +28,10 @@ The file contains one scan, which we select with ``[0]``.
     >>> from astropy.coordinates import SpectralCoord
     >>> from astropy.modeling.fitting import TRFLSQFitter, parallel_fit_dask
     >>> import irispy.data.sample as sample_data  # doctest: +REMOTE_DATA
-    >>> from irispy.io import read_files
+    >>> from irispy.io import read_raster
     >>> from irispy.utils.fitting import line_model, starts_from_model
 
-    >>> raster = read_files(sample_data.RASTER_FITS, spectral_windows="Si IV 1394", uncertainty=True)  # doctest: +REMOTE_DATA
+    >>> raster = read_raster(sample_data.RASTER_FITS, spectral_windows="Si IV 1394", uncertainty=True)  # doctest: +REMOTE_DATA
     >>> cube = raster["Si IV 1394"][0]  # doctest: +REMOTE_DATA
 
 `~irispy.utils.fitting.line_model` names the lines by their ion and wavelength in Å, as in the :doc:`line catalog </line_database>`.

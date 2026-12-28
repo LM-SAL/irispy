@@ -22,7 +22,7 @@ from aiapy.calibrate import update_pointing
 from aiapy.calibrate.utils import get_pointing_table
 from sunpy.visualization.drawing import extent
 
-from irispy.io import read_files
+from irispy.io import read_sji
 from irispy.obsid import ObsID
 
 ###############################################################################
@@ -33,7 +33,7 @@ sji_filename = pooch.retrieve(
     known_hash="7ec0f3d63d97bc7620675c78fb6c670ef5b4249d31ef7818435b629c04b72f60",
 )
 
-sji_2832 = read_files(sji_filename)
+sji_2832 = read_sji(sji_filename)
 
 ###############################################################################
 # Printing gives an overview of the file.

@@ -18,7 +18,7 @@ import pooch
 
 import astropy.units as u
 
-from irispy.io import read_files
+from irispy.io import read_raster
 from irispy.utils.red_blue import RBAQualityFlag, calculate_red_blue_asymmetry
 
 ###############################################################################
@@ -31,7 +31,7 @@ raster_filename = pooch.retrieve(
     known_hash="3b0a5c731334bc952aad0078a2865338f1165ed78603398df115f5bde2d1d513",
 )
 
-raster = read_files(raster_filename, spectral_windows="Si IV 1403")
+raster = read_raster(raster_filename, spectral_windows="Si IV 1403")
 # We select the Si IV 1403 line with its key.
 si_iv = raster["Si IV 1403"][0]
 

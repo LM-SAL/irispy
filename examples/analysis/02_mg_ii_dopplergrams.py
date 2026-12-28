@@ -22,7 +22,7 @@ from astropy import constants
 from astropy.coordinates import SpectralCoord
 from astropy.visualization import AsymmetricPercentileInterval
 
-from irispy.io import read_files
+from irispy.io import read_raster
 from irispy.utils.constants import BAD_PIXEL_VALUE_UNSCALED
 from irispy.utils.wavelength_drift import calculate_wavelength_drift
 
@@ -40,7 +40,7 @@ iris_raster_tar = pooch.retrieve(
 # Since this is a large dataset, we use memory mapping to read the data values
 # directly from the FITS files without loading them into memory.
 
-raster = read_files(iris_raster_tar, memmap=True, spectral_windows="Mg II k 2796")
+raster = read_raster(iris_raster_tar, memmap=True, spectral_windows="Mg II k 2796")
 
 ###############################################################################
 # We select the Mg II k window with its key.

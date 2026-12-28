@@ -1,1 +1,1 @@
-``irispy.io.read_files`` now reads folders of IRIS, AIA and Hinode/SOT data. Keep archives and their extracted files in separate folders to avoid duplicates.
+``irispy.io.read_observation`` reads IRIS, AIA and Hinode/SOT data from one observation folder. It uses extracted files when available and reads any missing files from the archives.

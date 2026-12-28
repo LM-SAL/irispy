@@ -1,1 +1,1 @@
-``read_spectrograph_lvl2`` now rejects scans that mix scaled data numbers (DN) and raw FITS integers in one spectral window. Pass filenames with ``memmap=False`` to read all scans in DN.
+``read_raster`` now rejects scans that mix scaled data numbers (DN) and raw FITS integers in one spectral window. Pass filenames with ``memmap=False`` to read all scans in DN.

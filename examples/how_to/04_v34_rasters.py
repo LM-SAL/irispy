@@ -13,7 +13,7 @@ import pooch
 import astropy.units as u
 from astropy.coordinates import SpectralCoord
 
-from irispy.io import read_files
+from irispy.io import read_raster
 
 ###############################################################################
 # We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20250328_225628_3400109360_2025-03-28T22%3A56%3A282025-03-28T22%3A56%3A28.xml>`__
@@ -30,8 +30,8 @@ raster_filename = pooch.retrieve(
 ###############################################################################
 # We read the same window in the default order and in acquisition order.
 
-raster = read_files(raster_filename, spectral_windows="Mg II k 2796")
-raster_unflipped = read_files(raster_filename, revert_v34=True, spectral_windows="Mg II k 2796")
+raster = read_raster(raster_filename, spectral_windows="Mg II k 2796")
+raster_unflipped = read_raster(raster_filename, revert_v34=True, spectral_windows="Mg II k 2796")
 
 # Printing gives an overview of the file.
 print(raster)

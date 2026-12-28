@@ -14,7 +14,7 @@ import pooch
 import astropy.units as u
 from astropy.coordinates import SkyCoord
 
-from irispy.io import read_files
+from irispy.io import read_raster, read_sji
 
 ###############################################################################
 # We use the 2796 slit-jaw images of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20130902_182935_4000005156_2013-09-02T18%3A29%3A352013-09-02T18%3A29%3A35.xml>`__
@@ -34,8 +34,8 @@ sji_filename = pooch.retrieve(
 ###############################################################################
 # We open the files with ``irispy``.
 
-raster = read_files(raster_filename, spectral_windows=["Mg II k 2796", "C II 1336"])
-sji_2796 = read_files(sji_filename)
+raster = read_raster(raster_filename, spectral_windows=["Mg II k 2796", "C II 1336"])
+sji_2796 = read_sji(sji_filename)
 
 ###############################################################################
 # We find the closest SJI time to the 56th raster step.

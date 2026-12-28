@@ -24,7 +24,7 @@ from aiapy.calibrate.utils import get_pointing_table
 from sunpy.net import Fido
 from sunpy.net import attrs as a
 
-from irispy.io import read_files
+from irispy.io import read_sji
 
 ###############################################################################
 # We download data from `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20250710_121126_3893010094_2025-07-10T12%3A11%3A262025-07-10T12%3A11%3A26.xml>`__.
@@ -34,7 +34,7 @@ sji_filename = pooch.retrieve(
     known_hash="0875acc65711969a93ce67474b6236bc98ce5a2bc49901ccad0f70ccf1478033",
 )
 
-sji_2832 = read_files(sji_filename)
+sji_2832 = read_sji(sji_filename)
 
 ###############################################################################
 # To align the data to AIA, we first pick one frame of the observation and its time.

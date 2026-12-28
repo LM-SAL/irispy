@@ -117,17 +117,17 @@ Organizing downloaded data
 --------------------------
 
 ``Fido`` downloads into sunpy's download folder, ``~/sunpy/data``, unless ``path`` names another.
-The files of each observation go into a folder named after the observation, its date, time and OBS ID, such as ``20211001_060925_3683602040``, so `~irispy.io.read_files` reads one observation from its folder:
+Each observation has its own folder named for the date, time and OBS ID. Pass it to `~irispy.io.read_observation` to read the downloaded products.
 
 .. code-block:: python
 
     >>> from pathlib import Path
-    >>> from irispy.io import read_files
+    >>> from irispy.io import read_observation
 
     >>> folder = Path(files[0]).parent  # doctest: +REMOTE_DATA
     >>> folder.name  # doctest: +REMOTE_DATA
     '20211001_060925_3683602040'
-    >>> read_files(folder).meta.observing_mode_id  # doctest: +REMOTE_DATA
+    >>> read_observation(folder)["SJI_1400"].meta.observing_mode_id  # doctest: +REMOTE_DATA
     3683602040
 
 To keep the archive's own layout, ``level2/YYYY/MM/DD/<observation>/``, put the date of the observation, from the hidden ``Observation Start`` column, in ``path``:
@@ -138,7 +138,7 @@ To keep the archive's own layout, ``level2/YYYY/MM/DD/<observation>/``, put the 
 
 which puts the files in ``~/iris/level2/2021/10/01/20211001_060925_3683602040/``.
 
-`~irispy.io.read_files` extracts the raster, SDO and Hinode/SOT tarballs into the ``irispy`` cache folder, not next to the tarballs; :ref:`irispy-known-issues-extracted-archives` says how much space they take and how to extract them elsewhere.
+`~irispy.io.read_observation` extracts the raster, SDO and Hinode/SOT tarballs into the ``irispy`` cache folder, not next to the tarballs; :ref:`irispy-known-issues-extracted-archives` says how much space they take and how to extract them elsewhere.
 
 IRIS data search website
 ========================

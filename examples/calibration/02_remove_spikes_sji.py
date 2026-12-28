@@ -14,7 +14,7 @@ import pooch
 
 from astropy.visualization import quantity_support
 
-from irispy.io import read_files
+from irispy.io import read_sji
 from irispy.utils.cosmic_rays import remove_cosmic_rays
 
 quantity_support()
@@ -30,7 +30,7 @@ sji_filename = pooch.retrieve(
     known_hash="d5088c6a0753ea9ce7b525865ba2edf13a637097ee995985b511833897c88ca6",
 )
 
-sji_2832 = read_files(sji_filename)
+sji_2832 = read_sji(sji_filename)
 sji_frame = sji_2832[5]
 del sji_2832
 

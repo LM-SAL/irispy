@@ -20,7 +20,7 @@ import astropy.units as u
 from astropy.coordinates import SkyCoord, SpectralCoord
 from astropy.modeling.fitting import TRFLSQFitter, parallel_fit_dask
 
-from irispy.io import read_files
+from irispy.io import read_raster
 from irispy.spectrograph import SpectrogramCube
 from irispy.utils.fitting import FitQualityFlag, line_model, maps_from_fit, starts_from_model
 
@@ -38,7 +38,7 @@ raster_filename = pooch.retrieve(
 # We read only the Mg II k window, with its uncertainties to weight the fit,
 # and select the one complete scan.
 
-raster = read_files(raster_filename, spectral_windows="Mg II k 2796", uncertainty=True)
+raster = read_raster(raster_filename, spectral_windows="Mg II k 2796", uncertainty=True)
 mg_ii_k = raster["Mg II k 2796"][0]
 
 ###############################################################################

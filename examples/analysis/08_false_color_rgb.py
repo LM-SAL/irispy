@@ -24,7 +24,7 @@ import pooch
 
 import astropy.units as u
 
-from irispy.io import read_files
+from irispy.io import read_raster
 from irispy.utils.rgb import plot_rgb
 
 ###############################################################################
@@ -38,7 +38,7 @@ raster_filename = pooch.retrieve(
 )
 
 # We read only the Si IV 1403 window.
-si_iv = read_files(raster_filename, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+si_iv = read_raster(raster_filename, spectral_windows="Si IV 1403")["Si IV 1403"][0]
 
 ###############################################################################
 # By default, ``plot_rgb`` uses the metadata stored in the cube: the rest
@@ -75,7 +75,7 @@ sns_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20210429_110908_3660259102_cutout_raster.tar.gz",
     known_hash="3b0a5c731334bc952aad0078a2865338f1165ed78603398df115f5bde2d1d513",
 )
-sit_and_stare = read_files(sns_filename, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+sit_and_stare = read_raster(sns_filename, spectral_windows="Si IV 1403")["Si IV 1403"][0]
 
 plot_rgb(sit_and_stare)
 
