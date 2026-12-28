@@ -127,15 +127,17 @@ def test_duplicate_detector_times(raster_sg_file):
 def test_saturation_first_appears_in_a_later_scan(raster_sg_files):
     with fits.open(raster_sg_files[1]) as second:
         window = second[0].header["TDESC1"]
-        second[1].data.flat[7] = SATURATION_LIMIT.value
+        second[1].data[3, 0, 7] = SATURATION_LIMIT.value
         files = [raster_sg_files[0], second, raster_sg_files[2]]
         cube = _read_spectrograph_lvl2(files, use_gwcs=True, spectral_windows=window)[window]
     saturated = cube.meta["saturated"]
     assert saturated.sum() == 1
-    assert saturated[1].flat[7]
-    assert cube.mask[1].flat[7]
+    assert saturated[1, 3, 0, 7]
+    assert cube.mask[1, 3, 0, 7]
     for view in (cube, cube[1], cube[:, 3], cube[1:]):
-        assert np.shares_memory(view.meta["saturated"], saturated)
+        flags = view.meta["saturated"]
+        np.testing.assert_array_equal(flags, view.data >= SATURATION_LIMIT.value)
+        assert np.shares_memory(flags, saturated)
         assert not np.shares_memory(deepcopy(view).meta["saturated"], saturated)
 
     # The final view can share memory even if slicing made and discarded a full copy.
@@ -144,7 +146,7 @@ def test_saturation_first_appears_in_a_later_scan(raster_sg_files):
             pytest.fail("copied all saturation flags while slicing")
 
     cube.meta["saturated"] = saturated.view(Flags)
-    assert cube[1].meta["saturated"].flat[7]
+    assert cube[1].meta["saturated"][3, 0, 7]
 
 
 def test_observer_follows_scan_selection(raster_sg_files):
