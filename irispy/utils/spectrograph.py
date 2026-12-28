@@ -52,10 +52,13 @@ def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     Raises
     ------
     TypeError
-        If a corner is not a scalar SkyCoord or the interval does not contain two Time values.
+        If the input is not a spectral cube, a corner is not a scalar SkyCoord or the interval lacks two Time values.
     ValueError
         If a coordinate is masked, a corner has no pointing or no exposure covers the region.
     """
+    if not isinstance(cube, SpectrogramCube):
+        msg = "Select a spectral window first, for example raster['Si IV 1403']."
+        raise TypeError(msg)
     if not cube._raster_binning:
         msg = "Masking a sky region requires a raster with measured slit positions."
         raise ValueError(msg)

@@ -55,8 +55,11 @@ def test_mask_at_fuv_shutter_edges(raster_sg_files):
 
 
 def test_mask_raster_region_inputs(raster_sg_files):
-    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    raster = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")
+    cube = raster["Si IV 1403"]
     sky = cube.wcs.pixel_to_world(0, 23, 3, 1)[1]
+    with pytest.raises(TypeError, match="Select a spectral window"):
+        mask_raster_region(raster, sky, sky)
     for corner in ((sky.Tx, sky.Ty), sky.frame, sky.reshape(1)):
         with pytest.raises(TypeError, match="scalar SkyCoord"):
             mask_raster_region(cube, sky, corner)
