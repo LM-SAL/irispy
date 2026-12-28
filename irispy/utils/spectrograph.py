@@ -7,7 +7,9 @@ import numpy as np
 import astropy.units as u
 from astropy import constants
 from astropy.nddata import StdDevUncertainty
+from astropy.time import Time
 
+from irispy._wcs import _celestial_frame_from_cube, _root_wcs
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
 from irispy.utils._spectral import _fit_background, check_scaled, make_map_cube, standard_deviation
@@ -21,6 +23,59 @@ __all__ = [
     "radiometric_calibration",
     "subtract_background",
 ]
+
+
+def _mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
+    """
+    Mask spectra outside the observed part of a sky region.
+
+    ``cube.crop`` returns a rectangular cutout that can include spectra outside the region.
+    Apply the mask to exclude them without changing the shape of the cutout.
+
+    Parameters
+    ----------
+    cube : `irispy.spectrograph.SpectrogramCube`
+        Raster data before binning slit rows or steps.
+    bottom_left, top_right : `astropy.coordinates.SkyCoord`
+        Opposite corners of the sky region. Pixels that touch the boundary are included.
+    time_range : pair of `astropy.time.Time`, optional
+        Keep exposures overlapping this interval, including the endpoints.
+
+    Returns
+    -------
+    `irispy.spectrograph.SpectrogramCube`
+        A new cube that shares the data and preserves the existing mask.
+        It also masks pixels outside the region or time interval.
+
+    Raises
+    ------
+    ValueError
+        If either corner has no pointing or no exposure covers the region.
+    """
+    if not cube._raster_binning:
+        msg = "Masking a sky region requires a raster with measured slit positions."
+        raise ValueError(msg)
+    frame = _celestial_frame_from_cube(cube)
+    corners = [point.transform_to(frame) for point in (bottom_left, top_right)]
+    interval = (None, None)
+    if time_range is not None:
+        epoch = _root_wcs(cube).output_frame.frames[-1].reference_frame
+        interval = (Time(time_range) - epoch).to_value(u.s)
+    selected = cube._exposure_overlap(*interval, sky=True)
+    covered = cube._slit_coverage(*[(p.Tx.arcsec, p.Ty.arcsec) for p in corners], selected)
+    inside = np.zeros((*selected.shape, covered.shape[1]), dtype=bool)
+    inside[selected] = covered
+    names = cube.wcs.low_level_wcs.pixel_axis_names
+    if "slit row" not in names:
+        inside = inside[..., 0]
+    if "wavelength" in names:
+        inside = inside[..., None]
+    result = cube[...]
+    result.mask = np.broadcast_to(~inside, cube.shape).copy() if cube.mask is None else cube.mask | ~inside
+    # Burst searches explicitly include saturated samples despite their mask.
+    if np.shape(cube.meta.get("saturated")) == cube.shape:
+        result.meta["saturated"] = cube.meta["saturated"] & inside
+    return result
 
 
 @u.quantity_input
