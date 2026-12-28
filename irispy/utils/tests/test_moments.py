@@ -9,7 +9,6 @@ from astropy.modeling.models import Gaussian1D
 from astropy.nddata import StdDevUncertainty, VarianceUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 
-from irispy.io.spectrograph import _read_spectrograph_lvl2
 from irispy.io.utils import read_files
 from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
@@ -729,7 +728,7 @@ def test_calculate_moments_mask_representations(mask):
 
 
 def test_average_window_has_no_single_wavelength(raster_sg_files):
-    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     for spectra in (cube, cube.rebin((1, 2, 1, 1)), cube[1].rebin((2, 1, 1))):
         result = average_window(spectra, [1402, 1404] * u.AA)
         assert "wavelength" not in result.global_coords
@@ -741,7 +740,7 @@ def test_average_window_has_no_single_wavelength(raster_sg_files):
 
 
 def test_average_window_drops_saturation_flags(raster_sg_files):
-    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     saturated = np.zeros(cube.shape, dtype=bool)
     saturated[0, 0, 0, 0] = True
     mark_saturated(cube, saturated)

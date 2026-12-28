@@ -9,7 +9,7 @@ from astropy.table import QTable
 
 from irispy.data.test import get_test_filepath
 from irispy.io import _mask
-from irispy.io.spectrograph import _read_spectrograph_lvl2, read_spectrograph_lvl2
+from irispy.io.spectrograph import read_spectrograph_lvl2
 from irispy.spectrograph import RasterCollection, SpectrogramCubeSequence
 from irispy.tests.helpers import make_test_spectrogram_cube
 from irispy.utils.spectrograph import mask_raster_region
@@ -263,7 +263,7 @@ def test_drift_in_a_masked_region():
     key = "Mg II k 2796"
     shifts = []
     for mapped in (False, True):
-        cube = _read_spectrograph_lvl2(CROP, use_gwcs=True, spectral_windows=key, memmap=mapped)[key]
+        cube = read_spectrograph_lvl2(CROP, spectral_windows=key, memmap=mapped)[key]
         lower = cube.wcs.pixel_to_world(0, 0, 0, 0)[1]
         upper = cube.wcs.pixel_to_world(0, cube.shape[2] - 1, 0, 0)[1]
         region = mask_raster_region(cube, lower, upper, time_range=[cube.time[0, 0]] * 2)
@@ -277,14 +277,14 @@ def test_drift_in_a_masked_region():
 
 def test_drift_requires_individual_exposures():
     key = "Mg II k 2796"
-    cube = _read_spectrograph_lvl2(CROP, use_gwcs=True, spectral_windows=key)[key]
+    cube = read_spectrograph_lvl2(CROP, spectral_windows=key)[key]
     binned = RasterCollection([(key, cube.rebin((1, 2, 1, 1)))], aligned_axes=(0, 1, 2))
     with pytest.raises(ValueError, match="before binning raster steps"):
         calculate_wavelength_drift(binned)
 
 
 def test_drift_requires_all_axes():
-    raster = _read_spectrograph_lvl2(CROP, use_gwcs=True, spectral_windows="Mg II k 2796")
+    raster = read_spectrograph_lvl2(CROP, spectral_windows="Mg II k 2796")
     for selection in (raster[0], raster[:, 1], raster[:, :, 1]):
         with pytest.raises(ValueError, match=r"retain.*scan.*step.*slit.*wavelength"):
             calculate_wavelength_drift(selection)
@@ -299,7 +299,7 @@ def test_memmap_drift_reads_only_selected_steps(monkeypatch, raster_sg_files):
         return getitem(self, item)
 
     monkeypatch.setattr(_mask._MappedArray, "__getitem__", logged)
-    cube = _read_spectrograph_lvl2(CROP, use_gwcs=True, memmap=True)["Mg II k 2796"][0, :2]
+    cube = read_spectrograph_lvl2(CROP, memmap=True)["Mg II k 2796"][0, :2]
     cube.mask = cube.mask | (np.arange(2)[:, None, None] == 1)
     assert not reads
     shifts = _line_shifts(cube, _wavelengths(cube), *_LINES["Ni I"])
@@ -310,7 +310,7 @@ def test_memmap_drift_reads_only_selected_steps(monkeypatch, raster_sg_files):
     # Multi-file reads have Dask data and masks backed by the same FITS chunks.
     reads.clear()
     key = "Mg II k 2796"
-    window = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, memmap=True, spectral_windows=key)[key]
+    window = read_spectrograph_lvl2(raster_sg_files, memmap=True, spectral_windows=key)[key]
     scan = window[1, 3:5]
     _line_shifts(scan, _wavelengths(scan), *_LINES["Ni I"])
     assert sorted((s.start, s.stop) for s in reads) == [(3, 4), (4, 5)]

@@ -10,7 +10,7 @@ from astropy.nddata import StdDevUncertainty, VarianceUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 
 import irispy.utils.red_blue as red_blue_module
-from irispy.io.spectrograph import _read_spectrograph_lvl2
+from irispy.io.spectrograph import read_spectrograph_lvl2
 from irispy.io.utils import read_files
 from irispy.meta import SGMeta
 from irispy.spectrograph import RasterCollection, SpectrogramCube
@@ -259,7 +259,7 @@ def test_calculate_red_blue_asymmetry_return_profiles_on_sliced_cube():
 
 
 def test_raster_gwcs_red_blue_profile_times(sns_sg_file):
-    raster = _read_spectrograph_lvl2(sns_sg_file, use_gwcs=True, spectral_windows="Si IV 1403")
+    raster = read_spectrograph_lvl2(sns_sg_file, spectral_windows="Si IV 1403")
     cube = raster["Si IV 1403"][0][2:6, 10:12]
     for spectra in (cube, cube[1]):
         result = calculate_red_blue_asymmetry(spectra)
@@ -269,9 +269,7 @@ def test_raster_gwcs_red_blue_profile_times(sns_sg_file):
 
 
 def test_red_blue_profile_times_follow_raster_and_step(raster_sg_files):
-    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"][
-        :, :, 20:23
-    ]
+    cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:23]
     result = calculate_red_blue_asymmetry(cube, velocity_range=(10, 30) * u.km / u.s)
     profile = result["interpolated_profile"]
     with pytest.raises(ValueError, match="separate raster scans"):
@@ -285,9 +283,7 @@ def test_red_blue_profile_times_follow_raster_and_step(raster_sg_files):
 
 
 def test_red_blue_profile_times_after_binning(raster_sg_files):
-    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"][
-        :, :, 20:24
-    ]
+    cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:24]
 
     def profile(spectra):
         return calculate_red_blue_asymmetry(spectra, velocity_range=(10, 30) * u.km / u.s)["interpolated_profile"]
@@ -333,9 +329,7 @@ def test_red_blue_profile_times_after_binning(raster_sg_files):
 
 
 def test_red_blue_profile_slider_labels(raster_sg_files):
-    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"][
-        :, :, 20:23
-    ]
+    cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:23]
     profile = calculate_red_blue_asymmetry(cube, velocity_range=(10, 30) * u.km / u.s)["interpolated_profile"]
     assert tuple(profile.wcs.world_axis_names) == ("Velocity", "slit row", "step", "raster")
     assert_quantity_allclose(profile.spectral_axis, np.arange(-40, 41, 10) * u.km / u.s)

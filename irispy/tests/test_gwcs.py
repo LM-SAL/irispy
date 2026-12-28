@@ -14,7 +14,7 @@ from sunpy.coordinates import Helioprojective, get_body_heliographic_stonyhurst
 
 from irispy._gwcs import _create_raster_gwcs, _slit_coverage, _table_lookup, _time_to_raster
 from irispy.data.test import get_test_filepath
-from irispy.io.spectrograph import _read_spectrograph_lvl2, _slit_geometry
+from irispy.io.spectrograph import _slit_geometry, read_spectrograph_lvl2
 from irispy.spectrograph import SpectrogramCube
 
 
@@ -47,7 +47,7 @@ def test_fractional_step_in_fourth_raster():
 def _raster_inputs(filename, extension=1):
     with fits.open(filename) as hdulist:
         window = hdulist[0].header[f"TDESC{extension}"]
-        cube = _read_spectrograph_lvl2(hdulist, use_gwcs=True, spectral_windows=window)[window][0]
+        cube = read_spectrograph_lvl2(hdulist, spectral_windows=window)[window][0]
         header = hdulist[extension].header
         steps = slice(None, None, -1) if hdulist[0].header["STEPS_AV"] < -0.01 else slice(None)
         geometry = _slit_geometry(header, hdulist[-2], steps)

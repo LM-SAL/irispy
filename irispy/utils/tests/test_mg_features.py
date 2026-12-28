@@ -9,7 +9,7 @@ from scipy.io import readsav
 import astropy.units as u
 
 from irispy.data.test import get_test_filepath
-from irispy.io.spectrograph import _read_spectrograph_lvl2, read_spectrograph_lvl2
+from irispy.io.spectrograph import read_spectrograph_lvl2
 from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
 from irispy.utils.constants import SATURATION_LIMIT
@@ -105,7 +105,7 @@ def test_output(raster):
 
 
 def test_fixed_step_across_rasters(raster_sg_files):
-    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Mg II k 2796")["Mg II k 2796"]
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Mg II k 2796")["Mg II k 2796"]
     series = calculate_mg_features(cube[:, 3], lines=("k",))["k3_velocity"]
     assert (series.time == cube.time[:, 3]).all()
     for i in range(cube.shape[0]):

@@ -3,8 +3,8 @@
 Compare IRIS V34 raster scans
 =============================
 
-IRIS V34 rasters scan from west to east. By default, ``irispy`` reverses the steps
-to match the east-to-west order of other rasters. We compare the two orders.
+IRIS acquired this V34 scan from west to east. By default, ``irispy`` reverses
+the steps for V34 rasters. We compare the two orders.
 """
 
 import matplotlib.pyplot as plt
