@@ -401,22 +401,36 @@ Metadata
 --------
 
 The cube's ``meta`` attribute is a `~irispy.meta.SJIMeta` for slit-jaw images, a `~irispy.meta.SGMeta` for spectra or a `~irispy.meta.MosaicMeta` for mosaics.
-It provides primary header keywords and derived quantities.
-Use ``iris_sji.meta.keys()`` to list the keys.
+In IPython, type ``iris_sji.meta.`` and press Tab to find properties by name.
+You can also list the keys with ``iris_sji.meta.keys()`` and read a FITS value directly with ``iris_sji.meta["INSTRUME"]``.
 
 .. code-block:: python
 
-    >>> iris_sji.meta.fits_header["INSTRUME"]  # doctest: +REMOTE_DATA
+    >>> iris_sji.meta.instrument  # doctest: +REMOTE_DATA
     'SJI'
-    >>> iris_sji.meta["OBS_DESC"]  # doctest: +REMOTE_DATA
+    >>> iris_sji.meta.observing_mode_description  # doctest: +REMOTE_DATA
     'Very large sparse 16-step raster 15x175 16s   Deep x 0.5 Spatial x 2'
+    >>> iris_sji.meta.observing_campaign_start.isot  # doctest: +REMOTE_DATA
+    '2021-10-01T06:09:24.920'
 
-The time when the observation sequence started onboard IRIS is given by the keyword ``STARTOBS`` :cite:p:`is0211`:
+Selecting a scan gives you its FITS header.
+Cropping that scan leaves the header counts unchanged.
+Here IRIS repeated a 16-position raster five times, with one exposure per position in each scan.
 
 .. code-block:: python
 
-    >>> iris_sji.meta['STARTOBS']   # doctest: +REMOTE_DATA
-    '2021-10-01T06:09:24.920'
+    >>> meta = raster["C II 1336"][0].meta  # doctest: +REMOTE_DATA
+    >>> meta.number_of_unique_raster_positions  # doctest: +REMOTE_DATA
+    16
+    >>> meta.number_of_raster_repetitions  # doctest: +REMOTE_DATA
+    5
+    >>> meta.exposures_per_position  # doctest: +REMOTE_DATA
+    1
+    >>> meta.cadence_executed_average  # doctest: +REMOTE_DATA
+    <Quantity 27.7355 s>
+
+For a scanning raster, this cadence describes successive scans.
+Use ``raster["C II 1336"].time`` to find the interval between individual exposures.
 
 Automatic exposure compensation can shorten exposures during a flare.
 Use ``cube.exposure_time`` for calculations. It gives the detector duration for each exposure.

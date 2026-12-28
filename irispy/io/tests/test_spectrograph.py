@@ -340,9 +340,10 @@ def test_sns_read_spectrograph_lvl2(sns_sg_file):
     )
     assert meta.key_comments == {}
     assert meta.number_of_unique_raster_positions == 1
-    assert meta.number_of_raster_positions == 1
-    assert meta.observation_includes_saa is True
-    assert meta.observatory_at_high_latitude is False
+    assert meta.number_of_raster_repetitions == 1
+    assert meta.exposures_per_position == 1872
+    assert meta.mostly_in_saa is False
+    assert meta.high_latitude_zone_code == 0
     assert meta.observing_campaign_start.isot == "2021-09-05T00:18:33.640"
     assert meta.observing_mode_description == "Medium sit-and-stare 0.3x60 1s  C II   Si IV   Mg II h/k   Mg II w s"
     assert meta.observing_mode_id == 3620258102
@@ -353,7 +354,7 @@ def test_sns_read_spectrograph_lvl2(sns_sg_file):
     assert meta.spatial_summing_factor == 1
     assert_quantity_allclose(meta.spectral_range, (1398.60550787, 1406.03398787) * u.angstrom)
     assert meta.spectral_summing_factor == 2
-    assert meta.tracking_mode_enabled is False
+    assert meta.tracking_mode is None
 
 
 def test_raster_all_files_read_spectrograph_lvl2(raster_sg_files):
@@ -405,9 +406,11 @@ def test_raster_all_files_read_spectrograph_lvl2(raster_sg_files):
     )
     assert meta.key_comments == {}
     assert meta.number_of_unique_raster_positions == 8
-    assert meta.number_of_raster_positions == 180
-    assert meta.observation_includes_saa is True
-    assert meta.observatory_at_high_latitude is False
+    assert meta.number_of_raster_repetitions == 180
+    assert meta.exposures_per_position == 1
+    assert meta.cadence_executed_average == 71.9391 * u.s
+    assert meta.mostly_in_saa is False
+    assert meta.high_latitude_zone_code == 0
     assert meta.observing_campaign_start.isot == "2014-03-29T14:09:38.830"
     assert meta.observing_mode_description == "Very large coarse 8-step raster 14x175 8s  Si IV   Mg II h/k   Mg II"
     assert meta.observing_mode_id == 3860258481
@@ -418,7 +421,7 @@ def test_raster_all_files_read_spectrograph_lvl2(raster_sg_files):
     assert meta.spatial_summing_factor == 1
     assert_quantity_allclose(meta.spectral_range, (1398.63094787, 1405.95766787) * u.angstrom)
     assert meta.spectral_summing_factor == 2
-    assert meta.tracking_mode_enabled is False
+    assert meta.tracking_mode is None
 
 
 def test_read_spectrograph_lvl2_uses_auxiliary_pointing(raster_sg_file):

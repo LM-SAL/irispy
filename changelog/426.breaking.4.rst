@@ -1,0 +1,1 @@
+Replace ``tracking_mode_enabled`` and ``observatory_at_high_latitude`` with ``tracking_mode`` and ``high_latitude_zone_code``. These properties return the recorded values or ``None`` for blank or missing fields.

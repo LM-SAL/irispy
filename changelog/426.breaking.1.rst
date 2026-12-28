@@ -1,0 +1,1 @@
+Replace ``number_of_raster_positions`` with ``number_of_raster_repetitions`` and ``number_of_exposures_planned`` with ``exposures_per_position``. For the number of distinct slit positions, use ``number_of_unique_raster_positions``.
