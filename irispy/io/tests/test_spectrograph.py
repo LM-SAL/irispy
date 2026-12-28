@@ -340,7 +340,8 @@ def test_sns_read_spectrograph_lvl2(sns_sg_file):
     )
     assert meta.key_comments == {}
     assert meta.number_of_unique_raster_positions == 1
-    assert meta.number_of_raster_positions == 1
+    assert meta.number_of_raster_repetitions == 1
+    assert meta.exposures_per_position == 1872
     assert meta.observation_includes_saa is True
     assert meta.observatory_at_high_latitude is False
     assert meta.observing_campaign_start.isot == "2021-09-05T00:18:33.640"
@@ -405,7 +406,9 @@ def test_raster_all_files_read_spectrograph_lvl2(raster_sg_files):
     )
     assert meta.key_comments == {}
     assert meta.number_of_unique_raster_positions == 8
-    assert meta.number_of_raster_positions == 180
+    assert meta.number_of_raster_repetitions == 180
+    assert meta.exposures_per_position == 1
+    assert meta.cadence_executed_average == 71.9391 * u.s
     assert meta.observation_includes_saa is True
     assert meta.observatory_at_high_latitude is False
     assert meta.observing_campaign_start.isot == "2014-03-29T14:09:38.830"

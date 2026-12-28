@@ -75,7 +75,7 @@ class BaseMeta(NDMeta):
       `build_version`, `reformat_version`, `reformat_date`.
     * The instrument: `instrument`, `observatory`, `camera`, `detector`, `detector_band`,
       `spectral_window`, `spectral_range`, `spectral_band`, `rest_wavelength`.
-    * The times: `date_reference`, `date_start`, `date_end`, `temporal_cadence`.
+    * The times: `date_reference`, `date_start`, `date_end`, `cadence_executed_average`.
     * The observing mode: `observing_mode_id`, `observing_mode_description`, `observing_label`,
       `observing_title`, `observing_campaign_start`, `observing_campaign_end`, `lut_id`,
       `automatic_exposure_control_enabled`, `tracking_mode_enabled`, `spatial_summing_factor`,
@@ -83,8 +83,8 @@ class BaseMeta(NDMeta):
     * The pointing and the Sun: `fov_center`, `raster_fov_width_x`, `raster_fov_width_y`,
       `sun_angular_radius`, `distance_to_sun`, `observer_radial_velocity`, `mu`,
       `satellite_rotation`, `observatory_at_high_latitude`, `observation_includes_saa`.
-    * The raster: `number_of_raster_positions`, `number_of_unique_raster_positions`,
-      `number_of_exposures`, `number_of_exposures_planned`, `number_of_exposures_observation`,
+    * The raster: `number_of_unique_raster_positions`, `number_of_raster_repetitions`,
+      `number_of_exposures`, `exposures_per_position`, `number_of_exposures_observation`,
       `exposure_control_triggers_in_raster`, `exposure_control_triggers_in_observation`.
     * Statistics of the data: `data_mean`, `data_rms`, `data_median`, `data_min`, `data_max`,
       `percent_data`, `number_of_saturated_pixels`, `number_of_spikes`.
@@ -143,7 +143,9 @@ class BaseMeta(NDMeta):
     @property
     def camera(self):
         """
-        IRIS camera ID - 1 for FUV, 2 for NUV/SJI.
+        Camera ID in the primary header (1 for FUV, 2 for NUV or SJI).
+
+        Use `detector` for the selected window.
         """
         return self.get("CAMERA")
 
@@ -193,9 +195,12 @@ class BaseMeta(NDMeta):
         return self._construct_time("DATE_END")
 
     @property
-    def temporal_cadence(self):
+    def cadence_executed_average(self):
         """
-        Average time between exposures.
+        Mean cadence reported in the header (``CADEX_AV``), in seconds.
+
+        For a scanning raster this is the raster cadence. For sit-and-stare observations
+        and slit-jaw images it is the exposure cadence.
         """
         return self._quantity("CADEX_AV", u.s)
 
@@ -260,9 +265,9 @@ class BaseMeta(NDMeta):
         return self.get("NRASTERP")
 
     @property
-    def number_of_raster_positions(self):
+    def number_of_raster_repetitions(self):
         """
-        Number of positions in raster.
+        Total number of raster repetitions reported in the header (``RASNRPT``).
         """
         return self.get("RASNRPT")
 
@@ -490,9 +495,9 @@ class BaseMeta(NDMeta):
         return self.get("NEXP")
 
     @property
-    def number_of_exposures_planned(self):
+    def exposures_per_position(self):
         """
-        Number of planned exposures in this raster/SJI.
+        Number of exposures per raster position reported in the header (``NEXP_PRP``).
         """
         return self.get("NEXP_PRP")
 
@@ -622,8 +627,12 @@ class SGMeta(BaseMeta):
     """
     Metadata of one spectral window of an IRIS raster file.
 
-    It has the properties of `~irispy.meta.BaseMeta`, which refer to the selected window, and
-    those of the raster: `observer`, `exposure_mu`, `number_of_spectral_windows`,
+    The statistics in `~irispy.meta.BaseMeta` describe the whole file.
+    For example, `~irispy.meta.BaseMeta.data_mean` covers all windows and
+    `window_mean` covers the selected window.
+    Values that vary between scans follow the scan axis when you slice the cube.
+
+    The raster properties include `observer`, `exposure_mu`, `number_of_spectral_windows`,
     `raster_repetition`, `raster_type_index`, `raster_type_total`, the average and standard
     deviation of the step size, step time and planned and executed cadence
     (`step_size_average`, `step_size_stddev`, `step_time_average`, `step_time_stddev`,

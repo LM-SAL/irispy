@@ -78,7 +78,8 @@ def test_read_sji_lvl2_matches_the_file(request, file_fixture):
         "observing_mode_description": header["OBS_DESC"],
         "processing_level": header["DATA_LEV"],
         "number_of_unique_raster_positions": header["NRASTERP"],
-        "number_of_raster_positions": header["RASNRPT"],
+        "number_of_raster_repetitions": header["RASNRPT"],
+        "exposures_per_position": header["NEXP_PRP"],
         "exposure_control_triggers_in_observation": header["AECNOBS"],
         "exposure_control_triggers_in_raster": header["AECNRAS"],
         "spatial_summing_factor": header["SUMSPAT"],
@@ -96,6 +97,7 @@ def test_read_sji_lvl2_matches_the_file(request, file_fixture):
     for name, keyword in flags.items():
         assert getattr(meta, name) is bool(header[keyword]), name
     quantities = {
+        "cadence_executed_average": ("CADEX_AV", u.s),
         "distance_to_sun": ("DSUN_OBS", u.m),
         "raster_fov_width_x": ("FOVX", u.arcsec),
         "raster_fov_width_y": ("FOVY", u.arcsec),

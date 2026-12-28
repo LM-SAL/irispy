@@ -101,7 +101,7 @@ def test_sgmeta_real_sns_data(sns_sg_file):
     assert meta.detector_band == "FUV"
     assert meta.rest_wavelength.unit == u.nm
     assert u.isclose(meta.rest_wavelength, 140.277 * u.nm, rtol=1e-3)
-    assert meta.temporal_cadence.unit.is_equivalent(u.s)
+    assert meta.cadence_executed_average == 9.26438 * u.s
     assert meta.camera == 1
     assert meta.number_of_spectral_windows is not None
 
@@ -155,7 +155,7 @@ def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
     [
         ("CAMERA", 1, "camera", 1),
         ("RSUN_OBS", 975.0, "sun_angular_radius", 975.0 * u.arcsec),
-        ("CADEX_AV", 9.264, "temporal_cadence", 9.264 * u.s),
+        ("CADEX_AV", 9.264, "cadence_executed_average", 9.264 * u.s),
         ("OBS_VR", 3500.0, "observer_radial_velocity", 3500.0 * u.m / u.s),
         ("NWIN", 1, "number_of_spectral_windows", 1),
         ("RASRPT", 3, "raster_repetition", 3),
@@ -172,7 +172,7 @@ def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
         ("OBSTITLE", "Test Campaign", "observing_title", "Test Campaign"),
         ("LUTID", 7, "lut_id", 7),
         ("NEXP", 180, "number_of_exposures", 180),
-        ("NEXP_PRP", 200, "number_of_exposures_planned", 200),
+        ("NEXP_PRP", 200, "exposures_per_position", 200),
         ("NEXPOBS", 400, "number_of_exposures_observation", 400),
         ("NSATPIX", 42, "number_of_saturated_pixels", 42),
         ("NSPIKES", 15, "number_of_spikes", 15),
@@ -219,7 +219,7 @@ def test_sgmeta_reads_one_keyword(keyword, value, name, expected):
 
 def test_sgmeta_missing_cadence_keys():
     meta = SGMeta(_make_sg_header(), "Si IV 1403", data_shape=(10, 2, 2))
-    assert meta.temporal_cadence is None
+    assert meta.cadence_executed_average is None
     assert meta.cadence_planned_average is None
     assert meta.cadence_planned_stddev is None
     assert meta.cadence_executed_stddev is None
@@ -238,7 +238,7 @@ def test_sjimeta_aia_cutout_header():
     assert meta.observing_mode_id == 3640107442
     for name in (
         "spectral_range",
-        "temporal_cadence",
+        "cadence_executed_average",
         "observer_radial_velocity",
         "distance_to_sun",
         "sun_angular_radius",
