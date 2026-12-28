@@ -134,11 +134,11 @@ class SpectrogramCube(SpecCube):
     Index the first axis to select a complete scan.
 
     >>> from irispy.data.test import get_test_filepath
-    >>> from irispy.io import read_files
+    >>> from irispy.io import read_raster
     >>> filename = get_test_filepath(
     ...     "sns/iris_l2_20210905_001833_3620258102_raster_t000_r00000_test.fits"
     ... )
-    >>> cube = read_files(filename, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+    >>> cube = read_raster(filename, spectral_windows="Si IV 1403")["Si IV 1403"][0]
     >>> cube.shape, cube.unit, cube.wavelength_axis
     ((187, 40, 29), Unit("DN_IRIS_FUV"), 2)
     >>> cube.meta.spectral_window, cube.meta.rest_wavelength

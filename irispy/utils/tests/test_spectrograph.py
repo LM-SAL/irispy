@@ -11,8 +11,7 @@ from astropy.tests.helper import assert_quantity_allclose
 from sunpy.time import parse_time
 
 from irispy.data.test import get_test_filepath
-from irispy.io.spectrograph import read_spectrograph_lvl2
-from irispy.io.utils import read_files
+from irispy.io import read_raster, read_sji
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
@@ -32,7 +31,7 @@ def test_raster_region_needs_two_finite_corners():
         get_test_filepath(f"data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r000{n}_test.fits")
         for n in (66, 67)
     ]
-    cube = read_spectrograph_lvl2(files, spectral_windows="C II 1336")["C II 1336"]
+    cube = read_raster(files, spectral_windows="C II 1336")["C II 1336"]
     missing, valid = cube.wcs.pixel_to_world(0, 23, 2, [0, 1])[1]
     with pytest.raises(ValueError, match="finite sky"):
         cube.crop([cube.spectral_axis[0], None, None], [cube.spectral_axis[5], missing, cube.time[0, 2]])
@@ -44,7 +43,7 @@ def test_raster_region_needs_two_finite_corners():
 
 
 def test_mask_at_fuv_shutter_edges(raster_sg_files):
-    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     for step in (5, 7):
         sky = cube.wcs.pixel_to_world(4, 24, step, 0)[1]
         opened = cube.meta["auxiliary times"][0, step]
@@ -55,7 +54,7 @@ def test_mask_at_fuv_shutter_edges(raster_sg_files):
 
 
 def test_mask_raster_region_inputs(raster_sg_files):
-    raster = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")
+    raster = read_raster(raster_sg_files, spectral_windows="Si IV 1403")
     cube = raster["Si IV 1403"]
     sky = cube.wcs.pixel_to_world(0, 23, 3, 1)[1]
     with pytest.raises(TypeError, match="Select a spectral window"):
@@ -70,7 +69,7 @@ def test_mask_raster_region_inputs(raster_sg_files):
 
 
 def test_mask_raster_region_missing_coordinates(raster_sg_files):
-    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     sky = cube.wcs.pixel_to_world(0, [23, 25], 3, 1)[1]
     sky[1] = np.ma.masked
     with pytest.raises(ValueError, match="masked"):
@@ -82,7 +81,7 @@ def test_mask_raster_region_missing_coordinates(raster_sg_files):
 
 
 def test_mask_raster_region_with_shared_wavelength_mask(raster_sg_files):
-    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     cube = cube[..., 4:25]  # Exclude the masked edges of the window.
     cube.mask = cube.mask.any(axis=-1, keepdims=True)
     cube.mask[1, 3, 24] = True
@@ -93,7 +92,7 @@ def test_mask_raster_region_with_shared_wavelength_mask(raster_sg_files):
 
 
 def test_mask_raster_region(raster_sg_files):
-    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403", uncertainty=True)["Si IV 1403"]
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403", uncertainty=True)["Si IV 1403"]
     lower = cube.wcs.pixel_to_world(0, 23, 2.45, 1)[1]
     upper = cube.wcs.pixel_to_world(0, 26, 3.55, 1)[1]
     time_range = cube.time[1, [2, 4]]
@@ -128,7 +127,7 @@ def test_mask_raster_region(raster_sg_files):
 
 
 def test_raster_region_binning(raster_sg_files):
-    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     sub = cube[1:, 3, 20:32, 1:]
     lower = cube.wcs.pixel_to_world(0, 23, 3, 1)[1]
     upper = cube.wcs.pixel_to_world(0, 26, 3, 1)[1]
@@ -146,7 +145,7 @@ def test_rejects_unscaled_data(function, sequence):
     filename = get_test_filepath(
         "wavelength_drift/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift_test.fits"
     )
-    cubes = read_files(filename, memmap=True)["Mg II k 2796"]
+    cubes = read_raster(filename, memmap=True)["Mg II k 2796"]
     with pytest.raises(ValueError, match=r"unscaled.*memmap=False"):
         function(cubes if sequence else cubes[0])
 
@@ -164,7 +163,7 @@ def idl_output_rad_cal():
 
 
 def test_calculate_dn_to_radiance_factor(sns_sg_file, idl_input_rad_cal, idl_output_rad_cal):
-    raster_collection = read_files(sns_sg_file)
+    raster_collection = read_raster(sns_sg_file)
     cube = raster_collection["C II 1336"][0]
     idl_wavelength = idl_input_rad_cal["wavelength"] * u.Angstrom
     idl_factor_cgs = idl_output_rad_cal["factor"]
@@ -204,7 +203,7 @@ def test_calculate_dn_to_radiance_factor(sns_sg_file, idl_input_rad_cal, idl_out
 
 
 def test_radiometric_calibration(sns_sg_file):
-    raster_collection = read_files(sns_sg_file)
+    raster_collection = read_raster(sns_sg_file)
     cube = raster_collection["C II 1336"][0]
     new_cube = radiometric_calibration(cube)
     assert isinstance(new_cube, SpectrogramCube)
@@ -224,7 +223,7 @@ def test_radiometric_calibration(sns_sg_file):
 @pytest.mark.parametrize("raster", ["r00066", "r00067"])
 def test_radiometric_calibration_with_a_data_gap(raster):
     filename = get_test_filepath(f"data_gap/iris_l2_20140329_140938_3860258481_raster_t000_{raster}_test.fits")
-    cube = read_files(filename, uncertainty=True)["C II 1336"][0]
+    cube = read_raster(filename, uncertainty=True)["C II 1336"][0]
     missing = cube.exposure_time == 0 * u.s
     calibrated = radiometric_calibration(cube)
     np.testing.assert_array_equal(calibrated.mask, cube.mask)
@@ -237,7 +236,7 @@ def test_radiometric_calibration_with_a_data_gap(raster):
 @pytest.mark.parametrize("operation", [np.mean, np.sum])
 def test_radiometric_calibration_after_slit_binning(sns_sg_file, operation):
     # The first exposure has bins with zero, one and two unmasked pixels.
-    cube = read_spectrograph_lvl2(sns_sg_file, spectral_windows="C II 1336", uncertainty=True)["C II 1336"][0]
+    cube = read_raster(sns_sg_file, spectral_windows="C II 1336", uncertainty=True)["C II 1336"][0]
     binned = cube.rebin((1, 2, 1), operation=operation, propagate_uncertainties=True)
     assert_quantity_allclose(binned.solid_angle, 2 * cube.solid_angle)
     actual = radiometric_calibration(binned[0])
@@ -252,7 +251,7 @@ def test_radiometric_calibration_after_slit_binning(sns_sg_file, operation):
 @pytest.mark.parametrize("operation", [np.mean, np.sum])
 def test_calibrate_before_wavelength_binning(raster_sg_files, operation):
     window = "Si IV 1403"
-    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows=window)[window][..., :28]
+    cube = read_raster(raster_sg_files, spectral_windows=window)[window][..., :28]
     bins = (1, 1, 1, 2)
     binned = cube.rebin(bins, operation=operation)
     for spectra in (
@@ -272,7 +271,7 @@ def test_calibrate_before_wavelength_binning(raster_sg_files, operation):
 
 
 def test_calibrate_before_combining_slit_bins(sns_sg_file):
-    cube = read_spectrograph_lvl2(sns_sg_file, spectral_windows="C II 1336")["C II 1336"][0][:4]
+    cube = read_raster(sns_sg_file, spectral_windows="C II 1336")["C II 1336"][0][:4]
     slit, wavelength = (1, 2, 1), (1, 1, 2)
     for binned in (
         cube.rebin((2, 2, 1)),
@@ -286,11 +285,11 @@ def test_calibrate_before_combining_slit_bins(sns_sg_file):
 
 def test_calibrate_a_raster_series(raster_sg_files):
     window = "Si IV 1403"
-    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows=window, uncertainty=True)[window]
+    cube = read_raster(raster_sg_files, spectral_windows=window, uncertainty=True)[window]
     calibrated = radiometric_calibration(cube)
     series = radiometric_calibration(cube[:, 3])
     for i, file in enumerate(raster_sg_files):
-        scan = read_files(file, spectral_windows=window, uncertainty=True)[window][0]
+        scan = read_raster(file, spectral_windows=window, uncertainty=True)[window][0]
         expected = radiometric_calibration(scan)
         np.testing.assert_array_equal(calibrated.data[i], expected.data)
         np.testing.assert_array_equal(series.data[i], expected.data[3])
@@ -298,7 +297,7 @@ def test_calibrate_a_raster_series(raster_sg_files):
 
 
 def test_calibrate_before_binning_raster_exposures(sns_sg_file):
-    raster = read_spectrograph_lvl2(sns_sg_file, spectral_windows="C II 1336")
+    raster = read_raster(sns_sg_file, spectral_windows="C II 1336")
     cube = raster["C II 1336"][0][:4, :4]
     binned = cube.rebin((4, 1, 1))
     # After dropping the step axis the four original durations broadcast onto the four slit rows.
@@ -308,7 +307,7 @@ def test_calibrate_before_binning_raster_exposures(sns_sg_file):
 
 
 def test_radiometric_calibration_single_sliced_raster_cube(sns_sg_file):
-    raster_collection = read_files(sns_sg_file)
+    raster_collection = read_raster(sns_sg_file)
     cube = raster_collection["C II 1336"][0]
     # The slicing operation returns a slicedWCS which breaks the code
     cube_slice = cube[10, :, :]
@@ -327,7 +326,7 @@ def test_radiometric_calibration_single_sliced_raster_cube(sns_sg_file):
 
 
 def test_calculate_dn_to_radiance_factor_vs_peter_young(sns_sg_file):
-    raster_collection = read_files(sns_sg_file)
+    raster_collection = read_raster(sns_sg_file)
     cube = raster_collection["C II 1336"][0]
 
     solid_angle = cube.solid_angle
@@ -366,8 +365,8 @@ def test_calculate_dn_to_radiance_factor_vs_peter_young(sns_sg_file):
 
 
 def test_radiometric_calibration_returns_a_standard_deviation(sns_sg_file, sns_sji_1330_file):
-    spectrum = read_files(sns_sg_file, uncertainty=True)["C II 1336"][0]
-    sji = read_files(sns_sji_1330_file, uncertainty=True)
+    spectrum = read_raster(sns_sg_file, uncertainty=True)["C II 1336"][0]
+    sji = read_sji(sns_sji_1330_file, uncertainty=True)
     for cube in (spectrum, sji):
         calibrated = radiometric_calibration(cube)
         assert isinstance(calibrated.uncertainty, StdDevUncertainty)
@@ -380,7 +379,7 @@ def test_radiometric_calibration_returns_a_standard_deviation(sns_sg_file, sns_s
 
 
 def test_radiometric_calibration_does_not_share_meta_coordinates_or_mask(sns_sg_file):
-    cube = read_files(sns_sg_file)["C II 1336"][0]
+    cube = read_raster(sns_sg_file)["C II 1336"][0]
     mask = cube.mask.copy()
     new_cube = radiometric_calibration(cube)
     new_cube.meta["note"] = "changed"
@@ -429,7 +428,7 @@ def test_radiation_temperature_uncertainty_and_mask():
 
 
 def test_radiation_temperature_on_level_2_cube(sns_sg_file):
-    cube = read_files(sns_sg_file, uncertainty=True)["C II 1336"][0]
+    cube = read_raster(sns_sg_file, uncertainty=True)["C II 1336"][0]
     with pytest.raises(ValueError, match="radiometric_calibration"):
         radiation_temperature(cube)
     temperature = radiation_temperature(radiometric_calibration(cube))
@@ -467,7 +466,7 @@ def test_subtract_background(degree):
 
 
 def test_subtract_background_rounds_the_float64_fit_to_float32(sns_sg_file):
-    cube = read_files(sns_sg_file)["Mg II k 2796"][0]
+    cube = read_raster(sns_sg_file)["Mg II k 2796"][0]
     windows = [[2793.4, 2794.5], [2799.5, 2800.5], [2805, 2806.4]] * u.AA
     as_float64 = SpectrogramCube(cube.data.astype(float), cube.wcs, unit=cube.unit, meta=cube.meta, mask=cube.mask)
     result = subtract_background(cube, windows, degree=3)
@@ -532,7 +531,7 @@ def test_subtract_background_keeps_inf():
 
 
 def test_radiometric_calibration_of_slit_jaw_images(sns_sji_1330_file):
-    cube = read_files(sns_sji_1330_file, uncertainty=True)
+    cube = read_sji(sns_sji_1330_file, uncertainty=True)
     response = get_latest_response(cube.meta.date_reference)
     wavelength, area = response["LAMBDA"], response["AREA_SJI"][0]
     # 12 photons per DN in the FUV slit-jaw passbands
@@ -558,26 +557,26 @@ def test_radiometric_calibration_of_slit_jaw_images(sns_sji_1330_file):
 
 @pytest.mark.parametrize("line", [1216 * u.AA, 5000 * u.AA])
 def test_radiometric_calibration_rejects_line_outside_slit_jaw_passband(sns_sji_1330_file, line):
-    cube = read_files(sns_sji_1330_file)
+    cube = read_sji(sns_sji_1330_file)
     with pytest.raises(ValueError, match="1330 slit-jaw passband has no effective area"):
         radiometric_calibration(cube, line=line)
 
 
 def test_radiometric_calibration_needs_data_in_dn(sns_sg_file, aia_1700_file):
-    cube = read_files(sns_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
+    cube = read_raster(sns_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
     for done in (cube.apply_exposure_time_correction(), radiometric_calibration(cube)):
         with pytest.raises(ValueError, match="must be in DN"):
             radiometric_calibration(done)
     with pytest.raises(ValueError, match="no IRIS slit-jaw response for 1700"):
-        radiometric_calibration(read_files(aia_1700_file))
+        radiometric_calibration(read_sji(aia_1700_file))
 
 
 def test_radiometric_calibration_needs_one_line_wavelength(sns_sji_1330_file):
     with pytest.raises(ValueError, match="line must be one wavelength"):
-        radiometric_calibration(read_files(sns_sji_1330_file), line=[1335, 1336] * u.AA)
+        radiometric_calibration(read_sji(sns_sji_1330_file), line=[1335, 1336] * u.AA)
 
 
 def test_radiometric_calibration_rejects_line_for_spectra(sns_sg_file):
-    cube = read_files(sns_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
+    cube = read_raster(sns_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
     with pytest.raises(ValueError, match="line is for slit-jaw cubes"):
         radiometric_calibration(cube, line=1336 * u.AA)

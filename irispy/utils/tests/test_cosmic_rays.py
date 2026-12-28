@@ -7,8 +7,8 @@ import pytest
 
 import astropy.units as u
 
-from irispy.io.sji import read_sji_lvl2
-from irispy.io.spectrograph import read_spectrograph_lvl2
+from irispy.io.sji import read_sji
+from irispy.io.spectrograph import read_raster
 from irispy.tests.helpers import mark_saturated
 from irispy.utils.constants import SATURATION_LIMIT
 from irispy.utils.cosmic_rays import remove_cosmic_rays
@@ -31,7 +31,7 @@ def test_remove_cosmic_rays_rsliding(sns_sjicube_1330):
 
 def test_remove_cosmic_rays_keeps_scans_separate(raster_sg_files):
     pytest.importorskip("rsliding")
-    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     profile = calculate_red_blue_asymmetry(cube, velocity_range=(10, 30) * u.km / u.s)["interpolated_profile"]
     for view in (cube, cube[:, 3], profile):
         expected = np.stack([remove_cosmic_rays(scan).data for scan in view])
@@ -203,13 +203,13 @@ def test_remove_cosmic_rays_does_not_share_meta_coordinates_or_mask(sns_sjicube_
 
 def test_remove_cosmic_rays_rejects_unscaled_data(bursts_sji_1400_file):
     with pytest.raises(ValueError, match="unscaled"):
-        remove_cosmic_rays(read_sji_lvl2(bursts_sji_1400_file, memmap=True))
+        remove_cosmic_rays(read_sji(bursts_sji_1400_file, memmap=True))
 
 
 @pytest.mark.parametrize("method", ["rsliding", "astroscrappy"])
 def test_remove_cosmic_rays_keeps_masked_and_nan_pixels(sns_sg_file, sns_sjicube_1330, method):
     pytest.importorskip(method)
-    spectrogram = read_spectrograph_lvl2(sns_sg_file)["Si IV 1403"][0, 0]  # masked -200 fills
+    spectrogram = read_raster(sns_sg_file)["Si IV 1403"][0, 0]  # masked -200 fills
     for cube in (spectrogram, sns_sjicube_1330[0]):  # NaN outside the field of view
         kept = np.asarray(cube.mask) | ~np.isfinite(cube.data)
         assert kept.any()
@@ -221,12 +221,12 @@ def test_remove_cosmic_rays_keeps_masked_and_nan_pixels(sns_sg_file, sns_sjicube
 
 def test_remove_cosmic_rays_rsliding_sot_memmap(sot_fg_file):
     pytest.importorskip("rsliding")
-    lazy = read_sji_lvl2(sot_fg_file, memmap=True)
+    lazy = read_sji(sot_fg_file, memmap=True)
     assert isinstance(lazy.mask, da.Array)
 
     cleaned = remove_cosmic_rays(lazy)
 
-    np.testing.assert_array_equal(cleaned.data, remove_cosmic_rays(read_sji_lvl2(sot_fg_file)).data)
+    np.testing.assert_array_equal(cleaned.data, remove_cosmic_rays(read_sji(sot_fg_file)).data)
 
 
 def test_remove_cosmic_rays_rejects_unknown_method(sns_sjicube_1330):
@@ -284,7 +284,7 @@ def test_remove_cosmic_rays_spectrogram_cube(sns_sg_file, monkeypatch):
 
     monkeypatch.setattr("irispy.utils.cosmic_rays._remove_cosmic_rays_astroscrappy", fake_remove_cosmic_rays)
 
-    raster = read_spectrograph_lvl2(sns_sg_file)
+    raster = read_raster(sns_sg_file)
     key = next(iter(raster.keys()))
     cube = raster[key][0]
     cleaned_cube = remove_cosmic_rays(cube, method="astroscrappy", method_kwargs={"batch_size": 16})

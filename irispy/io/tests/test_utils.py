@@ -19,9 +19,10 @@ from astropy.io.fits import file as fits_file
 from ndcube import NDCollection
 
 from irispy.data.test import get_test_filepath
-from irispy.io.sji import read_sji_lvl2
-from irispy.io.spectrograph import read_spectrograph_lvl2
-from irispy.io.utils import _extract_tarfile, _get_spec_group_key, fits_info, read_files
+from irispy.io._archive import _extract_tarfile
+from irispy.io.sji import read_sji
+from irispy.io.spectrograph import read_raster
+from irispy.io.utils import fits_info, read_observation
 from irispy.sji import SOTCube
 
 
@@ -34,7 +35,7 @@ def _extract_target(root, tar_path):
 def _read_opened_raster(filename, memmap):
     # As a caller who opened the file as the docstring says, and keeps it open
     with fits.open(filename, do_not_scale_image_data=memmap, decompress_in_memory=True) as hdulist:
-        raster = read_spectrograph_lvl2(hdulist, memmap=memmap)
+        raster = read_raster(hdulist, memmap=memmap)
         assert not hdulist.fileinfo(0)["file"].closed
     return raster
 
@@ -43,20 +44,20 @@ def _read_opened_raster(filename, memmap):
 @pytest.mark.parametrize(
     ("source", "reader"),
     [
-        ("bursts/iris_l2_20130902_163935_4000255147_SJI_1400_t000_test.fits", read_files),
-        ("bursts/iris_l2_20130902_163935_4000255147_SJI_1400_t000_test.fits", read_sji_lvl2),
+        ("bursts/iris_l2_20130902_163935_4000255147_SJI_1400_t000_test.fits", read_observation),
+        ("bursts/iris_l2_20130902_163935_4000255147_SJI_1400_t000_test.fits", read_sji),
         (
             "raster/iris_l2_20140329_140938_3860258481_raster/iris_l2_20140329_140938_3860258481_raster_t000_r00000_test.fits",
-            read_files,
+            read_observation,
         ),
         (
             "raster/iris_l2_20140329_140938_3860258481_raster/iris_l2_20140329_140938_3860258481_raster_t000_r00000_test.fits",
-            read_spectrograph_lvl2,
+            read_raster,
         ),
         # Scaled integers, as most rasters are
         ("v34/iris_l2_20260206_210853_3460104433_raster_t000_r00000_test.fits", _read_opened_raster),
     ],
-    ids=["sji-read-files", "sji-reader", "raster-read-files", "raster-reader", "raster-opened"],
+    ids=["sji-observation", "sji-reader", "raster-observation", "raster-reader", "raster-opened"],
 )
 def test_decompresses_file_once(tmp_path, monkeypatch, memmap, source, reader):
     source = get_test_filepath(source)
@@ -65,9 +66,13 @@ def test_decompresses_file_once(tmp_path, monkeypatch, memmap, source, reader):
         compressed.write(original.read())
 
     def first_cube(result):
-        return result["C II 1336"][0] if isinstance(result, NDCollection) else result
+        if isinstance(result, NDCollection):
+            if "SJI_1400" in result:
+                return result["SJI_1400"]
+            return result.get("raster", result)["C II 1336"][0]
+        return result
 
-    expected = first_cube(read_files(source, memmap=memmap))
+    expected = first_cube(read_observation(source, memmap=memmap))
     inflated = []
     real_read = gzip._GzipReader.read
 
@@ -84,7 +89,7 @@ def test_decompresses_file_once(tmp_path, monkeypatch, memmap, source, reader):
 
     cube = first_cube(reader(filename, memmap=memmap))
 
-    # Inflated once for the data; read_files reads the primary header first, not the whole file.
+    # Inflated once for the data; read_observation reads the primary header first, not the whole file.
     assert sum(inflated) < 2 * Path(source).stat().st_size
     np.testing.assert_array_equal(cube.data, expected.data)
     np.testing.assert_array_equal(cube.mask, expected.mask)
@@ -136,33 +141,34 @@ def test_fits_info_does_not_truncate_to_the_terminal_width(capsys, monkeypatch, 
     [{}, {"revert_v34": True}, {"revert_v34": True, "allow_errors": True}],
     ids=["defaults", "revert-v34", "revert-v34-allow-errors"],
 )
-def test_read_files_with_mix(v34_sg_file, sns_sji_1330_file, kwargs):
-    returns = read_files([v34_sg_file, sns_sji_1330_file], spectral_windows="C II 1336", **kwargs)
+def test_read_observation_revert_v34(v34_sg_file, kwargs):
+    returns = read_observation(v34_sg_file, spectral_windows="C II 1336", **kwargs)
+    cube = returns["raster"]["C II 1336"][0]
+    reference = read_raster(v34_sg_file, spectral_windows="C II 1336", revert_v34=kwargs.get("revert_v34", False))
+    np.testing.assert_array_equal(cube.data, reference["C II 1336"][0].data)
+    np.testing.assert_array_equal(cube.time.jd, reference["C II 1336"][0].time.jd)
 
-    assert set(returns.keys()) == {"C II 1336", "SJI_1330"}
-    # revert_v34 goes to the raster reader only; the slit-jaw reader does not take it.
-    revert_v34 = kwargs.get("revert_v34", False)
-    cube = returns["C II 1336"]["C II 1336"][0]  # the raster is keyed by its first window
-    reference = read_spectrograph_lvl2(v34_sg_file, spectral_windows="C II 1336", revert_v34=revert_v34)["C II 1336"][0]
-    other = read_spectrograph_lvl2(v34_sg_file, spectral_windows="C II 1336", revert_v34=not revert_v34)["C II 1336"][0]
 
-    np.testing.assert_array_equal(cube.data, reference.data)
-    np.testing.assert_array_equal(cube.time.jd, reference.time.jd)
-    assert not np.array_equal(cube.data, other.data)
-    np.testing.assert_array_equal(cube.data, other.data[::-1])
-    np.testing.assert_array_equal(cube.time.jd, other.time.jd[::-1])
+def test_read_observation_window_lookup_is_independent_of_images(sns_sg_file, sns_sji_1400_file):
+    single = read_observation(sns_sg_file, spectral_windows="Si IV 1403")
+    mixed = read_observation([sns_sg_file, sns_sji_1400_file], spectral_windows="Si IV 1403")
+    assert list(single["raster"]) == list(mixed["raster"]) == ["Si IV 1403"]
+    assert single["raster"]["Si IV 1403"].shape == mixed["raster"]["Si IV 1403"].shape == (1, 187, 40, 29)
+    assert mixed["SJI_1400"].shape == (62, 40, 37)
 
 
 @pytest.mark.parametrize(
     "file_fixture", ["sns_sg_file", "sns_sji_1330_file", "sns_sji_1400_file", "sns_sji_2796_file", "sns_sji_2832_file"]
 )
 @pytest.mark.parametrize("as_list", [False, True])
-def test_read_files_single_file(request, file_fixture, as_list):
+def test_read_observation_single_file(request, file_fixture, as_list):
     filename = request.getfixturevalue(file_fixture)
-    assert read_files([filename] if as_list else filename)
+    obs = read_observation([filename] if as_list else filename)
+    assert isinstance(obs, NDCollection)
+    assert list(obs) == (["raster"] if file_fixture == "sns_sg_file" else [fits.getheader(filename)["TDESC1"]])
 
 
-def test_read_files_accepts_mixed_types_and_reads_duplicates_once(
+def test_read_observation_accepts_mixed_types_and_reads_duplicates_once(
     tmp_path, monkeypatch, sns_sji_1330_file, sns_sji_1400_file
 ):
     # The same file as a str, a Path, a relative path and a symlink is read once.
@@ -171,12 +177,12 @@ def test_read_files_accepts_mixed_types_and_reads_duplicates_once(
     monkeypatch.chdir(Path(sns_sji_1330_file).parent)
     filenames = [Path(sns_sji_1330_file), sns_sji_1330_file, Path(sns_sji_1330_file).name, link, sns_sji_1400_file]
 
-    returns = read_files(filenames)
+    returns = read_observation(filenames)
 
     assert set(returns.keys()) == {"SJI_1330", "SJI_1400"}
 
 
-def test_read_files_folder(tmp_path, sns_sg_file, sns_sji_1330_file, sns_sji_1400_file):
+def test_read_observation_folder(tmp_path, sns_sg_file, sns_sji_1330_file, sns_sji_1400_file):
     folder = tmp_path / "obs"
     folder.mkdir()
     with tarfile.open(folder / "iris_l2_20210905_001833_3620258102_raster.tar.gz", "w:gz", compresslevel=1) as tar:
@@ -186,30 +192,82 @@ def test_read_files_folder(tmp_path, sns_sg_file, sns_sji_1330_file, sns_sji_140
     # An archive download folder also holds the quick-look movies
     (folder / "iris_l2_20210905_001833_3620258102_movies.tar").touch()
 
-    returns = read_files(folder, extract_dir=tmp_path / "extracted")
+    returns = read_observation(folder, extract_dir=tmp_path / "extracted", revert_v34=True)
 
-    assert set(returns.keys()) == {"C II 1336", "SJI_1330", "SJI_1400"}
-
-
-def test_read_files_folder_of_aia_and_sot_files(tmp_path, aia_1700_file, sot_fg_file, sot_mg_file, sot_sp_file):
-    # The files extracted from the SDO, SOTFG and SOTSP tarballs
-    for filename in (aia_1700_file, sot_fg_file, sot_mg_file, sot_sp_file):
-        (tmp_path / Path(filename).name).symlink_to(filename)
-
-    returns = read_files(tmp_path)
-
-    assert set(returns.keys()) == {"1700", "G band 4305", "TF Na I 5896", "6302A B_LOS"}
+    assert set(returns.keys()) == {"raster", "SJI_1330", "SJI_1400"}
 
 
-def test_read_files_names_a_folder_with_no_iris_files(tmp_path):
+def test_read_observation_extracted_folder(tmp_path, sns_sg_file, sns_sji_1400_file):
+    (tmp_path / "raster").mkdir()
+    # A symlink keeps the FITS name even when the target is named by its content hash.
+    stored = shutil.copy(sns_sg_file, tmp_path / "blob")
+    (tmp_path / "raster" / Path(sns_sg_file).name).symlink_to(stored)
+    (tmp_path / Path(sns_sji_1400_file).name).symlink_to(sns_sji_1400_file)
+    # A separate analysis folder can contain unrelated products.
+    (tmp_path / "results").mkdir()
+    (tmp_path / "results" / "iris_l2_other.fits").touch()
+
+    obs = read_observation(tmp_path)
+
+    assert set(obs) == {"raster", "SJI_1400"}
+    assert obs["raster"]["Si IV 1403"].shape[0] == 1
+
+
+@pytest.mark.parametrize(
+    ("folder", "fixture", "key"),
+    [("SDO", "aia_1700_file", "1700"), ("SOT", "sot_fg_file", "G band 4305")],
+)
+def test_read_observation_aligned_image_subfolders(tmp_path, request, folder, fixture, key):
+    filename = Path(request.getfixturevalue(fixture))
+    (tmp_path / folder).mkdir()
+    (tmp_path / folder / filename.name).symlink_to(filename)
+    assert list(read_observation(tmp_path)) == [key]
+
+
+def test_read_observation_keeps_deconvolved_images_but_skips_compressed_copies(tmp_path, sns_sji_1400_file):
+    image = Path(shutil.copy(sns_sji_1400_file, tmp_path))
+    with gzip.open(image.with_suffix(".fits.gz"), "wb") as compressed:
+        compressed.write(image.read_bytes())
+    deconvolved = image.with_stem(f"{image.stem}_deconvolved")
+    shutil.copy(image, deconvolved)
+
+    assert set(read_observation(tmp_path)) == {"SJI_1400", f"SJI_1400 ({deconvolved.stem})"}
+
+
+def test_read_observation_prefers_loose_scans_and_fills_gaps_from_archive(tmp_path, raster_sg_files, caplog):
+    (tmp_path / "raster").mkdir()
+    first = Path(shutil.copy(raster_sg_files[0], tmp_path / "raster"))
+    # The standalone sample scan was processed with a newer pipeline than the archive.
+    fits.setval(first, "IPRPVER", value=2.67000007629)
+    archive = tmp_path / "iris_l2_20140329_140938_3860258481_raster.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        for filename in raster_sg_files:
+            tar.add(filename, arcname=Path(filename).name)
+
+    with caplog.at_level("WARNING", logger="sunpy"):
+        obs = read_observation(tmp_path, extract_dir=tmp_path / "cache")
+
+    cube = obs["raster"]["Si IV 1403"]
+    assert cube.shape[0] == 3
+    assert cube[0].meta.fits_header["IPRPVER"] == 2.67000007629
+    assert caplog.text.count("IRIS processing versions 2.65, 2.67") == 1
+    assert not (_extract_target(tmp_path / "cache", archive) / first.name).exists()
+
+    # Reading the archive alone must still return all the archived scans.
+    archived = read_raster(archive, extract_dir=tmp_path / "cache")["Si IV 1403"]
+    assert archived.shape == cube.shape
+    assert archived[0].meta.fits_header["IPRPVER"] == cube[1].meta.fits_header["IPRPVER"]
+
+
+def test_read_observation_names_a_folder_with_no_iris_files(tmp_path):
     (tmp_path / "notes.fits").touch()
 
     with pytest.raises(ValueError, match=re.escape(f"No supported IRIS files were loaded from {tmp_path}.")):
-        read_files(tmp_path)
+        read_observation(tmp_path)
 
 
-def test_read_files_raster_file_list(raster_sg_files):
-    returns = read_files(raster_sg_files)
+def test_read_observation_raster_file_list(raster_sg_files):
+    returns = read_observation(raster_sg_files)["raster"]
     assert set(returns.keys()) == {
         "C II 1336",
         "1343",
@@ -224,36 +282,28 @@ def test_read_files_raster_file_list(raster_sg_files):
     assert returns["Si IV 1403"].shape[0] == len(raster_sg_files)
 
 
-def test_get_spec_group_key_falls_back_when_metadata_is_missing():
-    filename = Path("missing-grouping-metadata.fits")
-
-    assert _get_spec_group_key(filename, {"OBSID": None, "STARTOBS": ""}) == (filename, None)
-
-
-@pytest.mark.parametrize("source", ["files", "tarballs"])
-def test_read_files_raster_file_list_multiple_observations_use_unique_keys(
-    tmp_path, raster_sg_file, sns_sg_file, source
+@pytest.mark.parametrize("source", ["files", "tarballs", "images", "mixed"])
+@pytest.mark.parametrize("allow_errors", [False, True])
+def test_read_observation_rejects_mixed_observations(
+    tmp_path, raster_sg_file, sns_sg_file, sns_sji_1400_file, raster_sji_1400_file, source, allow_errors
 ):
-    # Two observations whose first window is C II 1336, as in most line lists
-    filenames = sorted([raster_sg_file, sns_sg_file])
-    first_describe = fits.getheader(filenames[0]).get("TDESC1")
-    second_obsid = fits.getheader(filenames[1]).get("OBSID")
-    if source == "tarballs":
+    filenames = [raster_sg_file, sns_sg_file]
+    if source == "images":
+        filenames = [raster_sji_1400_file, sns_sji_1400_file]
+    elif source == "mixed":
+        filenames = [raster_sg_file, sns_sji_1400_file]
+    elif source == "tarballs":
         tarballs = [tmp_path / f"{i}_raster.tar.gz" for i in range(len(filenames))]
-        for tar_path, filename in zip(tarballs, filenames, strict=True):
-            with tarfile.open(tar_path, "w:gz") as tar:
+        for path, filename in zip(tarballs, filenames, strict=True):
+            with tarfile.open(path, "w:gz") as tar:
                 tar.add(filename, arcname=Path(filename).name)
         filenames = tarballs
 
-    returns = read_files(filenames)
-
-    assert len(returns) == 2
-    assert set(returns.keys()) == {first_describe, f"{first_describe} ({second_obsid})"}
+    with pytest.raises(ValueError, match="Read each observation separately"):
+        read_observation(filenames, allow_errors=allow_errors, extract_dir=tmp_path / "cache")
 
 
-def test_read_files_opens_each_spectrograph_file_at_most_twice(monkeypatch, raster_sg_files, sns_sg_file):
-    # Two observations whose TDESC1 match, so the second needs its OBSID in the key.
-    filenames = [*raster_sg_files, sns_sg_file]
+def test_read_observation_opens_each_scan_twice_after_classification(monkeypatch, raster_sg_files):
     opens = []
     real_init = fits_file._File.__init__
 
@@ -263,30 +313,25 @@ def test_read_files_opens_each_spectrograph_file_at_most_twice(monkeypatch, rast
 
     monkeypatch.setattr(fits_file._File, "__init__", tracked_init)
 
-    assert len(read_files(filenames)) == 2
-    # The header that sorts the files into observations is read without opening a FITS file; the
-    # reader opens each file once, and once more in an observation of several files to order them.
+    assert list(read_observation(raster_sg_files)) == ["raster"]
+    # One FITS open to order the scans and one to read the data.
     expected = {Path(filename).name: 2 for filename in raster_sg_files}
-    expected[Path(sns_sg_file).name] = 1
     assert Counter(opens) == expected
 
 
-def test_read_files_skips_only_the_failed_raster(tmp_path, raster_sg_files, sns_sg_file, sns_sji_1330_file):
-    first, middle, last = raster_sg_files
+def test_read_observation_skips_only_the_failed_raster(tmp_path, sns_sg_file, sns_sji_1330_file):
     truncated = tmp_path / "truncated.fits"
-    # Keep the primary header so the scan is grouped before the read fails.
-    fits.getheader(middle).tofile(truncated)
-    scans = [first, truncated, last]
-
+    fits.getheader(sns_sg_file).tofile(truncated)
+    with pytest.raises(ValueError, match=re.escape(f"{truncated} is missing")):
+        read_observation(truncated)
     with pytest.raises(ValueError, match="No supported IRIS files were loaded"):
-        read_files(scans, allow_errors=True)
+        read_observation(truncated, allow_errors=True)
 
-    returns = read_files([*scans, sns_sg_file, sns_sji_1330_file], allow_errors=True)
-    assert set(returns.keys()) == {"C II 1336", "SJI_1330"}
-    assert returns["C II 1336"]["Si IV 1403"].shape[0] == 1
+    obs = read_observation([truncated, sns_sji_1330_file], allow_errors=True)
+    assert list(obs) == ["SJI_1330"]
 
 
-def test_read_files_skips_a_bad_tar_member_with_allow_errors(tmp_path, raster_sg_files):
+def test_read_observation_skips_a_bad_tar_member_with_allow_errors(tmp_path, raster_sg_files):
     tar_path = tmp_path / "obs_raster.tar.gz"
     with tarfile.open(tar_path, "w:gz") as tar:
         for filename in raster_sg_files:
@@ -296,19 +341,19 @@ def test_read_files_skips_a_bad_tar_member_with_allow_errors(tmp_path, raster_sg
         tar.addfile(info, io.BytesIO(b"abc"))
 
     with pytest.raises(ValueError, match=r"corrupt\.fits is not an IRIS Level 2 file"):
-        read_files(tar_path)
-    returns = read_files(tar_path, allow_errors=True)
+        read_observation(tar_path)
+    returns = read_observation(tar_path, allow_errors=True)
 
     # The other members still load
-    assert returns["Si IV 1403"].shape[0] == len(raster_sg_files)
+    assert returns["raster"]["Si IV 1403"].shape[0] == len(raster_sg_files)
 
 
-def test_read_files_sji_more_than_one(sns_sji_1330_file, sns_sji_1400_file):
-    returns = read_files([sns_sji_1330_file, sns_sji_1400_file])
+def test_read_observation_sji_more_than_one(sns_sji_1330_file, sns_sji_1400_file):
+    returns = read_observation([sns_sji_1330_file, sns_sji_1400_file])
     assert len(returns) == 2
 
 
-def test_read_files_sot(tmp_path, sot_fg_file, sot_mg_file, sot_sp_file):
+def test_read_observation_sot(tmp_path, sot_mg_file, sot_sp_file):
     # A SOT-SP tar file can hold more than one map of a quantity
     tar_path = tmp_path / "iris_l2_20160108_191211_3680100932_SOTSP.tar.gz"
     # Store each map as a regular file even when uv hard-links the fixture to its cache.
@@ -316,15 +361,15 @@ def test_read_files_sot(tmp_path, sot_fg_file, sot_mg_file, sot_sp_file):
         tar.add(sot_sp_file, arcname="sotsp_a.fits")
         tar.add(sot_sp_file, arcname="sotsp_b.fits")
 
-    returns = read_files([sot_fg_file, sot_mg_file, str(tar_path)], extract_dir=tmp_path / "extracted")
+    returns = read_observation([sot_mg_file, str(tar_path)], extract_dir=tmp_path / "extracted")
 
-    assert set(returns.keys()) == {"G band 4305", "TF Na I 5896", "6302A B_LOS", "6302A B_LOS (sotsp_b)"}
+    assert set(returns.keys()) == {"TF Na I 5896", "6302A B_LOS", "6302A B_LOS (sotsp_b)"}
     assert all(isinstance(cube, SOTCube) for cube in returns.values())
     assert (_extract_target(tmp_path / "extracted", tar_path) / "sotsp_b.fits").is_file()
 
 
 @pytest.mark.parametrize("source", ["files", "archive"], ids=["same-stem-files", "same-stem-members"])
-def test_read_files_sot_repeated_names(tmp_path, sot_sp_file, source):
+def test_read_observation_sot_repeated_names(tmp_path, sot_sp_file, source):
     # Four files with the same stem in different directories
     if source == "archive":
         tar_path = tmp_path / "obs_SOTSP.tar.gz"
@@ -338,19 +383,21 @@ def test_read_files_sot_repeated_names(tmp_path, sot_sp_file, source):
             (tmp_path / str(i)).mkdir()
             filenames.append(shutil.copy(sot_sp_file, tmp_path / str(i) / "sotsp.fits"))
 
-    returns = read_files(filenames)
+    returns = read_observation(filenames)
 
     assert len(returns) == 4
 
 
-def test_read_files_raster_tarball_matches_the_loose_files(tmp_path, raster_sg_files):
+def test_read_observation_raster_tarball_matches_the_loose_files(tmp_path, raster_sg_files):
     tar_path = tmp_path / "iris_l2_20140329_140938_3860258481_raster.tar.gz"
     with tarfile.open(tar_path, "w:gz") as tar:
         for filename in raster_sg_files:
             tar.add(filename, arcname=Path(filename).name)
-    expected = read_files(raster_sg_files)
+    expected = read_raster(raster_sg_files)
 
-    returns = read_files(tar_path)
+    returns = read_observation(tar_path, extract_dir=tmp_path)["raster"]
+    direct = read_raster(tar_path, extract_dir=tmp_path)
+    np.testing.assert_array_equal(direct["Si IV 1403"].data, returns["Si IV 1403"].data)
 
     assert list(returns.keys()) == list(expected.keys())
     np.testing.assert_array_equal(returns.aligned_dimensions, expected.aligned_dimensions)
@@ -364,8 +411,8 @@ def test_read_files_raster_tarball_matches_the_loose_files(tmp_path, raster_sg_f
 
 
 @pytest.mark.remote_data
-def test_read_files_raster_scanning(remote_raster_scanning_tar):
-    returns = read_files(remote_raster_scanning_tar)
+def test_read_observation_raster_scanning(remote_raster_scanning_tar):
+    returns = read_observation(remote_raster_scanning_tar)["raster"]
     assert len(returns) == 8  # spectral windows
     np.testing.assert_array_equal(
         returns["C II 1336"].shape, (29, 4, 388, 186)
@@ -381,19 +428,19 @@ def test_extract_tarfile_reuses_complete_extraction(tmp_path):
             info.size = 3
             tar.addfile(info, io.BytesIO(b"abc"))
     extract_dir = _extract_target(tmp_path, tar_path)
-    first = _extract_tarfile([tar_path], extract_dir=tmp_path)
+    first = _extract_tarfile(tar_path, extract_dir=tmp_path)
     assert first == [extract_dir / "a.fits", extract_dir / "b.fits"]
     # A second call must not extract again, or it would restore "abc".
     (extract_dir / "a.fits").write_bytes(b"new")
-    assert _extract_tarfile([tar_path], extract_dir=tmp_path) == first
+    assert _extract_tarfile(tar_path, extract_dir=tmp_path) == first
     assert (extract_dir / "a.fits").read_bytes() == b"new"
     # A missing file means the extraction is incomplete, so it is extracted again.
     (extract_dir / "b.fits").unlink()
-    assert _extract_tarfile([tar_path], extract_dir=tmp_path) == first
+    assert _extract_tarfile(tar_path, extract_dir=tmp_path) == first
     assert (extract_dir / "a.fits").read_bytes() == b"abc"
     # So does a truncated file.
     (extract_dir / "b.fits").write_bytes(b"ab")
-    assert _extract_tarfile([tar_path], extract_dir=tmp_path) == first
+    assert _extract_tarfile(tar_path, extract_dir=tmp_path) == first
     assert (extract_dir / "b.fits").read_bytes() == b"abc"
     # A replaced tar file is extracted again, even if its modification time is older.
     old_mtime_ns = tar_path.stat().st_mtime_ns - 10**9
@@ -402,7 +449,7 @@ def test_extract_tarfile_reuses_complete_extraction(tmp_path):
         info.size = 4
         tar.addfile(info, io.BytesIO(b"abcd"))
     os.utime(tar_path, ns=(old_mtime_ns, old_mtime_ns))
-    assert _extract_tarfile([tar_path], extract_dir=tmp_path) == [extract_dir / "a.fits"]
+    assert _extract_tarfile(tar_path, extract_dir=tmp_path) == [extract_dir / "a.fits"]
     assert (extract_dir / "a.fits").read_bytes() == b"abcd"
 
 
@@ -414,14 +461,14 @@ def test_extract_tarfile_strips_the_leading_slash_of_a_member_name(tmp_path):
         tar.addfile(info, io.BytesIO(b"abc"))
     extracted = _extract_target(tmp_path, tar_path) / "a.fits"
 
-    files = _extract_tarfile([tar_path], extract_dir=tmp_path)
+    files = _extract_tarfile(tar_path, extract_dir=tmp_path)
 
     # extractall(filter="data") strips the slash, so the file is in the folder, not at /a.fits
     assert files == [extracted]
     assert extracted.read_bytes() == b"abc"
     # and the extraction is found complete and reused
     extracted.write_bytes(b"new")
-    assert _extract_tarfile([tar_path], extract_dir=tmp_path) == [extracted]
+    assert _extract_tarfile(tar_path, extract_dir=tmp_path) == [extracted]
     assert extracted.read_bytes() == b"new"
 
 
@@ -433,14 +480,13 @@ def test_extract_tarfile_keeps_same_named_archives_apart(tmp_path, raster_sg_fil
         tarballs.append(tmp_path / folder / "obs_raster.tar.gz")
         with tarfile.open(tarballs[-1], "w:gz") as tar:
             tar.add(filename, arcname="raster.fits")
-    expected = {fits.getheader(raster_sg_file)["OBSID"], fits.getheader(sns_sg_file)["OBSID"]}
 
-    extracted = _extract_tarfile(tarballs, extract_dir=tmp_path / "extracted")
-    returns = read_files(tarballs, extract_dir=tmp_path / "extracted")
+    extracted = [_extract_tarfile(tar, extract_dir=tmp_path / "extracted")[0] for tar in tarballs]
 
     assert [file.parent for file in extracted] == [_extract_target(tmp_path / "extracted", tar) for tar in tarballs]
-    assert len(returns) == 2
-    assert {raster["C II 1336"][0].meta["OBSID"] for raster in returns.values()} == expected
+    assert [fits.getheader(path)["OBSID"] for path in extracted] == [
+        fits.getheader(path)["OBSID"] for path in (raster_sg_file, sns_sg_file)
+    ]
 
 
 def test_extract_tarfile_defaults_to_the_irispy_cache(tmp_path):
@@ -455,7 +501,7 @@ def test_extract_tarfile_defaults_to_the_irispy_cache(tmp_path):
     archive_dir.chmod(0o555)
     try:
         with temporary_cache_dir_path(tmp_path, namespace="irispy") as cache:
-            files = _extract_tarfile([tar_path])
+            files = _extract_tarfile(tar_path)
             assert files == [_extract_target(cache, tar_path) / "a.fits"]
             assert files[0].read_bytes() == b"abc"
     finally:
@@ -481,7 +527,7 @@ def test_extract_tarfile_serializes_concurrent_callers(tmp_path, monkeypatch):
     monkeypatch.setattr(tarfile.TarFile, "extractall", paused_extractall)
     results = []
     threads = [
-        threading.Thread(target=lambda: results.append(_extract_tarfile([tar_path], extract_dir=tmp_path)))
+        threading.Thread(target=lambda: results.append(_extract_tarfile(tar_path, extract_dir=tmp_path)))
         for _ in range(2)
     ]
     try:
@@ -501,6 +547,6 @@ def test_extract_tarfile_serializes_concurrent_callers(tmp_path, monkeypatch):
     assert (_extract_target(tmp_path, tar_path) / "a.fits").read_bytes() == b"abc"
 
 
-def test_read_files_reads_the_windows_of_a_generator_from_every_observation(sns_sg_file, raster_sg_file):
-    returns = read_files([sns_sg_file, raster_sg_file], spectral_windows=(w for w in ["Mg II k 2796"]))
-    assert [list(raster.keys()) for raster in returns.values()] == [["Mg II k 2796"], ["Mg II k 2796"]]
+def test_read_observation_reads_the_windows_of_a_generator(sns_sg_file):
+    obs = read_observation(sns_sg_file, spectral_windows=(w for w in ["Mg II k 2796"]))
+    assert list(obs["raster"]) == ["Mg II k 2796"]

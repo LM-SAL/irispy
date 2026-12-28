@@ -113,7 +113,7 @@ class Product(SimpleAttr):
     One of ``"raster"``, ``"sji"``, ``"deconvolved"`` (deconvolved slit-jaw files), ``"sdo"``
     (co-aligned AIA cubes) or ``"sot"`` (Hinode/SOT tarballs); combine products with ``|``,
     such as ``Product("raster") | Product("sdo")``.
-    `irispy.io.read_files` on a folder that holds both the slit-jaw and the deconvolved files
+    `irispy.io.read_observation` on a folder that holds both the slit-jaw and the deconvolved files
     gives two cubes for each band.
 
     Parameters

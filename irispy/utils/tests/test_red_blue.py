@@ -10,8 +10,7 @@ from astropy.nddata import StdDevUncertainty, VarianceUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 
 import irispy.utils.red_blue as red_blue_module
-from irispy.io.spectrograph import read_spectrograph_lvl2
-from irispy.io.utils import read_files
+from irispy.io import read_raster
 from irispy.meta import SGMeta
 from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
@@ -259,7 +258,7 @@ def test_calculate_red_blue_asymmetry_return_profiles_on_sliced_cube():
 
 
 def test_raster_gwcs_red_blue_profile_times(sns_sg_file):
-    raster = read_spectrograph_lvl2(sns_sg_file, spectral_windows="Si IV 1403")
+    raster = read_raster(sns_sg_file, spectral_windows="Si IV 1403")
     cube = raster["Si IV 1403"][0][2:6, 10:12]
     for spectra in (cube, cube[1]):
         result = calculate_red_blue_asymmetry(spectra)
@@ -269,7 +268,7 @@ def test_raster_gwcs_red_blue_profile_times(sns_sg_file):
 
 
 def test_red_blue_profile_times_follow_raster_and_step(raster_sg_files):
-    cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:23]
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:23]
     result = calculate_red_blue_asymmetry(cube, velocity_range=(10, 30) * u.km / u.s)
     profile = result["interpolated_profile"]
     with pytest.raises(ValueError, match="separate raster scans"):
@@ -283,7 +282,7 @@ def test_red_blue_profile_times_follow_raster_and_step(raster_sg_files):
 
 
 def test_red_blue_profile_times_after_binning(raster_sg_files):
-    cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:24]
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:24]
 
     def profile(spectra):
         return calculate_red_blue_asymmetry(spectra, velocity_range=(10, 30) * u.km / u.s)["interpolated_profile"]
@@ -329,7 +328,7 @@ def test_red_blue_profile_times_after_binning(raster_sg_files):
 
 
 def test_red_blue_profile_slider_labels(raster_sg_files):
-    cube = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:23]
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:23]
     profile = calculate_red_blue_asymmetry(cube, velocity_range=(10, 30) * u.km / u.s)["interpolated_profile"]
     assert tuple(profile.wcs.world_axis_names) == ("Velocity", "slit row", "step", "raster")
     assert_quantity_allclose(profile.spectral_axis, np.arange(-40, 41, 10) * u.km / u.s)
@@ -458,7 +457,7 @@ def test_calculate_red_blue_asymmetry_flags_low_signal():
 
 
 def test_calculate_red_blue_asymmetry_min_intensity_in_dn(sns_sg_file):
-    cube = read_files(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+    cube = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0]
     with pytest.raises(TypeError, match="min_intensity"):
         calculate_red_blue_asymmetry(cube, min_intensity=75, return_profiles=False)
     for data, threshold in ((cube, 75 * u.DN), (cube.apply_exposure_time_correction(), 75 * u.DN / u.s)):
@@ -542,7 +541,7 @@ def test_calculate_red_blue_asymmetry_chunks_give_the_same_results(monkeypatch, 
 
 
 def test_calculate_red_blue_asymmetry_real_cube_shape_and_coords(sns_sg_file):
-    raster = read_files(sns_sg_file, uncertainty=True)
+    raster = read_raster(sns_sg_file, uncertainty=True)
     cube = raster["C II 1336"][0]
     result = calculate_red_blue_asymmetry(cube, spline_degree=1)
     assert set(result) == {"red_blue_asymmetry", "quality", "interpolated_profile"}
@@ -572,7 +571,7 @@ def test_calculate_red_blue_asymmetry_default_rest_wavelength(raster_sg_file):
     """
     A crop of the Mg II k window to Mg II h is measured from Mg II h.
     """
-    cube = _crop(read_files(raster_sg_file)["Mg II k 2796"][0], (2802, 2805))
+    cube = _crop(read_raster(raster_sg_file)["Mg II k 2796"][0], (2802, 2805))
     result = calculate_red_blue_asymmetry(cube, return_profiles=False)["red_blue_asymmetry"]
     expected = calculate_red_blue_asymmetry(cube, rest_wavelength=2803.53 * u.AA, return_profiles=False)
     assert_quantity_allclose(result.meta["rba_rest_wavelength"] * u.nm, 2803.53 * u.AA)
@@ -584,7 +583,7 @@ def test_calculate_red_blue_asymmetry_rejects_rest_wavelength_outside_cube(raste
     A wing crop of the Mg II k window, which defaults to Mg II k, has no pixel to take
     the peak from.
     """
-    cube = _crop(read_files(raster_sg_file)["Mg II k 2796"][0], (2800, 2802))
+    cube = _crop(read_raster(raster_sg_file)["Mg II k 2796"][0], (2800, 2802))
     with pytest.raises(
         ValueError,
         match=r"No wavelength of the cube \(2799.91 to 2801.95 Å\) lies within velocity_range\[1\]=150.0 km/s "
@@ -598,7 +597,7 @@ def test_calculate_red_blue_asymmetry_peak_within_velocity_range(v34_sg_file):
     Mg II h measured in the Mg II k window, where Mg II k is brighter, gives what a crop
     to Mg II h gives, min_intensity included.
     """
-    cube = read_files(v34_sg_file)["Mg II k 2796"][0]
+    cube = read_raster(v34_sg_file)["Mg II k 2796"][0]
     kwargs = {
         "rest_wavelength": 2803.53 * u.AA,
         "velocity_range": (25, 75) * u.km / u.s,
@@ -620,7 +619,7 @@ def test_calculate_red_blue_asymmetry_divides_by_profile_at_peak(v34_sg_file, ve
 
     Some Mg II k profiles have a brighter maximum elsewhere.
     """
-    cube = read_files(v34_sg_file)["Mg II k 2796"][0]
+    cube = read_raster(v34_sg_file)["Mg II k 2796"][0]
     low, high = velocity_range
     result = calculate_red_blue_asymmetry(cube, velocity_range=velocity_range * u.km / u.s, dv=dv * u.km / u.s)
     profiles = result["interpolated_profile"].data
@@ -646,7 +645,7 @@ def test_calculate_red_blue_asymmetry_wings_do_not_depend_on_dv(v34_sg_file, vel
     profiles, dv = 10 km/s gives a median asymmetry within atol of a 1 km/s grid, about a
     quarter of the difference the bins within the range alone gave.
     """
-    cube = read_files(v34_sg_file)["Mg II k 2796"][0]
+    cube = read_raster(v34_sg_file)["Mg II k 2796"][0]
     kwargs = {"velocity_range": velocity_range * u.km / u.s, "return_profiles": False}
     coarse = calculate_red_blue_asymmetry(cube, **kwargs)
     fine = calculate_red_blue_asymmetry(cube, dv=1 * u.km / u.s, **kwargs)
@@ -662,7 +661,7 @@ def test_calculate_red_blue_asymmetry_flags_saturated_near_peak(v34_sg_file):
     the peak is looked for, or within velocity_range[1] + dv of the peak: one at Mg II h
     does not flag the Mg II k measurement.
     """
-    cube = read_files(v34_sg_file)["Mg II k 2796"][0]
+    cube = read_raster(v34_sg_file)["Mg II k 2796"][0]
     velocity = cube.axis_world_coords("em.wl")[0].to_value(
         u.km / u.s, doppler_rest=cube.meta.rest_wavelength, doppler_convention="optical"
     )
@@ -687,7 +686,7 @@ def test_calculate_red_blue_asymmetry_flags_saturated_one_sample_beyond_the_wing
     With dv finer than the pixels, a saturated pixel within one pixel of the end of a
     wing, which the spline there depends on, flags the profile.
     """
-    cube = read_files(v34_sg_file)["Mg II k 2796"][0]
+    cube = read_raster(v34_sg_file)["Mg II k 2796"][0]
     velocity = cube.axis_world_coords("em.wl")[0].to_value(
         u.km / u.s, doppler_rest=cube.meta.rest_wavelength, doppler_convention="optical"
     )
@@ -708,7 +707,7 @@ def test_calculate_red_blue_asymmetry_bin_in_both_wings_has_no_error(v34_sg_file
     Within dv / 2 of the peak, the center bin alone is in both wings, so the asymmetry
     and its uncertainty are 0.
     """
-    cube = read_files(v34_sg_file, uncertainty=True)["Mg II k 2796"][0]
+    cube = read_raster(v34_sg_file, uncertainty=True)["Mg II k 2796"][0]
     result = calculate_red_blue_asymmetry(cube, velocity_range=(1, 2) * u.km / u.s, return_profiles=False)
     ok = result["quality"].data == RBAQualityFlag.OK
     assert ok.sum() > 100
@@ -723,7 +722,7 @@ def test_calculate_red_blue_asymmetry_peak_at_edge_of_velocity_range(v34_sg_file
     within 10 km/s of Mg II k, profiles have either. A crop to those pixels flags them all, as
     the window ends there.
     """
-    cube = read_files(v34_sg_file)["Mg II k 2796"][0]
+    cube = read_raster(v34_sg_file)["Mg II k 2796"][0]
     kwargs = {"velocity_range": (5, 10) * u.km / u.s, "dv": 1 * u.km / u.s, "return_profiles": False}
     velocity = cube.axis_world_coords("em.wl")[0].to_value(
         u.km / u.s, doppler_rest=cube.meta.rest_wavelength, doppler_convention="optical"
@@ -824,7 +823,7 @@ def test_calculate_red_blue_asymmetry_auto_detect_rest_wavelength():
 
 
 def test_calculate_red_blue_asymmetry_auto_detect_on_real_data(sns_sg_file):
-    raster = read_files(sns_sg_file)
+    raster = read_raster(sns_sg_file)
     cube = raster["C II 1336"][0]
     result = calculate_red_blue_asymmetry(cube, spline_degree=1)
     assert "red_blue_asymmetry" in result

@@ -5,7 +5,7 @@ from scipy import ndimage
 
 from astropy import units as u
 
-from irispy.io import read_files
+from irispy.io import read_sji
 from irispy.tests.helpers import figure_test
 from irispy.utils.dust import _local_median_fill, calculate_dust_mask, remove_dust
 
@@ -13,7 +13,7 @@ from irispy.utils.dust import _local_median_fill, calculate_dust_mask, remove_du
 @pytest.mark.parametrize("function", [remove_dust, calculate_dust_mask])
 def test_rejects_unscaled_data(function, bursts_sji_1400_file):
     # The fill values of a memmap read are finite integers, which the dust mask took for pixels with a value
-    cube = read_files(bursts_sji_1400_file, memmap=True)
+    cube = read_sji(bursts_sji_1400_file, memmap=True)
     with pytest.raises(ValueError, match=r"unscaled.*memmap=False"):
         function(cube)
 
@@ -247,7 +247,7 @@ def _dark_fraction(frame, where):
 def test_remove_dust_repairs_the_dust_of_each_channel(channel):
     from irispy.data import sample  # NOQA: PLC0415
 
-    cube = read_files(str(getattr(sample, channel)))
+    cube = read_sji(str(getattr(sample, channel)))
     dust_mask = calculate_dust_mask(cube)
     cleaned = remove_dust(cube)
 
@@ -260,7 +260,7 @@ def test_remove_dust_repairs_the_dust_of_each_channel(channel):
 @pytest.mark.parametrize("fixture", ["dust_sji_2796_file", "dust_sji_2832_file"])
 def test_remove_dust_leaves_no_dust_in_unsummed_nuv_images(request, fixture):
     # iris_prep shifts each image, and the bad pixels it zeroed, by an amount that the file records
-    cube = read_files(request.getfixturevalue(fixture))
+    cube = read_sji(request.getfixturevalue(fixture))
     dust_mask = calculate_dust_mask(cube)
     cleaned = remove_dust(cube)
     valid = np.isfinite(np.asarray(cube.data))
@@ -272,7 +272,7 @@ def test_remove_dust_leaves_no_dust_in_unsummed_nuv_images(request, fixture):
 
 def test_calculate_dust_mask_covers_the_dust_of_images_summed_by_8(dust_sji_2796_summed_file):
     # The center of a summed pixel lies (sum - 1) / 2 detector pixels into it; IRIS_DUSTBUSTER has it the other way
-    cube = read_files(dust_sji_2796_summed_file)
+    cube = read_sji(dust_sji_2796_summed_file)
     dust_mask = calculate_dust_mask(cube)
     for frame in range(cube.shape[0]):
         valid = np.isfinite(np.asarray(cube.data[frame]))
@@ -283,7 +283,7 @@ def test_calculate_dust_mask_covers_the_dust_of_images_summed_by_8(dust_sji_2796
 @pytest.mark.parametrize("fixture", ["bursts_sji_1400_file", "dust_sji_2796_summed_file"])
 def test_remove_dust_fills_specks_wider_than_the_box(request, fixture):
     # The same dust spots cover these pixels in neighboring frames.
-    cube = read_files(request.getfixturevalue(fixture))
+    cube = read_sji(request.getfixturevalue(fixture))
     dust_mask = calculate_dust_mask(cube)
     needs_spatial_fill = remove_dust(cube, fallback=None).mask & dust_mask
     cleaned = remove_dust(cube)
@@ -294,7 +294,7 @@ def test_remove_dust_fills_specks_wider_than_the_box(request, fixture):
 
 
 def test_remove_dust_uses_the_first_box_with_valid_pixels(bursts_sji_1400_file):
-    image = read_files(bursts_sji_1400_file)[0]
+    image = read_sji(bursts_sji_1400_file)[0]
     valid = ~(image.mask | calculate_dust_mask(image))
     cleaned = remove_dust(image, spatial_box=3)
 
@@ -309,7 +309,7 @@ def test_remove_dust_uses_the_first_box_with_valid_pixels(bursts_sji_1400_file):
 def test_calculate_dust_mask_follows_slicing():
     from irispy.data import sample  # NOQA: PLC0415
 
-    cube = read_files(str(sample.SJI_2832))
+    cube = read_sji(str(sample.SJI_2832))
     dust_mask = calculate_dust_mask(cube)
     assert dust_mask.shape == cube.shape
     assert dust_mask.any()
@@ -330,7 +330,7 @@ def test_calculate_dust_mask_has_the_cube_shape(sns_sjicube_2832):
 
 def test_calculate_dust_mask_rejects_other_instruments(aia_1700_file):
     with pytest.raises(ValueError, match="No bad-pixel table"):
-        calculate_dust_mask(read_files(aia_1700_file))
+        calculate_dust_mask(read_sji(aia_1700_file))
 
 
 def test_remove_dust_leaves_pixels_without_values(sns_sjicube_1330):

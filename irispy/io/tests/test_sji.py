@@ -18,7 +18,7 @@ from sunpy.map.header_helper import make_fitswcs_header
 from sunpy.map.sources import AIAMap, SOTMap
 
 from irispy.data.test import get_test_filepath
-from irispy.io.sji import _create_headers_wcs, _fill_dropped_pointing_rows, _t_obs, read_sji_lvl2
+from irispy.io.sji import _create_headers_wcs, _fill_dropped_pointing_rows, _t_obs, read_sji
 from irispy.sji import AIACube, SOTCube
 from irispy.utils.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, SATURATION_LIMIT
 
@@ -34,9 +34,9 @@ SJI_FILES = [
 
 
 @pytest.mark.parametrize("file_fixture", SJI_FILES)
-def test_read_sji_lvl2_matches_the_file(request, file_fixture):
+def test_read_sji_matches_the_file(request, file_fixture):
     filename = request.getfixturevalue(file_fixture)
-    cube = read_sji_lvl2(filename)
+    cube = read_sji(filename)
     with fits.open(filename) as hdulist:
         header, data = hdulist[0].header, hdulist[0].data
         aux, columns = hdulist[1].data, hdulist[1].header
@@ -120,14 +120,14 @@ def test_read_sji_lvl2_matches_the_file(request, file_fixture):
 
 
 def test_sji_summing_and_missing_frames(dust_sji_2796_summed_file):
-    meta = read_sji_lvl2(dust_sji_2796_summed_file)[0].meta
+    meta = read_sji(dust_sji_2796_summed_file)[0].meta
     assert meta.x_summing_factor == 8
     assert meta.y_summing_factor == 1
     assert meta.number_of_missing_frames == 1
     assert meta.number_of_missing_observation_files == 3
 
 
-def test_read_sji_lvl2_masks_explicit_float_bad_pixels(tmp_path, sns_sji_1330_file):
+def test_read_sji_masks_explicit_float_bad_pixels(tmp_path, sns_sji_1330_file):
     with fits.open(sns_sji_1330_file) as hdul:
         data = hdul[0].data.astype("float32")
         data.flat[:3] = [-200, -199, -198]
@@ -136,41 +136,41 @@ def test_read_sji_lvl2_masks_explicit_float_bad_pixels(tmp_path, sns_sji_1330_fi
         float_file = tmp_path / "sji_float_bad_pixels.fits"
         hdul.writeto(float_file)
 
-    cube = read_sji_lvl2(float_file)
+    cube = read_sji(float_file)
 
     np.testing.assert_array_equal(cube.mask, expected_mask)
     assert np.isnan(cube.data[cube.mask]).all()
     assert cube.data.flat[2] == -198
 
 
-def test_read_sji_lvl2_reads_an_unquoted_nan():
+def test_read_sji_reads_an_unquoted_nan():
     # CADPL_DV = NAN, as files made before June 2018 write a NaN (see unparsable_card/overview.txt)
     filename = get_test_filepath("unparsable_card/iris_l2_20210905_001833_3620258102_SJI_1400_t000_nan_test.fits")
-    meta = read_sji_lvl2(filename).meta
+    meta = read_sji(filename).meta
     assert meta["CADPL_DV"] == "NAN"
     assert np.isnan(meta.cadence_planned_stddev.to_value(u.s))
 
 
-def test_read_sji_lvl2_keeps_the_image_of_a_supplied_hdulist(bursts_sji_1400_file):
+def test_read_sji_keeps_the_image_of_a_supplied_hdulist(bursts_sji_1400_file):
     with fits.open(bursts_sji_1400_file) as hdulist:
         original = hdulist[0].data.copy()
-        cube = read_sji_lvl2(hdulist)
+        cube = read_sji(hdulist)
         np.testing.assert_array_equal(hdulist[0].data, original)
     # The fill values were replaced in the returned cube only
     assert np.isnan(cube.data).any()
     assert not np.isnan(original).any()
 
 
-def test_read_sji_lvl2_unscaled_opened_file_needs_memmap(bursts_sji_1400_file):
+def test_read_sji_unscaled_opened_file_needs_memmap(bursts_sji_1400_file):
     with (
         fits.open(bursts_sji_1400_file, do_not_scale_image_data=True) as hdulist,
         pytest.raises(ValueError, match="needs memmap=True"),
     ):
-        read_sji_lvl2(hdulist)
+        read_sji(hdulist)
 
 
 @pytest.mark.parametrize("memmap", [False, True])
-def test_read_sji_lvl2_masks_both_fill_values_without_changing_raw_data(memmap):
+def test_read_sji_masks_both_fill_values_without_changing_raw_data(memmap):
     filename = get_test_filepath("bursts/iris_l2_20130902_163935_4000255147_SJI_1400_t000_test.fits")
     with fits.open(filename, memmap=False, do_not_scale_image_data=True) as hdulist:
         raw = hdulist[0].data.copy()
@@ -179,7 +179,7 @@ def test_read_sji_lvl2_masks_both_fill_values_without_changing_raw_data(memmap):
     assert np.any(raw == -32768)
     assert np.any(raw == -32764)
 
-    cube = read_sji_lvl2(filename, memmap=memmap, uncertainty=True)
+    cube = read_sji(filename, memmap=memmap, uncertainty=True)
 
     assert cube.meta["scaled"] is not memmap
     if memmap:
@@ -199,9 +199,9 @@ def test_read_sji_lvl2_masks_both_fill_values_without_changing_raw_data(memmap):
 
 
 @pytest.mark.parametrize(("file_fixture", "photons_per_dn"), [("sns_sji_1400_file", 12), ("sns_sji_2796_file", 18)])
-def test_read_sji_lvl2_uncertainty_uses_the_photons_per_dn_of_the_passband(request, file_fixture, photons_per_dn):
+def test_read_sji_uncertainty_uses_the_photons_per_dn_of_the_passband(request, file_fixture, photons_per_dn):
     # Wülser et al. (2018) Table 1: 12 photons per DN in the FUV slit-jaw passbands, 18 in the NUV ones
-    cube = read_sji_lvl2(request.getfixturevalue(file_fixture), uncertainty=True)
+    cube = read_sji(request.getfixturevalue(file_fixture), uncertainty=True)
     assert cube.unit.to(u.photon) == photons_per_dn
     brightest = np.unravel_index(np.nanargmax(cube.data), cube.shape)
     # Photon noise and 1.2 DN of readout noise
@@ -210,32 +210,32 @@ def test_read_sji_lvl2_uncertainty_uses_the_photons_per_dn_of_the_passband(reque
     assert cube.uncertainty.array[brightest] == pytest.approx(expected, rel=1e-6)
 
 
-def test_read_sji_lvl2_other_passband_stays_in_dn(tmp_path, sns_sji_1400_file):
+def test_read_sji_other_passband_stays_in_dn(tmp_path, sns_sji_1400_file):
     # SJI_5000W and SJI_1600W have no published photons per DN
     filename = tmp_path / "sji_5000w.fits"
     with fits.open(sns_sji_1400_file, memmap=False) as hdulist:
         hdulist[0].header["TDESC1"] = "SJI_5000W"
         hdulist.writeto(filename)
-    assert read_sji_lvl2(filename).unit == u.DN
+    assert read_sji(filename).unit == u.DN
     with pytest.raises(ValueError, match="SJI_5000W"):
-        read_sji_lvl2(filename, uncertainty=True)
+        read_sji(filename, uncertainty=True)
 
 
 @pytest.mark.parametrize("input_kind", ["file-like", "hdulist"])
 @pytest.mark.parametrize("memmap", [False, True])
-def test_read_sji_lvl2_accepts_decompressed_data(input_kind, memmap):
+def test_read_sji_accepts_decompressed_data(input_kind, memmap):
     filename = get_test_filepath("bursts/iris_l2_20130902_163935_4000255147_SJI_1400_t000_test.fits")
-    expected = read_sji_lvl2(filename, memmap=memmap)
+    expected = read_sji(filename, memmap=memmap)
     if input_kind == "hdulist":
         with fits.open(filename, mode="denywrite", memmap=memmap, do_not_scale_image_data=memmap) as hdulist:
             original = hdulist[0].data
-            cube = read_sji_lvl2(hdulist, memmap=memmap)
+            cube = read_sji(hdulist, memmap=memmap)
             assert not hdulist.fileinfo(0)["file"].closed
             if memmap:
                 assert np.shares_memory(cube.data, original)
                 assert not cube.data.flags["W"]
     else:
-        cube = read_sji_lvl2(io.BytesIO(Path(filename).read_bytes()), memmap=memmap)
+        cube = read_sji(io.BytesIO(Path(filename).read_bytes()), memmap=memmap)
 
     np.testing.assert_array_equal(cube.data, expected.data)
     np.testing.assert_array_equal(cube.mask, expected.mask)
@@ -244,27 +244,27 @@ def test_read_sji_lvl2_accepts_decompressed_data(input_kind, memmap):
     np.testing.assert_allclose(cube.wcs.pixel_to_world_values(2, 3, 0), expected.wcs.pixel_to_world_values(2, 3, 0))
 
 
-def test_read_sji_lvl2_is_exported():
+def test_read_sji_is_exported():
     import irispy.io as iris_io  # NOQA: PLC0415
 
-    assert iris_io.read_sji_lvl2 is read_sji_lvl2
-    assert "read_sji_lvl2" in iris_io.__all__
+    assert iris_io.read_sji is read_sji
+    assert "read_sji" in iris_io.__all__
 
 
-def test_read_sji_lvl2_unrotated_pointing(tmp_path, sns_sji_1330_file):
+def test_read_sji_unrotated_pointing(tmp_path, sns_sji_1330_file):
     filename = tmp_path / "unrotated.fits"
     with fits.open(sns_sji_1330_file, memmap=False) as hdulist:
         for key in ("PC1_2IX", "PC2_1IX"):
             hdulist[1].data[:, hdulist[1].header[key]] = 0.0
         hdulist.writeto(filename)
 
-    cube = read_sji_lvl2(filename)
+    cube = read_sji(filename)
     for key in ("PC1_2IX", "PC2_1IX"):
         for header in cube.meta["frame_wcs_headers"]:
             assert header[f"PC{key[2]}_{key[4]}"] == 0.0
 
 
-def test_read_sji_lvl2_fills_dropped_pointing_rows(tmp_path, sns_sji_1330_file):
+def test_read_sji_fills_dropped_pointing_rows(tmp_path, sns_sji_1330_file):
     # A dropped exposure zeroes its whole pointing row; those rows are filled
     # with the average of the neighboring exposures.
     keys = ("XCENIX", "YCENIX", "PC1_1IX", "PC1_2IX", "PC2_1IX", "PC2_2IX")
@@ -275,7 +275,7 @@ def test_read_sji_lvl2_fills_dropped_pointing_rows(tmp_path, sns_sji_1330_file):
         hdulist[1].data[1, columns] = 0.0
         hdulist.writeto(filename)
 
-    cube = read_sji_lvl2(filename)
+    cube = read_sji(filename)
     header = cube.meta["frame_wcs_headers"][1]
     np.testing.assert_allclose(header["CRVAL1"], expected["XCENIX"])
     np.testing.assert_allclose(header["CRVAL2"], expected["YCENIX"])
@@ -286,7 +286,7 @@ def test_read_sji_lvl2_fills_dropped_pointing_rows(tmp_path, sns_sji_1330_file):
 def test_sji_gwcs_matches_the_fits_pointing(request, file):
     # CRVAL is at the 1-based FITS CRPIX, that is, the 0-based pixel CRPIX - 1
     file = request.getfixturevalue(file)
-    cube = read_sji_lvl2(file)
+    cube = read_sji(file)
     with fits.open(file) as hdulist:
         # The auxiliary table of a one-frame file is one row
         header, aux, columns = hdulist[0].header, np.atleast_2d(hdulist[1].data), hdulist[1].header
@@ -315,14 +315,14 @@ def test_sji_gwcs_matches_the_fits_pointing(request, file):
 
 
 def test_sji_extra_coordinate_units(sns_sji_1400_file):
-    extra_coords = read_sji_lvl2(sns_sji_1400_file).extra_coords.wcs
+    extra_coords = read_sji(sns_sji_1400_file).extra_coords.wcs
     units = dict(zip(extra_coords.world_axis_names, extra_coords.world_axis_units, strict=True))
     assert units["slit x position"] == units["slit y position"] == "pixel"
     assert units["ophaseix"] == ""
 
 
 def test_sji_extra_coordinates_match_the_file(sns_sji_1400_file):
-    cube = read_sji_lvl2(sns_sji_1400_file)
+    cube = read_sji(sns_sji_1400_file)
     with fits.open(sns_sji_1400_file) as hdulist:
         aux, columns = hdulist[1].data, hdulist[1].header
     expected = {
@@ -356,7 +356,7 @@ def test_read_aia_cube(aia_1700_file, memmap):
         )
 
     # The file stores DN as integers without scaling, so memmap=True maps the same values
-    aia = read_sji_lvl2(aia_1700_file, memmap=memmap)
+    aia = read_sji(aia_1700_file, memmap=memmap)
 
     assert isinstance(aia, AIACube)
     assert "AIACube" in str(aia)
@@ -461,7 +461,7 @@ def test_frame_wcs_headers_match_per_frame_make_fitswcs_header(sns_sji_1400_file
 )
 def test_read_sot_cube(kind, unit, date, memmap, request):
     filename = request.getfixturevalue(f"sot_{kind.lower()}_file")
-    cube = read_sji_lvl2(filename, memmap=memmap)
+    cube = read_sji(filename, memmap=memmap)
     with fits.open(filename) as hdulist:
         header, raw = hdulist[0].header, hdulist[0].data
         aux, columns = np.atleast_2d(hdulist[1].data), hdulist[1].header
@@ -503,7 +503,7 @@ def test_read_sot_magnetic_values_are_not_fill_values(sot_sp_file, memmap):
     with fits.open(sot_sp_file) as hdulist:
         hdulist[0].data.flat[:3] = [-200, -199, np.nan]
         expected = hdulist[0].data.copy()
-        cube = read_sji_lvl2(hdulist, memmap=memmap)
+        cube = read_sji(hdulist, memmap=memmap)
 
     np.testing.assert_array_equal(cube.data, expected)
     np.testing.assert_array_equal(cube.mask, np.isnan(expected))
@@ -512,7 +512,7 @@ def test_read_sot_magnetic_values_are_not_fill_values(sot_sp_file, memmap):
 @pytest.mark.parametrize("kind", ["FG", "MG", "SP"])
 @pytest.mark.parametrize("conversion", ["frame", "sequence", "2d"])
 def test_sot_cube_to_maps(kind, conversion, request):
-    cube = read_sji_lvl2(request.getfixturevalue(f"sot_{kind.lower()}_file"))
+    cube = read_sji(request.getfixturevalue(f"sot_{kind.lower()}_file"))
     index = cube.shape[0] - 1
     if conversion == "2d":
         sot_map = cube[index].to_maps()
@@ -548,7 +548,7 @@ def test_crop_with_a_time_outside_the_cube_is_clipped_to_the_data(sns_sjicube_14
 def test_celestial_frame_is_the_frame_of_the_gwcs_off_the_limb(raster_sji_1400_file):
     # The frame of the FITS header of the first frame is not that of the gWCS, and sunpy cannot move a position off
     # the limb between two frames: it became NaN
-    cube = read_sji_lvl2(raster_sji_1400_file)
+    cube = read_sji(raster_sji_1400_file)
     (lower, first_time), (upper, last_time) = cube.wcs.pixel_to_world(0, 10, 0), cube.wcs.pixel_to_world(10, 108, 1)
     assert upper.Ty > 1000 * u.arcsec
     lower, upper = (SkyCoord(sky.Tx, sky.Ty, frame=cube.celestial_frame) for sky in (lower, upper))
@@ -563,8 +563,8 @@ def test_file_with_no_pointing_reads_with_no_sky_positions(sns_sji_1400_file, tm
         pointing = [auxiliary.header[key] for key in ("XCENIX", "YCENIX", "PC1_1IX", "PC1_2IX", "PC2_1IX", "PC2_2IX")]
         auxiliary.data[:, pointing] = 0
         hdulist.writeto(tmp_path / "no_pointing.fits")
-    cube = read_sji_lvl2(tmp_path / "no_pointing.fits")
-    np.testing.assert_array_equal(cube.data, read_sji_lvl2(sns_sji_1400_file).data)
+    cube = read_sji(tmp_path / "no_pointing.fits")
+    np.testing.assert_array_equal(cube.data, read_sji(sns_sji_1400_file).data)
     longitude, latitude, seconds = cube.wcs.pixel_to_world_values(5, 5, 3)
     assert np.isnan(longitude)
     assert np.isnan(latitude)
@@ -573,7 +573,7 @@ def test_file_with_no_pointing_reads_with_no_sky_positions(sns_sji_1400_file, tm
 
 def test_file_of_one_frame_has_a_world_to_pixel(sot_sp_file):
     # The time table of one frame does not invert, which left the gWCS of a Hinode/SOT SP map without an inverse
-    cube = read_sji_lvl2(sot_sp_file)
+    cube = read_sji(sot_sp_file)
     assert cube.data.shape[0] == 1
     pixel = (5.0, 7.0, 0.0)
     np.testing.assert_allclose(

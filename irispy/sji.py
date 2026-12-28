@@ -74,8 +74,8 @@ class SJICube(SpectrogramCube):
     The array axes are time, solar Y and solar X; the exposure times are an extra coordinate:
 
     >>> from irispy.data.test import get_test_filepath
-    >>> from irispy.io import read_files
-    >>> cube = read_files(
+    >>> from irispy.io import read_sji
+    >>> cube = read_sji(
     ...     get_test_filepath(
     ...         "sns/iris_l2_20210905_001833_3620258102_SJI_1330_t000_test.fits"
     ...     )
@@ -202,8 +202,8 @@ class SJICube(SpectrogramCube):
         Examples
         --------
         >>> from irispy.data.test import get_test_filepath
-        >>> from irispy.io import read_files
-        >>> cube = read_files(
+        >>> from irispy.io import read_sji
+        >>> cube = read_sji(
         ...     get_test_filepath(
         ...         "sns/iris_l2_20210905_001833_3620258102_SJI_1330_t000_test.fits"
         ...     )

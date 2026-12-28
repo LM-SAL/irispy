@@ -9,7 +9,7 @@ from astropy.time import Time
 from sunpy.coordinates import get_earth
 
 from irispy.data.test import get_test_filepath
-from irispy.io import read_files, read_mosaic
+from irispy.io import read_mosaic, read_observation
 from irispy.spectrograph import MosaicCube
 from irispy.utils.bursts import find_bright_spectral_events
 from irispy.utils.constants import DN_UNIT
@@ -166,11 +166,11 @@ def test_read_mosaic_rejects_other_files(sns_sji_2832_file, mosaic_file):
     with pytest.raises(ValueError, match="is not an IRIS mosaic"):
         read_mosaic(sns_sji_2832_file)
     with pytest.raises(ValueError, match="full-disk mosaic"):
-        read_files(mosaic_file)
+        read_observation(mosaic_file)
     # The name pooch caches a download under.
     cached = mosaic_file.rename(mosaic_file.with_name(f"d41d8cd98f00b204e9800998ecf8427e-{mosaic_file.name}"))
     with pytest.raises(ValueError, match="full-disk mosaic"):
-        read_files(cached)
+        read_observation(cached)
 
 
 def test_mosaic_to_map(mosaic_file):

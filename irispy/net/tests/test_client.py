@@ -16,7 +16,7 @@ from sunpy.net import attrs as a
 from sunpy.util.datatype_factory_base import NoMatchError
 
 from irispy.data.test import get_test_filepath
-from irispy.io import read_files
+from irispy.io import read_observation
 from irispy.net import IRISClient, client
 
 TIME = a.Time("2020-03-03 00:00", "2020-03-03 05:00")
@@ -280,4 +280,4 @@ def test_search_fetch_remote(tmp_path):
     assert files == [
         str(tmp_path / "20211001_060925_3683602040" / "iris_l2_20211001_060925_3683602040_SJI_1400_t000.fits.gz")
     ]
-    assert read_files(tmp_path / "20211001_060925_3683602040").meta.observing_mode_id == 3683602040
+    assert read_observation(tmp_path / "20211001_060925_3683602040")["SJI_1400"].meta.observing_mode_id == 3683602040

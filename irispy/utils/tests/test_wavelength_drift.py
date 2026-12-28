@@ -9,7 +9,7 @@ from astropy.table import QTable
 
 from irispy.data.test import get_test_filepath
 from irispy.io import _mask
-from irispy.io.spectrograph import read_spectrograph_lvl2
+from irispy.io.spectrograph import read_raster
 from irispy.spectrograph import RasterCollection, SpectrogramCubeSequence
 from irispy.tests.helpers import make_test_spectrogram_cube
 from irispy.utils.spectrograph import mask_raster_region
@@ -77,7 +77,7 @@ def synthetic_o_i_shifts(size, sign=1, pixel=0.15, slope=0, scale=1):
 
 
 def test_shifts_match_idl(drift_file):
-    table = calculate_wavelength_drift(read_spectrograph_lvl2(drift_file))
+    table = calculate_wavelength_drift(read_raster(drift_file))
     assert table.colnames == ["time", "raster", "step", *LINES, "NUV", "FUV"]
     assert list(table["step"]) == list(range(len(CROP_STEPS)))
     idl = idl_reference("3824262996")[CROP_STEPS]
@@ -93,7 +93,7 @@ def test_shifts_match_idl(drift_file):
 
 
 def test_rasters_out_of_time_order(drift_file):
-    raster = read_spectrograph_lvl2(drift_file)
+    raster = read_raster(drift_file)
     table = calculate_wavelength_drift(raster)
     later_first = RasterCollection(
         [(key, SpectrogramCubeSequence([window[0][3:], window[0][:3]])) for key, window in raster.items()],
@@ -237,7 +237,7 @@ def test_line_shifts_of_a_synthetic_line(parameters, expected):
 
 
 def test_masked_pixels_count_as_zero():
-    cube = read_spectrograph_lvl2(CROP, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
+    cube = read_raster(CROP, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
     wavelength = _wavelengths(cube)
     cube.data[:, :300] = 0
     zeroed = _line_shifts(cube, wavelength, *_LINES["Ni I"])
@@ -250,7 +250,7 @@ def test_masked_pixels_count_as_zero():
 
 
 def test_window_chosen_by_its_wavelengths():
-    raster = read_spectrograph_lvl2(CROP)
+    raster = read_raster(CROP)
     cut = raster["Mg II k 2796"][..., :5]
     assert cut.meta.spectral_range[1] > _LINES["Ni I"][0] * u.AA  # fixture check: the header still covers Ni I
     first_cut = RasterCollection([("cut", cut), *raster.items()], aligned_axes=(0, 1, 2))
@@ -263,7 +263,7 @@ def test_drift_in_a_masked_region():
     key = "Mg II k 2796"
     shifts = []
     for mapped in (False, True):
-        cube = read_spectrograph_lvl2(CROP, spectral_windows=key, memmap=mapped)[key]
+        cube = read_raster(CROP, spectral_windows=key, memmap=mapped)[key]
         lower = cube.wcs.pixel_to_world(0, 0, 0, 0)[1]
         upper = cube.wcs.pixel_to_world(0, cube.shape[2] - 1, 0, 0)[1]
         region = mask_raster_region(cube, lower, upper, time_range=[cube.time[0, 0]] * 2)
@@ -277,14 +277,14 @@ def test_drift_in_a_masked_region():
 
 def test_drift_requires_individual_exposures():
     key = "Mg II k 2796"
-    cube = read_spectrograph_lvl2(CROP, spectral_windows=key)[key]
+    cube = read_raster(CROP, spectral_windows=key)[key]
     binned = RasterCollection([(key, cube.rebin((1, 2, 1, 1)))], aligned_axes=(0, 1, 2))
     with pytest.raises(ValueError, match="before binning raster steps"):
         calculate_wavelength_drift(binned)
 
 
 def test_drift_requires_all_axes():
-    raster = read_spectrograph_lvl2(CROP, spectral_windows="Mg II k 2796")
+    raster = read_raster(CROP, spectral_windows="Mg II k 2796")
     for selection in (raster[0], raster[:, 1], raster[:, :, 1]):
         with pytest.raises(ValueError, match=r"retain.*scan.*step.*slit.*wavelength"):
             calculate_wavelength_drift(selection)
@@ -299,7 +299,7 @@ def test_memmap_drift_reads_only_selected_steps(monkeypatch):
         return getitem(self, item)
 
     monkeypatch.setattr(_mask._MappedArray, "__getitem__", logged)
-    cube = read_spectrograph_lvl2(CROP, memmap=True)["Mg II k 2796"][0, :2]
+    cube = read_raster(CROP, memmap=True)["Mg II k 2796"][0, :2]
     cube.mask = cube.mask | (np.arange(2)[:, None, None] == 1)
     assert not reads
     shifts = _line_shifts(cube, _wavelengths(cube), *_LINES["Ni I"])
@@ -310,7 +310,7 @@ def test_memmap_drift_reads_only_selected_steps(monkeypatch):
 
 def test_memmap_drift_shares_data_and_mask_reads(raster_sg_files, raster_step_reads):
     key = "Mg II k 2796"
-    window = read_spectrograph_lvl2(raster_sg_files, memmap=True, spectral_windows=key)[key]
+    window = read_raster(raster_sg_files, memmap=True, spectral_windows=key)[key]
     scan = window[1, 3:5]
     _line_shifts(scan, _wavelengths(scan), *_LINES["Ni I"])
     assert sorted(step for _, step in raster_step_reads) == [3, 4]
@@ -335,24 +335,24 @@ def test_dask_mask_on_scaled_data_is_applied():
 
 def test_memmap_data_give_the_same_table(drift_file):
     # memmap=True leaves the FITS integers, which are scaled to DN for the fit ranges only
-    table = calculate_wavelength_drift(read_spectrograph_lvl2(drift_file))
-    memmap = calculate_wavelength_drift(read_spectrograph_lvl2(drift_file, memmap=True))
+    table = calculate_wavelength_drift(read_raster(drift_file))
+    memmap = calculate_wavelength_drift(read_raster(drift_file, memmap=True))
     for name in [*LINES, "NUV", "FUV"]:
         np.testing.assert_array_equal(memmap[name], table[name])
 
 
 def test_missing_lines():
-    nuv_only = read_spectrograph_lvl2(CROP, spectral_windows="Mg II k 2796")
+    nuv_only = read_raster(CROP, spectral_windows="Mg II k 2796")
     table = calculate_wavelength_drift(nuv_only)  # no warning: the FUV lines are in no window
     assert np.isnan(table["O I"]).all()
     assert np.isnan(table["FUV"]).all()
     assert np.isfinite(table["NUV"]).all()
     sns = get_test_filepath("sns/iris_l2_20210905_001833_3620258102_raster_t000_r00000_test.fits")
     with pytest.raises(ValueError, match="no window with any of the reference lines"):
-        calculate_wavelength_drift(read_spectrograph_lvl2(sns, spectral_windows="C II 1336"))
+        calculate_wavelength_drift(read_raster(sns, spectral_windows="C II 1336"))
     # Its O I window ends 3 pixels after the start of the fit range
     with pytest.warns(UserWarning, match="Too few shifts"):
-        table = calculate_wavelength_drift(read_spectrograph_lvl2(sns))
+        table = calculate_wavelength_drift(read_raster(sns))
     assert np.isnan(table["O I"]).all()
 
 
@@ -364,4 +364,4 @@ def test_whole_file_matches_idl():
         f"{IRISPY_DATA}/iris_l2_20130902_182935_4000005156_raster_t000_r00000_wavelength_drift.fits.gz",
         known_hash="c9f1166b18acae244c1ad9d015d04b2390e81adf8dd00edf5c012b0a5d726141",
     )
-    assert_shifts_match_idl(calculate_wavelength_drift(read_spectrograph_lvl2(filename)), idl_reference("4000005156"))
+    assert_shifts_match_idl(calculate_wavelength_drift(read_raster(filename)), idl_reference("4000005156"))
