@@ -116,6 +116,15 @@ def test_saturation_first_appears_in_a_later_scan(raster_sg_files):
     assert cube.mask[1].flat[7]
 
 
+def test_observer_follows_scan_selection(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    assert cube.meta.observer.obstime.shape == (3,)
+    scan = cube[2]
+    time = scan.meta.observer.obstime
+    assert time.isscalar
+    assert time == scan.meta.date_reference
+
+
 def test_raster_window_cube(raster_sg_files):
     windows = ["Si IV 1403", "Mg II k 2796"]
     rasters = _read_spectrograph_lvl2(raster_sg_files[::-1], use_gwcs=True, spectral_windows=windows, uncertainty=True)

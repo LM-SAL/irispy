@@ -2,7 +2,6 @@ import textwrap
 import warnings
 from types import MappingProxyType
 from typing import override
-from functools import cached_property
 
 import numpy as np
 
@@ -689,12 +688,13 @@ class SGMeta(BaseMeta):
             return twave
         return lines[np.argmin(np.abs(lines - twave))].to(u.nm)
 
-    @cached_property
+    @property
     def observer(self):
         """
-        The IRIS observer location at the observation start, assumed to be at Earth.
+        Earth's position at the start of each scan, used as the IRIS observer location.
         """
-        return get_earth(self.date_reference or self.observing_campaign_start)
+        date = self.date_reference
+        return get_earth(self.observing_campaign_start if date is None else date)
 
     @property
     def exposure_mu(self):
