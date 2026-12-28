@@ -1,0 +1,1 @@
+For red-blue asymmetry profiles, read exposure midpoints from ``profile.time`` instead of ``profile.extra_coords``. Scan, step and slit row indices now start at zero.

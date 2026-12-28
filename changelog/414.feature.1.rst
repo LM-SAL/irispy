@@ -1,0 +1,1 @@
+``remove_cosmic_rays`` filters raster scans independently by default. To compare adjacent scans with ``rsliding``, pass ``method_kwargs={"kernel": 3}``.

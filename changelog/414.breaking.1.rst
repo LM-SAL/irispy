@@ -1,0 +1,1 @@
+A scan’s numerical WCS now returns wavelength in nm, longitude and latitude in arcsec, then time in seconds. Use ``wave, sky, time = scan.wcs.pixel_to_world(w, y, step)`` to keep the units.

@@ -1,0 +1,1 @@
+Each raster window now returns one 4D cube, even for a single file. Use ``cube.shape[0]`` to count scans, ``cube[i]`` for one scan and ``cube[:, j]`` for step ``j`` across scans.
