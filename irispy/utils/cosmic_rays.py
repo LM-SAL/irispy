@@ -70,7 +70,8 @@ def remove_cosmic_rays(
     cube : `~irispy.sji.SJICube` or `~irispy.spectrograph.SpectrogramCube`
         Cube object to clean.
     method : ``{"rsliding", "astroscrappy"}``, optional
-        Cosmic-ray removal method. By default, ``rsliding`` filters each raster scan separately.
+        By default, ``rsliding`` filters each scan separately. Filter before selecting
+        a light curve, since a single sample per scan has no neighbors within the scan.
     method_kwargs : `dict`, optional
         Options for the selected method, such as ``sigma`` for ``rsliding`` or ``sigclip`` for ``astroscrappy``.
         A scalar ``rsliding`` kernel spans all axes, including scans, without aligning the images.

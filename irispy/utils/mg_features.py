@@ -35,9 +35,9 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     Parameters
     ----------
     cube : `~irispy.spectrograph.SpectrogramCube`
-        One raster (``cube[0]``) or one step across rasters (``cube[:, 3]``) of a Mg II window
-        read with ``memmap=False``. To use neighboring slit rows, select individual rows
-        from the feature maps after fitting.
+        One Mg II raster read with ``memmap=False``. For a 4D window, pass one scan
+        (``cube[0]``) or one step across scans (``cube[:, 3]``). Select individual slit
+        rows after fitting so the fit can use neighboring rows.
     velocity_range : `~astropy.units.Quantity`, optional
         ``(lower, upper)`` Doppler velocities from each line's rest wavelength within which to search.
     lines : `tuple` of `str`, optional
@@ -90,7 +90,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
         msg = "Mg II features require the slit axis. Select individual rows from the feature maps after fitting."
         raise ValueError(msg)
     if cube.data.ndim != 3 or cube.wavelength_axis != 2:
-        msg = "Expected (step, slit, wavelength) or (raster, slit, wavelength). Use cube[0] or cube[:, 3]."
+        msg = "Expected (step, slit, wavelength) or (raster, slit, wavelength). Keep the slit axis when slicing."
         raise ValueError(msg)
     check_scaled(cube)
     check_velocity_range(velocity_range)

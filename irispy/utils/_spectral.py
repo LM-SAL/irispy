@@ -195,16 +195,17 @@ def make_map_cube(template, values, unit, *, mask=None, mask_invalid=False, unce
     )
 
 
-def drop_extra_coords_dependent_on_axis(extra_coords, axis, *, reindex):
+def spectral_extra_coords(extra_coords, axis, *, profile):
     if not extra_coords or extra_coords.is_empty:
         return None
     new_extra_coords = ExtraCoords()
     for array_dimension, coord in extra_coords._lookup_tables:
         dimensions = (array_dimension,) if isinstance(array_dimension, Integral) else tuple(array_dimension)
-        if axis in dimensions:
+        # Profiles store times with the exposure durations so binning can remove both.
+        if axis in dimensions or (profile and coord.names == ["time"]):
             continue
         new_array_dimension = array_dimension
-        if reindex:
+        if not profile:
             dimensions = tuple(dimension - 1 if dimension > axis else dimension for dimension in dimensions)
             new_array_dimension = dimensions[0] if len(dimensions) == 1 else dimensions
         new_extra_coords._lookup_tables.append((new_array_dimension, deepcopy(coord)))
@@ -242,5 +243,5 @@ def make_spatial_template(cube, wavelength_axis):
         sliced_template.unit,
         meta,
         mask=template_mask,
-        extra_coords=drop_extra_coords_dependent_on_axis(cube.extra_coords, wavelength_axis, reindex=True),
+        extra_coords=spectral_extra_coords(cube.extra_coords, wavelength_axis, profile=False),
     )

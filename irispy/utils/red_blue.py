@@ -24,9 +24,9 @@ from irispy.utils._spectral import (
     check_scaled,
     check_velocity_range,
     default_rest_wavelength,
-    drop_extra_coords_dependent_on_axis,
     make_map_cube,
     make_spatial_template,
+    spectral_extra_coords,
     standard_deviation,
 )
 from irispy.utils.utils import _boolean_mask, _saturated_pixels
@@ -102,23 +102,20 @@ def _make_profile_cube(cube, *, data, velocity_grid, wavelength_axis, meta, unce
     # The velocity grid replaces the wavelength samples but leaves the other axes in place.
     axes = {key: dims for key, dims in getattr(cube.meta, "axes", {}).items() if wavelength_axis not in dims}
     meta.pop("saturated", None)
-    combined = cube._raster_binning and cube._raster_binning["step"] > 1
-    if not combined and "time" in cube.wcs.world_axis_physical_types:
-        # Keep both one- and two-axis times in metadata so rebin can drop them together.
+    meta.pop("raster binning", None)
+    if "exposure time" in meta:
         meta["time"] = cube.time
-        axes["time"] = tuple(range(meta["time"].ndim))
-    profile = SpectrogramCube(
+        if "exposure time" in axes:
+            axes["time"] = axes["exposure time"]
+    return SpectrogramCube(
         data,
         wcs=_make_velocity_wcs(data.shape, wavelength_axis, velocity_grid, cube.wcs.low_level_wcs.pixel_axis_names),
         uncertainty=uncertainty,
         unit=cube.unit,
         meta=_ProfileMeta(deepcopy(meta), axes=axes, data_shape=data.shape),
         mask=mask,
-        extra_coords=drop_extra_coords_dependent_on_axis(cube.extra_coords, wavelength_axis, reindex=False),
+        extra_coords=spectral_extra_coords(cube.extra_coords, wavelength_axis, profile=True),
     )
-    if not combined and "Time (UTC)" in cube.global_coords:
-        profile.global_coords.add("Time (UTC)", "time", cube.time)
-    return profile
 
 
 def _prepare_data(cube, wavelength_axis):
@@ -163,7 +160,7 @@ def calculate_red_blue_asymmetry(
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
         Keep at least one axis besides wavelength for the output maps.
-        For one spectrum, use a slice such as ``cube[0, 3, 24:25]``.
+        For one spectrum from a single scan, use ``scan[3, 24:25]``.
     rest_wavelength : `astropy.units.Quantity`, optional
         Doppler reference. Defaults to ``cube.meta.rest_wavelength`` with a
         :ref:`catalog fallback <irispy-default-rest-wavelength>`. Required if neither is available.

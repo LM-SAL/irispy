@@ -292,6 +292,11 @@ def test_red_blue_profile_times_after_binning(raster_sg_files):
     def profile(spectra):
         return calculate_red_blue_asymmetry(spectra, velocity_range=(10, 30) * u.km / u.s)["interpolated_profile"]
 
+    scan = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][0][:, 20:24]
+    for spectra in (scan, scan[2]):
+        result = profile(spectra)
+        np.testing.assert_array_equal(result.time, spectra.time)
+        assert_quantity_allclose(result.exposure_time, spectra.exposure_time)
     window = profile(cube)
     grouped = cube.rebin((1, 2, 1, 1))
     binned_window = window.rebin((1, 2, 1, 1))
@@ -300,10 +305,14 @@ def test_red_blue_profile_times_after_binning(raster_sg_files):
         binned_window,
         profile(grouped),
         window[1].rebin((2, 1, 1)),
-        profile(cube[1]).rebin((2, 1, 1)),
+        profile(scan).rebin((2, 1, 1)),
+        profile(scan.rebin((2, 1, 1))),
+        profile(scan.rebin((2, 1, 1))[1]),
         profile(grouped[1, 2]),
     ):
-        assert not {"auxiliary times", "observer radial velocity", "slit geometry"}.intersection(binned.meta)
+        assert not {"raster binning", "auxiliary times", "observer radial velocity", "slit geometry"}.intersection(
+            binned.meta
+        )
         with pytest.raises(ValueError, match="Time axis"):
             _ = binned.time
         with pytest.raises(ValueError, match="Exposure time axis"):
