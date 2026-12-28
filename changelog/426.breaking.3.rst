@@ -1,0 +1,1 @@
+Use ``mostly_in_saa`` to check whether IRIS spent most of the observation in the South Atlantic Anomaly. It replaces ``observation_includes_saa``, which incorrectly returned ``True`` for a zero flag.

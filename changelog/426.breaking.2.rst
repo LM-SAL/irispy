@@ -1,0 +1,1 @@
+Replace ``temporal_cadence`` with ``cadence_executed_average``. For scanning rasters, this is the cadence of whole scans.
