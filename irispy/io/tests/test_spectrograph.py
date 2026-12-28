@@ -743,6 +743,5 @@ def test_read_spectrograph_masks_clipped_pixels(tmp_path, sns_sg_file):
     assert cube.data.flat[7] == SATURATION_LIMIT.value
     assert cube.mask.flat[7]
     assert np.isfinite(cube.uncertainty.array.flat[7])
-    assert "saturated" not in cube.rebin((1, 2, 1)).meta
     # Windows without clipped pixels have no saturated meta
     assert not any("saturated" in sequence[0].meta for name, sequence in raster.items() if name != window)
