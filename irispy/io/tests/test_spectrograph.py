@@ -138,6 +138,14 @@ def test_saturation_first_appears_in_a_later_scan(raster_sg_files):
         assert np.shares_memory(view.meta["saturated"], saturated)
         assert not np.shares_memory(deepcopy(view).meta["saturated"], saturated)
 
+    # The final view can share memory even if slicing made and discarded a full copy.
+    class Flags(np.ndarray):
+        def __deepcopy__(self, memo):
+            pytest.fail("copied all saturation flags while slicing")
+
+    cube.meta["saturated"] = saturated.view(Flags)
+    assert cube[1].meta["saturated"].flat[7]
+
 
 def test_observer_follows_scan_selection(raster_sg_files):
     cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
@@ -201,7 +209,7 @@ def test_saved_raster_cube_times(raster_sg_files, tmp_path, count):
 
 def test_indexing_a_raster_shares_the_headers(raster_sg_files, monkeypatch):
     cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
-    # A copy of every header for each raster made a loop over 256 rasters take minutes
+    # Copying every header for each scan makes iteration quadratic.
     monkeypatch.setattr(fits.Header, "__deepcopy__", lambda *_: pytest.fail("copied a header"))
     assert cube[1].meta.fits_header is cube.meta.fits_header[1]
     assert cube[1][3].meta.fits_header is cube[1, 3].meta.fits_header
@@ -748,5 +756,8 @@ def test_read_spectrograph_masks_clipped_pixels(tmp_path, sns_sg_file):
     assert cube.data.flat[7] == SATURATION_LIMIT.value
     assert cube.mask.flat[7]
     assert np.isfinite(cube.uncertainty.array.flat[7])
+    # The sequence reader detaches the flags on rebinning. A slice must not share them.
+    binned = cube.rebin((1, 2, 1))
+    assert not np.shares_memory(binned[0].meta["saturated"], binned.meta["saturated"])
     # Windows without clipped pixels have no saturated meta
     assert not any("saturated" in sequence[0].meta for name, sequence in raster.items() if name != window)

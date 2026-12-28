@@ -626,8 +626,8 @@ class SGMeta(BaseMeta):
     `number_of_missing_raster_files`, `number_of_missing_observation_files` and the statistics
     of the window (`window_mean`, `window_rms`, `window_median`, `window_min`, `window_max`,
     `window_saturated_pixels`, `window_spikes`).
-    Slices share FITS headers and saturation flags with their parent.
-    Use ``deepcopy(cube)`` before editing them independently.
+    Slices of a 4D raster share the original FITS headers and saturation flags.
+    Use ``copy.deepcopy(cube)`` to edit them independently.
 
     Parameters
     ----------
@@ -675,12 +675,12 @@ class SGMeta(BaseMeta):
         return _drop_binned_samples(self, binned) if "raster binning" in self else binned
 
     @property
+    @override
     def slice(self):
-        shared = self.keys() & {"raster headers", "saturated"}
-        if not shared:
+        if "raster headers" not in self:
             return super().slice
         meta = copy(self)
-        for key in shared:
+        for key in self.keys() & {"raster headers", "saturated"}:
             meta[key] = _SliceView(self[key])
         return super(SGMeta, meta).slice
 
