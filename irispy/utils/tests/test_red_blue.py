@@ -297,6 +297,16 @@ def test_red_blue_profile_times_after_binning(raster_sg_files):
         result = profile(spectra)
         np.testing.assert_array_equal(result.time, spectra.time)
         assert_quantity_allclose(result.exposure_time, spectra.exposure_time)
+    for source in (scan, cube[1]):
+        step = source[2]
+        for spectra in (step.rebin((2, 1)), source.rebin((1, 2, 1))[2]):
+            result = profile(spectra)
+            assert result.time == spectra.time
+            assert step.time == source.time[2]
+            assert_quantity_allclose(result.exposure_time, source.exposure_time[2])
+    summed = scan.rebin((1, 2, 1), operation=np.sum)
+    assert "calibration solid angle" in summed.meta
+    assert "calibration solid angle" not in profile(summed).meta
     window = profile(cube)
     grouped = cube.rebin((1, 2, 1, 1))
     binned_window = window.rebin((1, 2, 1, 1))
@@ -327,6 +337,7 @@ def test_red_blue_profile_slider_labels(raster_sg_files):
         :, :, 20:23
     ]
     profile = calculate_red_blue_asymmetry(cube, velocity_range=(10, 30) * u.km / u.s)["interpolated_profile"]
+    assert tuple(profile.wcs.world_axis_names) == ("Velocity", "slit row", "step", "raster")
     assert_quantity_allclose(profile.spectral_axis, np.arange(-40, 41, 10) * u.km / u.s)
     assert_quantity_allclose(profile[1, 2].spectral_axis, profile.spectral_axis)
     for indices in ((0, 0, 0), (2, 4, 1)):

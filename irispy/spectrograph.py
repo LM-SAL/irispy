@@ -1,5 +1,5 @@
 import textwrap
-from copy import deepcopy
+from copy import copy, deepcopy
 from typing import override
 from functools import wraps, cached_property
 
@@ -486,6 +486,12 @@ class SpectrogramCube(SpecCube):
         ):
             return binned
 
+        # ndcube 2.4 rebinds the input's global coordinates to the output, hiding the input's fixed time.
+        if binned.global_coords is self.global_coords:
+            self._global_coords = copy(self.global_coords)
+        # The resampled WCS omits the fixed time when binning rows or wavelengths of one exposure.
+        if "exposure time" in self.meta and "exposure time" not in self.meta.axes:
+            binned.meta["time"] = self.time
         if factors := binned._raster_binning:
             # Accumulate by name so an integer slice between rebins cannot shift or lose a factor.
             names = self.wcs.low_level_wcs.pixel_axis_names[::-1]

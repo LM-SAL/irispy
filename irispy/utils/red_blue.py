@@ -101,8 +101,8 @@ class _ProfileMeta(NDMeta):
 def _make_profile_cube(cube, *, data, velocity_grid, wavelength_axis, meta, uncertainty=None, mask=None):
     # The velocity grid replaces the wavelength samples but leaves the other axes in place.
     axes = {key: dims for key, dims in getattr(cube.meta, "axes", {}).items() if wavelength_axis not in dims}
-    meta.pop("saturated", None)
-    meta.pop("raster binning", None)
+    for key in ("saturated", "calibration solid angle", "raster binning"):
+        meta.pop(key, None)
     if "exposure time" in meta:
         meta["time"] = cube.time
         if "exposure time" in axes:
