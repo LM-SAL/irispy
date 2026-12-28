@@ -1,0 +1,1 @@
+``cube.meta`` now reports recorded and missing pixel counts for the file and the selected raster window, plus the window’s nominal wavelength.
