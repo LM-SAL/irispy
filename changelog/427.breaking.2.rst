@@ -1,0 +1,1 @@
+For slit-jaw and aligned images, replace ``meta.spatial_summing_factor`` with ``meta.y_summing_factor`` and use ``meta.x_summing_factor`` for X. Remove references to ``meta.spectral_summing_factor``, which returned ``None``.

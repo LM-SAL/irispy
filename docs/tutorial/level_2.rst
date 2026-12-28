@@ -414,7 +414,6 @@ You can also list the keys with ``iris_sji.meta.keys()`` and read a FITS value d
     '2021-10-01T06:09:24.920'
 
 Selecting a scan gives you its FITS header.
-Cropping that scan leaves the header counts unchanged.
 Here IRIS repeated a 16-position raster five times, with one exposure per position in each scan.
 
 .. code-block:: python
@@ -431,6 +430,17 @@ Here IRIS repeated a 16-position raster five times, with one exposure per positi
 
 For a scanning raster, this cadence describes successive scans.
 Use ``raster["C II 1336"].time`` to find the interval between individual exposures.
+
+Compare the percentage of pixels recorded across all windows with the percentage in C II alone.
+Both values describe the original file, even after cropping or binning.
+
+.. code-block:: python
+
+    >>> print(meta.file_percent_present, meta.window_percent_present)  # doctest: +REMOTE_DATA
+    94.117 94.9619
+
+All 16 steps contain data. The header counts pixels with the fill value (−200 DN) as missing,
+including the first 22 slit rows in this C II window.
 
 Automatic exposure compensation can shorten exposures during a flare.
 Use ``cube.exposure_time`` for calculations. It gives the detector duration for each exposure.

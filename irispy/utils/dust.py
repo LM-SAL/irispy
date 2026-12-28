@@ -75,7 +75,7 @@ def calculate_dust_mask(cube):
         raise ValueError(msg)
     detector_x, detector_y = pixels[channel]
     cpx1, cpx2, cdelt, roll = pointing[channel]
-    sum_x, sum_y = cube.meta["SUMSPTRL"], cube.meta["SUMSPAT"]
+    sum_x, sum_y = cube.meta.x_summing_factor, cube.meta.y_summing_factor
 
     def per_frame(name, unit=u.pix):
         if cube.data.ndim == 2:

@@ -82,8 +82,11 @@ def test_read_sji_lvl2_matches_the_file(request, file_fixture):
         "exposures_per_position": header["NEXP_PRP"],
         "exposure_control_triggers_in_observation": header["AECNOBS"],
         "exposure_control_triggers_in_raster": header["AECNRAS"],
-        "spatial_summing_factor": header["SUMSPAT"],
-        "spectral_summing_factor": None,
+        "x_summing_factor": header["SUMSPTRL"],
+        "y_summing_factor": header["SUMSPAT"],
+        "file_recorded_pixels": header["DATAVALS"],
+        "file_missing_pixels": header["MISSVALS"],
+        "file_percent_present": header["PERCENTD"],
         "key_comments": {},
     }
     for name, expected in values.items():
@@ -93,7 +96,10 @@ def test_read_sji_lvl2_matches_the_file(request, file_fixture):
     assert meta.high_latitude_zone_code == header["HLZ"]
     assert meta.tracking_mode is None
     quantities = {
+        "cadence_planned_average": ("CADPL_AV", u.s),
+        "cadence_planned_stddev": ("CADPL_DV", u.s),
         "cadence_executed_average": ("CADEX_AV", u.s),
+        "cadence_executed_stddev": ("CADEX_DV", u.s),
         "distance_to_sun": ("DSUN_OBS", u.m),
         "raster_fov_width_x": ("FOVX", u.arcsec),
         "raster_fov_width_y": ("FOVY", u.arcsec),
@@ -111,6 +117,14 @@ def test_read_sji_lvl2_matches_the_file(request, file_fixture):
     }
     for name, keyword in dates.items():
         assert getattr(meta, name).isot == Time(header[keyword]).isot, name
+
+
+def test_sji_summing_and_missing_frames(dust_sji_2796_summed_file):
+    meta = read_sji_lvl2(dust_sji_2796_summed_file)[0].meta
+    assert meta.x_summing_factor == 8
+    assert meta.y_summing_factor == 1
+    assert meta.number_of_missing_frames == 1
+    assert meta.number_of_missing_observation_files == 3
 
 
 def test_read_sji_lvl2_masks_explicit_float_bad_pixels(tmp_path, sns_sji_1330_file):
@@ -132,7 +146,9 @@ def test_read_sji_lvl2_masks_explicit_float_bad_pixels(tmp_path, sns_sji_1330_fi
 def test_read_sji_lvl2_reads_an_unquoted_nan():
     # CADPL_DV = NAN, as files made before June 2018 write a NaN (see unparsable_card/overview.txt)
     filename = get_test_filepath("unparsable_card/iris_l2_20210905_001833_3620258102_SJI_1400_t000_nan_test.fits")
-    assert read_sji_lvl2(filename).meta["CADPL_DV"] == "NAN"
+    meta = read_sji_lvl2(filename).meta
+    assert meta["CADPL_DV"] == "NAN"
+    assert np.isnan(meta.cadence_planned_stddev.to_value(u.s))
 
 
 def test_read_sji_lvl2_keeps_the_image_of_a_supplied_hdulist(bursts_sji_1400_file):

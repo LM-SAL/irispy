@@ -1,0 +1,1 @@
+Replace ``meta.percent_data`` with ``meta.file_percent_present``. Use ``meta.window_percent_present`` for one raster window.

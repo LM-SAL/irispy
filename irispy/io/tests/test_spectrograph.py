@@ -138,6 +138,22 @@ def test_observer_follows_scan_selection(raster_sg_files):
     assert time == scan.meta.date_reference
 
 
+def test_pixel_statistics_follow_scans_and_describe_the_original_window(raster_sg_files):
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    headers = [fits.getheader(path) for path in raster_sg_files]
+    np.testing.assert_array_equal(cube.meta.file_percent_present, [h["PERCENTD"] for h in headers])
+    np.testing.assert_array_equal(cube.meta.window_percent_present, [h["TPCTD5"] for h in headers])
+
+    meta = cube[1, :4].rebin((2, 1, 1)).meta
+    header = headers[1]
+    assert header["TDESC5"] == "Si IV 1403"
+    assert meta.file_recorded_pixels == header["DATAVALS"]
+    assert meta.file_missing_pixels == header["MISSVALS"]
+    assert meta.window_recorded_pixels == header["TDVALS5"]
+    assert meta.window_missing_pixels == header["TMISSV5"]
+    assert meta.window_percent_present == header["TPCTD5"]
+
+
 def test_raster_window_cube(raster_sg_files):
     windows = ["Si IV 1403", "Mg II k 2796"]
     rasters = read_spectrograph_lvl2(raster_sg_files[::-1], spectral_windows=windows, uncertainty=True)
@@ -236,6 +252,8 @@ def test_raster_cube_starts_with_missing_pointing():
     ]
     cube = read_spectrograph_lvl2(files, spectral_windows="C II 1336")["C II 1336"]
     assert cube[0].mask.all()
+    assert cube[0].meta.file_recorded_pixels == 0
+    assert cube[0].meta.window_percent_present == 0
     assert np.isfinite(cube.time.jd).all()
     sky = cube.wcs.pixel_to_world(0, 23, 2, [0, 1])[1]
     assert np.isnan(sky.Tx[0])
