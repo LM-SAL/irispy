@@ -304,11 +304,13 @@ def test_midpoints_after_long_delay(raster_sg_files, hours):
 def test_shutter_edge_after_half_a_day(raster_sg_files):
     # Beyond 12 hours Astropy splits the elapsed time into a day and a fraction.
     cube = _delayed_raster(raster_sg_files, 13)
-    sky = cube.wcs.pixel_to_world(4, 23, 3, 1)[1]
+    # The sky box alone covers several exposures in both scans.
+    lower, upper = cube.wcs.pixel_to_world(4, [22, 24], [2, 4], 1)[1]
     opened = cube.time[1, 3] - cube.exposure_time[1, 3] / 2
     assert cube.crop([None, None, opened]).time == cube.time[1, 3]
-    region = _mask_raster_region(cube, sky, sky, time_range=(opened, opened))
+    region = _mask_raster_region(cube, lower, upper, time_range=(opened, opened))
     assert not region.mask[1, 3, 23, 4]
+    np.testing.assert_array_equal(np.argwhere(~region.mask.all(axis=(-2, -1))), [[1, 3]])
 
 
 def test_raster_crop_single_exposure():

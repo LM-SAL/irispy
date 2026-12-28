@@ -28,10 +28,7 @@ __all__ = ["MosaicCube", "RasterCollection", "SpectrogramCube", "SpectrogramCube
 
 class _RasterSlice(SlicedLowLevelWCS):
     """
-    Check detector time before Astropy discards a fixed step or raster pixel.
-
-    Slice the cube to retain this check. A plain SlicedLowLevelWCS flattens nested
-    slices onto the original WCS, bypassing this inverse.
+    Reject times outside the selected scan or step during coordinate inversion.
     """
 
     def __init__(self, cube, item):
@@ -218,6 +215,7 @@ class SpectrogramCube(SpecCube):
         if tuple(_root_wcs(self).pixel_axis_names[-2:]) != ("step", "raster"):
             return super()._slice_wcs(item)
         try:
+            # A plain Astropy slice would flatten nested slices and bypass the time check.
             return HighLevelWCSWrapper(_RasterSlice(self, item))
         except (IndexError, TypeError, ValueError) as err:
             self._handle_wcs_slicing_error(err, item)

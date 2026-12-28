@@ -90,10 +90,13 @@ def test_pixel_corners_need_a_single_scan(raster_sg_files):
     assert np.isnan(x).all()
     assert np.isnan(y).all()
     assert np.isfinite(wave).all()
-    _, sky, time = cube[0].axis_world_coords(pixel_corners=True)
-    assert np.isfinite(time.jd).all()
-    assert np.isfinite(sky.Tx).all()
-    assert np.isfinite(sky.Ty).all()
+    _, sky, time = cube[1].axis_world_coords(pixel_corners=True)
+    steps = np.arange(cube.shape[1] + 1) - 0.5
+    rows = np.arange(cube.shape[2] + 1) - 0.5
+    _, expected_sky, expected_time = cube.wcs.pixel_to_world(0, rows[None, :], steps[:, None], 1)
+    assert (time == expected_time[:, 0]).all()
+    assert_quantity_allclose(sky.Tx, expected_sky.Tx, equal_nan=False)
+    assert_quantity_allclose(sky.Ty, expected_sky.Ty, equal_nan=False)
 
 
 def test_rebin_only_within_a_raster(raster_sg_files):
@@ -108,7 +111,8 @@ def test_rebin_only_within_a_raster(raster_sg_files):
     # After selecting a scan, the first array axis is the step axis.
     expected = cube[0].rebin((2, 1, 1))
     binned = cube.rebin((1, 2, 1, 1))
-    assert np.isfinite(binned.time.jd).all()
+    pairs = cube.time.reshape(*binned.time.shape, 2)
+    assert_quantity_allclose((binned.time - pairs.mean(axis=-1)).to(u.s), 0 * u.s, atol=1 * u.ns)
     np.testing.assert_array_equal(binned.data[0], expected.data)
     np.testing.assert_array_equal(cube[:1].rebin((-1, 2, 1, 1)).data[0], expected.data)
 
