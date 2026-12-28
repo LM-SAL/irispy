@@ -513,6 +513,8 @@ def test_raster_time_uses_exposure_midpoints(raster_sg_files):
     scan = cube[1]
     midpoints = scan.time
     starts = scan.meta["auxiliary times"]
+    expected = starts + scan.exposure_time / 2
+    assert_quantity_allclose((midpoints - expected).to(u.s), 0 * u.s, atol=1 * u.ns)
     scan.extra_coords.add("time", 0, starts, physical_types="time")
     np.testing.assert_array_equal(scan.time, midpoints)
     assert scan[3].time == midpoints[3]
