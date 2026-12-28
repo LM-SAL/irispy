@@ -12,7 +12,7 @@ from astropy.config.paths import temporary_cache_dir_path
 
 from irispy.data.test import get_test_filepath
 from irispy.io.sji import read_sji_lvl2
-from irispy.io.spectrograph import read_spectrograph_lvl2
+from irispy.io.spectrograph import _RasterFile, read_spectrograph_lvl2
 from irispy.utils.response import _record_to_dict
 
 console_logger = logging.getLogger()
@@ -139,6 +139,19 @@ def raster_sg_file():
     return get_test_filepath(
         "raster/iris_l2_20140329_140938_3860258481_raster/iris_l2_20140329_140938_3860258481_raster_t000_r00000_test.fits"
     )
+
+
+@pytest.fixture
+def raster_step_reads(monkeypatch):
+    reads = []
+    getitem = _RasterFile.__getitem__
+
+    def record_read(self, step):
+        reads.append((self.filename.name, step))
+        return getitem(self, step)
+
+    monkeypatch.setattr(_RasterFile, "__getitem__", record_read)
+    return reads
 
 
 @pytest.fixture

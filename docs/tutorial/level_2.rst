@@ -141,8 +141,11 @@ This section uses sample files from `an observation of active region NOAA 12880
 
 .. note::
     By default, `~irispy.io.read_files` loads scaled data into memory.
-    For uncompressed IRIS FITS files, ``memmap=True`` maps the raw, unscaled integers on disk.
-    Compressed slit-jaw files still load into memory.
+    With ``memmap=True``, the reader keeps the raw, unscaled pixel values.
+    It memory-maps a single uncompressed raster file.
+    For multiple files, Dask reads only the requested raster steps.
+    Keep the files in place and unchanged while using the cube.
+    Gzip files are decompressed into memory.
     See :ref:`irispy-known-issues-memory` for ways to reduce memory use.
 
 The raster collection lists the spectral windows and their shared dimensions.

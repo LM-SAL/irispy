@@ -105,8 +105,11 @@ To use less memory:
 * If you need one scan, read just its file.
   With ``memmap=False``, ``cube[i]`` is a view that keeps the full window in memory.
 * Leave ``uncertainty=False`` (the default); ``uncertainty=True`` adds an array of the data's type and size.
-* Pass ``memmap=True``, which maps the raw, unscaled integers instead of allocating scaled data numbers (DN); AIA and Hinode/SOT data are stored unscaled and keep their units.
+* Pass ``memmap=True`` to keep the raw IRIS pixel values without applying FITS scaling.
+  AIA and Hinode/SOT data keep their original units.
+  The reader memory-maps a single uncompressed raster file.
   For multiple raster files, the data and mask are lazy Dask arrays.
+  Dask reopens uncompressed files to read individual steps, so keep the files in place and unchanged.
   The mask identifies fill values when you access the pixels.
   Computing the entire mask takes one byte per pixel.
   Plotting a multi-file raster loads the data and mask for the whole selection.
