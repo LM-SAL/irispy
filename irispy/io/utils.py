@@ -242,11 +242,10 @@ def read_files(
     filenames : `list` of `str` or `pathlib.Path`, `str`, `pathlib.Path`
         Filename(s) or folder(s) to load. For a folder, every ``iris_l2_*``, ``aia_l2_*``, ``sot_l2_*``
         and ``sotsp_l2_*`` ``.fits``, ``.fits.gz`` and ``.tar.gz`` file directly in it is read. The folder
-        should hold either the tarballs of an observation downloaded from the IRIS archive or the files
-        extracted from them, not both: with both, each slit-jaw, AIA and SOT cube comes back twice and
-        each raster scan appears twice in its raster.
-        A file given more than once, by any path or symlink, is read once.
-        Tar files are extracted first. Full-disk mosaics are not read here: use `irispy.io.read_mosaic`.
+        should contain either the archives or their extracted files. Supplying both can
+        duplicate images and cause the raster reader to reject repeated exposure times.
+        Multiple paths or symlinks to the same file are read once.
+        Use `irispy.io.read_mosaic` for full-disk mosaics.
     spectral_windows : iterable of `str` or `str`, optional
         Spectral windows to extract from the raster files; slit-jaw, AIA and SOT files have none.
         Defaults to `None`, which extracts all spectral windows.
@@ -283,6 +282,7 @@ def read_files(
     `irispy.sji.SJICube`, `irispy.sji.AIACube`, `irispy.sji.SOTCube`, `irispy.spectrograph.RasterCollection` or `ndcube.NDCollection`
         What the files hold, if they hold one product: an `~irispy.sji.SJICube` (or AIA or SOT cube) for a slit-jaw file,
         a `~irispy.spectrograph.RasterCollection` keyed by spectral window for the raster files of one observation.
+        Each window has axes (raster, step, slit row, wavelength), including for one file.
         Several products come back in an `~ndcube.NDCollection` keyed by band or measured quantity, with the
         filename added to repeated names; rasters are keyed by the file's first spectral window, such as
         ``"C II 1336"``, with the OBSID, then also STARTOBS, added to repeated names.
@@ -312,8 +312,8 @@ def read_files(
     ...     "sns/iris_l2_20210905_001833_3620258102_raster_t000_r00000_test.fits"
     ... )
     >>> raster = read_files(filename)
-    >>> len(raster), raster["Si IV 1403"][0].shape
-    (8, (187, 40, 29))
+    >>> len(raster), raster["Si IV 1403"].shape
+    (8, (1, 187, 40, 29))
 
     The same on the sample data, reading one spectral window of the rasters:
 

@@ -19,13 +19,14 @@ from irispy.utils.utils import _saturated_pixels
 
 __all__ = [
     "calculate_dn_to_radiance_factor",
+    "mask_raster_region",
     "radiation_temperature",
     "radiometric_calibration",
     "subtract_background",
 ]
 
 
-def _mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
+def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     """
     Mask spectra outside the observed part of a sky region.
 

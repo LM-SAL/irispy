@@ -236,15 +236,8 @@ def test_rejects_unscaled_data():
         calculate_mg_features(raster["Mg II k 2796"][0], lines=("k",))
 
 
-def test_rejects_sequence_and_single_row(raster):
-    with pytest.raises(TypeError, match="index it"):
-        calculate_mg_features(raster["Mg II k 2796"])
-    with pytest.raises(ValueError, match="slit axis"):
-        calculate_mg_features(raster["Mg II k 2796"][0][:, 300])
-
-
-def test_rejects_other_input():
-    cube = _read_spectrograph_lvl2(get_test_filepath(TEST_FILE), use_gwcs=True)["Mg II k 2796"]
+def test_rejects_other_input(raster):
+    cube = raster["Mg II k 2796"]
     with pytest.raises(ValueError, match="step, slit, wavelength"):
         calculate_mg_features(cube)
     for row in (cube[:, :, 450], cube[0, :, 450]):

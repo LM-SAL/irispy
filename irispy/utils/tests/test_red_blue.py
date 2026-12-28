@@ -571,7 +571,7 @@ def test_calculate_red_blue_asymmetry_rest_wavelength_required_without_meta():
 
 
 def _crop(cube, limits):
-    return cube.crop(*([SpectralCoord(wavelength * u.AA), None] for wavelength in limits))
+    return cube.crop(*([SpectralCoord(wavelength * u.AA), None, None] for wavelength in limits))
 
 
 def test_calculate_red_blue_asymmetry_default_rest_wavelength(raster_sg_file):
