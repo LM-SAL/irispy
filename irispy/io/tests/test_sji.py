@@ -87,8 +87,8 @@ def test_read_sji_lvl2_matches_the_file(request, file_fixture):
     }
     for name, expected in values.items():
         assert getattr(meta, name) == expected, name
+    assert meta.automatic_exposure_control_enabled is {"YES": True, "NO": False}[header["IAECFLAG"]]
     flags = {
-        "automatic_exposure_control_enabled": "IAECFLAG",
         "observation_includes_saa": "SAA",
         "observatory_at_high_latitude": "HLZ",
         "tracking_mode_enabled": "TR_MODE",
@@ -351,6 +351,7 @@ def test_read_aia_cube(aia_1700_file, memmap):
     assert aia.meta["scaled"]
     assert aia.meta.instrument == "AIA_3"
     assert aia.meta.observing_mode_id == 3620106076
+    assert aia.meta.automatic_exposure_control_enabled is None
     # The cube keeps the file's integers: no fill values, so nothing to replace or mask
     np.testing.assert_array_equal(aia.data, data)
     assert not aia.mask.any()

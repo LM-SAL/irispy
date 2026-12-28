@@ -364,7 +364,12 @@ class BaseMeta(NDMeta):
 
     @property
     def automatic_exposure_control_enabled(self):
-        return bool(self.get("IAECFLAG"))
+        """
+        Whether automatic exposure control was enabled, or `None` if the header lacks
+        ``IAECFLAG``.
+        """
+        flag = self.get("IAECFLAG")
+        return None if flag is None else flag == "YES"
 
     @property
     def tracking_mode_enabled(self):
