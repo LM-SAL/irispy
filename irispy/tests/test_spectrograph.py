@@ -613,8 +613,9 @@ def test_raster_plot_skips_fixed_sliders(raster_sg_files):
             animator = view.plot(fig=fig, **options)
             assert animator.slider_labels == labels
             np.testing.assert_array_equal(animator.im.get_array(), view.data[0, 0])
+            event = mpl.backend_bases.KeyEvent("key_press_event", fig.canvas, key="right")
+            fig.canvas.callbacks.process(event.name, event)
             if labels:
-                animator.sliders[0]._slider.set_val(1)
                 np.testing.assert_array_equal(animator.im.get_array(), np.squeeze(view.data)[1])
             else:
                 with pytest.raises(ValueError, match="one frame"):
