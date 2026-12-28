@@ -1,0 +1,1 @@
+Raster maps now keep their correct proportions when the middle step has no pointing information.
