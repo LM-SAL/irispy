@@ -248,9 +248,15 @@ The crop can still include steps outside the sky box.
 Pass the same interval as ``time_range=(start, stop)`` to `~irispy.utils.spectrograph.mask_raster_region` to enforce both limits.
 
 Use `astropy.time.Time` with ``crop`` to specify absolute times.
-For ``crop_by_values``, seconds are relative to the original WCS reference time, even after slicing.
-Use ``-np.inf`` or ``np.inf`` for an open time limit.
+For ``crop_by_values``, pass quantities or use ``units=`` for numeric coordinates.
+Time is relative to the original WCS reference time, even after slicing.
+Use ``-np.inf * u.s`` or ``np.inf * u.s`` for an open time limit.
 Select the region before binning slit rows or steps. Binning in wavelength preserves the slit footprints.
+
+.. warning::
+
+    With ndcube 2.4.3, ``reproject_to()`` can assign the wrong shutter time to a spectrum.
+    See :ref:`irispy-raster-reprojection`.
 
 Averaging spectra across scans
 ------------------------------

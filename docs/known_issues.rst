@@ -42,12 +42,18 @@ Use `~irispy.utils.spectrograph.mask_raster_region` to keep only spectra that ov
 Read files from different observations or with different detector grids separately.
 The reader does not resample spectra to make them fit a common grid.
 
-Avoid ``cube.reproject_to()`` on raster spectra with ndcube 2.4.3.
-It drops the unit, mask and uncertainty and can attach the original exposure metadata to a different grid.
-This limitation does not affect the separate ``reproject_to()`` method on SunPy maps.
+.. _irispy-raster-reprojection:
 
-With ndcube 2.4.3, rebinning a single exposure can lose its time coordinate, including on the original slice.
-If you need that time, rebin wavelength while the step or raster axis is still present, then select the exposure.
+Raster reprojection, binning and exposure correction
+----------------------------------------------------
+
+Avoid ``cube.reproject_to()`` on raster spectra with ndcube 2.4.3.
+It drops the unit, mask and uncertainty and copies the exposure metadata from the input grid.
+For example, ``cube[:, :4].reproject_to(cube[:, 2:6].wcs)`` can pair the spectrum at step 2 with the shutter time of step 0.
+This limitation does not affect SunPy maps.
+
+Rebinning can also remove a fixed time, wavelength or sky position from both the input and the result.
+Rebin before selecting a single exposure, wavelength or spectrum.
 
 SunRaster 0.7.0 expects exposure durations along one axis in ``apply_exposure_time_correction()``.
 Call it on a scan (``cube[0]``) or a fixed step (``cube[:, 3]``).
