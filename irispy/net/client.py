@@ -164,8 +164,10 @@ class IRISClient(BaseClient):
     ...     a.Provider("LMSAL"),
     ...     a.iris.Target("AR"),
     ... )  # doctest: +REMOTE_DATA
+    >>> result.errors  # doctest: +REMOTE_DATA
+    []
     >>> print(
-    ...     result["iris"]["OBSID", "Product", "Filename", "Size"]
+    ...     result["iris"].show("OBSID", "Product", "Filename", "Size")
     ... )  # doctest: +REMOTE_DATA
       OBSID    Product                         Filename                          Size
                                                                                 Mibyte
