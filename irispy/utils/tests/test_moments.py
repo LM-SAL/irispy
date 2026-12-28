@@ -9,6 +9,7 @@ from astropy.modeling.models import Gaussian1D
 from astropy.nddata import StdDevUncertainty, VarianceUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 
+from irispy.io.spectrograph import _read_spectrograph_lvl2
 from irispy.io.utils import read_files
 from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
@@ -679,6 +680,8 @@ def test_average_window_saturated_is_nan_and_masked():
     )
     mark_saturated(cube, cube.data >= SATURATION_LIMIT.value)
     window = average_window(cube, [5005, 5025] * u.AA)
+    assert "saturated" not in window.meta
+    assert cube.meta["saturated"][0, 0, 1]
     assert np.isnan(window.data[0, 0])
     assert window.mask[0, 0]
     assert window.data[0, 1] == 3
@@ -727,6 +730,31 @@ def test_calculate_moments_mask_representations(mask):
     moments = calculate_moments(cube, rest_wavelength=501 * u.nm, velocity_range=[-400, 700] * u.km / u.s)
     np.testing.assert_allclose(moments["intensity"].data, np.full((2, 2), 2.0 if mask.any() else 6.0))
     assert cube.mask is mask
+
+
+def test_average_window_has_no_single_wavelength(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    for spectra in (cube, cube.rebin((1, 2, 1, 1)), cube[1].rebin((2, 1, 1))):
+        result = average_window(spectra, [1402, 1404] * u.AA)
+        assert "wavelength" not in result.global_coords
+        assert "wavelength" not in result[1].global_coords
+    result = average_window(cube, [1402, 1404] * u.AA)
+    assert "wavelength" not in result[1, 2].global_coords
+    assert result[1, 2].time == cube.time[1, 2]
+    assert_quantity_allclose(cube[..., 1].global_coords["wavelength"], cube.spectral_axis[1])
+
+
+def test_average_window_drops_saturation_flags(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
+    saturated = np.zeros(cube.shape, dtype=bool)
+    saturated[0, 0, 0, 0] = True
+    mark_saturated(cube, saturated)
+
+    result = average_window(cube, cube.spectral_axis[[2, 4]])
+
+    assert "saturated" not in result.meta
+    assert "saturated" not in result.meta.axes
+    assert cube.meta["saturated"][0, 0, 0, 0]
 
 
 def test_average_window_real_data(sns_sg_file):
