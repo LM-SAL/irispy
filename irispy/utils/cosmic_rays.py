@@ -69,7 +69,9 @@ def remove_cosmic_rays(
     cube : `~irispy.sji.SJICube` or `~irispy.spectrograph.SpectrogramCube`
         Cube object to clean.
     method : ``{"rsliding", "astroscrappy"}``, optional
-        Cosmic-ray removal backend.
+        With ``rsliding``, each raster scan is filtered separately by default.
+        To include adjacent scans, pass ``method_kwargs={"kernel": 3}``.
+        This compares the same detector pixels across scans without aligning the images.
     method_kwargs : `dict`, optional
         Keyword arguments passed to the selected backend, under its own names: for
         example ``sigma`` and ``max_iters`` for ``rsliding``, ``sigclip`` and ``niter``
@@ -89,6 +91,9 @@ def remove_cosmic_rays(
     check_scaled(cube)
     method = method.lower()
     kwargs = dict(method_kwargs or {})
+    if method == "rsliding" and cube.wcs.low_level_wcs.pixel_axis_names[-1] == "raster":
+        # Keep rsliding's three-pixel window within each visit, even at a fixed step.
+        kwargs.setdefault("kernel", (1,) + (3,) * (cube.data.ndim - 1))
     backends = {
         "rsliding": _remove_cosmic_rays_rsliding,
         "astroscrappy": _remove_cosmic_rays_astroscrappy,

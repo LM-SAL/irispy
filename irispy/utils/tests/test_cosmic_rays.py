@@ -28,6 +28,17 @@ def test_remove_cosmic_rays_rsliding(sns_sjicube_1330):
     np.testing.assert_array_equal(cleaned_cube.mask, mask)
 
 
+def test_remove_cosmic_rays_keeps_scans_separate(raster_sg_files):
+    pytest.importorskip("rsliding")
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    for view in (cube, cube[:, 3]):
+        expected = np.stack([remove_cosmic_rays(scan).data for scan in view])
+        np.testing.assert_array_equal(remove_cosmic_rays(view).data, expected)
+
+        stacked = remove_cosmic_rays(view, method_kwargs={"kernel": 3})
+        assert not np.array_equal(stacked.data, expected, equal_nan=True)
+
+
 def test_remove_cosmic_rays_astroscrappy(sns_sjicube_1330):
     pytest.importorskip("astroscrappy")
     cube = sns_sjicube_1330[0, :10, :10]
