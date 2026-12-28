@@ -497,10 +497,11 @@ class SpectrogramCube(SpecCube):
         else:
             # FITS pixel scales retain earlier binning even after slicing away an axis.
             wavelength, slit, exposure = binned._fits_wcs.cdelt != native.wcs.cdelt
-        if slit:
+        if slit or wavelength:
             key = "calibration solid angle"
             area = self.meta.get(key, self.solid_angle)
             if wavelength or exposure or operation not in (np.mean, np.sum):
+                # No single factor converts the combined counts to spectral radiance.
                 area = None
             elif area is not None and (operation is np.sum or not area.isscalar):
                 # Combine solid angles like the DN. A mean of equal areas needs only one scalar.
