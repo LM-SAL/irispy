@@ -62,8 +62,8 @@ It drops the unit, mask and uncertainty and copies the exposure metadata from th
 For example, ``cube[:, :4].reproject_to(cube[:, 2:6].wcs)`` can pair the spectrum at step 2 with the shutter time of step 0.
 This limitation does not affect SunPy maps.
 
-Rebinning can also remove a fixed time, wavelength or sky position from both the input and the result.
-Rebin before selecting a single exposure, wavelength or spectrum.
+Rebin before selecting a single wavelength or spectrum. The result can lose a fixed wavelength or sky position.
+For a single exposure, ``cube.time`` retains its midpoint when you bin slit rows or wavelengths.
 
 SunRaster 0.7.0 expects exposure durations along one axis in ``apply_exposure_time_correction()``.
 Call it on a scan (``cube[0]``) or a fixed step (``cube[:, 3]``).

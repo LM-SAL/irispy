@@ -292,7 +292,7 @@ def test_red_blue_profile_times_after_binning(raster_sg_files):
     def profile(spectra):
         return calculate_red_blue_asymmetry(spectra, velocity_range=(10, 30) * u.km / u.s)["interpolated_profile"]
 
-    scan = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][0][:, 20:24]
+    scan = cube[0]
     for spectra in (scan, scan[2]):
         result = profile(spectra)
         np.testing.assert_array_equal(result.time, spectra.time)
