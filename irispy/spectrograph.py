@@ -17,7 +17,7 @@ from sunraster import SpectrogramCube as SpecCube
 from sunraster import SpectrogramSequence as SpecSeq
 
 from irispy._gwcs import _slit_coverage
-from irispy._wcs import _celestial_frame_from_cube, _root_wcs, _wcs_array_axis_physical_types
+from irispy._wcs import _celestial_frame_from_cube, _has_raster_axis, _root_wcs, _wcs_array_axis_physical_types
 from irispy.meta import SGMeta
 from irispy.utils.constants import SLIT_WIDTH
 from irispy.visualization import IRISPlotter, IRISSequencePlotter, _make_map
@@ -371,11 +371,7 @@ class SpectrogramCube(SpecCube):
     @override
     @wraps(SpecCube.rebin)
     def rebin(self, bin_shape, operation=np.mean, operation_ignores_mask=False, *args, **kwargs):
-        # Velocity profiles keep the scan axis in their metadata but have only velocity in the WCS.
-        has_scans = "raster" in self.wcs.low_level_wcs.pixel_axis_names or "raster headers" in getattr(
-            self.meta, "axes", {}
-        )
-        if has_scans and self.shape[0] > 1:
+        if _has_raster_axis(self) and self.shape[0] > 1:
             # Match ndcube's rounding and its -1 shorthand for the full axis.
             bins = bin_shape.to_value(u.pix) if isinstance(bin_shape, u.Quantity) else bin_shape
             if np.shape(bins) == (self.data.ndim,):
