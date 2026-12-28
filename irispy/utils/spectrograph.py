@@ -92,7 +92,7 @@ def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     if "wavelength" in names:
         inside = inside[..., None]
     result = cube[...]
-    result.mask = np.broadcast_to(~inside, cube.shape).copy() if cube.mask is None else cube.mask | ~inside
+    result.mask = np.broadcast_to(~inside, cube.shape).copy() if result.mask is None else result.mask | ~inside
     # Burst searches explicitly include saturated samples despite their mask.
     if np.shape(cube.meta.get("saturated")) == cube.shape:
         result.meta["saturated"] = cube.meta["saturated"] & inside

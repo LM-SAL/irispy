@@ -78,6 +78,16 @@ def test_mask_raster_region_missing_coordinates(raster_sg_files):
         mask_raster_region(cube, sky[0], sky[0], time_range=interval)
 
 
+def test_mask_raster_region_with_shared_wavelength_mask(raster_sg_files):
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    cube = cube[..., 4:25]  # Exclude the masked edges of the window.
+    cube.mask = cube.mask.any(axis=-1, keepdims=True)
+    sky = cube.wcs.pixel_to_world(0, 23, 3, 1)[1]
+    region = mask_raster_region(cube, sky, sky)
+    assert region.mask.shape == cube.shape
+    np.testing.assert_array_equal(region.data[~region.mask], cube.data[1, 3, 23])
+
+
 def test_mask_raster_region(raster_sg_files):
     cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403", uncertainty=True)["Si IV 1403"]
     lower = cube.wcs.pixel_to_world(0, 23, 2.45, 1)[1]
