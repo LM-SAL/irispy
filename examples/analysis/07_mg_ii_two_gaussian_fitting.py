@@ -3,10 +3,8 @@
 Fit Spectral Models to Spectra - Double Gaussian Fitting
 ========================================================
 
-In this example we fit the Mg II k line core from IRIS raster data with a double
-Gaussian model, starting from `~irispy.utils.fitting.line_model`. Then we use the fitted
-values to make maps of the total flux, the blue-red flux asymmetry and the separation of the two
-components.
+We fit two Gaussians to the Mg II k line core with `~irispy.utils.fitting.line_model`.
+We map their combined integrated intensity, the intensity asymmetry and the peak separation.
 
 :ref:`irispy-tutorial-fitting` explains the fitting call and what to watch out for, and
 :ref:`sphx_glr_generated_gallery_analysis_01_spectral_fitting.py` fits a single Gaussian to Si IV 1403.
@@ -21,9 +19,6 @@ import pooch
 import astropy.units as u
 from astropy.coordinates import SkyCoord, SpectralCoord
 from astropy.modeling.fitting import TRFLSQFitter, parallel_fit_dask
-from astropy.wcs.utils import wcs_to_celestial_frame
-
-from sunpy.coordinates.frames import Helioprojective
 
 from irispy.io import read_files
 from irispy.spectrograph import SpectrogramCube
@@ -47,22 +42,19 @@ raster = read_files(raster_filename, spectral_windows="Mg II k 2796", uncertaint
 mg_ii_k = raster["Mg II k 2796"][0]
 
 ###############################################################################
-# We crop the spatial field of view to keep the example light enough
-# for the documentation build. We also crop to the Mg II k core,
-# which is the part of the spectrum we fit: the model has no
-# components for the line wings or for the Mg II triplet next to it.
+# We select a small region and fit only the line core. The model excludes
+# the extended wings and the nearby Mg II triplet.
 
-iris_observer = wcs_to_celestial_frame(mg_ii_k.wcs.celestial).observer
-iris_frame = Helioprojective(observer=iris_observer)
-top_left = [None, SkyCoord(-350 * u.arcsec, 310 * u.arcsec, frame=iris_frame)]
-bottom_right = [None, SkyCoord(-290 * u.arcsec, 260 * u.arcsec, frame=iris_frame)]
+iris_frame = mg_ii_k.wcs.pixel_to_world(0, 0, 0)[1].frame
+top_left = [None, SkyCoord(-350 * u.arcsec, 310 * u.arcsec, frame=iris_frame), None]
+bottom_right = [None, SkyCoord(-290 * u.arcsec, 260 * u.arcsec, frame=iris_frame), None]
 mg_ii_k = mg_ii_k.crop(top_left, bottom_right)
 
-lower_corner = [SpectralCoord(279.40, unit=u.nm), None]
-upper_corner = [SpectralCoord(279.80, unit=u.nm), None]
+lower_corner = [SpectralCoord(279.40, unit=u.nm), None, None]
+upper_corner = [SpectralCoord(279.80, unit=u.nm), None, None]
 mg_ii_k = mg_ii_k.crop(lower_corner, upper_corner)
-# We also average 2x2 spatial pixels, after trimming both spatial axes to an even length,
-# keeping the uncertainties, which means 4x fewer spectra to fit.
+# We trim both spatial axes to even lengths and average each block of four pixels.
+# This propagates the uncertainties and leaves a quarter as many spectra to fit.
 ny, nx = (n // 2 * 2 for n in mg_ii_k.data.shape[:2])
 mg_ii_k = mg_ii_k[:ny, :nx].rebin((2, 2, 1), propagate_uncertainties=True)
 
@@ -101,35 +93,37 @@ ax.set_title("Mg II k profile")
 plt.legend()
 
 ###############################################################################
-# We produce maps of the total fitted flux, the blue-red flux asymmetry of the
-# two components, (blue - red) / total, and the separation of their peaks.
-#
-# These follow the Mg II k diagnostics of :cite:t:`leenaarts2013`, where the k2 peak
-# intensities, their imbalance and their separation trace the chromospheric temperature,
-# velocity and velocity gradient.
+# We compare the integrated intensities of the blue and red components.
+# A positive asymmetry means the blue component is stronger.
+# The peak separation and asymmetry are related to the Mg II k diagnostics
+# of :cite:t:`leenaarts2013`, who use peak intensities.
+
 # ``meta.rest_wavelength`` holds the Mg II k rest wavelength from the line catalog.
 
 mg_ii_core = mg_ii_k.meta.rest_wavelength
-line_core = mg_ii_k.crop([SpectralCoord(mg_ii_core), None], [SpectralCoord(mg_ii_core), None])
+line_core = mg_ii_k.crop([SpectralCoord(mg_ii_core), None, None])
 
 # We turn the fit into maps, with the Doppler velocities against the Mg II k rest wavelength.
 maps = maps_from_fit(mg_ii_model_fit, mg_ii_k, fitter=fitter)
-fluxes = maps["integrated_intensity_1"].data, maps["integrated_intensity_2"].data
+intensities = maps["integrated_intensity_1"].data, maps["integrated_intensity_2"].data
 velocities = maps["velocity_1"].data, maps["velocity_2"].data
 # The blue component is the one at the lower velocity.
 swapped = velocities[0] > velocities[1]
-blue_flux, red_flux = np.where(swapped, fluxes[1], fluxes[0]), np.where(swapped, fluxes[0], fluxes[1])
+blue_intensity, red_intensity = (
+    np.where(swapped, intensities[1], intensities[0]),
+    np.where(swapped, intensities[0], intensities[1]),
+)
 # We keep only the fits flagged OK.
 valid = maps["quality"].data == FitQualityFlag.OK
-total_flux = np.where(valid, blue_flux + red_flux, np.nan)
-flux_asymmetry = np.where(valid, (blue_flux - red_flux) / total_flux, np.nan)
+total_intensity = np.where(valid, blue_intensity + red_intensity, np.nan)
+asymmetry = np.where(valid, (blue_intensity - red_intensity) / total_intensity, np.nan)
 component_separation = np.where(valid, np.abs(velocities[1] - velocities[0]), np.nan)
 
 # The combined maps are plain arrays, so we wrap them in SpectrogramCube
 # objects with the spatial WCS of the maps; they then plot with the same orientation and coordinates.
 map_wcs = maps["velocity_1"].wcs
 fig, ax_dict = plt.subplot_mosaic(
-    [["fov", "total_flux"], ["asymmetry", "separation"]],
+    [["fov", "total_intensity"], ["asymmetry", "separation"]],
     subplot_kw={"projection": line_core.wcs},
     figsize=(12, 10),
 )
@@ -140,10 +134,16 @@ ax_dict["fov"].set_title("Mg II k core")
 fig.colorbar(ax_dict["fov"].images[0], ax=ax_dict["fov"], label="Intensity [DN]", shrink=0.8)
 
 for key, data, title, label, symmetric in [
-    ("total_flux", total_flux, "Total Gaussian Flux", f"Total flux [{maps['integrated_intensity_1'].unit}]", False),
+    (
+        "total_intensity",
+        total_intensity,
+        "Integrated intensity",
+        f"Integrated intensity [{maps['integrated_intensity_1'].unit}]",
+        False,
+    ),
     # Reversed colors, so that pixels where the blue component is stronger are blue.
-    ("asymmetry", flux_asymmetry, "Blue-red Flux Asymmetry", "(blue - red) / total flux", True),
-    ("separation", component_separation, "Gaussian Peak Separation", "Peak separation [km / s]", False),
+    ("asymmetry", asymmetry, "Blue-red intensity asymmetry", "(blue - red) / (blue + red)", True),
+    ("separation", component_separation, "Peak separation", "Peak separation [km / s]", False),
 ]:
     limit = np.nanpercentile(np.abs(data), 99.99)
     SpectrogramCube(data, map_wcs).plot(
@@ -157,8 +157,7 @@ for key, data, title, label, symmetric in [
     ax_dict[key].set_title(title)
 
 for ax in ax_dict.values():
-    # The first world axis is latitude, along the slit (y), and the second is longitude, along the raster (x).
-    for coord, side in ((ax.coords[0], "l"), (ax.coords[1], "b")):
+    for coord, side in ((ax.coords["latitude"], "l"), (ax.coords["longitude"], "b")):
         coord.set_ticklabel(exclude_overlapping=True, fontsize=8)
         coord.set_ticks_position(side)
         coord.set_ticklabel_position(side)

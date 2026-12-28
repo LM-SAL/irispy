@@ -157,8 +157,160 @@ The raster collection lists the spectral windows and their shared dimensions.
     Spectral Windows (cube keys): ('C II 1336', 'Si IV 1394', 'Mg II k 2796')
     Number of Cubes: 3
     Aligned dimensions: [5 16 548]
-    Aligned physical types: [('meta.obs.sequence',), ...]
+    Aligned physical types: [('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat', 'time'), ...]
     <BLANKLINE>
+
+Selecting a raster or a fixed step
+----------------------------------
+
+Each spectral window is one `~irispy.spectrograph.SpectrogramCube` with array axes (raster, step, slit row, wavelength).
+A single file has one scan, so the first axis has length 1.
+
+.. code-block:: python
+
+    >>> cube = raster["Mg II k 2796"]  # doctest: +REMOTE_DATA
+    >>> cube.shape  # doctest: +REMOTE_DATA
+    (5, 16, 548, 1018)
+    >>> scan = cube[0]  # doctest: +REMOTE_DATA
+    >>> series = cube[:, 3]  # doctest: +REMOTE_DATA
+    >>> series.shape, series.time.shape  # doctest: +REMOTE_DATA
+    ((5, 548, 1018), (5,))
+
+Moving from a sequence to a raster cube
+----------------------------------------
+
+.. list-table::
+   :header-rows: 1
+
+   * - Task
+     - Previous sequence
+     - Raster cube
+   * - Count scans
+     - ``len(window)``
+     - ``cube.shape[0]``
+   * - Select a scan with its coordinates
+     - ``window.data[i]``
+     - ``cube[i]``
+   * - Select a scan's pixel values
+     - ``window.data[i].data``
+     - ``cube.data[i]``
+   * - Get the exposure midpoints in one scan
+     - ``scan.axis_world_coords("time", wcs=scan.extra_coords)[0]``
+     - ``scan.time``
+   * - Get all exposure midpoints in scan order
+     - ``window.time``
+     - ``cube.time.ravel()``
+   * - Get all exposure durations in scan order
+     - ``window.exposure_time``
+     - ``cube.exposure_time.ravel()``
+   * - Get the wavelengths in one scan
+     - ``window.spectral_axis[i]``
+     - ``cube.spectral_axis``
+   * - Get the sky coordinate frame
+     - ``wcs_to_celestial_frame(scan.wcs.celestial)``
+     - ``scan.wcs.pixel_to_world(0, 0, 0)[1].frame``
+   * - Give a wavelength limit to ``scan.crop``
+     - ``[wave, None]``
+     - ``[wave, None, None]``
+
+Both ``cube.time`` and ``cube.exposure_time`` have shape (scan, step).
+For the first five exposure midpoints in one scan, use ``cube.time[0, :5]``.
+All scans share one wavelength grid.
+Use ``cube.spectral_axis.to_value(u.nm)`` and ``cube.spectral_dispersion.to_value(u.nm)`` to get numerical values in nanometers.
+The old reader used meters for both.
+
+**Check the order and units of numerical coordinates.**
+
+After slicing, use ``scan.wcs.low_level_wcs`` for ``pixel_shape`` and numerical coordinate transforms.
+Use ``scan.spectral_dispersion`` and ``scan.solid_angle`` for the wavelength interval and solid angle per pixel.
+
+``scan.wcs.low_level_wcs.pixel_to_world_values(w, y, step)`` returns wavelength in nm, longitude and latitude in arcsec, then time in seconds.
+Previously it returned wavelength in m, then latitude and longitude in degrees.
+Selecting one exposure with ``scan[step]`` drops the time axis. Its midpoint is still available as ``scan[step].time``.
+To keep the units, use ``wave, sky, time = scan.wcs.pixel_to_world(w, y, step)``.
+Use ``sky.Tx`` for longitude and ``sky.Ty`` for latitude.
+On raster maps the two axes have swapped order. Refer to them by name with ``ax.coords["longitude"]`` and ``ax.coords["latitude"]``.
+
+Use ``cube[:, 3]`` for the fourth step of each scan or ``cube[:, 3:4]`` to keep the step axis for burst detection.
+Binning steps removes the individual exposure durations, shutter times, pointing and observer velocities from the metadata.
+The original FITS headers remain available in ``cube.meta.fits_header``.
+Measure wavelength drift before binning steps. Keep all four axes, for example with ``raster[:1]`` for one scan.
+For exposure correction with SunRaster, select a scan or a fixed step first.
+Radiometric calibration accepts the full cube.
+
+Selecting a region on the Sun
+------------------------------
+
+The pointing of a fixed step can move between scans.
+Use the sky coordinates to select the same region on each visit.
+The WCS gives wavelength, sky position and exposure midpoint, in that order.
+Give ``crop`` one point or two opposite corners. Use ``None`` at both corners to leave a coordinate unconstrained.
+Use finite wavelengths and sky positions. Skip exposures with missing pointing when choosing corners.
+A wavelength limit paired with a complete point selects that point's spectrum over the wavelength range.
+For example, take a sky box around two measured positions across all five scans.
+
+.. code-block:: python
+
+    >>> from irispy.utils.spectrograph import mask_raster_region
+    >>> _, lower, _ = scan.wcs.pixel_to_world(0, 200, 3)  # doctest: +REMOTE_DATA
+    >>> _, upper, _ = scan.wcs.pixel_to_world(0, 220, 5)  # doctest: +REMOTE_DATA
+    >>> cutout = cube.crop([None, lower, None], [None, upper, None], keepdims=True)  # doctest: +REMOTE_DATA
+    >>> region = mask_raster_region(cutout, lower, upper)  # doctest: +REMOTE_DATA
+    >>> region.shape == cutout.shape  # doctest: +REMOTE_DATA
+    True
+
+The rectangular crop can include spectra outside the box.
+Use ``region.mask`` to exclude those spectra and previously masked pixels from a fit.
+Pixels that touch the boundary count. A box that misses every slit raises ``ValueError``.
+
+A time interval selects exposures whose shutters were open during any part of the interval, including its endpoints.
+The crop can still include steps outside the sky box.
+Pass the same interval as ``time_range=(start, stop)`` to `~irispy.utils.spectrograph.mask_raster_region` to enforce both limits.
+
+Use `astropy.time.Time` with ``crop`` to specify absolute times.
+For ``crop_by_values``, pass quantities or use ``units=`` for numeric coordinates.
+Time is relative to the original WCS reference time, even after slicing.
+Use ``-np.inf * u.s`` or ``np.inf * u.s`` for an open time limit.
+Select the region before binning slit rows or steps. Binning in wavelength preserves the slit footprints.
+
+.. warning::
+
+    With ndcube 2.4.3, ``reproject_to()`` can assign the wrong shutter time to a spectrum.
+    See :ref:`irispy-raster-reprojection`.
+
+Averaging spectra across scans
+------------------------------
+
+Each scan is a separate visit. When rebinning a spectral window, use a bin size of 1 along the raster axis.
+To average visits, choose what stays fixed.
+These examples average unmasked count rates in DN per second at each wavelength.
+
+For the same detector pixels, use step 3 and slit row 200 in every scan.
+
+.. code-block:: python
+
+    >>> import numpy as np
+    >>> import astropy.units as u
+    >>> row = cube[:, 3, 200]  # doctest: +REMOTE_DATA
+    >>> counts = np.ma.array(row.data, mask=row.mask)  # doctest: +REMOTE_DATA
+    >>> detector_mean = (counts / row.exposure_time.to_value(u.s)[:, None]).mean(axis=0)  # doctest: +REMOTE_DATA
+
+For the same sky position, keep only slit pixels that cover the lower corner of the box.
+Each unmasked pixel has equal weight. A scan that misses the point contributes nothing.
+Solar rotation can carry different plasma through this fixed helioprojective position.
+Repeat for each position on a common sky grid.
+
+.. code-block:: python
+
+    >>> point = mask_raster_region(cutout, lower, lower)  # doctest: +REMOTE_DATA
+    >>> counts = np.ma.array(point.data, mask=point.mask)  # doctest: +REMOTE_DATA
+    >>> rates = counts / point.exposure_time.to_value(u.s)[..., None, None]  # doctest: +REMOTE_DATA
+    >>> sky_mean = rates.mean(axis=(0, 1, 2))  # doctest: +REMOTE_DATA
+    >>> detector_mean.shape, sky_mean.shape  # doctest: +REMOTE_DATA
+    ((1018,), (1018,))
+
+Raster metadata
+---------------
 
 Select a spectral window and a scan to inspect the metadata of one cube.
 
@@ -264,7 +416,8 @@ The time when the observation sequence started onboard IRIS is given by the keyw
     '2021-10-01T06:09:24.920'
 
 Automatic exposure compensation can shorten exposures during a flare.
-Use ``cube.exposure_time`` for the duration of each exposure and ``cube.meta.exposure_time`` for the mean from the header keyword ``EXPTIME``.
+Use ``cube.exposure_time`` for calculations. It gives the detector duration for each exposure.
+``cube.meta.exposure_time`` reports the mean recorded in the FITS header (``EXPTIME``).
 Here are the first two exposures.
 
 .. code-block:: python
@@ -359,9 +512,8 @@ The same argument works for the raster plot below.
     You can customize these plots with `Astropy's WCSAxes <https://docs.astropy.org/en/stable/visualization/wcsaxes/index.html>`__ or `matplotlib`.
 
 By default, slit-jaw images use the IRIS colormap for their passband.
-Individual raster scans use the IRIS colormap for their detector band (FUV or NUV).
-For example, ``raster["Mg II k 2796"][0].plot()`` shows the first scan with the NUV colormap.
-The full sequence of scans shown below uses ``viridis``.
+Raster cubes use the colormap for their detector band (FUV or NUV).
+Use the sliders to select a scan and a step within that scan.
 
 .. plot::
     :include-source:
@@ -369,7 +521,7 @@ The full sequence of scans shown below uses ``viridis``.
 
     import matplotlib.pyplot as plt
 
-    raster["Mg II k 2796"].plot()
+    raster["Mg II k 2796"].plot(fig=plt.figure(figsize=(9, 5)))
 
     plt.show()
 

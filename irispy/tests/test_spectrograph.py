@@ -22,7 +22,7 @@ from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube
 from irispy.utils.constants import SLIT_WIDTH
 from irispy.utils.moments import average_window
-from irispy.utils.spectrograph import _mask_raster_region
+from irispy.utils.spectrograph import mask_raster_region
 from irispy.visualization import _registered_colormap
 
 
@@ -38,20 +38,17 @@ def test_fits_data_comparison(sns_sg_file):
         data1 = copy.deepcopy(hdulist[1].data)
         data2 = copy.deepcopy(hdulist[2].data)
         data3 = copy.deepcopy(hdulist[3].data)
-        np.testing.assert_array_almost_equal(iris_l2_test_raster[spectral_window1].data[0].data, data1)
-        np.testing.assert_array_almost_equal(iris_l2_test_raster[spectral_window2].data[0].data, data2)
-        np.testing.assert_array_almost_equal(iris_l2_test_raster[spectral_window3].data[0].data, data3)
+        np.testing.assert_array_almost_equal(iris_l2_test_raster[spectral_window1].data[0], data1)
+        np.testing.assert_array_almost_equal(iris_l2_test_raster[spectral_window2].data[0], data2)
+        np.testing.assert_array_almost_equal(iris_l2_test_raster[spectral_window3].data[0], data3)
 
 
 def test_spectrogram_cube_slice_preserves_coordinates(sns_sg_file):
     raster = read_spectrograph_lvl2(sns_sg_file)
     cube = raster["C II 1336"][0]
 
-    sliced_cube = cube[0]
-    sliced_sequence = cube[:1]
-
-    assert "time" in tuple(sliced_cube.global_coords)
-    assert "time" in tuple(sliced_sequence.extra_coords.keys())
+    assert cube[0].time == cube.time[0]
+    assert (cube[:1].time == cube.time[:1]).all()
 
 
 def test_time_between_rasters(raster_sg_files):
@@ -308,7 +305,7 @@ def test_shutter_edge_after_half_a_day(raster_sg_files):
     lower, upper = cube.wcs.pixel_to_world(4, [22, 24], [2, 4], 1)[1]
     opened = cube.time[1, 3] - cube.exposure_time[1, 3] / 2
     assert cube.crop([None, None, opened]).time == cube.time[1, 3]
-    region = _mask_raster_region(cube, lower, upper, time_range=(opened, opened))
+    region = mask_raster_region(cube, lower, upper, time_range=(opened, opened))
     assert not region.mask[1, 3, 23, 4]
     np.testing.assert_array_equal(np.argwhere(~region.mask.all(axis=(-2, -1))), [[1, 3]])
 
@@ -502,13 +499,41 @@ def test_raster_crop_missing_pointing_at_both_times():
 def test_time_is_the_time_coordinate(sns_sg_file):
     for (cube,) in read_files(sns_sg_file).values():
         for piece in (cube, cube[:, 5], cube[1:3, 4:9, 2:20], cube[0:1]):
-            time, expected = piece.time, piece.axis_world_coords("time", wcs=piece.extra_coords)[0]
+            time, expected = piece.time, piece.axis_world_coords("time")[0]
             assert (time.shape, time.scale, time.format) == (expected.shape, expected.scale, expected.format)
             # The same instants; the WCS splits them into jd1 and jd2 differently, so == can be off by a rounding
             assert_quantity_allclose((time - expected).to(u.s), 0 * u.s, atol=1 * u.ns)
         exposure, expected = cube[-1].time, cube.time[-1]
         assert (exposure.shape, exposure.scale, exposure.format) == ((), expected.scale, expected.format)
         assert exposure == expected
+
+
+def test_raster_time_uses_exposure_midpoints(raster_sg_files):
+    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    scan = cube[1]
+    midpoints = scan.time
+    starts = scan.meta["auxiliary times"]
+    expected = starts + scan.exposure_time / 2
+    assert_quantity_allclose((midpoints - expected).to(u.s), 0 * u.s, atol=1 * u.ns)
+    scan.extra_coords.add("time", 0, starts, physical_types="time")
+    np.testing.assert_array_equal(scan.time, midpoints)
+    assert scan[3].time == midpoints[3]
+    extra = scan.axis_world_coords("time", wcs=scan.extra_coords)[0]
+    assert_quantity_allclose((extra - starts).to(u.s), 0 * u.s, atol=1 * u.ns)
+    np.testing.assert_array_equal(scan.crop([None, None, midpoints[3]]).data, scan.data[3])
+
+    # A single scan still has one midpoint per step.
+    cube.extra_coords.add("time", 0, cube.meta["auxiliary times"][:, 0], physical_types="time")
+    np.testing.assert_array_equal(cube[1].time, midpoints)
+    assert cube[1, 3].time == midpoints[3]
+
+
+def test_time_from_extra_coordinates_after_slicing():
+    cube = make_test_spectrogram_cube(np.ones((3, 4, 2)), [1402.77, 1402.80] * u.AA)
+    times = Time("2026-10-07") + np.arange(3) * 0.37 * u.s
+    cube.extra_coords.add("time", 0, times, physical_types="time")
+    assert_quantity_allclose((cube.time - times).to(u.s), 0 * u.s, atol=1 * u.ns)
+    assert cube[1].time == times[1]
 
 
 def test_spectrogram_cube_negative_indices(sns_sg_file):
@@ -629,10 +654,8 @@ def test_spectral_dispersion_real_data(sns_sg_file):
     assert dispersion.value > 0
 
 
-@pytest.mark.parametrize("use_gwcs", [False, True])
-def test_spectral_dispersion_requires_wavelength_axis(sns_sg_file, use_gwcs):
-    raster = _read_spectrograph_lvl2(sns_sg_file, use_gwcs=use_gwcs, spectral_windows="Si IV 1403")
-    cube = raster["Si IV 1403"][0]
+def test_spectral_dispersion_requires_wavelength_axis(sns_sg_file):
+    cube = read_files(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"]
     step = cube.spectral_axis[1] - cube.spectral_axis[0]
     assert_quantity_allclose(cube[..., 3:4].spectral_dispersion, step)
     for image in (cube[..., 3], average_window(cube, [1402, 1404] * u.AA)):
@@ -668,6 +691,27 @@ def test_plot_across_scans(raster_sg_files, count, supply_axes):
                 assert scan == 1
         finally:
             plt.close(ax.figure)
+
+
+def test_scan_axis_in_animation(raster_sg_files):
+    cube = _read_spectrograph_lvl2(raster_sg_files[:2], use_gwcs=True, spectral_windows="C II 1336")["C II 1336"]
+    fig = plt.figure()
+    try:
+        animator = cube.plot(fig=fig, plot_axes=["y", ..., "x"], axes_units=[None, None, None, u.AA])
+        assert animator.axes.coords["wavelength"].get_format_unit() == u.AA
+        fig.canvas.draw()
+        assert animator.axes.get_ylabel() == "Scan number"
+        event = mpl.backend_bases.KeyEvent("key_press_event", fig.canvas, key="right")
+        fig.canvas.callbacks.process(event.name, event)
+        assert animator.axes.coords["wavelength"].get_format_unit() == u.AA
+    finally:
+        plt.close(fig)
+
+    ax = cube[0, 0].plot()
+    try:
+        assert "l" in ax.coords["latitude"].get_ticklabel_position()
+    finally:
+        plt.close(ax.figure)
 
 
 def test_spectrogram_cube_plot_defaults(sns_sg_file):
@@ -709,11 +753,8 @@ def test_default_colormap_falls_back_to_viridis():
         ("sns_sg_file", None, 1),
     ],
 )
-@pytest.mark.parametrize("use_gwcs", [False, True])
-def test_raster_map_is_drawn_with_its_true_proportions(request, file_fixture, plot_axes, expected, use_gwcs):
-    raster = _read_spectrograph_lvl2(
-        request.getfixturevalue(file_fixture), use_gwcs=use_gwcs, spectral_windows="Si IV 1403"
-    )
+def test_raster_map_is_drawn_with_its_true_proportions(request, file_fixture, plot_axes, expected):
+    raster = read_spectrograph_lvl2(request.getfixturevalue(file_fixture), spectral_windows="Si IV 1403")
     raster_map = raster["Si IV 1403"][0][:, :, 10]
     assert raster_map.plot(plot_axes=plot_axes).get_aspect() == pytest.approx(expected, rel=0.01)
     plt.close("all")
@@ -737,21 +778,6 @@ def test_raster_map_with_a_data_gap_plots(raster):
 def test_spectrogram_figure(sns_sg_file):
     # One exposure of the Si IV 1403 window: slit position against wavelength
     read_files(sns_sg_file)["Si IV 1403"][0][0].plot()
-
-
-def test_scan_axis_in_animation(raster_sg_files):
-    cube = _read_spectrograph_lvl2(raster_sg_files[:2], use_gwcs=True, spectral_windows="C II 1336")["C II 1336"]
-    fig = plt.figure()
-    try:
-        animator = cube.plot(fig=fig, plot_axes=["y", ..., "x"], axes_units=[None, None, None, u.AA])
-        assert animator.axes.coords["wavelength"].get_format_unit() == u.AA
-        fig.canvas.draw()
-        assert animator.axes.get_ylabel() == "Scan number"
-        event = mpl.backend_bases.KeyEvent("key_press_event", fig.canvas, key="right")
-        fig.canvas.callbacks.process(event.name, event)
-        assert animator.axes.coords["wavelength"].get_format_unit() == u.AA
-    finally:
-        plt.close(fig)
 
 
 @pytest.mark.parametrize(

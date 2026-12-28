@@ -1,0 +1,1 @@
+Each raster window is now a 4D cube with axes (scan, step, slit row, wavelength), even for one file. Use ``cube[i]`` for a scan and ``cube.data[i]`` for its pixels.

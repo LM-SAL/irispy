@@ -6,6 +6,7 @@ import numpy as np
 
 import astropy.units as u
 from astropy import constants
+from astropy.coordinates import SkyCoord
 from astropy.nddata import StdDevUncertainty
 from astropy.time import Time
 
@@ -19,13 +20,14 @@ from irispy.utils.utils import _saturated_pixels
 
 __all__ = [
     "calculate_dn_to_radiance_factor",
+    "mask_raster_region",
     "radiation_temperature",
     "radiometric_calibration",
     "subtract_background",
 ]
 
 
-def _mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
+def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     """
     Mask spectra outside the observed part of a sky region.
 
@@ -37,9 +39,9 @@ def _mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     cube : `irispy.spectrograph.SpectrogramCube`
         Raster data before binning slit rows or steps.
     bottom_left, top_right : `astropy.coordinates.SkyCoord`
-        Opposite corners of the sky region. Pixels that touch the boundary are included.
+        Two scalar coordinates at opposite corners of the sky region. Pixels that touch the boundary are included.
     time_range : pair of `astropy.time.Time`, optional
-        Keep exposures overlapping this interval, including the endpoints.
+        Two scalar times or a two-element time array. Keep exposures that overlap this interval, including its endpoints.
 
     Returns
     -------
@@ -49,17 +51,40 @@ def _mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
 
     Raises
     ------
+    TypeError
+        If the input is not a spectral cube, a corner is not a scalar SkyCoord or the interval lacks two Time values.
     ValueError
-        If either corner has no pointing or no exposure covers the region.
+        If a coordinate is masked, a corner has no pointing or no exposure covers the region.
     """
+    if not isinstance(cube, SpectrogramCube):
+        msg = "Select a spectral window first, for example raster['Si IV 1403']."
+        raise TypeError(msg)
     if not cube._raster_binning:
         msg = "Masking a sky region requires a raster with measured slit positions."
+        raise ValueError(msg)
+    if not all(isinstance(point, SkyCoord) and point.isscalar for point in (bottom_left, top_right)):
+        msg = "Give each corner as a scalar SkyCoord."
+        raise TypeError(msg)
+    if bottom_left.mask or top_right.mask:
+        msg = "Sky corners cannot be masked."
         raise ValueError(msg)
     frame = _celestial_frame_from_cube(cube)
     corners = [point.transform_to(frame) for point in (bottom_left, top_right)]
     interval = (None, None)
     if time_range is not None:
-        interval = (Time(time_range) - _raster_epoch(cube)).sec
+        if (
+            isinstance(time_range, (tuple, list))
+            and len(time_range) == 2
+            and all(isinstance(t, Time) and t.isscalar for t in time_range)
+        ):
+            time_range = Time(time_range)
+        if not isinstance(time_range, Time) or time_range.shape != (2,):
+            msg = "Give time_range as two scalar Time values or a two-element Time array."
+            raise TypeError(msg)
+        if time_range.mask.any():
+            msg = "Exposure interval endpoints cannot be masked."
+            raise ValueError(msg)
+        interval = (time_range - _raster_epoch(cube)).sec
     selected = cube._exposure_overlap(*interval, sky=True)
     covered = cube._slit_coverage(*[(p.Tx.arcsec, p.Ty.arcsec) for p in corners], selected)
     inside = np.zeros((*selected.shape, covered.shape[1]), dtype=bool)
@@ -70,7 +95,7 @@ def _mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     if "wavelength" in names:
         inside = inside[..., None]
     result = cube[...]
-    result.mask = np.broadcast_to(~inside, cube.shape).copy() if cube.mask is None else cube.mask | ~inside
+    result.mask = np.broadcast_to(~inside, cube.shape).copy() if result.mask is None else result.mask | ~inside
     # Burst searches explicitly include saturated samples despite their mask.
     if np.shape(cube.meta.get("saturated")) == cube.shape:
         result.meta["saturated"] = cube.meta["saturated"] & inside

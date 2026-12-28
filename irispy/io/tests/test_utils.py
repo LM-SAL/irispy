@@ -221,7 +221,7 @@ def test_read_files_raster_file_list(raster_sg_files):
         "2814",
         "Mg II k 2796",
     }
-    assert len(returns["Si IV 1403"]) == len(raster_sg_files)
+    assert returns["Si IV 1403"].shape[0] == len(raster_sg_files)
 
 
 def test_get_spec_group_key_falls_back_when_metadata_is_missing():
@@ -283,7 +283,7 @@ def test_read_files_skips_only_the_failed_raster(tmp_path, raster_sg_files, sns_
 
     returns = read_files([*scans, sns_sg_file, sns_sji_1330_file], allow_errors=True)
     assert set(returns.keys()) == {"C II 1336", "SJI_1330"}
-    assert len(returns["C II 1336"]["Si IV 1403"]) == 1
+    assert returns["C II 1336"]["Si IV 1403"].shape[0] == 1
 
 
 def test_read_files_skips_a_bad_tar_member_with_allow_errors(tmp_path, raster_sg_files):
@@ -300,7 +300,7 @@ def test_read_files_skips_a_bad_tar_member_with_allow_errors(tmp_path, raster_sg
     returns = read_files(tar_path, allow_errors=True)
 
     # The other members still load
-    assert len(returns["Si IV 1403"]) == len(raster_sg_files)
+    assert returns["Si IV 1403"].shape[0] == len(raster_sg_files)
 
 
 def test_read_files_sji_more_than_one(sns_sji_1330_file, sns_sji_1400_file):
@@ -355,13 +355,12 @@ def test_read_files_raster_tarball_matches_the_loose_files(tmp_path, raster_sg_f
     assert list(returns.keys()) == list(expected.keys())
     np.testing.assert_array_equal(returns.aligned_dimensions, expected.aligned_dimensions)
     for key in expected:
-        assert len(returns[key]) == len(expected[key]) == len(raster_sg_files)
+        assert returns[key].shape[0] == expected[key].shape[0] == len(raster_sg_files)
         for cube, reference in zip(returns[key], expected[key], strict=True):
             np.testing.assert_array_equal(cube.data, reference.data)
             np.testing.assert_array_equal(cube.mask, reference.mask)
             assert cube.meta["DATE_OBS"] == reference.meta["DATE_OBS"]
-            times = cube.axis_world_coords(wcs=cube.extra_coords["time"])[0]
-            assert (times == reference.axis_world_coords(wcs=reference.extra_coords["time"])[0]).all()
+            assert (cube.time == reference.time).all()
 
 
 @pytest.mark.remote_data

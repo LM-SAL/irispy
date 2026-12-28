@@ -20,9 +20,6 @@ import pooch
 
 import astropy.units as u
 from astropy.coordinates import SkyCoord, SpectralCoord
-from astropy.wcs.utils import wcs_to_celestial_frame
-
-from sunpy.coordinates.frames import Helioprojective
 
 from irispy.io import read_files
 from irispy.utils.moments import calculate_moments
@@ -40,25 +37,20 @@ raster_filename = pooch.retrieve(
 raster = read_files(raster_filename, spectral_windows="Si IV 1403")
 
 ###############################################################################
-# We select the Si IV 1403 line with its key.
-
-# There is only one complete scan, so we index that away.
+# We select the only scan of the Si IV 1403 window.
 si_iv_1403 = raster["Si IV 1403"][0]
 
 # We first crop the field of view to keep the example light.
-iris_observer = wcs_to_celestial_frame(si_iv_1403.wcs.celestial).observer
-iris_frame = Helioprojective(observer=iris_observer)
-top_left = [None, SkyCoord(-360 * u.arcsec, 310 * u.arcsec, frame=iris_frame)]
-bottom_right = [None, SkyCoord(-290 * u.arcsec, 260 * u.arcsec, frame=iris_frame)]
+iris_frame = si_iv_1403.wcs.pixel_to_world(0, 0, 0)[1].frame
+top_left = [None, SkyCoord(-360 * u.arcsec, 310 * u.arcsec, frame=iris_frame), None]
+bottom_right = [None, SkyCoord(-290 * u.arcsec, 260 * u.arcsec, frame=iris_frame), None]
 si_iv_1403 = si_iv_1403.crop(top_left, bottom_right)
 
 ###############################################################################
 # We check the full field of view at the line core.
 
 si_iv_core = 140.277 * u.nm
-lower_corner = [SpectralCoord(si_iv_core), None]
-upper_corner = [SpectralCoord(si_iv_core), None]
-si_iv_spec_crop = si_iv_1403.crop(lower_corner, upper_corner)
+si_iv_spec_crop = si_iv_1403.crop([SpectralCoord(si_iv_core), None, None])
 
 ###############################################################################
 # `~irispy.utils.moments.calculate_moments` computes the moments along the wavelength
@@ -118,8 +110,7 @@ cbar.ax.tick_params(labelsize=8)
 ax_dict["width"].set_title("Line Width (2nd Moment)")
 
 for ax in ax_dict.values():
-    # The first world axis is latitude, along the slit (y), and the second is longitude, along the raster (x).
-    for coord, side in ((ax.coords[0], "l"), (ax.coords[1], "b")):
+    for coord, side in ((ax.coords["latitude"], "l"), (ax.coords["longitude"], "b")):
         coord.set_ticklabel(exclude_overlapping=True, fontsize=8)
         coord.set_ticks_position(side)
         coord.set_ticklabel_position(side)

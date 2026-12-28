@@ -55,9 +55,9 @@ def assert_si_iv_matches_idl(labels, events, idl, y_offset):
 def test_si_iv_matches_idl(bursts_si_iv_raster, idl_si_iv, threshold):
     # IDL ran with 40 DN/s on data not summed in wavelength, which is 80 DN/s here
     labels, events = find_si_iv_bursts(bursts_si_iv_raster, threshold=threshold)
-    assert isinstance(labels, SpectrogramCubeSequence)
+    assert isinstance(labels, SpectrogramCube)
     assert events.meta["threshold"].value == 40
-    assert_si_iv_matches_idl(labels.data[0].data, events, idl_si_iv, idl_si_iv.meta["y_offset"])
+    assert_si_iv_matches_idl(labels.data[0], events, idl_si_iv, idl_si_iv.meta["y_offset"])
     cube = bursts_si_iv_raster[0]
     step = events["step"]
     assert isinstance(events["time"], Time)
@@ -121,12 +121,6 @@ def test_spectral_events_keep_a_single_raster_axis(bursts_si_iv_file, idl_si_iv)
     assert_si_iv_matches_idl(labels.data[0], events, idl_si_iv, idl_si_iv.meta["y_offset"])
 
 
-def test_bursts_require_individual_exposures_in_a_sequence(raster_sg_file):
-    scan = read_spectrograph_lvl2(raster_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0]
-    with pytest.raises(ValueError, match="before binning exposures"):
-        find_si_iv_bursts(scan.rebin((2, 1, 1)), threshold=80 * u.DN / u.s)
-
-
 def test_bursts_require_individual_exposures(raster_sg_files):
     cube = _read_spectrograph_lvl2(raster_sg_files, use_gwcs=True, spectral_windows="Si IV 1403")["Si IV 1403"]
     for binned in (cube[0].rebin((2, 1, 1)), cube.rebin((1, 2, 1, 1)), cube.rebin((1, -1, 1, 1))):
@@ -156,7 +150,6 @@ def test_si_iv_default_threshold(si_iv_cube, idl_si_iv):
 
 def test_si_iv_sequence_numbers_events_on(si_iv_cube):
     later = copy.deepcopy(si_iv_cube)
-    later.wcs.wcs.dateobs = "2013-09-02T18:40:00"  # its own obstime, as a separate read gives
     sequence = SpectrogramCubeSequence([si_iv_cube, later], meta={"OBSID": si_iv_cube.meta["OBSID"]})
     labels, events = find_si_iv_bursts(sequence, threshold=80 * u.DN / u.s)
     assert list(events["label"]) == [1, 2, 3, 4, 5, 6]
@@ -320,7 +313,7 @@ def test_si_iv_whole_file_matches_idl(idl_si_iv):
         known_hash="ac50a0255b73af1610702653e17d3b3b9c8fc37bc487a313e1c9fb3a2983428a",
     )
     labels, events = find_si_iv_bursts(read_spectrograph_lvl2(filename)["Si IV 1403"], threshold=80 * u.DN / u.s)
-    assert_si_iv_matches_idl(labels.data[0].data, events, idl_si_iv, 0)
+    assert_si_iv_matches_idl(labels.data[0], events, idl_si_iv, 0)
 
 
 @pytest.mark.remote_data

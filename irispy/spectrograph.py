@@ -96,15 +96,13 @@ class _RasterSlice(SlicedLowLevelWCS):
 
 class SpectrogramCube(SpecCube):
     """
-    Class representing spectrogram data described by a single WCS.
-
-    The idea is that this class holds one complete raster scan or a sit-and-stare.
+    A spectral window with one WCS for all scans, including sit-and-stare data.
 
     Parameters
     ----------
     data: `numpy.ndarray`
         The array holding the actual data in this object.
-    wcs: `astropy.wcs.WCS`
+    wcs: `astropy.wcs.wcsapi.BaseHighLevelWCS`
         The WCS object containing the axes' information
     uncertainty : any type, optional
         Uncertainty in the dataset. Should have an attribute uncertainty_type
@@ -121,9 +119,9 @@ class SpectrogramCube(SpecCube):
         `~irispy.meta.SGMeta` of the observation the data comes from.
         Defaults to None.
     mask : any type, optional
-        Mask for the dataset. Masks should follow the numpy convention
-        that valid data points are marked by False and invalid ones with True.
-        Defaults to None.
+        ``True`` marks invalid pixels. A mask can cover just the trailing axes,
+        such as wavelength. Slicing a raster with a shared NumPy mask gives a
+        read-only view. Use ``cut.mask = cut.mask.copy()`` before editing it.
     copy : `bool`, optional
         Indicates whether to save the arguments as copy. True copies every attribute
         before saving it while False tries to save every parameter as reference.
@@ -132,8 +130,8 @@ class SpectrogramCube(SpecCube):
 
     Examples
     --------
-    The array axes are raster step or time, slit position and wavelength; the exposure
-    times are an extra coordinate:
+    The array axes are raster, step, slit row and wavelength.
+    Index the first axis to select a complete scan.
 
     >>> from irispy.data.test import get_test_filepath
     >>> from irispy.io import read_files
@@ -184,19 +182,13 @@ class SpectrogramCube(SpecCube):
         """
         Exposure midpoints as an `~astropy.time.Time`, one per scan and step.
 
-        After binning steps, these are the WCS times at the bin centers.
+        The raster WCS takes precedence over a time table in ``extra_coords``. After
+        binning steps, these are the WCS times at the bin centers.
         """
-        if "Time (UTC)" in self.global_coords:
-            return self.global_coords["Time (UTC)"]
-        # sunraster evaluates ndcube's gWCS of the extra coordinates for the times, about 1 ms a cube, and the
-        # table of the "time" coordinate holds them; ndcube 2.4 has no public route to the table
-        for _, coordinate in self.extra_coords._lookup_tables:
-            if coordinate.names == ["time"]:
-                return coordinate.table.copy()  # a copy, as a change to it must not move the coordinate
-        # Indexing one exposure moves the coordinate to the dropped tables, where sunraster does not look
-        for coordinate in self.extra_coords._dropped_tables:
-            if coordinate.names == ["time"]:
-                return coordinate.table.copy()
+        if "time" not in self.wcs.world_axis_physical_types:
+            for name in ("Time (UTC)", "time"):
+                if name in self.global_coords:
+                    return self.global_coords[name]
         return super().time
 
     @override
@@ -656,10 +648,7 @@ class MosaicCube(SpectrogramCube):
 
 class SpectrogramCubeSequence(SpecSeq):
     """
-    Class representing spectrogram data described by a collection of separate WCSes.
-
-    Each individual `SpectrogramCube` within represents a single complete raster scan.
-    The sequence contains multiple such cubes till the end of the observation.
+    A sequence of `SpectrogramCube` objects, each with its own WCS.
 
     Parameters
     ----------
@@ -684,8 +673,9 @@ class SpectrogramCubeSequence(SpecSeq):
 
 class RasterCollection(NDCollection):
     """
-    Subclass of NDCollection for holding a collection of `.SpectrogramCube` or
-    `.SpectrogramCubeSequence` with keys being the spectral windows.
+    A collection of spectral windows keyed by name.
+
+    The raster reader returns one `.SpectrogramCube` per window.
     """
 
     def __str__(self) -> str:

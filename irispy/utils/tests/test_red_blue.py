@@ -292,7 +292,7 @@ def test_red_blue_profile_times_after_binning(raster_sg_files):
     def profile(spectra):
         return calculate_red_blue_asymmetry(spectra, velocity_range=(10, 30) * u.km / u.s)["interpolated_profile"]
 
-    scan = read_files(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][0][:, 20:24]
+    scan = cube[0]
     for spectra in (scan, scan[2]):
         result = profile(spectra)
         np.testing.assert_array_equal(result.time, spectra.time)
@@ -571,7 +571,7 @@ def test_calculate_red_blue_asymmetry_rest_wavelength_required_without_meta():
 
 
 def _crop(cube, limits):
-    return cube.crop(*([SpectralCoord(wavelength * u.AA), None] for wavelength in limits))
+    return cube.crop(*([SpectralCoord(wavelength * u.AA), None, None] for wavelength in limits))
 
 
 def test_calculate_red_blue_asymmetry_default_rest_wavelength(raster_sg_file):

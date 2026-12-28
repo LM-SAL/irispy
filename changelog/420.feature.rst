@@ -1,0 +1,1 @@
+Use ``irispy.utils.spectrograph.mask_raster_region`` to mask spectra outside a sky region and an optional time interval.
