@@ -140,8 +140,8 @@ def calculate_red_blue_asymmetry(
         Keep at least one axis besides wavelength for the output maps.
         For one spectrum from a single scan, use ``scan[3, 24:25]``.
     rest_wavelength : `astropy.units.Quantity`, optional
-        Doppler reference. Defaults to ``cube.meta.rest_wavelength`` with a
-        :ref:`catalog fallback <irispy-default-rest-wavelength>`. Required if neither is available.
+        Doppler reference. Supply it when the :ref:`default rest wavelength <irispy-default-rest-wavelength>`
+        is ambiguous or unavailable.
     velocity_range : `astropy.units.Quantity`, optional
         Two positive velocities. The red wing spans these velocities and the blue wing their
         negatives, both measured from the peak of each profile, which is looked for no farther

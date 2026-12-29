@@ -90,9 +90,8 @@ def calculate_rgb(
         outside contribute no color. A range with no wavelength of the window raises a
         `ValueError`. Defaults to ``(-100, 100) * u.km / u.s``.
     rest_wavelength : `astropy.units.Quantity`, optional
-        Doppler reference. Defaults to ``cube.meta.rest_wavelength`` with a
-        :ref:`catalog fallback <irispy-default-rest-wavelength>`.
-        Required only for a velocity range or velocity normalization.
+        Doppler reference for ``velocity_range`` and ``velocity_norm``. Supply it when the
+        :ref:`default rest wavelength <irispy-default-rest-wavelength>` is ambiguous or unavailable.
     velocity_norm : `callable`, optional
         Monotonically increasing transform applied to velocity quantities, arrays and
         scalars alike, returning plain numbers. Defaults to a linear mapping of the
@@ -131,7 +130,7 @@ def calculate_rgb(
     if wavelength.ndim != 1:
         msg = f"The wavelength coordinate must be one dimensional, got shape {wavelength.shape}"
         raise ValueError(msg)
-    if velocity_range is not None or velocity_norm is not None:
+    if rest_wavelength is not None or velocity_range is not None or velocity_norm is not None:
         rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength)
     wavelength_min, wavelength_max = _wavelength_limits(wavelength, rest_wavelength, velocity_range)
     mapped = _wavelength_indices(wavelength, (wavelength_min, wavelength_max))
@@ -247,9 +246,10 @@ def plot_rgb(
     if coordinates not in {"helioprojective", "time"}:
         msg = f"`coordinates` must be 'helioprojective' or 'time', got {coordinates!r}"
         raise ValueError(msg)
-    mapping_rest = rest_wavelength
-    if rest_wavelength is None or rest_wavelength is False:
-        mapping_rest = resolve_rest_wavelength(cube, required=rest_wavelength is not False)
+    show_velocity = rest_wavelength is not False
+    mapping_rest = rest_wavelength if show_velocity else None
+    if mapping_rest is None and (show_velocity or velocity_range is not None):
+        mapping_rest = resolve_rest_wavelength(cube)
     # calculate_rgb checks the units of the arguments, so it comes before _wavelength_limits
     rgb, (intensity, wavelength, rgb_colorbar) = calculate_rgb(
         cube,
@@ -311,7 +311,7 @@ def plot_rgb(
         f"Single-bin\nintensity [{cube.unit:latex_inline}]" if cube.unit is not None else "Single-bin\nintensity"
     )
     cax.set_ylabel(r"Wavelength [$\mathrm{\AA}$]")
-    if rest_wavelength is False:
+    if not show_velocity:
         # No velocity axis, so the wavelength labels take the right-hand side.
         cax.yaxis.set_label_position("right")
         cax.yaxis.tick_right()

@@ -18,6 +18,7 @@ from irispy.spectrograph import RasterCollection
 from irispy.utils._spectral import (
     _QualityFlag,
     _to_unit,
+    check_rest_wavelength,
     check_scaled,
     make_map_cube,
     make_spatial_template,
@@ -440,8 +441,8 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         `FitQualityFlag.AT_BOUND`, which `~astropy.modeling.fitting.TRFLSQFitter` and the other
         fitters built on `scipy.optimize.least_squares` report.
     rest_wavelength : `~astropy.units.Quantity` or `dict`, optional
-        The rest wavelength for all lines or a `dict` of rest wavelengths by
-        component name, such as ``{"broad": 1402.77 * u.AA}``.
+        One positive, finite scalar wavelength for all lines or a `dict` giving one
+        per named component, such as ``{"broad": 1402.77 * u.AA}``.
         Unless overridden, a component named after a documented line by `line_model` or the
         user (such as ``"Si IV 1403"`` or ``"k2v"``) uses that line's wavelength. Other components
         use the cube's :ref:`default rest wavelength <irispy-default-rest-wavelength>`.
@@ -471,8 +472,8 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         If every fit of a spectrum with a usable pixel failed, as when a model with bounds is
         fitted against wavelengths that are not in Å; see :ref:`irispy-tutorial-fitting`. If a key
         of ``rest_wavelength`` is not the name of a Gaussian, Lorentzian or Moffat component of the model, or
-        if a component using the cube's default has a median fitted center closer to another
-        documented line outside the same blend.
+        if a component needs the cube's default and it is ambiguous or the median fitted
+        center is closer to another documented line outside the same blend.
 
     Notes
     -----
@@ -554,8 +555,8 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         default = resolve_rest_wavelength(cube, required=False)
         if default is None:
             msg = (
-                "Pass rest_wavelength for one line. For multiple lines, name the fitted components "
-                "or pass a rest_wavelength dictionary."
+                "Pass rest_wavelength for a single line. For multiple lines, name components after "
+                "their catalog lines or pass a rest_wavelength dictionary keyed by component name."
             )
             raise ValueError(msg)
         default = default.to(u.AA)
@@ -609,6 +610,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     maps = [(name, values[name], scaled(variance({name: one}), 1)) for name in names]
     velocity_rests = {}  # The rest wavelength of each velocity map.
     for index, rest in rests.items():
+        check_rest_wavelength(rest)
         leaf, parameters = components[index]
         amplitude, center, width = parameters[:3]
         height = values[amplitude].value

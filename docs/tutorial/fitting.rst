@@ -99,7 +99,9 @@ It takes the fitter that ran with ``fit_info=True``: parameter maps carry the 1Ï
     >>> maps["velocity_1"].unit, maps["integrated_intensity_1"].unit  # doctest: +REMOTE_DATA
     (Unit("km / s"), Unit("Angstrom DN_IRIS_FUV"))
 
-The velocities of each component are against the rest wavelength of the line it is named after, here Si IV, which its velocity maps hold in ``meta["fit_rest_wavelength"]``:
+For a component named after a catalog line, irispy measures velocity relative to that line's rest wavelength.
+The velocity map records the reference in ``meta["fit_rest_wavelength"]``.
+Here the line is Si IV.
 
 .. code-block:: python
 
@@ -107,9 +109,10 @@ The velocities of each component are against the rest wavelength of the line it 
     <Quantity 139.376 nm>
 
 Other components use the cube's :ref:`default rest wavelength <irispy-default-rest-wavelength>`.
-If the median fitted center is closer to another documented line outside the same blend, `~irispy.utils.fitting.maps_from_fit` raises a `ValueError`.
-Name the component after its line or pass its rest wavelength.
-``rest_wavelength`` sets the rest wavelength of every component, or, as a dict, of the components it names, such as ``rest_wavelength={"broad": si_iv}`` for a component named ``"broad"``.
+If the reference is ambiguous or the median fitted center is closer to a line outside the blend, `~irispy.utils.fitting.maps_from_fit` raises `ValueError`.
+Name the component after its line or set a reference by name, such as ``rest_wavelength={"broad": si_iv}``.
+Pass a single wavelength to use the same reference for all components.
+
 ``"quality"`` holds a `~irispy.utils.fitting.FitQualityFlag` for each spectrum: whether it has no fit (its fit failed or it has no usable pixel), its fit did not converge or stopped at a bound, or it has masked pixels.
 ``"residual"`` is the cube minus the fitted model, to check the fits.
 It retains the cube's uncertainty and coordinates.

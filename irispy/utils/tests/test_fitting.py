@@ -1037,6 +1037,9 @@ def test_maps_from_fit_velocities_against_each_line():
     k2v = maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength={"k2v": 2796.0 * u.AA}, residual=False)
     np.testing.assert_allclose(k2v["velocity_1"].data, (maps["mean_1"].data / 2796.0 - 1) * C_KMS)
     np.testing.assert_array_equal(k2v["velocity_3"].data, maps["velocity_3"].data)
+    for rest in ({"k2v": 0 * u.AA}, [2796.352, 2803.53] * u.AA):
+        with pytest.raises(ValueError, match="positive finite scalar"):
+            maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength=rest, residual=False)
 
 
 def test_maps_from_fit_needs_a_rest_wavelength_for_each_component():

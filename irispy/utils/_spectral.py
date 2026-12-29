@@ -140,19 +140,22 @@ def _fit_background(cube, windows, degree):
     return np.moveaxis(background, -1, wavelength_axis)
 
 
+def check_rest_wavelength(rest_wavelength):
+    if not rest_wavelength.isscalar or not np.isfinite(rest_wavelength.value) or rest_wavelength.value <= 0:
+        msg = "rest_wavelength must be a positive finite scalar wavelength"
+        raise ValueError(msg)
+
+
 def resolve_rest_wavelength(cube, rest_wavelength=None, *, required=True):
     """
     Use the explicit reference or infer one from the wavelengths in the cube.
     """
     if rest_wavelength is None:
         rest_wavelength = _default_rest_wavelength(cube)
-    if rest_wavelength is None:
-        if not required:
-            return None
+    if rest_wavelength is not None:
+        check_rest_wavelength(rest_wavelength)
+    elif required:
         msg = "The spectrum has no unambiguous Doppler reference. Pass rest_wavelength explicitly."
-        raise ValueError(msg)
-    if not rest_wavelength.isscalar or not np.isfinite(rest_wavelength.value) or rest_wavelength.value <= 0:
-        msg = "rest_wavelength must be a positive finite scalar wavelength"
         raise ValueError(msg)
     return rest_wavelength
 

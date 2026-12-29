@@ -106,14 +106,19 @@ Default rest wavelength
 -----------------------
 
 For Doppler velocities, irispy uses ``cube.meta.rest_wavelength`` if the spectrum covers it.
-Otherwise, if the spectrum covers one :ref:`documented line <documented-lines>` or a blend spanning at most 0.1 Å, irispy uses the line with the highest :ref:`predicted strength <line-strengths>` in ``intensity_quiet_sun_coronal``.
-For example, a crop that excludes the window reference and covers only the C II pair uses 1335.7079 Å even if the observed peak is closer to 1335.6626 Å.
-A crop with no documented lines keeps the window reference, so you can measure a line wing.
+If a crop excludes this wavelength, the default depends on which :ref:`documented lines <documented-lines>` remain.
 
-If the crop excludes the window reference and the remaining lines span more than 0.1 Å, pass ``rest_wavelength`` to specify which line to use.
-Functions that require a velocity raise `ValueError` if the reference is ambiguous.
+* With one line, irispy uses its rest wavelength.
+* For a blend spanning at most 0.1 Å, irispy uses the line with the highest :ref:`predicted quiet-Sun intensity <line-strengths>` in ``intensity_quiet_sun_coronal``. For example, the C II pair uses 1335.7079 Å even if the observed peak is closer to 1335.6626 Å.
+* With no documented lines, irispy keeps the window reference.
+* If the lines span more than 0.1 Å, functions that need a velocity raise `ValueError` unless you specify the reference.
+
+Pass a positive, finite scalar ``rest_wavelength`` to select a line explicitly.
+For example, a crop from 1393.1 to 1393.5 Å contains Ni II at 1393.33 Å.
+To measure the blue wing of Si IV instead, pass ``rest_wavelength=1393.76 * u.AA``.
+
+If the reference is ambiguous, `~irispy.utils.moments.calculate_moments` with ``velocity_range=None`` returns the intensity, centroid, width and saturation mask.
 To plot the entire wavelength range without a velocity axis, use ``plot_rgb(cube, velocity_range=None, rest_wavelength=False)``.
-Without a reference, `~irispy.utils.moments.calculate_moments` with ``velocity_range=None`` returns the intensity, centroid, width and saturation mask only.
 
 .. _line-strengths:
 

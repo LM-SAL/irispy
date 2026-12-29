@@ -41,8 +41,8 @@ def calculate_moments(
     cube : `irispy.spectrograph.SpectrogramCube`
         Input cube with a wavelength axis.
     rest_wavelength : `astropy.units.Quantity`, optional
-        Defaults to ``cube.meta.rest_wavelength`` with a :ref:`catalog fallback <irispy-default-rest-wavelength>`.
-        Required if no default is available and ``velocity_range`` is given.
+        Doppler reference. If the :ref:`default rest wavelength <irispy-default-rest-wavelength>` is
+        ambiguous, supply one or set ``velocity_range=None`` to omit the velocity maps.
     velocity_range : `astropy.units.Quantity` or `None`
         ``(lower, upper)`` Doppler velocities from ``rest_wavelength`` within which to use the pixels,
         such as ``(-100, 100) * u.km / u.s``, or `None` to use the whole window.

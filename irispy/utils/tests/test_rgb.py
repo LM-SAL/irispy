@@ -70,20 +70,6 @@ def test_calculate_rgb_metadata_defaults(si_iv_cube):
     np.testing.assert_allclose(colorbar, expected_colorbar)
 
 
-@pytest.mark.parametrize("render", [calculate_rgb, plot_rgb])
-def test_rgb_requires_rest_wavelength_without_metadata(si_iv_cube, render):
-    si_iv_cube.meta.pop(f"TWAVE{si_iv_cube.meta._iwin}")
-    with pytest.raises(ValueError, match="Pass rest_wavelength explicitly"):
-        render(si_iv_cube)
-
-
-@pytest.mark.parametrize("render", [calculate_rgb, plot_rgb])
-def test_rgb_explicit_rest_wavelength_without_metadata(si_iv_cube, render):
-    rest_wavelength = si_iv_cube.meta.pop(f"TWAVE{si_iv_cube.meta._iwin}") * u.AA
-    render(si_iv_cube, rest_wavelength=rest_wavelength)
-    plt.close("all")
-
-
 def test_rgb_defaults_to_the_line_the_cube_covers(raster_sg_file):
     """
     A crop of the Mg II k window to Mg II h is colored around Mg II h, and a crop ending
@@ -134,9 +120,11 @@ def test_calculate_rgb_intensity_limits_in_dn(si_iv_cube):
             calculate_rgb(si_iv_cube, **{name: 100})
 
 
-def test_plot_rgb_rejects_a_rest_wavelength_without_units(si_iv_cube):
+def test_plot_rgb_rejects_invalid_rest_wavelengths(si_iv_cube):
     with pytest.raises(TypeError, match="rest_wavelength"):
         plot_rgb(si_iv_cube, rest_wavelength=1402.77)
+    with pytest.raises(ValueError, match="positive finite scalar"):
+        plot_rgb(si_iv_cube, rest_wavelength=0 * u.AA, velocity_range=None)
 
 
 def test_calculate_rgb_stretch_survives_data_below_vmin(si_iv_cube):
@@ -213,11 +201,15 @@ def test_plot_rgb_options_update_image_and_colorbar(si_iv_cube, overrides):
     plt.close(fig)
 
 
-def test_rgb_without_velocity_on_a_multi_line_crop(raster_sg_file):
+def test_rgb_needs_a_reference_only_for_velocities_on_a_multi_line_crop(raster_sg_file):
     mg = read_raster(raster_sg_file, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
     crop = mg.crop(*([SpectralCoord(w * u.AA), None, None] for w in (2798.6, 2805)))
-    with pytest.raises(ValueError, match="Pass rest_wavelength"):
-        calculate_rgb(crop)
+    for render in (calculate_rgb, plot_rgb):
+        with pytest.raises(ValueError, match="Pass rest_wavelength"):
+            render(crop)
+    ax = plot_rgb(crop, rest_wavelength=2803.53 * u.AA)
+    np.testing.assert_allclose(_velocity_axis(ax.figure).get_ylim(), (-100, 100))
+    plt.close(ax.figure)
     ax = plot_rgb(crop, velocity_range=None, rest_wavelength=False)
     assert _velocity_axis(ax.figure) is None
     plt.close(ax.figure)
