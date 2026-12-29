@@ -8,6 +8,7 @@ import tarfile
 import threading
 from pathlib import Path
 from collections import Counter
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -177,24 +178,46 @@ def test_read_observation_accepts_mixed_types_and_reads_duplicates_once(
     monkeypatch.chdir(Path(sns_sji_1330_file).parent)
     filenames = [Path(sns_sji_1330_file), sns_sji_1330_file, Path(sns_sji_1330_file).name, link, sns_sji_1400_file]
 
-    returns = read_observation(filenames)
+    with patch("irispy.io.utils.read_sji", wraps=read_sji) as reader:
+        returns = read_observation(filenames)
 
+    assert reader.call_count == 2
     assert set(returns.keys()) == {"SJI_1330", "SJI_1400"}
 
 
-def test_read_observation_folder(tmp_path, sns_sg_file, sns_sji_1330_file, sns_sji_1400_file):
+@pytest.fixture
+def downloaded_observation(tmp_path, sns_sg_file, sns_sji_1330_file, sns_sji_1400_file):
     folder = tmp_path / "obs"
     folder.mkdir()
     with tarfile.open(folder / "iris_l2_20210905_001833_3620258102_raster.tar.gz", "w:gz", compresslevel=1) as tar:
         tar.add(sns_sg_file, arcname=Path(sns_sg_file).name)
     for filename in (sns_sji_1330_file, sns_sji_1400_file):
-        (folder / Path(filename).name).symlink_to(filename)
+        image = Path(filename)
+        (folder / f"{image.name}.gz").write_bytes(gzip.compress(image.read_bytes(), compresslevel=1))
     # An archive download folder also holds the quick-look movies
     (folder / "iris_l2_20210905_001833_3620258102_movies.tar").touch()
+    return folder
 
-    returns = read_observation(folder, extract_dir=tmp_path / "extracted", revert_v34=True)
+
+def test_read_observation_folder(tmp_path, downloaded_observation):
+    returns = read_observation(downloaded_observation, extract_dir=tmp_path / "extracted", revert_v34=True)
 
     assert set(returns.keys()) == {"raster", "SJI_1330", "SJI_1400"}
+
+
+@pytest.mark.parametrize(("pattern", "remaining"), [("*.tar.gz", "SJI_1330"), ("*1330*.fits.gz", "raster")])
+def test_read_observation_incomplete_download(downloaded_observation, pattern, remaining, caplog):
+    incomplete = next(downloaded_observation.glob(pattern))
+    with incomplete.open("r+b") as stream:
+        stream.truncate(incomplete.stat().st_size // 2)
+
+    with pytest.raises(EOFError):
+        read_observation(downloaded_observation)
+    with caplog.at_level("WARNING", logger="sunpy"):
+        obs = read_observation(downloaded_observation, allow_errors=True)
+
+    assert incomplete.name in caplog.text
+    assert set(obs) == {"SJI_1400", remaining}
 
 
 def test_read_observation_extracted_folder(tmp_path, sns_sg_file, sns_sji_1400_file):
