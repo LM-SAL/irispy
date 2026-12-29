@@ -108,10 +108,7 @@ Here the line is Si IV.
     >>> maps["velocity_1"].meta["fit_rest_wavelength"]  # doctest: +REMOTE_DATA
     <Quantity 139.376 nm>
 
-Other components use the cube's :ref:`default rest wavelength <irispy-default-rest-wavelength>`.
-If the reference is ambiguous or the median fitted center is closer to a line outside the blend, `~irispy.utils.fitting.maps_from_fit` raises `ValueError`.
-Name the component after its line or set a reference by name, such as ``rest_wavelength={"broad": si_iv}``.
-Pass a single wavelength to use the same reference for all components.
+A component without the name of a documented line needs ``rest_wavelength``: a dictionary by component name, such as ``rest_wavelength={"broad": si_iv}``, or a single wavelength, which then applies to every component, named lines included.
 
 ``"quality"`` holds a `~irispy.utils.fitting.FitQualityFlag` for each spectrum: whether it has no fit (its fit failed or it has no usable pixel), its fit did not converge or stopped at a bound, or it has masked pixels.
 ``"residual"`` is the cube minus the fitted model, to check the fits.
@@ -280,9 +277,13 @@ Things to know
   Several components per line depend on what is observed:
   a narrow and a broad Gaussian with one centroid in active-region loops :cite:p:`dudik2017`, a static and a redshifted component in flare ribbons :cite:p:`yu2020`, and components tens of km/s from the line center in UV bursts :cite:p:`peter2014,young2018`.
   Build such a model with astropy, as for the mean spectrum above, and start it with `~irispy.utils.fitting.starts_from_model`.
+* **Other line profiles**
+  `~irispy.utils.fitting.starts_from_model` starts any profile with its peak at a parameter called ``mean`` or ``x_0`` and one height, ``amplitude`` or ``amplitude_L``.
+  `~irispy.utils.fitting.maps_from_fit` maps the parameters and the velocity of every profile, and the width and integrated intensity of Gaussian, Lorentzian and Moffat lines.
 * **Lines with broad wings**
-  If a Gaussian underestimates the wings of a spectral line, try `~astropy.modeling.functional_models.Moffat1D`.
-  The :ref:`Si IV example <sphx_glr_generated_gallery_analysis_01_spectral_fitting.py>` compares both profiles for one spectrum.
+  If a Gaussian underestimates the wings of a spectral line, try `~astropy.modeling.functional_models.Moffat1D` or `~astropy.modeling.functional_models.Voigt1D`.
+  The :ref:`Si IV example <sphx_glr_generated_gallery_analysis_01_spectral_fitting.py>` compares the profiles for one spectrum.
+  Bound both widths of a Voigt profile above zero, as in the example, because its fit fails at a width of zero.
   Include enough of the wings to distinguish them from the background.
   If you know the background, fix it to help constrain the wing shape (``alpha``) and integrated intensity.
 
