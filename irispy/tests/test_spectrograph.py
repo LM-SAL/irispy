@@ -24,6 +24,12 @@ from irispy.utils.spectrograph import mask_raster_region
 from irispy.visualization import _registered_colormap
 
 
+def test_cube_requires_unit_as_a_keyword(si_iv_scans):
+    # SunRaster takes the unit third, where irispy used to take the uncertainty.
+    with pytest.raises(TypeError, match="positional"):
+        SpectrogramCube(si_iv_scans.data, si_iv_scans.wcs, si_iv_scans.unit)
+
+
 def test_fits_data_comparison(sns_sg_file):
     """
     Make sure the data is the same in pyfits and irispy.
