@@ -9,7 +9,7 @@ from ndcube import NDCollection
 from sunpy import log
 
 from irispy.io._archive import _extract_tarfile
-from irispy.io._level2 import _check_level2
+from irispy.io._level2 import _check_level2, _check_uncertainty, _window_names
 from irispy.io.sji import read_sji
 from irispy.io.spectrograph import read_raster
 from irispy.meta import _observing_mode_id
@@ -173,9 +173,10 @@ def read_observation(
         An extracted file takes precedence over an archive member with the same name.
         Use `irispy.io.read_mosaic` for full-disk mosaics.
     spectral_windows : `str` or iterable of `str`, optional
-        Raster windows to read. By default, read all windows. Images are unaffected.
+        One or more raster window names. The default (``None``) reads all windows.
+        Images are unaffected.
     uncertainty : `bool`, optional
-        Compute uncertainties for each pixel. Ignored when ``memmap=True``.
+        Compute uncertainties for IRIS pixels. Requires ``memmap=False``.
         Defaults to `False`.
     memmap : `bool`, optional
         Read pixels on demand without applying FITS scaling. IRIS data retain their
@@ -203,8 +204,8 @@ def read_observation(
     Raises
     ------
     ValueError
-        If the files span multiple observations, include a full-disk mosaic or
-        contain no readable Level 2 data.
+        If the window selection is empty or both ``memmap`` and ``uncertainty`` are true.
+        Also raised for multiple observations, full-disk mosaics or no readable Level 2 data.
 
     Examples
     --------
@@ -224,6 +225,9 @@ def read_observation(
     >>> obs["SJI_1400"].shape
     (62, 40, 37)
     """
+    # Invalid options must fail before extraction, even with allow_errors=True.
+    _check_uncertainty(memmap=memmap, uncertainty=uncertainty)
+    spectral_windows = _window_names(spectral_windows)
     given = [filenames] if isinstance(filenames, (str, bytes, Path)) else list(filenames)
     images, scans = [], []
     observation = None

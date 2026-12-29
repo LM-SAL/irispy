@@ -179,7 +179,7 @@ def test_read_sji_masks_both_fill_values_without_changing_raw_data(memmap):
     assert np.any(raw == -32768)
     assert np.any(raw == -32764)
 
-    cube = read_sji(filename, memmap=memmap, uncertainty=True)
+    cube = read_sji(filename, memmap=memmap, uncertainty=not memmap)
 
     assert cube.meta["scaled"] is not memmap
     if memmap:

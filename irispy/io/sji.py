@@ -11,7 +11,7 @@ from astropy.wcs.utils import celestial_frame_to_wcs
 from sunpy.util import MetaDict
 
 from irispy._gwcs import _create_sji_gwcs
-from irispy.io._level2 import _check_level2
+from irispy.io._level2 import _check_level2, _check_uncertainty
 from irispy.io._mask import _check_scaled, _fill_mask_values, _is_scaled, _memmap_data_and_mask
 from irispy.meta import SJIMeta
 from irispy.sji import AIACube, SJICube, SOTCube
@@ -170,8 +170,8 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
         copied before the fill values are replaced. Open it with ``do_not_scale_image_data=True``
         when using ``memmap=True``, and without it otherwise.
     uncertainty : `bool`, optional
-        If `True`, compute the uncertainty for the data (slower and uses more memory).
-        If ``memmap=True``, the uncertainty is never computed. Defaults to `False`.
+        Compute uncertainties for IRIS slit-jaw pixels. Requires ``memmap=False``.
+        Defaults to `False`.
     memmap : `bool`, optional
         If `True`, do not load arrays into memory, and only read from the file into memory when
         needed. This option is faster and uses a lot less memory. Because FITS scaling is not done
@@ -216,6 +216,7 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
     >>> read_sji(fits.HDUList.fromstring(content)).shape
     (62, 40, 37)
     """
+    _check_uncertainty(memmap=memmap, uncertainty=uncertainty)
     if isinstance(filename, fits.HDUList):
         context = nullcontext(filename)
     else:

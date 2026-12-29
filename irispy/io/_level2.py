@@ -1,11 +1,27 @@
 """
-Classify the files supplied with IRIS observations from their primary header.
+Check Level 2 reader options and identify products from their FITS headers.
 """
 
 import os
 from pathlib import Path
 
 __all__ = []
+
+
+def _check_uncertainty(*, memmap, uncertainty):
+    if memmap and uncertainty:
+        msg = "uncertainty=True requires memmap=False. Use uncertainty=False to read raw data."
+        raise ValueError(msg)
+
+
+def _window_names(spectral_windows):
+    if spectral_windows is None:
+        return None
+    names = (spectral_windows,) if isinstance(spectral_windows, str) else tuple(spectral_windows)
+    if not names or "" in names:
+        msg = "Pass at least one window name to spectral_windows or use None for all windows."
+        raise ValueError(msg)
+    return names
 
 
 def _classify(header):
