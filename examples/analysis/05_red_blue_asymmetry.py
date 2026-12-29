@@ -12,6 +12,8 @@ and blue wings of a spectral line:
 * Negative RBA -> excess blue-wing emission
 """
 
+from copy import deepcopy
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pooch
@@ -19,6 +21,7 @@ import pooch
 import astropy.units as u
 
 from irispy.io import read_raster
+from irispy.utils.constants import READOUT_NOISE
 from irispy.utils.red_blue import RBAQualityFlag, calculate_red_blue_asymmetry
 
 ###############################################################################
@@ -150,6 +153,59 @@ ax.set_ylim(bottom=0)
 
 fig.tight_layout()
 
+plt.show()
+
+###############################################################################
+# .. _irispy-red-blue-noise:
+#
+# How noise affects the asymmetry
+# -------------------------------
+#
+# Noise can change which pixel is brightest and shift both wings. Interpolated
+# samples also share the same measured pixels. In this Monte Carlo experiment,
+# we repeat the full measurement on noisy copies of the selected Si IV spectrum.
+#
+# As in :cite:t:`kerr2024`, we estimate the mean photon count from the observed
+# intensity. We use zero for negative values and keep the original mask.
+# We assume independent noise in each pixel and model photon noise with a
+# Poisson distribution and readout noise with a Gaussian, as in the IRIS Mg II
+# simulations of :cite:t:`sainzdalda2023`.
+
+step, row = selected_pixel_index
+trial = deepcopy(si_iv[step, row : row + 1])
+photons_per_dn = spectrum.unit.to(u.photon)
+mean_photons = np.where(np.isfinite(profile), profile, 0) * photons_per_dn
+read_noise = READOUT_NOISE["FUV"].to_value(spectrum.unit)
+
+rng = np.random.default_rng(42)
+n_trials = 500
+samples = []
+for _ in range(n_trials):
+    signal = rng.poisson(mean_photons) / photons_per_dn
+    trial.data[0] = signal + rng.normal(0, read_noise, spectrum.shape)
+    result = calculate_red_blue_asymmetry(
+        trial, velocity_range=velocity_range, min_intensity=min_intensity, return_profiles=False
+    )
+    if result["quality"].data[0] == RBAQualityFlag.OK:
+        samples.append(result["red_blue_asymmetry"].data[0])
+
+print(f"{len(samples)} of {n_trials} trials passed the quality checks.")
+
+###############################################################################
+# We plot only the trials that passed. Most trials select one of two peak
+# pixels about 11 km/s apart. Both groups favor the blue wing, but they
+# differ in how much stronger it is.
+#
+# The observed spectrum already contains noise. We use this experiment to
+# check sensitivity to added noise. It cannot establish a confidence interval.
+
+fig, ax = plt.subplots()
+ax.hist(samples, bins=30)
+ax.axvline(asymmetry.data[selected_pixel_index], color="black", linestyle="--", label="Observed")
+ax.set_xlabel("Red-blue asymmetry")
+ax.set_ylabel("Number of trials")
+ax.legend()
+fig.tight_layout()
 plt.show()
 
 ###############################################################################

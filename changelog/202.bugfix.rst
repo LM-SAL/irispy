@@ -1,1 +1,0 @@
-``calculate_red_blue_asymmetry`` now converts variances, inverse variances and uncertainties in other compatible units to standard deviations in the cube’s unit.
