@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 import astropy.units as u
+from astropy.nddata import StdDevUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 from astropy.wcs import WCS
 
@@ -119,18 +120,20 @@ def test_selecting_a_frame_only_copies_its_flags_on_deepcopy(bursts_sji_1400_fil
     assert copied == [frame.shape]
 
 
-def test_to_maps_keep_the_unit_and_mask_of_the_cube(bursts_sjicube_1400):
-    # The maps were in DN whatever the cube's unit, and had no mask
-    frame = 1
-    assert bursts_sjicube_1400.mask[frame].any()  # fill values and the clipped pixels of the flare
+def test_to_maps_keep_the_unit_mask_and_uncertainty(bursts_sji_1400_file):
+    sji = read_sji(bursts_sji_1400_file, uncertainty=True)[:2]
+    assert sji.mask[1].any()  # fill values and the clipped pixels of the flare
     for cube, unit in (
-        (bursts_sjicube_1400, u.DN),
-        (bursts_sjicube_1400.apply_exposure_time_correction(), u.DN / u.s),
-        (radiometric_calibration(bursts_sjicube_1400), RADIANCE_UNIT),
+        (sji, u.DN),
+        (sji.apply_exposure_time_correction(), u.DN / u.s),
+        (radiometric_calibration(sji), RADIANCE_UNIT),
     ):
-        for sji_map in (cube[:2].to_maps()[frame], cube[frame].to_maps()):
+        for sji_map in (cube.to_maps()[1], cube[1].to_maps()):
             assert sji_map.unit == unit
-            np.testing.assert_array_equal(sji_map.mask, cube.mask[frame])
+            np.testing.assert_array_equal(sji_map.mask, cube.mask[1])
+            assert isinstance(sji_map.uncertainty, StdDevUncertainty)
+            assert sji_map.uncertainty.unit == unit
+            np.testing.assert_array_equal(sji_map.uncertainty.array, cube.uncertainty.array[1])
 
 
 def test_to_maps_of_a_cube_without_a_mask(bursts_sjicube_1400):

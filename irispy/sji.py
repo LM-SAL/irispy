@@ -3,6 +3,7 @@ from typing import override
 from functools import cached_property
 
 import gwcs
+from astropy.nddata import StdDevUncertainty
 from astropy.wcs import WCS
 
 from ndcube.visualization import PlotterDescriptor
@@ -16,7 +17,7 @@ from irispy._wcs import (
     _root_and_item,
     _wcs_array_axis_physical_types,
 )
-from irispy.utils._spectral import check_scaled
+from irispy.utils._spectral import check_scaled, standard_deviation
 from irispy.visualization import SJIPlotter, _make_map, _sji_cmap_name
 
 __all__ = ["AIACube", "SJICube", "SOTCube"]
@@ -216,9 +217,11 @@ class SJICube(SpectrogramCube):
             ``cube[0].to_maps()`` returns one map. ``cube[:1].to_maps()`` keeps
             the time axis and returns a sequence with one map.
             Each map retains the frame's pointing, time, exposure duration, mask
-            and unit. IRIS data numbers are labeled DN. Slit-jaw and AIA maps
-            use the color table for their passband. Hinode/SOT maps use
-            ``hinodesotintensity``.
+            and unit. IRIS data numbers are labeled DN. If the cube has uncertainties,
+            ``map.uncertainty.array`` is a read-only array of per-pixel standard
+            deviations in the map's unit.
+            Slit-jaw and AIA maps use the color table for their passband.
+            Hinode/SOT maps use ``hinodesotintensity``.
 
         Examples
         --------
@@ -246,18 +249,20 @@ class SJICube(SpectrogramCube):
             )
             raise ValueError(msg)
         cmap = _sji_cmap_name(self.meta)
+        sigma = standard_deviation(self, dtype=None)
 
-        def make_map(data, header, mask):
-            frame = _make_map(data, header, self.unit, mask)
+        def make_map(header, index=...):
+            mask = None if self.mask is None else self.mask[index]
+            frame = _make_map(self.data[index], header, self.unit, mask)
+            if sigma is not None:
+                # Inherit the map's DN label in place of the detector-specific unit.
+                frame.uncertainty = StdDevUncertainty(sigma[index], copy=False)
             frame.plot_settings["cmap"] = cmap
             return frame
 
         if isinstance(self._frame_headers, MetaDict):
-            return make_map(self.data, self._frame_headers, self.mask)
-        maps = [
-            make_map(self.data[i], header, None if self.mask is None else self.mask[i])
-            for i, header in enumerate(self._frame_headers)
-        ]
+            return make_map(self._frame_headers)
+        maps = [make_map(header, i) for i, header in enumerate(self._frame_headers)]
         return MapSequence(maps, sortby=None)
 
 
