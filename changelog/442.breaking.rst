@@ -1,0 +1,1 @@
+``to_maps`` no longer accepts ``index`` on IRIS slit-jaw, AIA or Hinode cubes. Use ``cube[i].to_maps()`` for one frame, ``cube[start:stop].to_maps()`` for a sequence or select nonconsecutive frames from ``maps = cube.to_maps()``.
