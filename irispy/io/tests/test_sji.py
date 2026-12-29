@@ -239,6 +239,19 @@ def test_read_sji_fills_dropped_pointing_rows(dropped_sji_file):
                 np.testing.assert_allclose(header[coord], expected)
 
 
+def test_rebin_keeps_frames_separate(dropped_sji_file):
+    pair = read_sji(dropped_sji_file, uncertainty=True)[4:6]
+    assert pair.exposure_time[0] == 0 * u.s < pair.exposure_time[1]
+    with pytest.raises(ValueError, match="frame"):
+        pair.rebin((-1, 1, 1))
+    with pytest.raises(ValueError, match="frame"):
+        pair[:, 10, 10].rebin((2,))
+    missing = pair[0, :, :8].rebin((1, 2), propagate_uncertainties=True)
+    assert missing.mask.all()
+    assert np.isnan(missing.data).all()
+    assert np.isnan(missing.uncertainty.array).all()
+
+
 # The pixels of the SOT SP map are not square, so its PC matrix must be scaled by rows
 @pytest.mark.parametrize("file", ["sns_sji_1400_file", "sot_sp_file"])
 def test_sji_gwcs_matches_the_fits_pointing(request, file):

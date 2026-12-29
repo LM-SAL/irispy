@@ -118,15 +118,14 @@ def test_fixed_step_inverse_after_wavelength_rebin(raster_sg_files):
             np.testing.assert_allclose(raster, [1, np.nan])
 
 
-@pytest.mark.parametrize("size", [2, 8])
-def test_fixed_scan_inverse_after_step_rebin(raster_sg_files, size):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    world = cube.wcs.pixel_to_world(4, 23, [0, 7, 0], [1, 1, 2])
-    for scan in (cube[1].rebin((size, 1, 1)), cube.rebin((1, size, 1, 1))[1]):
+def test_fixed_scan_inverse_after_slit_rebin(raster_sg_files):
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, :108]
+    world = cube.wcs.pixel_to_world(4, 22.5, [0, 7, 0], [1, 1, 2])
+    for scan in (cube[1].rebin((1, 2, 1)), cube.rebin((1, 1, 2, 1))[1]):
         wave, row, step = scan.wcs.world_to_pixel(*world)
         np.testing.assert_allclose(wave, 4)
-        np.testing.assert_allclose(row, [23, 23, np.nan])
-        np.testing.assert_allclose(step, np.array([0.5, 7.5, np.nan]) / size - 0.5)
+        np.testing.assert_allclose(row, [11, 11, np.nan])
+        np.testing.assert_allclose(step, [0, 7, np.nan], atol=1e-9)
 
 
 def test_time_crop_at_fixed_step(raster_sg_files):
@@ -252,8 +251,6 @@ def test_time_crop_at_shutter_edges(raster_sg_files):
 def test_time_crop_after_binning(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     point = [None, None, cube.time[0, 2]]
-    with pytest.raises(ValueError, match="Crop by time before binning raster steps"):
-        cube.rebin((1, 2, 1, 1)).crop(point)
     rows = cube[:, :, :10].rebin((1, 1, 2, 1))
     np.testing.assert_array_equal(rows.crop(point).data, rows.data[0, 2])
 
@@ -397,8 +394,6 @@ def test_raster_crop_independent_sky_and_time_bounds(raster_sg_file):
         assert (cutout.time == expected.time).all()
     with pytest.raises(ValueError, match="No exposure"):
         cube[4:].crop(start, end)
-    with pytest.raises(ValueError, match="sky region before rebinning"):
-        cube[:, :30].rebin((1, 2, 1)).crop(start, end)
 
 
 def test_crop_slit_with_sky_coordinates(raster_sg_files):

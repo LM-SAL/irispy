@@ -1,1 +1,1 @@
-In red-blue profiles, scan, step and slit row indices now start at zero. Before binning steps, read exposure midpoints from ``profile.time`` instead of ``profile.extra_coords["time"]``.
+In red-blue profiles, scan, step and slit row indices now start at zero. Read exposure midpoints from ``profile.time`` instead of ``profile.extra_coords["time"]``.

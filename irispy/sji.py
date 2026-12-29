@@ -1,7 +1,7 @@
 import textwrap
 from typing import override
 from numbers import Integral
-from functools import wraps, cached_property
+from functools import cached_property
 
 import gwcs
 from astropy.wcs import WCS
@@ -13,7 +13,7 @@ from sunraster import SpectrogramCube
 from irispy._wcs import (
     _celestial_frame_from_cube,
     _fits_wcs_from_cube,
-    _restore_global_coords,
+    _rebin,
     _root_and_item,
     _wcs_array_axis_physical_types,
 )
@@ -130,7 +130,7 @@ class SJICube(SpectrogramCube):
     @property
     def time(self):
         """
-        The time of each frame, an `~astropy.time.Time`; a single time for one frame.
+        Frame midpoints as `~astropy.time.Time`, scalar for one image.
         """
         # Indexing one frame moves its time from the WCS to the global coordinates, where sunraster does not look
         if "Time (UTC)" in self.global_coords:
@@ -140,7 +140,7 @@ class SJICube(SpectrogramCube):
     @property
     def exposure_time(self):
         """
-        The exposure time of each frame; a single value for one frame.
+        The exposure duration of each frame, scalar for one image.
         """
         # Indexing one frame moves the exposure time from the extra coordinates to the global
         # coordinates, where sunraster does not look
@@ -149,10 +149,20 @@ class SJICube(SpectrogramCube):
         return super().exposure_time
 
     @override
-    @wraps(SpectrogramCube.rebin)
-    def rebin(self, *args, **kwargs):
-        binned = super().rebin(*args, **kwargs)
-        _restore_global_coords(self, binned)
+    def rebin(self, bin_shape, *, propagate_uncertainties=False):
+        """
+        Average spatial pixels within each frame.
+
+        Give one bin size per array axis, for example ``(1, 2, 2)`` for 2 by 2 pixels.
+        Use -1 for a whole spatial axis. Calibrate first if you need radiance. Set
+        ``propagate_uncertainties=True`` to propagate independent errors given as
+        `~astropy.nddata.StdDevUncertainty`. If any pixel is masked, the bin is masked
+        and its value and uncertainty are NaN.
+        """
+        binned = _rebin(self, bin_shape, propagate_uncertainties)
+        if binned is not self:
+            binned.meta.pop("frame_wcs_headers", None)
+            binned.meta["sji binning"] = True
         return binned
 
     def _get_axis_coord_index(self, axis_name, coord_loc):

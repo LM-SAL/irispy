@@ -1,0 +1,1 @@
+``rebin`` now averages pixels within one exposure and sets masked bins to NaN. Keep frame, scan, step and mosaic position bin sizes at 1 and pass only ``bin_shape`` and optionally ``propagate_uncertainties=True`` for standard deviations.

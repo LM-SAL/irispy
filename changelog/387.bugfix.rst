@@ -1,1 +1,1 @@
-With ndcube 2.4.3 or later, ``radiometric_calibration`` returns the mean radiance after ``rebin`` sums or averages spectra along the slit. Calibrate first when combining axes or using another reduction.
+``radiometric_calibration`` now returns the same mean radiance whether you calibrate before or after averaging slit rows with ``rebin``.

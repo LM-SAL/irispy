@@ -52,12 +52,12 @@ iris_frame = si_iv_1403.wcs.pixel_to_world(0, 0, 0)[1].frame
 top_left = [None, SkyCoord(-360 * u.arcsec, 310 * u.arcsec, frame=iris_frame), None]
 bottom_right = [None, SkyCoord(-290 * u.arcsec, 260 * u.arcsec, frame=iris_frame), None]
 si_iv_1403 = si_iv_1403.crop(top_left, bottom_right)
-# We average 2 by 2 spatial pixels to improve the signal-to-noise ratio.
+# We average adjacent slit rows in each exposure to improve the signal-to-noise ratio.
 # We start on an even detector row so the row pairs stay aligned after cropping.
 first_row = si_iv_1403.meta["slit row"][0] % 2
 si_iv_1403 = si_iv_1403[:, first_row:]
-ny, nx = (n // 2 * 2 for n in si_iv_1403.data.shape[:2])
-si_iv_1403 = si_iv_1403[:ny, :nx].rebin((2, 2, 1), propagate_uncertainties=True)
+n_rows = si_iv_1403.shape[1] // 2 * 2
+si_iv_1403 = si_iv_1403[:, :n_rows].rebin((1, 2, 1), propagate_uncertainties=True)
 
 ###############################################################################
 # We keep the wavelengths halfway to the O IV lines on either side of Si IV, from the
@@ -82,13 +82,14 @@ si_iv_spec_crop = si_iv_1403.crop([SpectralCoord(si_iv_core), None, None])
 model = starts_from_model(line_model(["Si IV 1403"]), si_iv_1403)
 wavelength = si_iv_1403.axis_world_coords("em.wl")[0].to(u.AA)
 good = np.isfinite(si_iv_1403.data) & ~si_iv_1403.mask
+sigma = si_iv_1403.uncertainty.array
 fitter = TRFLSQFitter()
 iris_model_fit = parallel_fit_dask(
     model=model,
     fitter=fitter,
     data=np.where(good, si_iv_1403.data, 0),
     data_unit=si_iv_1403.unit,
-    weights=np.where(good, 1 / si_iv_1403.uncertainty.array, 0),
+    weights=np.divide(1, sigma, out=np.zeros_like(sigma), where=good),
     world=(wavelength,),
     fitting_axes=2,
     fit_info=True,
@@ -118,6 +119,7 @@ plt.legend()
 
 ###############################################################################
 # We plot the intensity, Doppler shift and width maps next to the line-core image.
+# The vertical gap marks step 77, where every pixel in the crop is masked.
 
 fig, ax_dict = plt.subplot_mosaic(
     [["fov", "intensity"], ["velocity", "width"]],
@@ -183,7 +185,7 @@ label_axes(ax)
 # At ``alpha=1``, the full width at half maximum (FWHM) is twice ``gamma``,
 # so we start ``gamma`` at half the fitted Gaussian FWHM.
 
-pixel = (46, 36)
+pixel = (92, 36)
 spectrum = si_iv_1403[pixel]
 sigma = spectrum.uncertainty.array
 gamma = maps["fwhm_1"].data[pixel] / 2

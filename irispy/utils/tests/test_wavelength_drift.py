@@ -285,14 +285,6 @@ def test_drift_in_a_masked_region():
     np.testing.assert_array_equal(*shifts)
 
 
-def test_drift_requires_individual_exposures():
-    key = "Mg II k 2796"
-    cube = read_raster(CROP, spectral_windows=key)[key]
-    binned = RasterCollection([(key, cube.rebin((1, 2, 1, 1)))], aligned_axes=(0, 1, 2))
-    with pytest.raises(ValueError, match="before binning raster steps"):
-        calculate_wavelength_drift(binned)
-
-
 def test_drift_requires_all_axes():
     raster = read_raster(CROP, spectral_windows="Mg II k 2796")
     for selection in (raster[0], raster[:, 1], raster[:, :, 1]):

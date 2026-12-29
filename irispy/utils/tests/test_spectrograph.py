@@ -226,54 +226,47 @@ def test_radiometric_calibration_with_a_data_gap(raster):
         np.testing.assert_array_equal(calibrated.data[step], radiometric_calibration(cube[step]).data)
 
 
-@pytest.mark.parametrize("operation", [np.mean, np.sum])
-def test_radiometric_calibration_after_slit_binning(sns_sg_file, operation):
-    # The first exposure has bins with zero, one and two unmasked pixels.
+def test_radiometric_calibration_after_slit_binning(sns_sg_file):
     cube = read_raster(sns_sg_file, spectral_windows="C II 1336", uncertainty=True)["C II 1336"][0]
-    binned = cube.rebin((1, 2, 1), operation=operation, propagate_uncertainties=True)
+    cube.mask = cube.mask.astype(np.uint8)
+    binned = cube.rebin((1, 2, 1), propagate_uncertainties=True)
     assert_quantity_allclose(binned.solid_angle, 2 * cube.solid_angle)
     actual = radiometric_calibration(binned[0])
-    expected = radiometric_calibration(cube[0]).rebin((2, 1), propagate_uncertainties=True)
+    calibrated = radiometric_calibration(cube[0])
+    pairs = calibrated.data.reshape(actual.shape[0], 2, -1)
+    expected_mask = calibrated.mask.reshape(pairs.shape).any(axis=1)
+    assert expected_mask.any()
+    assert np.isnan(actual.data[expected_mask]).all()
+    assert np.isnan(actual.uncertainty.array[expected_mask]).all()
+    np.testing.assert_array_equal(actual.mask, expected_mask)
+    valid = ~expected_mask
+    np.testing.assert_allclose(actual.data[valid], pairs.mean(axis=1)[valid], rtol=1e-5)
+    sigma = calibrated.uncertainty.array
+    expected_sigma = np.hypot(sigma[::2], sigma[1::2]) / 2
+    np.testing.assert_allclose(actual.uncertainty.array[valid], expected_sigma[valid], rtol=1e-6)
 
-    np.testing.assert_array_equal(actual.mask, expected.mask)
-    valid = ~expected.mask
-    np.testing.assert_allclose(actual.data[valid], expected.data[valid], rtol=1e-5)
-    np.testing.assert_allclose(actual.uncertainty.array[valid], expected.uncertainty.array[valid], rtol=1e-6)
+
+def test_rebin_requires_standard_deviations_for_propagation(sns_sg_file):
+    cube = read_raster(sns_sg_file, spectral_windows="C II 1336", uncertainty=True)["C II 1336"][0]
+    cube.uncertainty = cube.uncertainty.represent_as(VarianceUncertainty)
+    with pytest.raises(TypeError, match="StdDevUncertainty"):
+        cube.rebin((1, 2, 1), propagate_uncertainties=True)
+    assert cube.rebin((1, 2, 1)).uncertainty is None
 
 
-@pytest.mark.parametrize("operation", [np.mean, np.sum])
-def test_calibrate_before_wavelength_binning(raster_sg_files, operation):
+def test_calibrate_before_wavelength_binning(raster_sg_files):
     window = "Si IV 1403"
     cube = read_raster(raster_sg_files, spectral_windows=window)[window][..., :28]
     bins = (1, 1, 1, 2)
-    binned = cube.rebin(bins, operation=operation)
-    for spectra in (
-        binned,
-        binned[0],
-        cube[0, 1].rebin((1, 2), operation=operation),
-        binned[0, 1].rebin((1, 2)),
-    ):
-        with pytest.raises(ValueError, match="Calibrate spectra before binning along the wavelength axis"):
+    binned = cube.rebin(bins)
+    for spectra in (binned, cube[0, 1].rebin((1, 2)), binned[0, 1].rebin((1, 2))):
+        with pytest.raises(ValueError, match="Calibrate spectra before binning"):
             radiometric_calibration(spectra)
     calibrated = radiometric_calibration(cube)
     averaged = calibrated.rebin(bins)
-    pairs = np.ma.array(calibrated.data, mask=calibrated.mask).reshape(*binned.shape, 2)
-    expected = pairs.mean(axis=-1)
-    np.testing.assert_array_equal(averaged.mask, expected.mask)
-    np.testing.assert_allclose(averaged.data[~averaged.mask], expected.compressed())
-
-
-def test_calibrate_before_combining_slit_bins(sns_sg_file):
-    cube = read_raster(sns_sg_file, spectral_windows="C II 1336")["C II 1336"][0][:4]
-    slit, wavelength = (1, 2, 1), (1, 1, 2)
-    for binned in (
-        cube.rebin((2, 2, 1)),
-        cube.rebin(slit, operation=np.sum)[0].rebin((1, 2)),
-        cube.rebin(wavelength).rebin(slit),
-        cube.rebin(slit, operation=np.max).rebin(slit),
-    ):
-        with pytest.raises(ValueError, match="Calibrate spectra before binning"):
-            radiometric_calibration(binned)
+    expected = calibrated.data.reshape(*binned.shape, 2).mean(axis=-1)
+    np.testing.assert_array_equal(averaged.mask, calibrated.mask.reshape(*binned.shape, 2).any(axis=-1))
+    np.testing.assert_allclose(averaged.data[~averaged.mask], expected[~averaged.mask])
 
 
 def test_calibrate_a_raster_series(raster_sg_files):
@@ -289,16 +282,6 @@ def test_calibrate_a_raster_series(raster_sg_files):
         np.testing.assert_allclose(temperature.data[i], radiation_temperature(expected).data, rtol=1e-12)
         np.testing.assert_array_equal(series.data[i], expected.data[3])
         np.testing.assert_array_equal(series.uncertainty.array[i], expected.uncertainty.array[3])
-
-
-def test_calibrate_before_binning_raster_exposures(sns_sg_file):
-    raster = read_raster(sns_sg_file, spectral_windows="C II 1336")
-    cube = raster["C II 1336"][0][:4, :4]
-    binned = cube.rebin((4, 1, 1))
-    # After dropping the step axis the four original durations broadcast onto the four slit rows.
-    with pytest.raises(ValueError, match="no single exposure duration"):
-        radiometric_calibration(binned[0])
-    assert radiometric_calibration(cube).rebin((4, 1, 1)).shape == binned.shape
 
 
 def test_radiometric_calibration_single_sliced_raster_cube(sns_sg_file):
@@ -533,6 +516,13 @@ def test_subtract_background_keeps_inf():
     np.testing.assert_allclose(corrected.data, 0, atol=1e-9)
 
 
+def test_calibrate_slit_jaw_images_before_binning(sns_sjicube_1330):
+    cube = sns_sjicube_1330[:4, :, :36]
+    for binned in (cube[0].rebin((2, 2)), cube.rebin((1, 2, 2))[1]):
+        with pytest.raises(ValueError, match="Calibrate slit-jaw images before"):
+            radiometric_calibration(binned)
+
+
 def test_radiometric_calibration_of_slit_jaw_images(sns_sji_1330_file):
     cube = read_sji(sns_sji_1330_file, uncertainty=True)
     response = get_latest_response(cube.meta.date_reference)
@@ -570,8 +560,10 @@ def test_radiometric_calibration_needs_data_in_dn(sns_sg_file, aia_1700_file):
     for done in (cube.apply_exposure_time_correction(), radiometric_calibration(cube)):
         with pytest.raises(ValueError, match="must be in DN"):
             radiometric_calibration(done)
-    with pytest.raises(ValueError, match="no IRIS slit-jaw response for 1700"):
-        radiometric_calibration(read_sji(aia_1700_file))
+    aia = read_sji(aia_1700_file)
+    for cube in (aia, aia.rebin((1, 2, 2))):
+        with pytest.raises(ValueError, match="no IRIS slit-jaw response for 1700"):
+            radiometric_calibration(cube)
 
 
 def test_radiometric_calibration_needs_one_line_wavelength(sns_sji_1330_file):

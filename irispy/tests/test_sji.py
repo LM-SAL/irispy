@@ -269,17 +269,29 @@ def test_rebin_preserves_fixed_frame_coordinates(sns_sjicube_1330):
     np.testing.assert_allclose(corrected.data, smaller.data / cube.exposure_time[1].to_value(u.s))
 
 
-def test_rebin_drops_saturation_flags(bursts_sjicube_1400):
-    cube = bursts_sjicube_1400
-    assert "saturated" not in cube.rebin((1, 1, 2)).meta
+def test_spatial_bins_preserve_saturation(bursts_sjicube_1400):
+    # The first pixel is clipped and its neighbor is usable.
+    cube = bursts_sjicube_1400[:, :, 1:387]
+    np.testing.assert_array_equal(cube.mask[1, 163, 144:146], [True, False])
+    binned = cube.rebin((1, 1, 2))
+    assert binned.mask[1, 163, 72]
+    assert np.isnan(binned.data[1, 163, 72])
+    assert binned[1].meta["saturated"][163, 72]
+    assert binned[1].rebin((1, -1)).meta["saturated"][163, 0]
     assert cube.meta["saturated"].sum() == 2
 
 
-def test_rebinned_cube_has_no_fits_wcs(sns_sjicube_1330):
-    rebinned = sns_sjicube_1330[:, :, :36].rebin((1, 2, 2))
+def test_spatial_bins_keep_exposures_but_have_no_fits_wcs(sns_sjicube_1330):
+    # The spatial axes and frame axis have the same length after binning.
+    cube = sns_sjicube_1330[:4, 16:24, 12:20]
+    rebinned = cube.rebin((1, 2, 2))
 
+    assert_quantity_allclose(rebinned.exposure_time, cube.exposure_time)
+    corrected = rebinned.apply_exposure_time_correction()
+    np.testing.assert_allclose(corrected.data, rebinned.data / cube.exposure_time.to_value(u.s)[:, None, None])
+    assert corrected.unit == rebinned.unit / u.s
     assert rebinned.fits_wcs is None
-    assert rebinned.celestial_frame == sns_sjicube_1330.celestial_frame
+    assert rebinned.celestial_frame == cube.celestial_frame
     with pytest.raises(ValueError, match="no FITS WCS"):
         rebinned.to_maps(0)
 

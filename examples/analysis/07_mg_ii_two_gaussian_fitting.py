@@ -53,10 +53,9 @@ mg_ii_k = mg_ii_k.crop(top_left, bottom_right)
 lower_corner = [SpectralCoord(279.40, unit=u.nm), None, None]
 upper_corner = [SpectralCoord(279.80, unit=u.nm), None, None]
 mg_ii_k = mg_ii_k.crop(lower_corner, upper_corner)
-# We trim both spatial axes to even lengths and average each block of four pixels.
-# This propagates the uncertainties and leaves a quarter as many spectra to fit.
-ny, nx = (n // 2 * 2 for n in mg_ii_k.data.shape[:2])
-mg_ii_k = mg_ii_k[:ny, :nx].rebin((2, 2, 1), propagate_uncertainties=True)
+# We average pairs of slit rows within each exposure, dropping any unpaired row.
+n_rows = mg_ii_k.shape[1] // 2 * 2
+mg_ii_k = mg_ii_k[:, :n_rows].rebin((1, 2, 1), propagate_uncertainties=True)
 
 ###############################################################################
 # For Mg II k, `~irispy.utils.fitting.line_model` gives one Gaussian 0.15 Å blue of the
@@ -67,13 +66,14 @@ mg_ii_k = mg_ii_k[:ny, :nx].rebin((2, 2, 1), propagate_uncertainties=True)
 model = starts_from_model(line_model(["Mg II k"]), mg_ii_k)
 wavelength = mg_ii_k.axis_world_coords("em.wl")[0].to(u.AA)
 good = np.isfinite(mg_ii_k.data) & ~mg_ii_k.mask
+sigma = mg_ii_k.uncertainty.array
 fitter = TRFLSQFitter()
 mg_ii_model_fit = parallel_fit_dask(
     model=model,
     fitter=fitter,
     data=np.where(good, mg_ii_k.data, 0),
     data_unit=mg_ii_k.unit,
-    weights=np.where(good, 1 / mg_ii_k.uncertainty.array, 0),
+    weights=np.divide(1, sigma, out=np.zeros_like(sigma), where=good),
     world=(wavelength,),
     fitting_axes=2,
     fit_info=True,
@@ -119,9 +119,8 @@ total_intensity = np.where(valid, blue_intensity + red_intensity, np.nan)
 asymmetry = np.where(valid, (blue_intensity - red_intensity) / total_intensity, np.nan)
 component_separation = np.where(valid, np.abs(velocities[1] - velocities[0]), np.nan)
 
-# The combined maps are plain arrays, so we wrap them in SpectrogramCube
-# objects with the spatial WCS of the maps; they then plot with the same orientation and coordinates.
-map_wcs = maps["velocity_1"].wcs
+# Use the fitted map's coordinates and metadata to keep the same image scale.
+template = maps["integrated_intensity_1"]
 fig, ax_dict = plt.subplot_mosaic(
     [["fov", "total_intensity"], ["asymmetry", "separation"]],
     subplot_kw={"projection": line_core.wcs},
@@ -146,7 +145,7 @@ for key, data, title, label, symmetric in [
     ("separation", component_separation, "Peak separation", "Peak separation [km / s]", False),
 ]:
     limit = np.nanpercentile(np.abs(data), 99.99)
-    SpectrogramCube(data, map_wcs).plot(
+    SpectrogramCube(data, template.wcs, meta=template.meta).plot(
         axes=ax_dict[key],
         plot_axes=["x", "y"],
         cmap="coolwarm_r" if symmetric else None,

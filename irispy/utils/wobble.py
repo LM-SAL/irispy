@@ -11,7 +11,7 @@ from astropy.visualization import AsinhStretch, AsymmetricPercentileInterval, Im
 
 from sunpy.visualization.colormaps.color_tables import iris_sji_color_table
 
-from .utils import _boolean_mask, _saturated_pixels
+from .utils import _boolean_mask, _missing_pixels
 
 __all__ = ["generate_wobble_movie"]
 
@@ -74,8 +74,7 @@ def generate_wobble_movie(
     recommends the 2832 passband for wobble movies.
     """
     mask = _boolean_mask(cube)
-    # Saturated pixels are masked but still contain data.
-    no_data = mask & ~_saturated_pixels(cube)
+    no_data = _missing_pixels(cube)
     empty = no_data.all(axis=(1, 2))
     with_data = np.flatnonzero(~empty)
     if not with_data.size:

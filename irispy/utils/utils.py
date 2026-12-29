@@ -47,13 +47,21 @@ def _saturated_pixels(cube):
     The readers mask the pixels at the Level 2 ceiling,
     ``irispy.utils.constants.SATURATION_LIMIT``, keeping their value, and mark them in
     ``meta["saturated"]``, which follows the cube through slicing, exposure time
-    correction, calibration and `~irispy.utils.spectrograph.subtract_background`, but
-    not rebinning.
+    correction, calibration and `~irispy.utils.spectrograph.subtract_background`. A bin
+    is flagged if any contributing pixel was saturated.
     """
     saturated = cube.meta.get("saturated")
     if saturated is None or cube.mask is None or np.shape(saturated) != cube.data.shape:
         return np.zeros(cube.data.shape, dtype=bool)
     return _boolean_mask(cube) & np.asarray(saturated, dtype=bool)
+
+
+def _missing_pixels(cube):
+    # A clipped detector pixel still has a measured value. An incomplete bin has none.
+    mask = _boolean_mask(cube)
+    if cube.meta.get("sji binning") or any(size > 1 for size in cube.meta.get("raster binning", {}).values()):
+        return mask
+    return mask & ~_saturated_pixels(cube)
 
 
 @u.quantity_input

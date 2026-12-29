@@ -160,7 +160,7 @@ def test_raster_gwcs_rolled_slit():
     assert np.isnan(wcs.world_to_pixel(wavelength, opposite, time)[1])
 
 
-def test_raster_gwcs_reversed_nuv_steps_and_bin_centers(v34_sg_file, tmp_path):
+def test_raster_gwcs_reversed_nuv_steps_and_midpoints(v34_sg_file, tmp_path):
     window = read_raster(v34_sg_file, spectral_windows="Mg II k 2796")["Mg II k 2796"]
     cube = window[0]
     full, wcs = window.wcs, cube.wcs
@@ -168,8 +168,7 @@ def test_raster_gwcs_reversed_nuv_steps_and_bin_centers(v34_sg_file, tmp_path):
     ref = fits.getval(v34_sg_file, "CRPIX2", ext=2) - 1
     centers = wcs.pixel_to_world(4, ref, np.arange(cube.shape[0]))[1]
     assert np.all(centers.separation(cube.meta["exposure FOV center"]) < 1e-8 * u.arcsec)
-    binned = cube[2:6].rebin((2, 1, 1))
-    wavelength, sky, time = binned.wcs.pixel_to_world(4, 0, 0)
+    wavelength, sky, time = wcs.pixel_to_world(4, 0, 2.5)
     assert_quantity_allclose(wavelength, cube.wcs.pixel_to_world(4, 0, 2)[0])
     midpoint = cube.time[2] + (cube.time[3] - cube.time[2]) / 2
     assert abs(time - midpoint) < 1 * u.ns

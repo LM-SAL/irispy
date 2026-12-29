@@ -132,15 +132,6 @@ def test_spectral_events_keep_a_single_raster_axis(bursts_si_iv_file, idl_si_iv)
     assert_si_iv_matches_idl(labels.data[0], events, idl_si_iv, idl_si_iv.meta["y_offset"])
 
 
-def test_bursts_require_individual_exposures(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    for binned in (cube[0].rebin((2, 1, 1)), cube.rebin((1, 2, 1, 1)), cube.rebin((1, -1, 1, 1))):
-        with pytest.raises(ValueError, match="no single exposure duration"):
-            find_si_iv_bursts(binned, threshold=80 * u.DN / u.s)
-        with pytest.raises(ValueError, match="no single exposure duration"):
-            find_bright_spectral_events(binned, 80 * u.DN / u.s)
-
-
 def test_bursts_without_events(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     labels, events = find_bright_spectral_events(cube, 1e6 * u.DN / u.s)
@@ -271,6 +262,12 @@ def test_sji_matches_idl_with_updated_fill_mask(bursts_sjicube_1400):
     assert all(events["coordinate"] == coordinate)
     assert all(events["time"] == time)
     assert set(labels.extra_coords.keys()) == set(bursts_sjicube_1400.extra_coords.keys())
+
+
+def test_bursts_skip_incomplete_bins(bursts_sjicube_1400):
+    cube = bursts_sjicube_1400[:, :, 1:387].rebin((1, 1, 2))
+    labels, _ = find_bright_image_events(cube)
+    assert not labels.data[cube.mask].any()
 
 
 def test_sji_edge_and_small_events(bursts_sjicube_1400):
