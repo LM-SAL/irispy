@@ -1,0 +1,1 @@
+``calculate_dn_to_radiance_factor`` now requires units for wavelength, spectral pixel width and solid angle. For the width and solid angle, pass positive finite scalars such as ``cube.spectral_dispersion`` and ``cube.solid_angle``.
