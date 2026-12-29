@@ -262,7 +262,7 @@ def read_raster(
         to match ``memmap`` and use ``decompress_in_memory=True`` for gzip files.
     spectral_windows : `str` or iterable of `str`, optional
         One or more window names in the order to read them. Repeated names are
-        ignored. The default (`None`) reads all windows in file order.
+        ignored. The default (``None``) reads all windows in file order.
     uncertainty : `bool`, optional
         Compute uncertainties for each pixel. Requires ``memmap=False``.
         Defaults to `False`.

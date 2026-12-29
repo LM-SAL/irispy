@@ -173,7 +173,7 @@ def read_observation(
         An extracted file takes precedence over an archive member with the same name.
         Use `irispy.io.read_mosaic` for full-disk mosaics.
     spectral_windows : `str` or iterable of `str`, optional
-        One or more raster window names. The default (`None`) reads all windows.
+        One or more raster window names. The default (``None``) reads all windows.
         Images are unaffected.
     uncertainty : `bool`, optional
         Compute uncertainties for IRIS pixels. Requires ``memmap=False``.
