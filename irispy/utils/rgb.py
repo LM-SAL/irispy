@@ -21,8 +21,11 @@ from irispy.visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
 
 __all__ = ["calculate_rgb", "plot_rgb"]
 
+# The share of the image's grid cell given to the colorbar
+_COLORBAR_FRACTION = 0.1
 
-def _colorbar_axes(ax, fraction, pad):
+
+def _colorbar_axes(ax):
     """
     Split the grid cell of ``ax`` so the colorbar stays under the layout engine.
 
@@ -31,14 +34,10 @@ def _colorbar_axes(ax, fraction, pad):
     ``ax``, and constrained layout then moves it into a margin.
     """
     figure = ax.get_figure()
-    if pad is None:
-        # A layout engine measures the tick labels itself; without one the gap must hold them.
-        pad = 0.08 if figure.get_layout_engine() is not None else 0.5
-    subplotspec = ax.get_subplotspec()
-    if subplotspec is None:
-        msg = "`ax` is not in a gridspec, so there is no cell to split; pass `cax` explicitly."
-        raise ValueError(msg)
-    gridspec = subplotspec.subgridspec(1, 2, width_ratios=[1 - fraction, fraction], wspace=pad)
+    # A layout engine measures the tick labels itself; without one the gap must hold them.
+    pad = 0.08 if figure.get_layout_engine() is not None else 0.5
+    widths = [1 - _COLORBAR_FRACTION, _COLORBAR_FRACTION]
+    gridspec = ax.get_subplotspec().subgridspec(1, 2, width_ratios=widths, wspace=pad)
     ax.set_subplotspec(gridspec[0])
     return figure.add_subplot(gridspec[1])
 
@@ -83,7 +82,7 @@ def calculate_rgb(
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
-        A three dimensional cube with one wavelength axis.
+        Spectra of any shape, such as one exposure, one scan or several scans.
     velocity_range : `astropy.units.Quantity` or `None`, optional
         ``(lower, upper)`` Doppler velocities from ``rest_wavelength`` mapped to the blue
         and red ends of the visible range, or `None` to map the whole window. Wavelengths
@@ -101,7 +100,7 @@ def calculate_rgb(
         Intensity mapped to black. Defaults to zero. ``u.DN`` stands for the data's DN.
     vmax : `astropy.units.Quantity`, optional
         Intensity mapped to full brightness. Defaults to the 99.9th percentile of the
-        finite data. ``u.DN`` stands for the data's DN.
+        finite data of all spectra in ``cube``. ``u.DN`` stands for the data's DN.
     stretch : `callable`, optional
         Applied to the intensity once scaled to [0, 1], for example `numpy.sqrt` to
         brighten faint structure.
@@ -120,16 +119,10 @@ def calculate_rgb(
     """
     check_scaled(cube)
     colorsynth = _import_optional("colorsynth", reason="false-color RGB images", extra="rgb")
-    if len(cube.shape) != 3:
-        msg = f"A false-color image needs a three dimensional cube, got shape {cube.shape}"
-        raise ValueError(msg)
     axis_wavelength = cube.wavelength_axis
     data = np.ma.filled(np.ma.MaskedArray(cube.data, mask=_boolean_mask(cube), dtype=float), np.nan)
     data[np.isinf(data)] = np.nan  # blank like a masked pixel
     wavelength = u.Quantity(cube.spectral_axis).to(u.AA)
-    if wavelength.ndim != 1:
-        msg = f"The wavelength coordinate must be one dimensional, got shape {wavelength.shape}"
-        raise ValueError(msg)
     if rest_wavelength is not None or velocity_range is not None or velocity_norm is not None:
         rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength)
     wavelength_min, wavelength_max = _wavelength_limits(wavelength, rest_wavelength, velocity_range)
@@ -175,36 +168,31 @@ def plot_rgb(
     cube,
     *,
     ax=None,
-    cax=None,
     velocity_range=(-100, 100) * u.km / u.s,
     velocity_norm=None,
     vmin=None,
     vmax=None,
     stretch=None,
-    coordinates=None,
     aspect=None,
     rest_wavelength=None,
-    cbar_fraction=0.1,
-    cbar_pad=None,
-    **kwargs,
 ):
     """
     Plot a spectrogram cube as a false-color image.
 
+    The horizontal axis is longitude for a raster and time for a sit-and-stare, whose
+    longitude would only show solar rotation. For another layout, plot the output of `calculate_rgb`.
+
     Leading and trailing steps without pointing are omitted. A gap between
     measured steps raises `ValueError`. Plot each continuous slice separately
-    with the same ``vmax`` to compare colors. Use `calculate_rgb` for the
-    colors of a single step.
+    with the same ``vmax`` to compare colors.
 
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
         A three dimensional cube with one wavelength axis.
     ax : `matplotlib.axes.Axes`, optional
-        Axes to draw on. A new figure is created if not given.
-    cax : `matplotlib.axes.Axes`, optional
-        Axes for the two dimensional colorbar. If not given, it is split off ``ax``,
-        which must then sit in a gridspec cell, as axes from `matplotlib.pyplot.subplots` do.
+        Axes to draw on, which the two dimensional colorbar takes its space from. They must sit in a
+        gridspec cell, as axes from `matplotlib.pyplot.subplots` do. A new figure is created if not given.
     velocity_range : `astropy.units.Quantity` or `None`, optional
         Doppler velocities mapped to the blue and red ends of the visible range, or `None`
         to map the whole window, as in `calculate_rgb`.
@@ -215,25 +203,14 @@ def plot_rgb(
         Intensities mapped to black and to full brightness, as in `calculate_rgb`.
     stretch : `callable`, optional
         Applied to the intensity once scaled to [0, 1], for example `numpy.sqrt`.
-    coordinates : ``{"helioprojective", "time"}`` or `None`, optional
-        Horizontal axis: longitude, or time. Defaults to time for a sit-and-stare
-        (``NRASTERP`` of 1), whose longitude would only show solar rotation, and to
-        longitude otherwise.
     aspect : `str` or `float`, optional
-        Aspect ratio of the image axes. Defaults to ``"equal"`` for helioprojective
-        coordinates and ``"auto"`` for time; use ``"auto"`` for a raster with few steps too.
+        Aspect ratio of the image axes. Defaults to ``"equal"`` for a raster and ``"auto"`` for a
+        sit-and-stare; use ``"auto"`` for a raster with few steps too.
     rest_wavelength : `astropy.units.Quantity` or `False`, optional
         Rest wavelength for the color mapping and the optical Doppler velocity axis,
         as in `calculate_rgb`, whose default it shares. `False` hides the velocity axis while
         keeping the default color mapping. Use ``False`` with ``velocity_range=None`` and
         ``velocity_norm=None`` to plot a spectrum with no Doppler reference.
-    cbar_fraction : `float`, optional
-        Fraction of ``ax`` given to the colorbar when ``cax`` is not given.
-    cbar_pad : `float`, optional
-        Gap between image and colorbar, as a fraction of their mean width, when ``cax``
-        is not given. The wavelength tick labels sit in it; the default leaves room for them.
-    **kwargs
-        Passed to `matplotlib.pyplot.pcolormesh`.
 
     Returns
     -------
@@ -246,10 +223,11 @@ def plot_rgb(
     combines signal across the line profile, so its color also depends on line width
     and asymmetry. The colorbar cannot uniquely determine a line's intensity or velocity.
     """
-    if coordinates is None:
-        coordinates = "time" if (cube.meta or {}).get("NRASTERP") == 1 else "helioprojective"
-    if coordinates not in {"helioprojective", "time"}:
-        msg = f"`coordinates` must be 'helioprojective' or 'time', got {coordinates!r}"
+    if len(cube.shape) != 3:
+        msg = (
+            f"plot_rgb draws one scan, not a cube of shape {cube.shape}. "
+            "Select a scan, such as cube[0], or use calculate_rgb for the colors alone."
+        )
         raise ValueError(msg)
     show_velocity = rest_wavelength is not False
     mapping_rest = rest_wavelength if show_velocity else None
@@ -268,13 +246,12 @@ def plot_rgb(
     wavelength_min, wavelength_max = _wavelength_limits(cube.spectral_axis, mapping_rest, velocity_range)
     coords = cube.celestial
     latitude = coords.Ty.to_value(u.arcsec)
-    if coordinates == "helioprojective":
-        horizontal = coords.Tx.to_value(u.arcsec)
-        label = LON_AXIS_LABEL
-    else:
+    sit_and_stare = (cube.meta or {}).get("NRASTERP") == 1
+    if sit_and_stare:
         time = matplotlib.dates.date2num(cube.time.to_datetime())
         horizontal = np.broadcast_to(time[:, np.newaxis], latitude.shape)
-        label = "Time [UTC]"
+    else:
+        horizontal = coords.Tx.to_value(u.arcsec)
     # pcolormesh estimates cell edges from neighboring positions, even across gaps.
     steps = np.flatnonzero(np.isfinite(horizontal).all(axis=1) & np.isfinite(latitude).all(axis=1))
     if steps.size < 2 or latitude.shape[1] < 2 or np.any(np.diff(steps) > 1):
@@ -286,17 +263,15 @@ def plot_rgb(
     span = slice(steps[0], steps[-1] + 1)
     if ax is None:
         _, ax = plt.subplots(constrained_layout=True)
-    managed = cax is None
-    if managed:
-        cax = _colorbar_axes(ax, cbar_fraction, cbar_pad)
+    cax = _colorbar_axes(ax)
     with warnings.catch_warnings():
         # Pointing jitter makes raster coordinates non-monotonic; matplotlib's warning is noise here.
         warnings.filterwarnings("ignore", message="The input coordinates to pcolormesh")
-        ax.pcolormesh(horizontal[span], latitude[span], rgb[span], shading="nearest", **kwargs)
+        ax.pcolormesh(horizontal[span], latitude[span], rgb[span], shading="nearest")
     if aspect is None:
-        aspect = "equal" if coordinates == "helioprojective" else "auto"
+        aspect = "auto" if sit_and_stare else "equal"
     ax.set_aspect(aspect)
-    if managed and aspect != "auto":
+    if aspect != "auto":
         # Pin both box aspects so the colorbar keeps the image's height; an axes
         # locator would do the same but is replaced when the layout engine runs.
         scale = 1.0 if aspect == "equal" else float(aspect)
@@ -304,12 +279,12 @@ def plot_rgb(
         height = abs(np.subtract(*ax.get_ylim()))
         box_aspect = scale * height / width
         ax.set_box_aspect(box_aspect)
-        cax.set_box_aspect(box_aspect * (1 - cbar_fraction) / cbar_fraction)
-    if coordinates == "time":
+        cax.set_box_aspect(box_aspect * (1 - _COLORBAR_FRACTION) / _COLORBAR_FRACTION)
+    if sit_and_stare:
         locator = matplotlib.dates.AutoDateLocator()
         ax.xaxis.set_major_locator(locator)
         ax.xaxis.set_major_formatter(matplotlib.dates.ConciseDateFormatter(locator))
-    ax.set_xlabel(label)
+    ax.set_xlabel("Time [UTC]" if sit_and_stare else LON_AXIS_LABEL)
     ax.set_ylabel(LAT_AXIS_LABEL)
     cax.pcolormesh(intensity, wavelength.to_value(u.AA), rgb_colorbar)
     # Only the mapped range carries color.

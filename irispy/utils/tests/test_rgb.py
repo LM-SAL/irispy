@@ -7,7 +7,6 @@ import astropy.units as u
 from astropy.coordinates import SpectralCoord
 from astropy.io import fits
 
-from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube
 from irispy.utils.rgb import calculate_rgb, plot_rgb
@@ -144,9 +143,11 @@ def test_calculate_rgb_colors_the_short_wavelength_line_blue(shifted_line_cube):
     assert red_shifted[0] > red_shifted[2]
 
 
-def test_calculate_rgb_rejects_a_cube_that_is_not_three_dimensional(si_iv_cube):
-    with pytest.raises(ValueError, match="three dimensional cube"):
-        calculate_rgb(si_iv_cube[0])
+def test_calculate_rgb_of_several_scans_and_of_one_exposure(raster_sg_files):
+    scans = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    rgb, _ = calculate_rgb(scans, vmax=300 * u.DN)
+    np.testing.assert_array_equal(calculate_rgb(scans[1], vmax=300 * u.DN)[0], rgb[1])
+    np.testing.assert_array_equal(calculate_rgb(scans[1, 3], vmax=300 * u.DN)[0], rgb[1, 3])
 
 
 def test_calculate_rgb_rejects_unscaled_data(unscaled_si_iv):
@@ -166,13 +167,12 @@ def test_calculate_rgb_entirely_masked_cube():
     assert np.all(np.isnan(rgb))
 
 
-@pytest.mark.parametrize("coordinates", ["helioprojective", "time"])
-def test_plot_rgb_keeps_the_measured_steps(coordinates):
+def test_plot_rgb_keeps_the_measured_steps():
     filename = get_test_filepath("data_gap/iris_l2_20150622_212524_3620104038_raster_t000_r00049_test.fits")
     scan = read_raster(filename, spectral_windows="C II 1336")["C II 1336"][0]
     # The last nine steps have no pointing.
-    mesh = plot_rgb(scan, coordinates=coordinates).collections[0]
-    measured = plot_rgb(scan[:7], coordinates=coordinates).collections[0]
+    mesh = plot_rgb(scan).collections[0]
+    measured = plot_rgb(scan[:7]).collections[0]
     np.testing.assert_allclose(mesh.get_coordinates(), measured.get_coordinates(), rtol=1e-12)
     np.testing.assert_allclose(mesh.get_array(), measured.get_array())
     plt.close("all")
@@ -195,7 +195,14 @@ def test_plot_rgb_needs_continuous_pointing(tmp_path, raster_sg_file):
         rgb, _ = calculate_rgb(cube)
         assert rgb.shape == (*cube.shape[:-1], 3)
         with pytest.raises(ValueError, match=r"continuous.*calculate_rgb"):
-            plot_rgb(cube, coordinates="time")
+            plot_rgb(cube)
+
+
+@pytest.mark.parametrize("item", [slice(None), (0, 3)])
+def test_plot_rgb_needs_one_scan(raster_sg_files, item):
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][item]
+    with pytest.raises(ValueError, match=r"one scan.*cube\[0\]"):
+        plot_rgb(cube)
 
 
 @pytest.mark.parametrize(
@@ -213,11 +220,11 @@ def test_plot_rgb_options_update_image_and_colorbar(si_iv_cube, overrides):
     assert not np.allclose(rgb, default_rgb, equal_nan=True)
     assert not np.allclose(colorbar, default_colorbar)
 
-    fig, (ax, cax) = plt.subplots(ncols=2)
-    plot_rgb(si_iv_cube, ax=ax, cax=cax, **kwargs)
+    ax = plot_rgb(si_iv_cube, **kwargs)
+    cax = next(a for a in ax.figure.axes if a.get_ylabel().startswith("Wavelength"))
     np.testing.assert_allclose(ax.collections[0].get_array(), rgb)
     np.testing.assert_allclose(cax.collections[0].get_array(), colorbar)
-    plt.close(fig)
+    plt.close(ax.figure)
 
 
 def test_rgb_needs_a_reference_only_for_velocities_on_a_multi_line_crop(raster_sg_file):
@@ -255,13 +262,6 @@ def test_plot_rgb_whole_window(si_iv_cube):
     plt.close(fig)
 
 
-def test_plot_rgb_against_time(si_iv_cube):
-    fig, ax = plt.subplots()
-    plot_rgb(si_iv_cube, ax=ax, coordinates="time")
-    assert "Time" in ax.get_xlabel()
-    plt.close(fig)
-
-
 def test_plot_rgb_defaults_to_time_for_a_sit_and_stare(si_iv_cube, raster_sg_file):
     ax = plot_rgb(si_iv_cube)
     assert ax.get_xlabel() == "Time [UTC]"
@@ -269,11 +269,6 @@ def test_plot_rgb_defaults_to_time_for_a_sit_and_stare(si_iv_cube, raster_sg_fil
     ax = plot_rgb(read_raster(raster_sg_file)["Si IV 1403"][0])
     assert ax.get_xlabel() == LON_AXIS_LABEL
     plt.close("all")
-
-
-def test_plot_rgb_rejects_an_unknown_coordinate_choice(si_iv_cube):
-    with pytest.raises(ValueError, match="must be 'helioprojective' or 'time'"):
-        plot_rgb(si_iv_cube, coordinates="pixel")
 
 
 def _velocity_axis(fig):
@@ -303,29 +298,6 @@ def test_plot_rgb_colorbar_matches_the_image_height(si_iv_cube):
     cax = next(a for a in fig.axes if a.get_ylabel().startswith("Wavelength"))
     np.testing.assert_allclose(cax.get_window_extent().height, ax.get_window_extent().height)
     plt.close(fig)
-
-
-def _colorbar_geometry(cube, **kwargs):
-    fig, ax = plt.subplots(figsize=(6, 4))
-    plot_rgb(cube, ax=ax, vmax=100 * u.DN, **kwargs)
-    fig.canvas.draw()
-    cax = next(a for a in fig.axes if a.get_ylabel().startswith("Wavelength"))
-    width = cax.get_window_extent().width
-    gap = cax.get_window_extent().x0 - ax.get_window_extent().x1
-    plt.close(fig)
-    return width, gap
-
-
-def test_plot_rgb_colorbar_fraction_and_pad(si_iv_cube):
-    """
-    `cbar_fraction` widens the colorbar, `cbar_pad` the gap before it.
-    """
-    narrow, _ = _colorbar_geometry(si_iv_cube, cbar_fraction=0.1)
-    wide, _ = _colorbar_geometry(si_iv_cube, cbar_fraction=0.3)
-    assert narrow < wide
-    _, tight = _colorbar_geometry(si_iv_cube, cbar_pad=0.05)
-    _, loose = _colorbar_geometry(si_iv_cube, cbar_pad=0.5)
-    assert tight < loose
 
 
 def test_plot_rgb_colorbar_defaults_to_the_metadata_rest_wavelength(si_iv_cube):
