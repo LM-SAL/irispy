@@ -1,1 +1,1 @@
-``radiometric_calibration`` now calibrates slit-jaw images assuming a flat continuum by default. Pass ``line`` with a wavelength to estimate the intensity of a single line.
+Call ``radiometric_calibration`` on slit-jaw images before binning. It assumes a flat continuum by default, or you can pass a wavelength with ``line`` to estimate the intensity of a single line.

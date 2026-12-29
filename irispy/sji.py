@@ -1,7 +1,10 @@
 import textwrap
+from copy import copy
 from typing import override
 from numbers import Integral
 from functools import wraps, cached_property
+
+import numpy as np
 
 import gwcs
 from astropy.wcs import WCS
@@ -11,6 +14,7 @@ from sunpy.util import MetaDict
 from sunraster import SpectrogramCube
 
 from irispy._wcs import (
+    _bins_first_axis,
     _celestial_frame_from_cube,
     _fits_wcs_from_cube,
     _restore_global_coords,
@@ -130,7 +134,7 @@ class SJICube(SpectrogramCube):
     @property
     def time(self):
         """
-        The time of each frame, an `~astropy.time.Time`; a single time for one frame.
+        Frame or bin center times as `~astropy.time.Time`, scalar for one image.
         """
         # Indexing one frame moves its time from the WCS to the global coordinates, where sunraster does not look
         if "Time (UTC)" in self.global_coords:
@@ -140,19 +144,38 @@ class SJICube(SpectrogramCube):
     @property
     def exposure_time(self):
         """
-        The exposure time of each frame; a single value for one frame.
+        The exposure duration of each frame.
+
+        Time bins have no single exposure duration.
         """
         # Indexing one frame moves the exposure time from the extra coordinates to the global
         # coordinates, where sunraster does not look
         if "exposure time" in self.global_coords:
             return self.global_coords["exposure time"]
+        if self.meta.get("sji binning") == "frames":
+            msg = "A time bin has no single exposure duration. Apply exposure time correction before binning frames."
+            raise ValueError(msg)
         return super().exposure_time
 
     @override
     @wraps(SpectrogramCube.rebin)
-    def rebin(self, *args, **kwargs):
-        binned = super().rebin(*args, **kwargs)
+    def rebin(self, bin_shape, *args, **kwargs):
+        combine_frames = "time" in self.wcs.world_axis_physical_types and _bins_first_axis(self, bin_shape)
+        source = self
+        if combine_frames:
+            # ndcube would sample the first frame of each bin. Keep only tables independent of time.
+            source = copy(self)
+            source._extra_coords = copy(self.extra_coords)
+            source.extra_coords._lookup_tables = [
+                (axes, coord) for axes, coord in self.extra_coords._lookup_tables if 0 not in np.atleast_1d(axes)
+            ]
+        binned = SpectrogramCube.rebin(source, bin_shape, *args, **kwargs)
         _restore_global_coords(self, binned)
+        if binned.shape == self.shape:
+            return binned
+        binned.meta.pop("frame_wcs_headers", None)
+        # A later spatial bin must preserve the loss of individual exposure times.
+        binned.meta["sji binning"] = "frames" if combine_frames else self.meta.get("sji binning", "pixels")
         return binned
 
     def _get_axis_coord_index(self, axis_name, coord_loc):

@@ -533,6 +533,13 @@ def test_subtract_background_keeps_inf():
     np.testing.assert_allclose(corrected.data, 0, atol=1e-9)
 
 
+def test_calibrate_slit_jaw_images_before_binning(sns_sjicube_1330):
+    cube = sns_sjicube_1330[:4, :, :36]
+    for binned in (cube.rebin((2, 1, 1)), cube[0].rebin((2, 2)), cube.rebin((1, 2, 2), operation=np.sum)[1]):
+        with pytest.raises(ValueError, match="Calibrate slit-jaw images before"):
+            radiometric_calibration(binned)
+
+
 def test_radiometric_calibration_of_slit_jaw_images(sns_sji_1330_file):
     cube = read_sji(sns_sji_1330_file, uncertainty=True)
     response = get_latest_response(cube.meta.date_reference)
@@ -570,8 +577,10 @@ def test_radiometric_calibration_needs_data_in_dn(sns_sg_file, aia_1700_file):
     for done in (cube.apply_exposure_time_correction(), radiometric_calibration(cube)):
         with pytest.raises(ValueError, match="must be in DN"):
             radiometric_calibration(done)
-    with pytest.raises(ValueError, match="no IRIS slit-jaw response for 1700"):
-        radiometric_calibration(read_sji(aia_1700_file))
+    aia = read_sji(aia_1700_file)
+    for cube in (aia, aia.rebin((1, 2, 2))):
+        with pytest.raises(ValueError, match="no IRIS slit-jaw response for 1700"):
+            radiometric_calibration(cube)
 
 
 def test_radiometric_calibration_needs_one_line_wavelength(sns_sji_1330_file):

@@ -113,6 +113,7 @@ def radiometric_calibration(
 
     The data are divided by their exposure times and converted with the effective areas at the
     observation time (`~irispy.utils.response.get_latest_response`).
+    Calibrate slit-jaw images before binning pixels or frames.
     Calibrate spectra before binning along the wavelength axis or combining exposures.
     You can bin slit rows first with `numpy.mean` or `numpy.sum`. In both cases,
     the result is the mean spectral radiance over the contributing rows.
@@ -217,6 +218,9 @@ def _calibrate_sji(cube, line):
     names = [name.decode() for name in response["NAME_SJI"]]
     if cube.meta.spectral_window[:3] not in names:
         msg = f"There is no IRIS slit-jaw response for {cube.meta.spectral_window}"
+        raise ValueError(msg)
+    if "sji binning" in cube.meta:
+        msg = "Calibrate slit-jaw images before binning pixels or frames. Use radiometric_calibration(cube).rebin(...)."
         raise ValueError(msg)
     band = names.index(cube.meta.spectral_window[:3])
     area, wavelength = response["AREA_SJI"][band], response["LAMBDA"]

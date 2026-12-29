@@ -9,6 +9,7 @@ from copy import deepcopy
 
 import numpy as np
 
+import astropy.units as u
 import gwcs
 import gwcs.coordinate_frames as cf
 from astropy.wcs import WCS
@@ -18,6 +19,15 @@ from astropy.wcs.wcsapi import SlicedLowLevelWCS
 from ndcube import GlobalCoords
 from ndcube.utils.wcs import pixel_axis_to_physical_types
 from ndcube.wcs.wrappers import ResampledLowLevelWCS
+
+
+def _bins_first_axis(cube, bin_shape):
+    # Match ndcube's rounding and its -1 shorthand for the full axis.
+    bins = bin_shape.to_value(u.pix) if isinstance(bin_shape, u.Quantity) else bin_shape
+    if cube.shape[0] == 1 or np.shape(bins) != (cube.data.ndim,):
+        return False
+    first = np.rint(bins[0])
+    return first == -1 or first > 1
 
 
 def _restore_global_coords(cube, binned):

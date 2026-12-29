@@ -128,6 +128,9 @@ Slit-jaw images
 ---------------
 
 `~irispy.utils.spectrograph.radiometric_calibration` also calibrates a `~irispy.sji.SJICube`.
+Calibrate before combining pixels or frames with ``rebin``, even when averaging.
+This restriction does not affect detector summing recorded in the FITS file.
+
 A slit-jaw pixel counts the photons of a whole passband, so you choose what spectrum to assume within it:
 
 * ``line=wavelength`` assumes that all counts come from one line at that wavelength and gives its intensity in erg s\ :sup:`-1` sr\ :sup:`-1` cm\ :sup:`-2`,
@@ -161,6 +164,15 @@ Here :math:`A_\mathrm{eff}` is the passband's effective area (``response["AREA_S
 Neither assumption holds exactly; the 2796 passband, for one, also takes in the wings of Mg II k.
 The FUV passbands overlap, so a single-line intensity from an FUV image is approximate: in late 2021 the 1330 passband responds at 33% and 48% of its peak at Si IV 1394 and 1403 Å.
 `~irispy.utils.response.get_latest_response` gives the response of each passband at any date.
+
+Averaging 2 × 2 blocks requires an even number of rows and columns.
+The sample has 555 columns, so trim the last column before binning.
+
+.. code-block:: python
+
+   >>> calibrated = radiometric_calibration(sji[:, :, :-1])  # doctest: +REMOTE_DATA
+   >>> calibrated.rebin((1, 2, 2)).shape  # doctest: +REMOTE_DATA
+   (20, 274, 277)
 
 Radiation Temperature
 =====================

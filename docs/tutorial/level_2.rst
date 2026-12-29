@@ -508,6 +508,10 @@ For example, the slit position in each frame uses zero-based cube pixels. FITS p
     >>> slit_x[:2]  # doctest: +REMOTE_DATA
     <Quantity [257.75      , 269.74543085] pix>
 
+After you combine slit-jaw frames with ``rebin``, ``cube.time`` gives the time at each bin center.
+A bin has no single exposure duration or slit position, so the cube drops these per-frame coordinates.
+Apply exposure time correction before combining frames.
+
 Visualizing Level 2 Data
 ========================
 

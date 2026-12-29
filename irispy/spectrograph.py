@@ -18,6 +18,7 @@ from sunraster import SpectrogramCube as SpecCube
 
 from irispy._gwcs import _slit_coverage
 from irispy._wcs import (
+    _bins_first_axis,
     _celestial_frame_from_cube,
     _has_raster_axis,
     _raster_epoch,
@@ -460,14 +461,9 @@ class SpectrogramCube(SpecCube):
     @override
     @wraps(SpecCube.rebin)
     def rebin(self, bin_shape, operation=np.mean, operation_ignores_mask=False, *args, **kwargs):
-        if _has_raster_axis(self) and self.shape[0] > 1:
-            # Match ndcube's rounding and its -1 shorthand for the full axis.
-            bins = bin_shape.to_value(u.pix) if isinstance(bin_shape, u.Quantity) else bin_shape
-            if np.shape(bins) == (self.data.ndim,):
-                scans = np.rint(bins[0])
-                if scans == -1 or scans > 1:
-                    msg = "Cannot combine separate raster scans with rebin. Use a bin size of 1 on the raster axis."
-                    raise ValueError(msg)
+        if _has_raster_axis(self) and _bins_first_axis(self, bin_shape):
+            msg = "Cannot combine separate raster scans with rebin. Use a bin size of 1 on the raster axis."
+            raise ValueError(msg)
         binned = super().rebin(bin_shape, operation, operation_ignores_mask, *args, **kwargs)
         _restore_global_coords(self, binned)
         native = _root_wcs(self)

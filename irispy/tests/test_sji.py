@@ -269,15 +269,26 @@ def test_rebin_preserves_fixed_frame_coordinates(sns_sjicube_1330):
     np.testing.assert_allclose(corrected.data, smaller.data / cube.exposure_time[1].to_value(u.s))
 
 
+def test_time_bins_keep_spatial_coordinates(sns_sjicube_1330):
+    cube = sns_sjicube_1330[:4]
+    cube.extra_coords.add("column", 2, np.arange(cube.shape[2]) * u.pix)
+    binned = cube.rebin((2, 1, 1)).rebin((1, 2, 1))
+    assert binned.extra_coords.keys() == ("column",)
+    with pytest.raises(ValueError, match="no single exposure duration"):
+        _ = binned.exposure_time
+
+
 def test_rebin_drops_saturation_flags(bursts_sjicube_1400):
     cube = bursts_sjicube_1400
     assert "saturated" not in cube.rebin((1, 1, 2)).meta
     assert cube.meta["saturated"].sum() == 2
 
 
-def test_rebinned_cube_has_no_fits_wcs(sns_sjicube_1330):
+def test_spatial_bins_keep_exposures_but_have_no_fits_wcs(sns_sjicube_1330):
     rebinned = sns_sjicube_1330[:, :, :36].rebin((1, 2, 2))
 
+    assert_quantity_allclose(rebinned.exposure_time, sns_sjicube_1330.exposure_time)
+    assert rebinned.apply_exposure_time_correction().unit == rebinned.unit / u.s
     assert rebinned.fits_wcs is None
     assert rebinned.celestial_frame == sns_sjicube_1330.celestial_frame
     with pytest.raises(ValueError, match="no FITS WCS"):
