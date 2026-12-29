@@ -47,7 +47,7 @@ def test_fractional_step_in_fourth_raster():
 def _raster_inputs(filename, extension=1):
     with fits.open(filename) as hdulist:
         window = hdulist[0].header[f"TDESC{extension}"]
-        cube = read_raster(hdulist, spectral_windows=window)[window][0]
+        cube = read_raster(filename, spectral_windows=window)[window][0]
         header = hdulist[extension].header
         steps = slice(None, None, -1) if hdulist[0].header["STEPS_AV"] < -0.01 else slice(None)
         geometry = _slit_geometry(header, hdulist[-2], steps)

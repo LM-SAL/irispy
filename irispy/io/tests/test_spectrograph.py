@@ -100,12 +100,14 @@ def test_duplicate_detector_times(raster_sg_file):
         read_raster([raster_sg_file, raster_sg_file], spectral_windows="C II 1336")
 
 
-def test_saturation_first_appears_in_a_later_scan(raster_sg_files):
+def test_saturation_first_appears_in_a_later_scan(tmp_path, raster_sg_files):
+    filename = tmp_path / "second.fits"
     with fits.open(raster_sg_files[1]) as second:
         window = second[0].header["TDESC1"]
         second[1].data[3, 0, 7] = SATURATION_LIMIT.value
-        files = [raster_sg_files[0], second, raster_sg_files[2]]
-        cube = read_raster(files, spectral_windows=window)[window]
+        second.writeto(filename)
+    files = [raster_sg_files[0], filename, raster_sg_files[2]]
+    cube = read_raster(files, spectral_windows=window)[window]
     saturated = cube.meta["saturated"]
     assert saturated.sum() == 1
     assert saturated[1, 3, 0, 7]
@@ -292,13 +294,12 @@ def test_each_window_has_the_spectral_axis_of_its_header(sns_sg_file):
 
 
 def test_each_window_meta_is_of_the_primary_header(sns_sg_file):
-    with fits.open(sns_sg_file) as hdulist:
-        header = hdulist[0].header
-        for window, (cube,) in read_raster(hdulist).items():
-            assert cube.meta.fits_header is header
-            assert cube.meta.original_meta == header  # a read-only view of it, made anew at each access
-            assert {key: cube.meta[key] for key in header} == dict(header.items())
-            assert cube.meta.spectral_window == window
+    header = fits.getheader(sns_sg_file)
+    for window, (cube,) in read_raster(sns_sg_file).items():
+        assert cube.meta.fits_header == header
+        assert cube.meta.original_meta == header
+        assert {key: cube.meta[key] for key in header} == dict(header.items())
+        assert cube.meta.spectral_window == window
 
 
 def test_read_spectrograph_orders_files_by_date_obs(raster_sg_files):
@@ -476,7 +477,7 @@ def test_slit_direction_follows_each_exposure(sns_sg_file):
     rolled = get_test_filepath("unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits")
     for filename, x_scale in [(rolled, "CDELT3"), (sns_sg_file, "CDELT2")]:
         with fits.open(filename) as hdulist:
-            cube = read_raster(hdulist, spectral_windows="C II 1336")["C II 1336"][0]
+            cube = read_raster(filename, spectral_windows="C II 1336")["C II 1336"][0]
             header, aux = hdulist[1].header, hdulist[-2]
             steps, rows, _ = cube.shape
             _, sky, _ = cube.wcs.pixel_to_world(0, np.array([[0], [rows - 1]]), np.arange(steps))
@@ -702,17 +703,6 @@ def test_memmap_unit_is_unscaled(window, band, raster_sg_file):
     assert read_raster(raster_sg_file, memmap=True)["C II 1336"][0].unit == DN_UNIT["FUV"]
 
 
-def test_unscaled_opened_file_needs_memmap():
-    filename = get_test_filepath(
-        "wavelength_drift/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift_test.fits"
-    )
-    with fits.open(filename, do_not_scale_image_data=True) as hdulist:
-        with pytest.raises(ValueError, match="needs memmap=True"):
-            read_raster(hdulist, spectral_windows="Mg II k 2796")
-        cube = read_raster(hdulist, spectral_windows="Mg II k 2796", memmap=True)["Mg II k 2796"][0]
-    assert cube.unit == DN_UNIT["NUV_UNSCALED"]
-
-
 def test_rebin_keeps_only_metadata_for_the_remaining_samples(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     steps = cube.rebin((1, 2, 1, 1))
@@ -727,25 +717,28 @@ def test_rebin_keeps_only_metadata_for_the_remaining_samples(raster_sg_files):
     np.testing.assert_array_equal(rows.meta.observer_radial_velocity, cube.meta.observer_radial_velocity)
 
 
-def test_rebin_drops_saturation_flags(sns_sg_file):
+@pytest.fixture
+def clipped_raster(tmp_path, sns_sg_file):
+    filename = tmp_path / "clipped.fits"
     with fits.open(sns_sg_file, memmap=False) as hdul:
         window = hdul[0].header["TDESC1"]
         hdul[1].data.flat[7] = SATURATION_LIMIT.value
-        cube = read_raster(hdul, spectral_windows=window)[window]
+        hdul.writeto(filename)
+    return filename, window
+
+
+def test_rebin_drops_saturation_flags(clipped_raster):
+    filename, window = clipped_raster
+    cube = read_raster(filename, spectral_windows=window)[window]
     binned = cube.rebin((1, 1, 2, 1))
     assert "saturated" not in binned.meta
     assert cube.rebin((1, 1, 1, 1)).meta["saturated"].flat[7]
     assert cube.meta["saturated"].flat[7]
 
 
-def test_read_spectrograph_masks_clipped_pixels(tmp_path, sns_sg_file):
-    with fits.open(sns_sg_file) as hdul:
-        window = hdul[0].header["TDESC1"]
-        data = hdul[1].data.astype("float32")
-        data.flat[7] = SATURATION_LIMIT.value
-        hdul[1].data = data
-        hdul.writeto(tmp_path / "clipped.fits")
-    raster = read_raster(tmp_path / "clipped.fits", uncertainty=True)
+def test_read_spectrograph_masks_clipped_pixels(clipped_raster):
+    filename, window = clipped_raster
+    raster = read_raster(filename, uncertainty=True)
     cube = raster[window][0]
     # The clipped pixel keeps its value, masked and marked saturated
     assert np.flatnonzero(cube.meta["saturated"]).tolist() == [7]

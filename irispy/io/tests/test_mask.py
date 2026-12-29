@@ -1,4 +1,5 @@
 import gc
+import mmap
 import weakref
 from pathlib import Path
 
@@ -51,11 +52,11 @@ def test_memmap_mask_reads_only_the_requested_frame(reader, request, reads):
 
 
 def test_memmap_one_raster_keeps_the_fits_view(raster_sg_file):
-    with fits.open(raster_sg_file, memmap=True, do_not_scale_image_data=True) as hdulist:
-        window = hdulist[0].header["TDESC1"]
-        cube = read_raster(hdulist, memmap=True, spectral_windows=window)[window]
-        assert isinstance(cube.data, np.ndarray)
-        assert np.shares_memory(cube.data, hdulist[1].data)
+    data = read_raster(raster_sg_file, memmap=True, spectral_windows="C II 1336")["C II 1336"].data
+    assert isinstance(data, np.ndarray)
+    while isinstance(data, np.ndarray):
+        data = data.base
+    assert isinstance(data, mmap.mmap)
 
 
 def test_memmap_releases_raster_files_before_computing(raster_sg_files, monkeypatch):
@@ -64,19 +65,37 @@ def test_memmap_releases_raster_files_before_computing(raster_sg_files, monkeypa
     open_fits = fits.open
 
     def track_maps(filename, *args, **kwargs):
-        if filename == raster_sg_files[-1]:
+        if filename == Path(raster_sg_files[-1]):
             gc.collect()
             assert first
             assert all(ref() is None for ref in first)
         hdus = open_fits(filename, *args, **kwargs)
-        if filename == raster_sg_files[0]:
+        if filename == Path(raster_sg_files[0]):
             first.extend(weakref.ref(hdus[i].data.base) for i in (1, -2))
         return hdus
 
     monkeypatch.setattr(fits, "open", track_maps)
     cube = read_raster(raster_sg_files, memmap=True)["C II 1336"]
+    assert first
     expected = fits.getdata(raster_sg_files[1], 1, do_not_scale_image_data=True)
     np.testing.assert_array_equal(cube.data[1, 3].compute(), expected[3])
+
+
+def test_lazy_raster_reopens_home_relative_paths(raster_sg_files, monkeypatch):
+    home = Path(raster_sg_files[0]).parent
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    files = [Path("~") / Path(filename).name for filename in raster_sg_files]
+    cube = read_raster(files, memmap=True, spectral_windows="C II 1336")["C II 1336"]
+    expected = fits.getdata(raster_sg_files[1], 1, do_not_scale_image_data=True)
+    np.testing.assert_array_equal(cube.data[1, 3].compute(), expected[3])
+
+
+def test_lazy_rasters_with_the_same_shape_read_their_own_scans(raster_sg_files):
+    scans = [read_raster(files, memmap=True)["C II 1336"] for files in (raster_sg_files[:2], raster_sg_files[1:])]
+    first, second = da.compute(*(cube.data[0, 3] for cube in scans))
+    for data, filename in zip((first, second), raster_sg_files[:2], strict=True):
+        np.testing.assert_array_equal(data, fits.getdata(filename, 1, do_not_scale_image_data=True)[3])
 
 
 @pytest.fixture
@@ -93,13 +112,10 @@ def integer_rasters(raster_sg_files, tmp_path):
     return files
 
 
-def test_memmap_masks_the_values_returned_by_open_fits_files(integer_rasters):
+def test_memmap_masks_raw_raster_fill_values(integer_rasters):
     window = "C II 1336"
-    with fits.open(integer_rasters[0]) as first, fits.open(integer_rasters[1]) as second:
-        cube = read_raster([first, second], memmap=True, spectral_windows=window)[window]
-        expected = np.isin(first[1].data, [-200, -199])
-        assert expected.any()
-        np.testing.assert_array_equal(cube.mask[0].compute(), expected)
+    expected = np.isin(fits.getdata(integer_rasters[0], 1), [-200, -199])
+    assert expected.any()
     raw = read_raster(integer_rasters, memmap=True, spectral_windows=window)[window]
     np.testing.assert_array_equal(raw.mask[0].compute(), expected)
     np.testing.assert_array_equal(
@@ -107,12 +123,10 @@ def test_memmap_masks_the_values_returned_by_open_fits_files(integer_rasters):
     )
 
 
-@pytest.mark.parametrize("opened", [0, 1])
-def test_memmap_rejects_mixed_pixel_units(integer_rasters, opened):
-    with fits.open(integer_rasters[opened]) as scaled:
-        files = [scaled, integer_rasters[1 - opened]]
-        with pytest.raises(ValueError, match="Cannot combine scaled DN and raw FITS integers in C II 1336"):
-            read_raster(files, memmap=True, spectral_windows="C II 1336")
+def test_memmap_rejects_mixed_pixel_units(integer_rasters, raster_sg_files):
+    files = [integer_rasters[0], raster_sg_files[1]]
+    with pytest.raises(ValueError, match="Cannot combine scaled DN and raw FITS integers in C II 1336"):
+        read_raster(files, memmap=True, spectral_windows="C II 1336")
 
 
 def test_memmap_reports_a_short_read(integer_rasters):
@@ -120,24 +134,6 @@ def test_memmap_reports_a_short_read(integer_rasters):
     integer_rasters[0].write_bytes(b"")  # Truncate the temporary copy before Dask reads it.
     with pytest.raises(OSError, match="Could not read all pixels for step 3"):
         cube.data[0, 3].compute()
-
-
-def test_memmap_keeps_edits_to_open_raster_separate_from_disk(integer_rasters):
-    class Pixels(np.ndarray):
-        def __reduce_ex__(self, protocol):
-            pytest.fail("Creating Dask tasks serialized the pixels of an open FITS file")
-
-    window = "C II 1336"
-    original = read_raster(integer_rasters, memmap=True, spectral_windows=window)[window]
-    with fits.open(integer_rasters[0], memmap=False, do_not_scale_image_data=True) as hdus:
-        hdus[1].data = hdus[1].data.view(Pixels)
-        hdus[1].data[3] = -32768  # Raw fill value.
-        edited = read_raster([hdus, integer_rasters[1]], memmap=True, spectral_windows=window)[window]
-        # Computing both at once exercises the task names of two identical grids.
-        before, after = da.compute(original.mask[0, 3], edited.mask[0, 3])
-        assert not before.all()
-        assert after.all()
-        assert not hdus.fileinfo(0)["file"].closed
 
 
 def test_memmap_v34_reads_the_same_step_from_plain_and_compressed_files(raster_sg_files, tmp_path):

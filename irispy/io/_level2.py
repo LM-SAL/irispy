@@ -2,10 +2,42 @@
 Check Level 2 reader options and identify products from their FITS headers.
 """
 
-import os
+from os import PathLike
 from pathlib import Path
+from contextlib import contextmanager
+
+from astropy.io import fits
 
 __all__ = []
+
+
+def _file_path(filename):
+    if not isinstance(filename, (str, PathLike)):
+        msg = f"Expected a file path, got {type(filename).__name__}."
+        raise TypeError(msg)
+    # Dask reopens the file without Astropy's automatic expansion of "~".
+    return Path(filename).expanduser()
+
+
+def _file_paths(filenames):
+    # Streams and HDU lists are iterable. Reject them without reading their contents.
+    if isinstance(filenames, (str, bytes, PathLike, fits.HDUList)) or hasattr(filenames, "read"):
+        return [_file_path(filenames)]
+    return [_file_path(filename) for filename in filenames]
+
+
+@contextmanager
+def _open_level2(filename, product, *, memmap):
+    try:
+        # Reading extensions out of order would rewind a gzip stream. Inflate it once.
+        hdulist = fits.open(filename, memmap=memmap, do_not_scale_image_data=memmap, decompress_in_memory=True)
+    except (OSError, ValueError, TypeError):
+        _check_level2(filename, None, product)
+    with hdulist:
+        _check_level2(filename, hdulist[0].header, product)
+        # Older Level 2 files contain unquoted NAN values. Read them as the string "NAN", as IDL does.
+        hdulist[0].verify("silentfix")
+        yield hdulist
 
 
 def _check_uncertainty(*, memmap, uncertainty):
@@ -59,20 +91,19 @@ def _check_level2(file, header, product=None):
 
     Parameters
     ----------
-    file : `str`, `pathlib.Path` or `object`
-        What was read, named in the error: a path as given, anything else by its type.
+    file : `pathlib.Path`
+        Path to the file.
     header : `astropy.io.fits.Header` or `None`
         Its primary header; `None` for a file that is not FITS.
     product : `str`, optional
         ``"SJI"`` or ``"raster"`` when the file must be of that product.
     """
-    if header is None and isinstance(file, (str, os.PathLike)) and not Path(file).is_dir():
+    if header is None and not file.is_dir():
         # A missing or unreadable path raises what opening it raises, as in irispy 0.9.1
-        Path(file).open("rb").close()
+        file.open("rb").close()
     found, level = _classify(header) if header is not None else (None, None)
     if found is None or level != 2 or product not in (None, found):
         expected = f"{product} file" if product else "file"
-        name = file if isinstance(file, (str, os.PathLike)) else f"The data given ({type(file).__name__})"
-        msg = f"{name} is not an IRIS Level 2 {expected}"
+        msg = f"{file} is not an IRIS Level 2 {expected}"
         raise ValueError(msg)
     return found

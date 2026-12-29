@@ -33,14 +33,6 @@ def _extract_target(root, tar_path):
     return Path(root) / f"{Path(tar_path).with_suffix('').with_suffix('').name}-{digest}"
 
 
-def _read_opened_raster(filename, memmap):
-    # As a caller who opened the file as the docstring says, and keeps it open
-    with fits.open(filename, do_not_scale_image_data=memmap, decompress_in_memory=True) as hdulist:
-        raster = read_raster(hdulist, memmap=memmap)
-        assert not hdulist.fileinfo(0)["file"].closed
-    return raster
-
-
 @pytest.mark.parametrize("memmap", [False, True])
 @pytest.mark.parametrize(
     ("source", "reader"),
@@ -56,9 +48,9 @@ def _read_opened_raster(filename, memmap):
             read_raster,
         ),
         # Scaled integers, as most rasters are
-        ("v34/iris_l2_20260206_210853_3460104433_raster_t000_r00000_test.fits", _read_opened_raster),
+        ("v34/iris_l2_20260206_210853_3460104433_raster_t000_r00000_test.fits", read_raster),
     ],
-    ids=["sji-observation", "sji-reader", "raster-observation", "raster-reader", "raster-opened"],
+    ids=["sji-observation", "sji-reader", "raster-observation", "raster-reader", "raster-scaled"],
 )
 def test_decompresses_file_once(tmp_path, monkeypatch, memmap, source, reader):
     source = get_test_filepath(source)

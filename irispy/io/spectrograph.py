@@ -1,7 +1,5 @@
-import os
 from uuid import uuid4
 from pathlib import Path
-from contextlib import nullcontext
 
 import numpy as np
 
@@ -17,8 +15,8 @@ from sunpy.coordinates.frames import Helioprojective
 
 from irispy._gwcs import _create_raster_gwcs
 from irispy.io._archive import _extract_tarfile
-from irispy.io._level2 import _check_level2, _check_uncertainty, _window_names
-from irispy.io._mask import _check_scaled, _fill_mask_values, _memmap_data_and_mask, _raw_fill_values
+from irispy.io._level2 import _check_level2, _check_uncertainty, _file_paths, _open_level2, _window_names
+from irispy.io._mask import _fill_mask_values, _memmap_data_and_mask, _raw_fill_values
 from irispy.meta import SGMeta
 from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.utils import calculate_uncertainty
@@ -64,7 +62,7 @@ def _auxiliary_times(hdulist):
     """
     # A raster needs one extension per window followed by two auxiliary tables.
     if len(hdulist) < hdulist[0].header["NWIN"] + 3:
-        msg = f"{hdulist.filename() or 'The raster'} is missing spectral windows or auxiliary tables."
+        msg = f"{hdulist.filename()} is missing spectral windows or auxiliary tables."
         raise ValueError(msg)
     auxiliary = hdulist[-2]
     return Time(hdulist[0].header["STARTOBS"]) + TimeDelta(auxiliary.data[:, auxiliary.header["TIME"]], format="sec")
@@ -99,7 +97,7 @@ class _RasterFile:
     """
 
     def __init__(self, filename, offset, data, steps):
-        self.filename = Path(os.fsdecode(filename)).resolve()
+        self.filename = filename.resolve()
         self.offset = offset
         self.shape, self.dtype = data.shape, data.dtype
         self.steps = range(data.shape[0])[steps]
@@ -132,7 +130,7 @@ def _lazy_raster(scans, fills):
     def mask_step(data, block_id=None):
         return _fill_mask_values(data, *fills[block_id[0]])
 
-    # Give the graph a unique name so Dask does not hash pixels from open HDU lists.
+    # Avoid hashing pixels held in memory for compressed files.
     data = da.map_blocks(
         read_step, chunks=chunks, dtype=dtype, meta=np.empty((0,) * 4, dtype=dtype), name=f"raster-{uuid4().hex}"
     )
@@ -190,7 +188,7 @@ class _RasterWindow:
         if any(unit != units[0] for unit in units[1:]):
             msg = (
                 f"Cannot combine scaled DN and raw FITS integers in {first.spectral_window}. "
-                "Pass filenames with memmap=False to read all scans in DN."
+                "Use memmap=False to read all scans in DN."
             )
             raise ValueError(msg)
         geometry = tuple(np.stack(component) for component in zip(*(m["slit geometry"] for m in metas), strict=True))
@@ -253,13 +251,11 @@ def read_raster(
 
     Parameters
     ----------
-    filenames : `str`, `pathlib.Path`, `astropy.io.fits.HDUList` or a `list` of them
+    filenames : `str`, `pathlib.Path` or a list of either
         A raster tarball or the FITS scans of one observation with matching step counts and detector grids.
         Scans are sorted by observation time. Each exposure must have a unique time.
         All scans in a spectral window must have the same unit.
         The reader warns if the headers report different processing versions (``IPRPVER``).
-        Open FITS files stay open. For an open file, set ``do_not_scale_image_data``
-        to match ``memmap`` and use ``decompress_in_memory=True`` for gzip files.
     spectral_windows : `str` or iterable of `str`, optional
         One or more window names in the order to read them. Repeated names are
         ignored. The default (``None``) reads all windows in file order.
@@ -309,10 +305,8 @@ def read_raster(
     """
     _check_uncertainty(memmap=memmap, uncertainty=uncertainty)
     spectral_windows = _window_names(spectral_windows)
-    if isinstance(filenames, (str, bytes, Path, fits.HDUList)):
-        filenames = [filenames]
-    filenames = list(filenames)
-    if len(filenames) == 1 and isinstance(filenames[0], (str, Path)) and str(filenames[0]).endswith(".tar.gz"):
+    filenames = _file_paths(filenames)
+    if len(filenames) == 1 and filenames[0].name.endswith(".tar.gz"):
         filenames = _extract_tarfile(filenames[0], extract_dir)
     if not filenames:
         msg = "filenames is empty: give at least one raster file"
@@ -322,34 +316,18 @@ def read_raster(
         date_obs = []
         for filename in filenames:
             try:
-                header = filename[0].header if isinstance(filename, fits.HDUList) else fits.getheader(filename)
+                header = fits.getheader(filename)
                 date_obs.append(header["DATE_OBS"])
             except (OSError, ValueError, TypeError):
                 # A directory or a file that is not FITS: raises the Level 2 error, chained to this one
                 _check_level2(filename, None, "raster")
             if not date_obs[-1]:  # a file with no data
-                with nullcontext(filename) if isinstance(filename, fits.HDUList) else fits.open(filename) as hdulist:
+                with fits.open(filename) as hdulist:
                     date_obs[-1] = _auxiliary_times(hdulist)[0].isot
         filenames = [filenames[i] for i in Time(date_obs).argsort()]
     processing_versions = set()
     for file_index, filename in enumerate(filenames):
-        if isinstance(filename, fits.HDUList):
-            context = nullcontext(filename)
-        else:
-            try:
-                # The extensions are read out of order, which rewinds a gzip stream: inflate it once instead.
-                context = fits.open(filename, memmap=memmap, do_not_scale_image_data=memmap, decompress_in_memory=True)
-            except (OSError, ValueError, TypeError):
-                # A directory or a file that is not FITS: raises the Level 2 error, chained to this one
-                _check_level2(filename, None, "raster")
-        with context as hdulist:
-            # An HDU list made in memory has no filename, so name what was given
-            given = hdulist.filename() or f"The data given ({type(filename).__name__})"
-            _check_level2(given, hdulist[0].header, "raster")
-            # Files made before SolarSoft's sxaddpar saved non-finite values as strings (June 2018) write a NaN
-            # as an unquoted NAN, such as STEPT_DV, which astropy cannot parse: it becomes the string "NAN",
-            # as IDL's sxpar reads it
-            hdulist[0].verify("silentfix")
+        with _open_level2(filename, "raster", memmap=memmap) as hdulist:
             aux_times = _auxiliary_times(hdulist)
             # The archive writes a file with no data with DATE_OBS and DATE_END empty and its pointing and roll as 0
             no_data = {}
@@ -359,25 +337,25 @@ def read_raster(
                     "DATE_END": (aux_times[-1].isot, "STARTOBS plus the auxiliary TIME of the last exposure"),
                     **dict.fromkeys(("XCEN", "YCEN", "SAT_ROT"), (np.nan, "Unknown: the file has no data")),
                 }
-                logger.warning(f"{given} has no data: its exposures are masked and its pointing and roll are NaN.")
+                logger.warning(f"{filename} has no data: its exposures are masked and its pointing and roll are NaN.")
             if file_index == 0:
                 # After a discussion with the IRIS team, it was decided that STEPS_AV less than
                 # -0.01, instead of the OBS ID, identifies V34 observations.
                 v34 = hdulist[0].header["STEPS_AV"] < -0.01
                 # V34 rasters are flipped along the step axis: everything indexed by step must follow.
                 steps = slice(None, None, -1) if v34 and not revert_v34 else slice(None)
-                windows = _window_indices(hdulist[0].header, spectral_windows, given)
+                windows = _window_indices(hdulist[0].header, spectral_windows, filename)
                 data_dict = {name: _RasterWindow(len(filenames), memmap=memmap) for name in windows}
                 base_time = Time(hdulist[0].header["DATE_OBS"] or aux_times[0])
                 observer = get_body_heliographic_stonyhurst("Earth", base_time)
                 start = hdulist[0].header.get("STARTOBS")
             else:
                 if (actual := hdulist[0].header["STARTOBS"]) != start:
-                    msg = f"{given}: STARTOBS is {actual}, expected {start}. Read each observation separately."
+                    msg = f"{filename}: STARTOBS is {actual}, expected {start}. Read each observation separately."
                     raise ValueError(msg)
                 for name, idx in windows.items():
                     if (actual := hdulist[0].header.get(f"TDESC{idx}")) != name:
-                        msg = f"{given}: spectral window {idx} is {actual!r}, expected {name!r}."
+                        msg = f"{filename}: spectral window {idx} is {actual!r}, expected {name!r}."
                         raise ValueError(msg)
             # Extract axis-aligned metadata.
             fov_center = SkyCoord(
@@ -402,7 +380,7 @@ def read_raster(
                 hdu = hdulist[idx]
                 header = hdu.header
                 window = data_dict[window_name]
-                window.check_grid(header, pointing=not no_data, filename=given, window=window_name)
+                window.check_grid(header, pointing=not no_data, filename=filename, window=window_name)
                 meta = SGMeta(
                     primary,
                     window_name,
@@ -432,7 +410,7 @@ def read_raster(
                             hdulist[-1].data if np.any(exposure_times > 0 * u.s) else None,
                             exposure_times,
                             aux_times,
-                            filename=given,
+                            filename=filename,
                         )
                     t_obs = t_obs_nuv
                 meta.add("exposure time", exposure_times[steps], None, 0)
@@ -450,20 +428,18 @@ def read_raster(
                 data = hdu.data[steps]
                 out_uncertainty = None
                 if memmap:
-                    # Astropy can remove the scaling keywords when it loads an open HDU's data.
                     meta["BSCALE"], meta["BZERO"] = header.get("BSCALE", 1), header.get("BZERO", 0)
                     data_mask = None
                     if len(filenames) == 1:
                         _, data_mask = _memmap_data_and_mask(data, header)
-                    elif not isinstance(filename, fits.HDUList):
+                    else:
                         info = hdu.fileinfo()
                         # Only a plain image stores contiguous pixel rows at the FITS data offset.
                         if type(hdu) is fits.ImageHDU and info["file"].memmap and not info["file"].compression:
-                            data = _RasterFile(given, info["datLoc"], data, steps)
+                            data = _RasterFile(filename, info["datLoc"], data, steps)
                     if np.issubdtype(data.dtype, np.integer):  # the FITS integers, not DN
                         dn_unit = DN_UNIT[f"{meta.detector_band}_UNSCALED"]
                 else:
-                    _check_scaled(header)
                     saturated = data >= SATURATION_LIMIT.value
                     data_mask = np.isin(data, BAD_PIXEL_VALUES_SCALED) | saturated
                     if uncertainty:
@@ -475,7 +451,7 @@ def read_raster(
                     window.store(file_index, "error", out_uncertainty)
                 if not memmap and saturated.any():
                     window.store(file_index, "saturated", saturated)
-                window.scans.append((meta, times, dn_unit, given))
+                window.scans.append((meta, times, dn_unit, filename))
     if len(processing_versions) > 1:
         versions = ", ".join(sorted(processing_versions))
         logger.warning(

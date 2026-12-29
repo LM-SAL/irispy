@@ -1,1 +1,1 @@
-Import ``read_sji`` and ``read_raster`` directly from ``irispy.io``. Both readers accept an open ``astropy.io.fits.HDUList`` and leave it open.
+Import ``read_sji`` and ``read_raster`` directly from ``irispy.io``.
