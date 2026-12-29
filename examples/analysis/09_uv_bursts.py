@@ -21,7 +21,7 @@ from astropy.coordinates import SpectralCoord
 from astropy.time import Time
 
 from irispy.io import read_raster, read_sji
-from irispy.utils.bursts import find_bright_image_events, find_si_iv_bursts
+from irispy.utils.bursts import find_bright_image_events, find_bright_spectral_events, find_si_iv_bursts
 
 ###############################################################################
 # We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20130902_182935_4000005156_2013-09-02T18%3A29%3A352013-09-02T18%3A29%3A35.xml>`__
@@ -32,7 +32,8 @@ raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20130902_182935_4000005156_cutout_raster.tar.gz",
     known_hash="caec6a9d7e4d8fac70163f5f11ef992f3efd5a05b9b5fa6f67b79418bc183e1a",
 )
-si_iv = read_raster(raster_filename, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+raster = read_raster(raster_filename, spectral_windows=["Si IV 1403", "C II 1336"])
+si_iv = raster["Si IV 1403"][0]
 
 ###############################################################################
 # A pixel is part of a burst when its mean Si IV intensity within 50 km/s of the line core
@@ -43,6 +44,13 @@ si_iv = read_raster(raster_filename, spectral_windows="Si IV 1403")["Si IV 1403"
 
 labels, events = find_si_iv_bursts(si_iv, threshold=80 * u.DN / u.s)
 events
+
+###############################################################################
+# `~irispy.utils.bursts.find_bright_spectral_events` runs the same search on any line, with the
+# threshold applied as given. In C II 1335.71 Å, 40 DN/s finds the two larger bursts.
+
+c_ii_labels, c_ii_events = find_bright_spectral_events(raster["C II 1336"][0], 40 * u.DN / u.s)
+c_ii_events
 
 ###############################################################################
 # ``labels`` holds the event of each pixel, with the spatial WCS of the raster. We outline
@@ -56,7 +64,8 @@ ax = fig.add_subplot(111, projection=core_image.wcs)
 core_image.plot(axes=ax, plot_axes=["x", "y"], vmin=0, vmax=100)
 # The map is plotted with the raster steps along x, so the labels are transposed to match.
 ax.contour(labels.data.T > 0, levels=[0.5], colors="red", linewidths=1.5)
-ax.set_title("Bursts in Si IV 1402.77 Å")
+ax.contour(c_ii_labels.data.T > 0, levels=[0.5], colors="cyan", linewidths=1)
+ax.set_title("Bursts in Si IV (red) and C II (cyan)")
 
 ###############################################################################
 # Next, we reproduce Figure 3 of :cite:t:`young2018`, a burst in 1400 Å slit-jaw images
