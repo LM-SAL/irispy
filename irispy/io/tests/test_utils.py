@@ -205,6 +205,20 @@ def test_read_observation_folder(tmp_path, downloaded_observation):
     assert set(returns.keys()) == {"raster", "SJI_1330", "SJI_1400"}
 
 
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"memmap": True, "uncertainty": True}, "uncertainty=True requires memmap=False"),
+        ({"spectral_windows": []}, r"spectral_windows.*None"),
+    ],
+)
+def test_read_observation_checks_options_before_extraction(tmp_path, downloaded_observation, options, message):
+    cache = tmp_path / "cache"
+    with pytest.raises(ValueError, match=message):
+        read_observation(downloaded_observation, allow_errors=True, extract_dir=cache, **options)
+    assert not cache.exists()
+
+
 @pytest.mark.parametrize(("pattern", "remaining"), [("*.tar.gz", "SJI_1330"), ("*1330*.fits.gz", "raster")])
 def test_read_observation_incomplete_download(downloaded_observation, pattern, remaining, caplog):
     incomplete = next(downloaded_observation.glob(pattern))

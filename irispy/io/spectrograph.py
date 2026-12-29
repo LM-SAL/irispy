@@ -17,7 +17,7 @@ from sunpy.coordinates.frames import Helioprojective
 
 from irispy._gwcs import _create_raster_gwcs
 from irispy.io._archive import _extract_tarfile
-from irispy.io._level2 import _check_level2
+from irispy.io._level2 import _check_level2, _check_uncertainty, _window_names
 from irispy.io._mask import _check_scaled, _fill_mask_values, _memmap_data_and_mask, _raw_fill_values
 from irispy.meta import SGMeta
 from irispy.spectrograph import RasterCollection, SpectrogramCube
@@ -223,6 +223,22 @@ class _RasterWindow:
         )
 
 
+def _window_indices(header, names, filename):
+    """
+    Map window names to FITS extensions in the requested order.
+    """
+    windows = {header[f"TDESC{i}"]: i for i in range(1, header["NWIN"] + 1)}
+    if names is None:
+        return windows
+    # Keep the first occurrence of each name and use plain strings for NumPy input.
+    requested = dict.fromkeys(map(str, names))
+    missing = [name for name in requested if name not in windows]
+    if missing:
+        msg = f"Spectral windows {missing} not in {filename}, which has {list(windows)}"
+        raise ValueError(msg)
+    return {name: windows[name] for name in requested}
+
+
 def read_raster(
     filenames,
     *,
@@ -245,9 +261,10 @@ def read_raster(
         Open FITS files stay open. For an open file, set ``do_not_scale_image_data``
         to match ``memmap`` and use ``decompress_in_memory=True`` for gzip files.
     spectral_windows : `str` or iterable of `str`, optional
-        Names of the spectral windows to read. By default, read all windows.
+        One or more window names in the order to read them. Repeated names are
+        ignored. The default (`None`) reads all windows in file order.
     uncertainty : `bool`, optional
-        Compute uncertainties for each pixel. Ignored when ``memmap=True``.
+        Compute uncertainties for each pixel. Requires ``memmap=False``.
         Defaults to `False`.
     memmap : `bool`, optional
         If `True`, keep raw pixel values without applying FITS scaling.
@@ -290,6 +307,8 @@ def read_raster(
     >>> raster["Si IV 1403"][0].unit, raster["Mg II k 2796"][0].unit
     (Unit("DN_IRIS_FUV"), Unit("DN_IRIS_NUV"))
     """
+    _check_uncertainty(memmap=memmap, uncertainty=uncertainty)
+    spectral_windows = _window_names(spectral_windows)
     if isinstance(filenames, (str, bytes, Path, fits.HDUList)):
         filenames = [filenames]
     filenames = list(filenames)
@@ -347,35 +366,8 @@ def read_raster(
                 v34 = hdulist[0].header["STEPS_AV"] < -0.01
                 # V34 rasters are flipped along the step axis: everything indexed by step must follow.
                 steps = slice(None, None, -1) if v34 and not revert_v34 else slice(None)
-                windows_in_obs = np.array(
-                    [hdulist[0].header[f"TDESC{i}"] for i in range(1, hdulist[0].header["NWIN"] + 1)],
-                )
-                # If spectral_windows is not set then get every window.
-                # Else take the appropriate windows
-                if spectral_windows is not None and not isinstance(spectral_windows, str):
-                    # A NumPy array has no truth value
-                    spectral_windows = list(spectral_windows)
-                if not spectral_windows:
-                    spectral_windows_req = windows_in_obs
-                    window_fits_indices = range(1, len(hdulist) - 2)
-                else:
-                    spectral_windows_req = [spectral_windows] if isinstance(spectral_windows, str) else spectral_windows
-                    spectral_windows_req = np.asarray(list(dict.fromkeys(spectral_windows_req)), dtype="U")
-                    window_is_in_obs = np.asarray([window in windows_in_obs for window in spectral_windows_req])
-                    if not all(window_is_in_obs):
-                        missing_windows = spectral_windows_req[~window_is_in_obs]
-                        msg = (
-                            f"Spectral windows {missing_windows.tolist()} not in {given}, "
-                            f"which has {windows_in_obs.tolist()}"
-                        )
-                        raise ValueError(msg)
-                    # Indices must follow the order of the requested windows, not the file order,
-                    # since they are zipped with ``spectral_windows_req`` below.
-                    window_fits_indices = [
-                        int(np.nonzero(windows_in_obs == window)[0][0]) + 1 for window in spectral_windows_req
-                    ]
-                spectral_windows_req = spectral_windows_req.tolist()  # the keys are str, not numpy.str_
-                data_dict = {name: _RasterWindow(len(filenames), memmap=memmap) for name in spectral_windows_req}
+                windows = _window_indices(hdulist[0].header, spectral_windows, given)
+                data_dict = {name: _RasterWindow(len(filenames), memmap=memmap) for name in windows}
                 base_time = Time(hdulist[0].header["DATE_OBS"] or aux_times[0])
                 observer = get_body_heliographic_stonyhurst("Earth", base_time)
                 start = hdulist[0].header.get("STARTOBS")
@@ -383,7 +375,7 @@ def read_raster(
                 if (actual := hdulist[0].header["STARTOBS"]) != start:
                     msg = f"{given}: STARTOBS is {actual}, expected {start}. Read each observation separately."
                     raise ValueError(msg)
-                for idx, name in zip(window_fits_indices, spectral_windows_req, strict=True):
+                for name, idx in windows.items():
                     if (actual := hdulist[0].header.get(f"TDESC{idx}")) != name:
                         msg = f"{given}: spectral window {idx} is {actual!r}, expected {name!r}."
                         raise ValueError(msg)
@@ -406,8 +398,8 @@ def read_raster(
             primary = dict(hdulist[0].header.items())
             if "IPRPVER" in primary:
                 processing_versions.add(f"{primary['IPRPVER']:g}")
-            for i, window_name in enumerate(spectral_windows_req):
-                hdu = hdulist[window_fits_indices[i]]
+            for window_name, idx in windows.items():
+                hdu = hdulist[idx]
                 header = hdu.header
                 window = data_dict[window_name]
                 window.check_grid(header, pointing=not no_data, filename=given, window=window_name)

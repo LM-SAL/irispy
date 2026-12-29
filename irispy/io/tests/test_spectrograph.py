@@ -265,12 +265,13 @@ def test_raster_cube_starts_with_missing_pointing():
     assert_quantity_allclose(sky.Ty[1], single.wcs.pixel_to_world(0, 23, 2)[1].Ty)
 
 
-@pytest.mark.parametrize("container", [list, np.array])
+@pytest.mark.parametrize("container", [list, np.array, iter])
 def test_spectral_windows_order_read_raster(sns_sg_file, container):
     # Requesting windows in an order different from the file order must not swap the data.
     all_windows = read_raster(sns_sg_file)
     subset = read_raster(sns_sg_file, spectral_windows=container(["Mg II k 2796", "Si IV 1394"]))
-    assert set(subset) == {"Mg II k 2796", "Si IV 1394"}
+    assert list(subset) == ["Mg II k 2796", "Si IV 1394"]
+    assert all(type(key) is str for key in subset)
     for key in subset:
         np.testing.assert_array_equal(subset[key][0].data, all_windows[key][0].data)
 
@@ -487,6 +488,12 @@ def test_slit_direction_follows_each_exposure(sns_sg_file):
             np.testing.assert_allclose(dy, header["CDELT2"] * aux.data[:, aux.header["PC2_2IX"]])
 
 
+@pytest.mark.parametrize("windows", ["", [], np.array([]), iter(())], ids=["string", "list", "array", "iterator"])
+def test_read_raster_rejects_empty_window_selection(sns_sg_file, windows):
+    with pytest.raises(ValueError, match=r"spectral_windows.*None"):
+        read_raster(sns_sg_file, spectral_windows=windows)
+
+
 def test_read_raster_reports_missing_spectral_window(sns_sg_file):
     with pytest.raises(ValueError, match=r"Spectral windows \['NOPE'\] not in .*, which has \['C II 1336', "):
         read_raster(sns_sg_file, spectral_windows=["C II 1336", "NOPE"])
@@ -640,8 +647,7 @@ def test_fractional_step_roundtrip(raster_sg_file):
 
 
 def test_read_spectrograph_memmap_has_no_uncertainty(raster_sg_file):
-    # memmap data are unscaled integers, so no uncertainty is computed from them
-    memmap = read_raster(raster_sg_file, spectral_windows="C II 1336", memmap=True, uncertainty=True)
+    memmap = read_raster(raster_sg_file, spectral_windows="C II 1336", memmap=True)
     assert memmap["C II 1336"][0].uncertainty is None
     scaled = read_raster(raster_sg_file, spectral_windows="C II 1336", uncertainty=True)
     assert scaled["C II 1336"][0].uncertainty is not None
