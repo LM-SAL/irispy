@@ -561,10 +561,10 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
             alpha = values[alpha_name].value
             # Fits can end at an alpha of 0 or less, which has no half maximum, or too small for a finite one.
             with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-                to_fwhm = _moffat_fwhm(alpha)
-                to_fwhm = np.where(np.isfinite(to_fwhm), to_fwhm, np.nan)
-                x = np.log(2) / alpha
-                fwhm_gradient[alpha_name] = scale * x / (2 * alpha * np.expm1(-x))
+                alpha = np.where(np.isfinite(_moffat_fwhm(alpha)), alpha, np.nan)
+            to_fwhm = _moffat_fwhm(alpha)
+            x = np.log(2) / alpha
+            fwhm_gradient[alpha_name] = scale * x / (2 * alpha * np.expm1(-x))
             area_alpha = np.where(alpha > 0.5, alpha, np.nan)
             to_area = beta(area_alpha - 0.5, 0.5)
             area_gradient[alpha_name] = (
