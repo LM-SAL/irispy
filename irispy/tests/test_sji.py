@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
@@ -99,6 +101,22 @@ def test_to_maps_are_sji_maps_with_the_frame_metadata(sns_sjicube_1330):
     assert isinstance(sliced_map, sunpy.map.sources.SJIMap)
     assert sliced_map.data.shape == (30, 17)
     assert sliced_map.wcs.pixel_to_world(0, 0).separation(sji_map.wcs.pixel_to_world(20, 10)) < 1e-6 * u.arcsec
+
+
+def test_selecting_a_frame_only_copies_its_flags_on_deepcopy(bursts_sji_1400_file):
+    cube = read_sji(bursts_sji_1400_file)
+    copied = []
+
+    class Flags(np.ndarray):
+        def __deepcopy__(self, memo):
+            copied.append(self.shape)
+            return super().__deepcopy__(memo)
+
+    cube.meta["saturated"] = cube.meta["saturated"].view(Flags)
+    frame = cube[1]
+    assert frame.meta["frame_wcs_headers"][1] is not cube.meta["frame_wcs_headers"][1]
+    deepcopy(frame)
+    assert copied == [frame.shape]
 
 
 def test_to_maps_keep_the_unit_and_mask_of_the_cube(bursts_sjicube_1400):
