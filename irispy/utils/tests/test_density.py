@@ -27,6 +27,8 @@ def test_density_diagnostic_decreasing_curve():
     intensity = NDData(0.35, uncertainty=StdDevUncertainty(0.2))
     result = density_diagnostic(intensity, 1.0, [1e8, 1e9, 1e10] * u.cm**-3, [0.8, 0.5, 0.2])
 
+    assert u.allclose(result["density_grid"], [1e8, 1e9, 1e10] * u.cm**-3)
+    assert u.allclose(result["theoretical_ratio"], [0.8, 0.5, 0.2])
     assert u.allclose(result["density"], 5.5e9 * u.cm**-3)
     assert u.allclose(result["density_lower"], 8.5e8 * u.cm**-3)
     assert result["density_upper"] == 1e10 * u.cm**-3
@@ -36,8 +38,8 @@ def test_density_diagnostic_decreasing_curve():
     ("theoretical_ratio", "message"),
     [
         ([0.2, 0.8], "must have the same size"),
-        ([0.2, np.nan, np.nan], "at least two finite points"),
-        ([0.2, 0.3, 0.3], "strictly"),
+        ([0.2, np.nan, np.nan], "at least two"),
+        ([0.2, 0.3, 0.3], "theoretical_ratio must"),
     ],
     ids=["size", "finite-points", "plateau"],
 )
@@ -112,7 +114,7 @@ def test_density_diagnostic_error_bar_off_the_curve_gives_its_end():
     intensity = NDData(0.375, uncertainty=StdDevUncertainty(0.078))
     density = np.logspace(7, 13, 25) * u.cm**-3
     # The SolarSoft ratio reaches its minimum at the second point.
-    with pytest.raises(ValueError, match="strictly"):
+    with pytest.raises(ValueError, match="theoretical_ratio must"):
         density_diagnostic(intensity, 1.0, density, oiv_ratio)
     result = density_diagnostic(intensity, 1.0, density[1:], oiv_ratio[1:])
 
