@@ -49,7 +49,7 @@ def calculate_wavelength_drift(raster):
     Parameters
     ----------
     raster : `~irispy.spectrograph.RasterCollection`
-        The full Level 2 raster collection returned by `irispy.io.read_files`.
+        The full Level 2 raster collection returned by `irispy.io.read_raster`.
         Keep all four axes. For one scan, use ``raster[:1]``.
         With ``memmap=True``, the mask is read in chunks of one exposure.
         Only the fitted wavelength ranges are converted to DN.

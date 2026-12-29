@@ -1,1 +1,1 @@
-``read_spectrograph_lvl2`` now ignores duplicate window requests and lists the available windows if a requested one is missing.
+``read_raster`` now ignores duplicate window requests and lists the available windows if a requested one is missing.

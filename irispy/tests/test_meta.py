@@ -7,7 +7,7 @@ from astropy.time import Time
 
 from sunpy.coordinates.utils import get_heliocentric_angle
 
-from irispy.io.utils import read_files
+from irispy.io import read_raster, read_sji
 from irispy.meta import SGMeta, SJIMeta
 
 
@@ -96,7 +96,7 @@ def test_sgmeta_observer_uses_campaign_start_when_date_obs_is_blank():
 
 
 def test_sgmeta_real_sns_data(sns_sg_file):
-    raster = read_files(sns_sg_file)
+    raster = read_raster(sns_sg_file)
     cube = raster["Si IV 1403"][0]
     meta = cube.meta
 
@@ -117,7 +117,7 @@ def test_sgmeta_sun_angular_radius_from_dsun():
 
 
 def test_meta_fov_center_transforms(sns_sji_1400_file):
-    meta = read_files(sns_sji_1400_file).meta
+    meta = read_sji(sns_sji_1400_file).meta
     # XCEN, YCEN = -32.3", -400.0" on 2021-09-05
     assert u.isclose(get_heliocentric_angle(meta.fov_center), 24.94 * u.deg, atol=0.01 * u.deg)
 
@@ -135,7 +135,7 @@ def test_meta_mu(xcen, ycen, expected):
 
 
 def test_sgmeta_exposure_mu(raster_sg_file):
-    cube = read_files(raster_sg_file)["C II 1336"][0]
+    cube = read_raster(raster_sg_file)["C II 1336"][0]
     exposure_mu = cube.meta.exposure_mu
     assert exposure_mu.shape == cube.data.shape[:1]
     # The raster steps across its center, so mu at the center lies within the per-step range
@@ -149,7 +149,7 @@ def test_sgmeta_preserves_high_latitude_zone_code(bursts_si_iv_raster):
 
 def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
     # Level 2 primary headers have no OBS_VR, only the per-exposure OBS_VRIX
-    meta = read_files(sns_sg_file)["Si IV 1403"][0].meta
+    meta = read_raster(sns_sg_file)["Si IV 1403"][0].meta
     with fits.open(sns_sg_file) as hdulist:
         assert "OBS_VR" not in hdulist[0].header
         expected = hdulist[-2].data[:, hdulist[-2].header["OBS_VRIX"]] * u.m / u.s

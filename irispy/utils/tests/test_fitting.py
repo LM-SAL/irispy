@@ -15,7 +15,7 @@ from astropy.table import QTable
 from astropy.time import Time
 
 from irispy.data.test import get_test_filepath
-from irispy.io.spectrograph import read_spectrograph_lvl2
+from irispy.io.spectrograph import read_raster
 from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import make_test_spectrogram_cube
 from irispy.utils.constants import ATOMIC_MASS, INSTRUMENTAL_FWHM
@@ -138,7 +138,7 @@ def test_line_model_recovers_mg_ii_peaks():
 
 
 def test_line_model_on_level_2_data():
-    raster = read_spectrograph_lvl2(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
+    raster = read_raster(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
     cube = raster["Mg II k 2796"][0]
     wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
     model = starts_from_model(line_model(["Mg II k"]), cube)
@@ -492,7 +492,7 @@ def test_starts_from_model_accepts_a_scalar_mask():
 
 
 def test_starts_from_model_rejects_unscaled_data():
-    raster = read_spectrograph_lvl2(get_test_filepath(MG_FEATURES_FILE), memmap=True)
+    raster = read_raster(get_test_filepath(MG_FEATURES_FILE), memmap=True)
     with pytest.raises(ValueError, match="unscaled"):
         starts_from_model(line_model(["Mg II k"]), raster["Mg II k 2796"][0])
 
@@ -510,7 +510,7 @@ def _k2_peaks(unit):
 
 
 def test_starts_from_model_starts_blended_lines_at_their_own_peaks():
-    raster = read_spectrograph_lvl2(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
+    raster = read_raster(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
     cube = raster["Mg II k 2796"][0]
     wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
     start = _k2_peaks(cube.unit)
@@ -580,7 +580,7 @@ def test_starts_from_model_keeps_components_without_unit_support(bursts_si_iv_ra
 
 @pytest.mark.parametrize("background", ["constant", "polynomial"])
 def test_starts_from_model_on_level_2_data(background):
-    raster = read_spectrograph_lvl2(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
+    raster = read_raster(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
     cube = raster["Mg II k 2796"][0][:, 700:740]  # Rows 731 to 739 are masked in full.
     wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
     data = np.where(cube.mask, np.nan, cube.data)
@@ -728,7 +728,7 @@ def test_maps_from_fit_moffat_width_and_integral():
 
 def test_moffat_fit_matches_iris_mpfitpeak():
     idl = QTable.read(get_test_filepath("moffat/iris_mpfitpeak_moffat.ecsv"))
-    cube = read_spectrograph_lvl2(get_test_filepath(MOFFAT_FILE))["Si IV 1403"][0]
+    cube = read_raster(get_test_filepath(MOFFAT_FILE))["Si IV 1403"][0]
     wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
     # Check the parameter order by reproducing IDL's sum of squared residuals.
     profile = models.Const1D(idl["background"]) + models.Moffat1D(*(idl[name].value for name in idl.colnames[1:5]))
@@ -938,7 +938,7 @@ def test_maps_from_fit_flags_masked_input():
 
 
 def test_maps_from_fit_flags_spectra_without_usable_pixels():
-    raster = read_spectrograph_lvl2(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
+    raster = read_raster(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
     cube = raster["Mg II k 2796"][0][:, 700:740]  # Rows 731 to 739 are masked in full.
     wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
     good = np.isfinite(cube.data) & ~cube.mask
@@ -955,7 +955,7 @@ def test_maps_from_fit_flags_spectra_without_usable_pixels():
 
 
 def test_maps_from_fit_raises_only_when_no_spectrum_with_data_was_fitted():
-    raster = read_spectrograph_lvl2(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
+    raster = read_raster(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
     cube = raster["Mg II k 2796"][0][:, 700:740]  # Rows 731 to 739 are masked in full.
     wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
 
@@ -981,7 +981,7 @@ def test_maps_from_fit_raises_only_when_no_spectrum_with_data_was_fitted():
 
 
 def test_maps_from_fit_takes_fit_info_naming_its_keys():
-    raster = read_spectrograph_lvl2(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
+    raster = read_raster(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
     cube = raster["Mg II k 2796"][0][:, 700:740]
     wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
     quality = []
@@ -1023,7 +1023,7 @@ def _fit_mg_ii(model):
     ``model`` fitted to every spectrum of Mg II k and h in the Mg II k 2796 window of a
     raster, and that cube.
     """
-    raster = read_spectrograph_lvl2(get_test_filepath(V34_FILE), uncertainty=True)
+    raster = read_raster(get_test_filepath(V34_FILE), uncertainty=True)
     cube = raster["Mg II k 2796"][0][:, :48]
     cube = cube.crop([SpectralCoord(2795.4 * u.AA), None, None], [SpectralCoord(2804.5 * u.AA), None, None])
     good = np.isfinite(cube.data) & ~cube.mask
@@ -1073,7 +1073,7 @@ def test_maps_from_fit_defaults_to_the_line_of_the_window(raster_sg_file):
     fitted, fitter, cube = _fit_mg_ii(line_model(["Mg II k"]) + models.Gaussian1D(1, 2796.352 * u.AA, 0.3 * u.AA))
     maps = maps_from_fit(fitted, cube, fitter=fitter, residual=False)
     assert u.allclose(maps["velocity_3"].meta["fit_rest_wavelength"], 2796.352 * u.AA)
-    raster = read_spectrograph_lvl2(raster_sg_file, uncertainty=True)
+    raster = read_raster(raster_sg_file, uncertainty=True)
 
     def one_gaussian(window, center):
         """
@@ -1100,7 +1100,7 @@ def test_maps_from_fit_defaults_to_the_line_of_the_window(raster_sg_file):
 
 
 def test_maps_from_fit_on_one_spectrum():
-    raster = read_spectrograph_lvl2(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
+    raster = read_raster(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
     cube = raster["Mg II k 2796"][0][1:2, 301:302]
     wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
     model = starts_from_model(line_model(["Mg II k"]), cube)

@@ -16,6 +16,7 @@ from sunpy.coordinates.ephemeris import get_body_heliographic_stonyhurst
 from sunpy.coordinates.frames import Helioprojective
 
 from irispy._gwcs import _create_raster_gwcs
+from irispy.io._archive import _extract_tarfile
 from irispy.io._level2 import _check_level2
 from irispy.io._mask import _check_scaled, _fill_mask_values, _memmap_data_and_mask, _raw_fill_values
 from irispy.meta import SGMeta
@@ -23,7 +24,7 @@ from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.utils import calculate_uncertainty
 from irispy.utils.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
 
-__all__ = ["read_spectrograph_lvl2"]
+__all__ = ["read_raster"]
 
 
 def _nuv_t_obs_from_source_filenames(source_data, exposure_times, auxiliary_times, *, filename):
@@ -61,6 +62,10 @@ def _auxiliary_times(hdulist):
     """
     Return the time of each exposure of a raster file: ``STARTOBS`` plus the auxiliary ``TIME``.
     """
+    # A raster needs one extension per window followed by two auxiliary tables.
+    if len(hdulist) < hdulist[0].header["NWIN"] + 3:
+        msg = f"{hdulist.filename() or 'The raster'} is missing spectral windows or auxiliary tables."
+        raise ValueError(msg)
     auxiliary = hdulist[-2]
     return Time(hdulist[0].header["STARTOBS"]) + TimeDelta(auxiliary.data[:, auxiliary.header["TIME"]], format="sec")
 
@@ -218,13 +223,14 @@ class _RasterWindow:
         )
 
 
-def read_spectrograph_lvl2(
+def read_raster(
     filenames,
     *,
     spectral_windows=None,
     uncertainty=False,
     memmap=False,
     revert_v34=False,
+    extract_dir=None,
 ):
     """
     Read one IRIS Level 2 observation into a cube per spectral window.
@@ -232,9 +238,10 @@ def read_spectrograph_lvl2(
     Parameters
     ----------
     filenames : `str`, `pathlib.Path`, `astropy.io.fits.HDUList` or a `list` of them
-        Scans of one observation with matching step counts and detector grids.
+        A raster tarball or the FITS scans of one observation with matching step counts and detector grids.
         Scans are sorted by observation time. Each exposure must have a unique time.
         All scans in a spectral window must have the same unit.
+        The reader warns if the headers report different processing versions (``IPRPVER``).
         Open FITS files stay open. For an open file, set ``do_not_scale_image_data``
         to match ``memmap`` and use ``decompress_in_memory=True`` for gzip files.
     spectral_windows : `str` or iterable of `str`, optional
@@ -259,6 +266,9 @@ def read_spectrograph_lvl2(
         If `True`, keep the steps of each V34 scan in acquisition order.
         By default, the reader reverses the steps, including the exposure
         times, pointing and other per-step metadata.
+    extract_dir : `str` or `pathlib.Path`, optional
+        Folder for the files extracted from a raster tarball. Defaults to the irispy
+        cache. See :ref:`irispy-known-issues-extracted-archives`.
 
     Returns
     -------
@@ -269,13 +279,11 @@ def read_spectrograph_lvl2(
     Examples
     --------
     >>> from irispy.data.test import get_test_filepath
-    >>> from irispy.io import read_spectrograph_lvl2
+    >>> from irispy.io import read_raster
     >>> filename = get_test_filepath(
     ...     "sns/iris_l2_20210905_001833_3620258102_raster_t000_r00000_test.fits"
     ... )
-    >>> raster = read_spectrograph_lvl2(
-    ...     filename, spectral_windows=["Si IV 1403", "Mg II k 2796"]
-    ... )
+    >>> raster = read_raster(filename, spectral_windows=["Si IV 1403", "Mg II k 2796"])
     >>> cube = raster["Si IV 1403"]
     >>> cube.shape, cube[0].shape, cube[:, 3].shape
     ((1, 187, 40, 29), (187, 40, 29), (1, 40, 29))
@@ -285,6 +293,8 @@ def read_spectrograph_lvl2(
     if isinstance(filenames, (str, bytes, Path, fits.HDUList)):
         filenames = [filenames]
     filenames = list(filenames)
+    if len(filenames) == 1 and isinstance(filenames[0], (str, Path)) and str(filenames[0]).endswith(".tar.gz"):
+        filenames = _extract_tarfile(filenames[0], extract_dir)
     if not filenames:
         msg = "filenames is empty: give at least one raster file"
         raise ValueError(msg)
@@ -302,6 +312,7 @@ def read_spectrograph_lvl2(
                 with nullcontext(filename) if isinstance(filename, fits.HDUList) else fits.open(filename) as hdulist:
                     date_obs[-1] = _auxiliary_times(hdulist)[0].isot
         filenames = [filenames[i] for i in Time(date_obs).argsort()]
+    processing_versions = set()
     for file_index, filename in enumerate(filenames):
         if isinstance(filename, fits.HDUList):
             context = nullcontext(filename)
@@ -393,6 +404,8 @@ def read_spectrograph_lvl2(
             slit_geometry = None
             # The meta of each window copies one dict of the primary header: walking its cards is slow
             primary = dict(hdulist[0].header.items())
+            if "IPRPVER" in primary:
+                processing_versions.add(f"{primary['IPRPVER']:g}")
             for i, window_name in enumerate(spectral_windows_req):
                 hdu = hdulist[window_fits_indices[i]]
                 header = hdu.header
@@ -471,6 +484,12 @@ def read_spectrograph_lvl2(
                 if not memmap and saturated.any():
                     window.store(file_index, "saturated", saturated)
                 window.scans.append((meta, times, dn_unit, given))
+    if len(processing_versions) > 1:
+        versions = ", ".join(sorted(processing_versions))
+        logger.warning(
+            f"Raster headers report different processing versions (IPRPVER = {versions}). "
+            "Check the input files before comparing scans."
+        )
     return RasterCollection(
         [(name, window.cube(observer)) for name, window in data_dict.items()],
         aligned_axes=(0, 1, 2),

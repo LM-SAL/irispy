@@ -1,1 +1,1 @@
-``read_spectrograph_lvl2`` now treats a byte string as one filename and raises ``ValueError`` for an empty file list.
+``read_raster`` now treats a byte string as one filename and raises ``ValueError`` for an empty file list.

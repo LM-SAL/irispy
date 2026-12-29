@@ -10,7 +10,7 @@ from matplotlib import animation
 import astropy.units as u
 
 from irispy.data.test import get_test_filepath
-from irispy.io import read_files
+from irispy.io import read_sji
 from irispy.utils.wobble import generate_wobble_movie
 
 # Frames 2 to 4 are empty.
@@ -98,7 +98,7 @@ def test_generate_wobble_movie_trim_without_common_data(sns_sjicube_2832, tmp_pa
 @pytest.mark.parametrize(("trim", "spatial"), [(False, np.s_[:, :]), (True, np.s_[7:60, 23:80])])
 def test_generate_wobble_movie_skips_empty_frames(tmp_path, figures, trim, spatial):
     # SolarSoft's iris_check_wobble.pro gives the same crop for the five nonempty frames.
-    cube = read_files(get_test_filepath(DATA_GAP_FILE))
+    cube = read_sji(get_test_filepath(DATA_GAP_FILE))
 
     movie = generate_wobble_movie(cube, outdir=tmp_path, trim=trim, wobble_cadence=1 * u.s)
 
@@ -109,7 +109,7 @@ def test_generate_wobble_movie_skips_empty_frames(tmp_path, figures, trim, spati
 
 
 def test_generate_wobble_movie_uses_first_nonempty_frame_wcs(tmp_path, figures):
-    cube = read_files(get_test_filepath(DATA_GAP_FILE))[2:7]
+    cube = read_sji(get_test_filepath(DATA_GAP_FILE))[2:7]
     generate_wobble_movie(cube, outdir=tmp_path)
     np.testing.assert_allclose(
         figures[0].axes[0].wcs.pixel_to_world_values(0, 0), cube[3].wcs.low_level_wcs.pixel_to_world_values(0, 0)
@@ -117,7 +117,7 @@ def test_generate_wobble_movie_uses_first_nonempty_frame_wcs(tmp_path, figures):
 
 
 def test_generate_wobble_movie_cadence_across_gap(tmp_path, figures):
-    cube = read_files(get_test_filepath(DATA_GAP_FILE))[1:7]
+    cube = read_sji(get_test_filepath(DATA_GAP_FILE))[1:7]
     # The three nonempty frames are 50.32 s and 12.59 s apart, so a 50 s cadence selects every second frame.
     movie = generate_wobble_movie(cube, outdir=tmp_path, wobble_cadence=50 * u.s)
     assert count_frames(movie) == 2
@@ -126,7 +126,7 @@ def test_generate_wobble_movie_cadence_across_gap(tmp_path, figures):
 
 @pytest.mark.parametrize("trim", [False, True])
 def test_generate_wobble_movie_without_data(tmp_path, figures, trim):
-    cube = read_files(get_test_filepath(DATA_GAP_FILE))[2:5]
+    cube = read_sji(get_test_filepath(DATA_GAP_FILE))[2:5]
     with pytest.raises(ValueError, match="No frames contain data"):
         generate_wobble_movie(cube, outdir=tmp_path, trim=trim)
     assert not figures

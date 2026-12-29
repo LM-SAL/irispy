@@ -24,7 +24,7 @@ from irispy.utils.constants import (
     SATURATION_LIMIT,
 )
 
-__all__ = ["read_sji_lvl2"]
+__all__ = ["read_sji"]
 
 # SOT unit descriptions that Astropy cannot parse directly.
 _SOT_BUNIT = {
@@ -156,7 +156,7 @@ def _create_headers_wcs(hdulist, t_obs):
     return headers
 
 
-def read_sji_lvl2(filename, *, uncertainty=False, memmap=False):
+def read_sji(filename, *, uncertainty=False, memmap=False):
     """
     Read one SJI, AIA, or Hinode/SOT FITS file supplied with IRIS data.
 
@@ -198,11 +198,11 @@ def read_sji_lvl2(filename, *, uncertainty=False, memmap=False):
     Examples
     --------
     >>> from irispy.data.test import get_test_filepath
-    >>> from irispy.io import read_sji_lvl2
+    >>> from irispy.io import read_sji
     >>> filename = get_test_filepath(
     ...     "sns/iris_l2_20210905_001833_3620258102_SJI_1400_t000_test.fits"
     ... )
-    >>> cube = read_sji_lvl2(filename)
+    >>> cube = read_sji(filename)
     >>> cube.shape, cube.unit
     ((62, 40, 37), Unit("DN_IRIS_SJI_1400"))
     >>> cube.axis_world_coords("time")[0][[0, -1]].isot
@@ -213,7 +213,7 @@ def read_sji_lvl2(filename, *, uncertainty=False, memmap=False):
     >>> from pathlib import Path
     >>> from astropy.io import fits
     >>> content = Path(filename).read_bytes()
-    >>> read_sji_lvl2(fits.HDUList.fromstring(content)).shape
+    >>> read_sji(fits.HDUList.fromstring(content)).shape
     (62, 40, 37)
     """
     if isinstance(filename, fits.HDUList):
@@ -226,7 +226,7 @@ def read_sji_lvl2(filename, *, uncertainty=False, memmap=False):
             _check_level2(filename, None, "SJI")
     with context as hdulist:
         _check_level2(hdulist.filename() or filename, hdulist[0].header, "SJI")
-        # An unquoted NAN, such as CADPL_DV of a two-frame SJI: see read_spectrograph_lvl2
+        # An unquoted NAN, such as CADPL_DV of a two-frame SJI: see read_raster
         hdulist[0].verify("silentfix")
         instrume = hdulist[0].header["INSTRUME"]
         is_sot = instrume.startswith("SOT")

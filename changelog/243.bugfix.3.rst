@@ -1,1 +1,1 @@
-``read_files`` accepts a mix of strings and ``pathlib.Path`` objects and reads each file once. ``read_spectrograph_lvl2`` sorts scans by observation time.
+``read_observation`` accepts strings and ``pathlib.Path`` objects together and ignores repeated paths. ``read_raster`` sorts scans by observation time.

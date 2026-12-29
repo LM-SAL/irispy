@@ -9,8 +9,7 @@ from astropy.wcs import WCS
 import sunpy.map
 from sunpy.coordinates import Helioprojective
 
-from irispy.io.spectrograph import read_spectrograph_lvl2
-from irispy.io.utils import read_files
+from irispy.io import read_raster, read_sji
 from irispy.sji import SJICube
 from irispy.tests.helpers import figure_test
 from irispy.utils.bursts import find_bright_image_events
@@ -22,8 +21,8 @@ from irispy.visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
 def test_to_maps_rejects_unscaled_data(bursts_sji_1400_file):
     # The maps give the IRIS DN units as DN, which the raw integers of a memmap read are not
     with pytest.raises(ValueError, match=r"unscaled.*memmap=False"):
-        read_files(bursts_sji_1400_file, memmap=True).to_maps(0)
-    assert read_files(bursts_sji_1400_file).to_maps(0).unit == u.DN
+        read_sji(bursts_sji_1400_file, memmap=True).to_maps(0)
+    assert read_sji(bursts_sji_1400_file).to_maps(0).unit == u.DN
 
 
 AXIS = [
@@ -71,7 +70,7 @@ def test_sjicube_str(sns_sjicube_1330, sot_fg_file):
     assert f"Obs Date:              {times[0]} -- {times[-1]}\n" in summary
     assert "Total Frames" not in summary
     assert f"Axis Types:            {[AXIS[0][:3], AXIS[2]]}\n" in summary
-    assert "Bandpass:              G band 4305\n" in str(read_files(sot_fg_file))
+    assert "Bandpass:              G band 4305\n" in str(read_sji(sot_fg_file))
 
 
 def test_sji_frame_plot_clip_interval(sns_sjicube_1400):
@@ -126,7 +125,7 @@ def test_to_maps_of_a_cube_without_a_mask(bursts_sjicube_1400):
 
 def test_aia_cube_and_maps_plot_with_the_sdoaia_color_table(aia_1700_file):
     # The maps asked matplotlib for the unknown aia1700, so plotting them raised, and the cube plotted in viridis
-    aia = read_files(aia_1700_file)
+    aia = read_sji(aia_1700_file)
     assert aia[0].plot().images[0].get_cmap().name == "sdoaia1700"
     plt.close("all")
     assert aia.to_maps(0).plot().get_cmap().name == "sdoaia1700"
@@ -135,7 +134,7 @@ def test_aia_cube_and_maps_plot_with_the_sdoaia_color_table(aia_1700_file):
 @pytest.mark.parametrize("sot_file", ["sot_fg_file", "sot_mg_file", "sot_sp_file"])
 def test_sot_cube_plots_with_the_hinodesotintensity_color_table(sot_file, request):
     # The cubes plotted in viridis, and the maps of the broadband and SP files in gray
-    sot = read_files(request.getfixturevalue(sot_file))
+    sot = read_sji(request.getfixturevalue(sot_file))
     assert sot[0].plot().images[0].get_cmap().name == "hinodesotintensity"
     plt.close("all")
     assert sot.to_maps(0).plot().get_cmap().name == "hinodesotintensity"
@@ -321,7 +320,7 @@ def test_sliced_frame_headers_keep_the_file_units(sns_sjicube_1330):
 )
 def test_to_maps_wcs_matches_the_cube_wcs(request, file_fixture):
     # The frame headers put the pointing at the array center; these files' CRPIX is off it by up to a pixel
-    cube = read_files(request.getfixturevalue(file_fixture))
+    cube = read_sji(request.getfixturevalue(file_fixture))
     n_frames, ny, nx = cube.shape
     x = np.array([0, nx - 1, 0, nx - 1, (nx - 1) / 2])
     y = np.array([0, 0, ny - 1, ny - 1, (ny - 1) / 2])
@@ -355,7 +354,7 @@ def test_sji_celestial_frame_is_slicing_invariant_and_keeps_sg_points_in_place(s
     assert isinstance(frame, Helioprojective)
     assert sns_sjicube_1400[0].celestial_frame == frame
 
-    cube = read_spectrograph_lvl2(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+    cube = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0]
     _, point, _ = cube.wcs.pixel_to_world(5, 20, 93)
     moved = point.transform_to(frame)
     assert_quantity_allclose(moved.Tx, point.Tx, atol=0.1 * u.arcsec)

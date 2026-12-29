@@ -8,7 +8,7 @@ import pytest
 import astropy.units as u
 from astropy.coordinates import SpectralCoord
 
-from irispy.io.utils import read_files
+from irispy.io import read_raster
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube
 from irispy.utils.constants import DN_UNIT
 from irispy.utils.rgb import calculate_rgb, plot_rgb
@@ -19,7 +19,7 @@ colorsynth = pytest.importorskip("colorsynth")
 
 @pytest.fixture
 def si_iv_cube(sns_sg_file):
-    return read_files(sns_sg_file)["Si IV 1403"][0]
+    return read_raster(sns_sg_file)["Si IV 1403"][0]
 
 
 @pytest.fixture
@@ -92,7 +92,7 @@ def test_rgb_defaults_to_the_line_the_cube_covers(raster_sg_file):
     A crop of the Mg II k window to Mg II h is colored around Mg II h, and a crop ending
     in the pixel that holds Mg II k, whose center is short of it, around Mg II k.
     """
-    cube = read_files(raster_sg_file)["Mg II k 2796"][0]
+    cube = read_raster(raster_sg_file)["Mg II k 2796"][0]
     for limits, rest_wavelength in (((2802, 2805), 2803.53 * u.AA), ((2793, 2796.352), 2796.352 * u.AA)):
         crop = cube.crop(*([SpectralCoord(wavelength * u.AA), None, None] for wavelength in limits))
         expected, _ = calculate_rgb(crop, rest_wavelength=rest_wavelength)
@@ -249,7 +249,7 @@ def test_plot_rgb_defaults_to_time_for_a_sit_and_stare(si_iv_cube, raster_sg_fil
     ax = plot_rgb(si_iv_cube)
     assert ax.get_xlabel() == "Time [UTC]"
     assert isinstance(ax.xaxis.get_major_formatter(), matplotlib.dates.ConciseDateFormatter)
-    ax = plot_rgb(read_files(raster_sg_file)["Si IV 1403"][0])
+    ax = plot_rgb(read_raster(raster_sg_file)["Si IV 1403"][0])
     assert ax.get_xlabel() == LON_AXIS_LABEL
     plt.close("all")
 

@@ -13,7 +13,7 @@ from matplotlib.lines import Line2D
 
 import astropy.units as u
 
-from irispy.io import read_files
+from irispy.io import read_raster
 from irispy.utils.lines import get_lines
 
 ###############################################################################
@@ -25,7 +25,7 @@ raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20150130_055150_3893010094_cutout_raster.fits.gz",
     known_hash="603aa2a5dbe0cf9738e3628451dd24361da05b8eeecd42962ac1253db05888eb",
 )
-raster = read_files(raster_filename)
+raster = read_raster(raster_filename)
 
 ###############################################################################
 # `~irispy.utils.lines.get_lines` ranks candidates in the C II window using the

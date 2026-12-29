@@ -152,7 +152,7 @@ class IRISClient(BaseClient):
 
     `Fido.fetch <sunpy.net.fido_factory.UnifiedDownloaderFactory.fetch>` puts the files of each
     observation in a folder named after it, such as ``20211001_060925_3683602040``, which
-    `irispy.io.read_files` reads in one go. :ref:`irispy-tutorial-acquiring-data` shows a
+    `irispy.io.read_observation` reads in one go. :ref:`irispy-tutorial-acquiring-data` shows a
     search and a download.
 
     Examples

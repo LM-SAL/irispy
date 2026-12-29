@@ -17,7 +17,7 @@ full-disk mosaics has an HMI magnetogram mosaic (see :ref:`irispy-tutorial-lev2`
 import matplotlib.pyplot as plt
 import pooch
 
-from irispy.io import read_files
+from irispy.io import read_observation
 
 ###############################################################################
 # We use a cutout of the AIA cubes of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20250519_165924_3640107442_2025-05-19T16%3A59%3A242025-05-19T16%3A59%3A24.xml>`__
@@ -35,7 +35,7 @@ sdo_aia_file = pooch.retrieve(
 # channel, for example ``aia_l2_20250519_165924_3640107442_171.fits``, and reading it
 # returns a collection of the AIA cubes keyed by channel.
 
-aia_collection = read_files(sdo_aia_file)
+aia_collection = read_observation(sdo_aia_file)
 
 ###############################################################################
 # Printing gives an overview of the collection of AIA cubes.

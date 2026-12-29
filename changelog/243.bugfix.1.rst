@@ -1,1 +1,1 @@
-``read_files`` now groups raster archives by observation, preserving observations that share spectral windows.
+``read_observation`` rejects files from different observations, even when they share spectral windows.

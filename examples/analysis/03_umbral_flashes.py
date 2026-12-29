@@ -13,7 +13,7 @@ import pooch
 import astropy.units as u
 from astropy.coordinates import SpectralCoord
 
-from irispy.io import read_files
+from irispy.io import read_raster, read_sji
 
 ###############################################################################
 # We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20130902_163935_4000255147_2013-09-02T16%3A39%3A352013-09-02T16%3A39%3A35.xml>`__
@@ -37,8 +37,8 @@ sji_filename = pooch.retrieve(
 # The values are then the raw integers of the files, not DN, which is enough to see
 # how they vary in time.
 
-raster = read_files(raster_filename, memmap=True, spectral_windows=["Mg II k 2796", "C II 1336"])
-sji_1400 = read_files(sji_filename, memmap=True)
+raster = read_raster(raster_filename, memmap=True, spectral_windows=["Mg II k 2796", "C II 1336"])
+sji_1400 = read_sji(sji_filename, memmap=True)
 
 ###############################################################################
 # We select the Mg II k and C II spectral windows.

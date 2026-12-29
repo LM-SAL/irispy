@@ -11,8 +11,8 @@ from scipy.io import readsav
 from astropy.config.paths import temporary_cache_dir_path
 
 from irispy.data.test import get_test_filepath
-from irispy.io.sji import read_sji_lvl2
-from irispy.io.spectrograph import _RasterFile, read_spectrograph_lvl2
+from irispy.io.sji import read_sji
+from irispy.io.spectrograph import _RasterFile, read_raster
 from irispy.utils.response import _record_to_dict
 
 console_logger = logging.getLogger()
@@ -116,22 +116,22 @@ def sns_sji_2832_file():
 
 @pytest.fixture
 def sns_sjicube_1330():
-    return read_sji_lvl2(get_test_filepath("sns/iris_l2_20210905_001833_3620258102_SJI_1330_t000_test.fits"))
+    return read_sji(get_test_filepath("sns/iris_l2_20210905_001833_3620258102_SJI_1330_t000_test.fits"))
 
 
 @pytest.fixture
 def sns_sjicube_1400():
-    return read_sji_lvl2(get_test_filepath("sns/iris_l2_20210905_001833_3620258102_SJI_1400_t000_test.fits"))
+    return read_sji(get_test_filepath("sns/iris_l2_20210905_001833_3620258102_SJI_1400_t000_test.fits"))
 
 
 @pytest.fixture
 def sns_sjicube_2796():
-    return read_sji_lvl2(get_test_filepath("sns/iris_l2_20210905_001833_3620258102_SJI_2796_t000_test.fits"))
+    return read_sji(get_test_filepath("sns/iris_l2_20210905_001833_3620258102_SJI_2796_t000_test.fits"))
 
 
 @pytest.fixture
 def sns_sjicube_2832():
-    return read_sji_lvl2(get_test_filepath("sns/iris_l2_20210905_001833_3620258102_SJI_2832_t000_test.fits"))
+    return read_sji(get_test_filepath("sns/iris_l2_20210905_001833_3620258102_SJI_2832_t000_test.fits"))
 
 
 @pytest.fixture
@@ -206,14 +206,14 @@ def bursts_sji_1400_file():
 
 @pytest.fixture(scope="module")
 def bursts_si_iv_raster():
-    return read_spectrograph_lvl2(
+    return read_raster(
         get_test_filepath("bursts/iris_l2_20130902_182935_4000005156_raster_t000_r00000_si_iv_test.fits")
     )["Si IV 1403"]
 
 
 @pytest.fixture(scope="module")
 def bursts_sjicube_1400():
-    return read_sji_lvl2(get_test_filepath("bursts/iris_l2_20130902_163935_4000255147_SJI_1400_t000_test.fits"))
+    return read_sji(get_test_filepath("bursts/iris_l2_20130902_163935_4000255147_SJI_1400_t000_test.fits"))
 
 
 @pytest.fixture

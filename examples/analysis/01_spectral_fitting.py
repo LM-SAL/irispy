@@ -24,7 +24,7 @@ from astropy.coordinates import SkyCoord, SpectralCoord
 from astropy.modeling import models
 from astropy.modeling.fitting import TRFLSQFitter, parallel_fit_dask
 
-from irispy.io import read_files
+from irispy.io import read_raster
 from irispy.utils.fitting import line_model, maps_from_fit, non_thermal_velocity, starts_from_model
 from irispy.utils.lines import get_lines
 
@@ -42,7 +42,7 @@ raster_filename = pooch.retrieve(
 # We read only the Si IV 1403 window, with its uncertainties to weight the fit,
 # and select the one complete scan.
 
-raster = read_files(raster_filename, spectral_windows="Si IV 1403", uncertainty=True)
+raster = read_raster(raster_filename, spectral_windows="Si IV 1403", uncertainty=True)
 si_iv_1403 = raster["Si IV 1403"][0]
 
 ###############################################################################

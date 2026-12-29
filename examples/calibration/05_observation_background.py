@@ -16,7 +16,7 @@ import pooch
 import astropy.units as u
 from astropy.stats import mad_std
 
-from irispy.io import read_files
+from irispy.io import read_raster
 from irispy.spectrograph import SpectrogramCube
 from irispy.utils.spectrograph import subtract_background
 
@@ -32,7 +32,7 @@ raster_filename = pooch.retrieve(
     known_hash="ac1205d1dc43592a569af00b5e0ebfd5be90c43c05c58ebb41dca3e4fe6ef7ad",
 )
 # One cube for each raster scan
-rasters = list(read_files(raster_filename, spectral_windows="Si IV 1403")["Si IV 1403"])
+rasters = list(read_raster(raster_filename, spectral_windows="Si IV 1403")["Si IV 1403"])
 wavelengths = rasters[0].axis_world_coords("wl")[0].to_value(u.AA)
 
 ###############################################################################

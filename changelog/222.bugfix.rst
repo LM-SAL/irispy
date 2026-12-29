@@ -1,1 +1,1 @@
-Concurrent calls to ``irispy.io.read_files`` on the same archive no longer read partially extracted files.
+Concurrent calls to ``irispy.io.read_observation`` on the same archive no longer read partially extracted files.

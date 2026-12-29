@@ -5,8 +5,7 @@ import pytest
 import astropy.units as u
 
 from irispy.data.test import get_test_filepath
-from irispy.io import read_files
-from irispy.io.spectrograph import read_spectrograph_lvl2
+from irispy.io import read_raster
 from irispy.spectrograph import SpectrogramCubeSequence
 from irispy.tests.helpers import make_test_spectrogram_cube
 from irispy.utils.fiducials import find_fiducials
@@ -77,14 +76,14 @@ def test_find_fiducials_skips_dips_below_zero():
 
 
 def test_find_fiducials_rejects_unscaled_data():
-    raster = read_files(get_test_filepath(MG_FEATURES_FILE), memmap=True)
+    raster = read_raster(get_test_filepath(MG_FEATURES_FILE), memmap=True)
     with pytest.raises(ValueError, match="unscaled"):
         find_fiducials(raster["Mg II k 2796"])
 
 
 def test_level2_marks():
     # 80.97 and 620.01 in the whole Mg II k window of this file
-    raster = read_files(get_test_filepath(MG_FEATURES_FILE))
+    raster = read_raster(get_test_filepath(MG_FEATURES_FILE))
     for window in ("Mg II k 2796", "Mg II h 2803"):
         positions, depths = find_fiducials(raster[window])
         np.testing.assert_allclose(positions, [81.0, 620.0], atol=0.1)
@@ -93,14 +92,14 @@ def test_level2_marks():
 
 def test_level2_marks_in_summed_rows():
     # At 0.3327 arcsec per summed row, the fiducial marks are 269.6 rows apart.
-    raster = read_files(
+    raster = read_raster(
         get_test_filepath("fiducials/iris_l2_20221020_204531_3400109162_raster_t000_r00000_fiducials_test.fits")
     )
     np.testing.assert_allclose(find_fiducials(raster["2832"])[0], [118.5, 388.1], atol=0.1)
 
 
 def test_fiducials_require_the_slit_axis_in_a_scan():
-    scan = read_files(get_test_filepath(MG_FEATURES_FILE))["Mg II k 2796"][0]
+    scan = read_raster(get_test_filepath(MG_FEATURES_FILE))["Mg II k 2796"][0]
     np.testing.assert_allclose(find_fiducials(scan[1])[0], [81.0, 620.0], atol=0.1)
     for cut in (scan[:, 1], scan[0, 1]):
         with pytest.raises(ValueError, match="slit axis"):
@@ -108,7 +107,7 @@ def test_fiducials_require_the_slit_axis_in_a_scan():
 
 
 def test_fiducials_follow_the_slit_axis():
-    window = read_spectrograph_lvl2(get_test_filepath(MG_FEATURES_FILE))["Mg II k 2796"]
+    window = read_raster(get_test_filepath(MG_FEATURES_FILE))["Mg II k 2796"]
     for cube in (window, window[:, 1], window[0, 1]):
         np.testing.assert_allclose(find_fiducials(cube)[0], [81.0, 620.0], atol=0.1)
     with pytest.raises(ValueError, match="slit axis"):
@@ -117,7 +116,7 @@ def test_fiducials_follow_the_slit_axis():
 
 def test_level2_fuv_without_marks():
     # OBS 3824262996 near the limb: the upper mark is off the disk and these FUV cuts are too noisy
-    raster = read_files(
+    raster = read_raster(
         get_test_filepath(
             "wavelength_drift/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift_test.fits"
         )
@@ -130,7 +129,7 @@ def test_level2_fuv_without_marks():
 def test_level2_finds_the_mark_without_a_pair():
     # OBS 3824262996 near the limb: the upper mark is off the disk, and two other dips and the FUV dark
     # row 61 rows below the lower mark stand out more from the noise than the mark
-    window = read_files(
+    window = read_raster(
         get_test_filepath("fiducials/iris_l2_20140708_114109_3824262996_raster_t000_r00000_fiducials_test.fits")
     )["Si IV 1403"][0]
     # The header puts the mark at row 238.0
@@ -141,7 +140,7 @@ def test_level2_finds_the_mark_without_a_pair():
 
 @pytest.mark.remote_data
 def test_level2_fuv_and_nuv_marks():
-    raster = read_files(
+    raster = read_raster(
         pooch.retrieve(
             "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20150130_055150_3893010094_cutout_raster.fits.gz",
             known_hash="603aa2a5dbe0cf9738e3628451dd24361da05b8eeecd42962ac1253db05888eb",

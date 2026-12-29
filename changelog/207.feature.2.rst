@@ -1,1 +1,1 @@
-``irispy.io.read_files`` loaded 40 Level 2 raster files from a flare observation in 1.9 seconds, down from 2.7 seconds.
+Loading 40 Level 2 raster files from a flare observation took 1.9 seconds, down from 2.7 seconds.

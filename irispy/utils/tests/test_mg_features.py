@@ -9,7 +9,7 @@ from scipy.io import readsav
 import astropy.units as u
 
 from irispy.data.test import get_test_filepath
-from irispy.io.spectrograph import read_spectrograph_lvl2
+from irispy.io.spectrograph import read_raster
 from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
 from irispy.utils.constants import SATURATION_LIMIT
@@ -22,7 +22,7 @@ WINDOWS = {"k": "Mg II k 2796", "h": "Mg II h 2803"}
 @pytest.fixture(scope="module")
 def raster():
     # Steps 13, 32 and 57 of the file, with its Mg II window split into one window per line.
-    return read_spectrograph_lvl2(get_test_filepath(TEST_FILE))
+    return read_raster(get_test_filepath(TEST_FILE))
 
 
 @pytest.mark.parametrize(("index", "line"), list(enumerate(WINDOWS)))
@@ -105,7 +105,7 @@ def test_output(raster):
 
 
 def test_fixed_step_across_rasters(raster_sg_files):
-    cube = read_spectrograph_lvl2(raster_sg_files, spectral_windows="Mg II k 2796")["Mg II k 2796"]
+    cube = read_raster(raster_sg_files, spectral_windows="Mg II k 2796")["Mg II k 2796"]
     series = calculate_mg_features(cube[:, 3], lines=("k",))["k3_velocity"]
     assert (series.time == cube.time[:, 3]).all()
     for i in range(cube.shape[0]):
@@ -231,7 +231,7 @@ def test_short_slit(raster):
 
 
 def test_rejects_unscaled_data():
-    raster = read_spectrograph_lvl2(get_test_filepath(TEST_FILE), memmap=True)
+    raster = read_raster(get_test_filepath(TEST_FILE), memmap=True)
     with pytest.raises(ValueError, match="unscaled"):
         calculate_mg_features(raster["Mg II k 2796"][0], lines=("k",))
 

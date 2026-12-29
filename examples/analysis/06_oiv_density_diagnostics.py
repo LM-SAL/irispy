@@ -19,7 +19,7 @@ import pooch
 
 import astropy.units as u
 
-from irispy.io import read_files
+from irispy.io import read_raster
 from irispy.utils.density import density_diagnostic
 from irispy.utils.moments import average_window
 from irispy.utils.spectrograph import subtract_background
@@ -62,7 +62,7 @@ raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20150130_055150_3893010094_cutout_raster.fits.gz",
     known_hash="603aa2a5dbe0cf9738e3628451dd24361da05b8eeecd42962ac1253db05888eb",
 )
-fuv2 = read_files(raster_filename, spectral_windows="Si IV 1394", uncertainty=True)["Si IV 1394"][0]
+fuv2 = read_raster(raster_filename, spectral_windows="Si IV 1394", uncertainty=True)["Si IV 1394"][0]
 
 ###############################################################################
 # A constant fitted between the two lines, at 1400.2-1400.9 Å, removes the continuum.

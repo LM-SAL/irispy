@@ -1,0 +1,1 @@
+Replace ``read_files`` with ``read_observation`` for one observation at a time. It always returns a collection, with raster windows under ``obs["raster"]`` and images under keys such as ``obs["SJI_1400"]``.

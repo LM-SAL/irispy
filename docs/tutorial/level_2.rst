@@ -122,7 +122,7 @@ They are plain FITS images that `sunpy.map.Map` opens directly.
 Hinode/SOT data
 ---------------
 
-`~irispy.io.read_files` reads the Hinode/SOT images and magnetic data supplied with IRIS observations :cite:p:`itn32`.
+`~irispy.io.read_sji` reads the Hinode/SOT images and magnetic data supplied with IRIS observations :cite:p:`itn32`.
 The returned `~irispy.sji.SOTCube` supports the same slicing and plotting methods as `~irispy.sji.SJICube` and can be converted to SunPy maps with `~irispy.sji.SOTCube.to_maps`.
 The data retain their units, and missing pixels are masked.
 
@@ -136,11 +136,11 @@ This section uses sample files from `an observation of active region NOAA 12880
 .. code-block:: python
 
     >>> import irispy.data.sample as sample_data  # doctest: +REMOTE_DATA
-    >>> from irispy.io import read_files
-    >>> raster = read_files(sample_data.RASTER_TAR)  # doctest: +REMOTE_DATA
+    >>> from irispy.io import read_raster, read_sji
+    >>> raster = read_raster(sample_data.RASTER_TAR)  # doctest: +REMOTE_DATA
 
 .. note::
-    By default, `~irispy.io.read_files` loads scaled data into memory.
+    By default, the readers load scaled data into memory.
     With ``memmap=True``, the reader keeps the raw, unscaled pixel values.
     It memory-maps a single uncompressed raster file.
     For multiple files, Dask reads only the requested raster steps.
@@ -343,11 +343,11 @@ Both raster and slit-jaw cubes expose the primary FITS header through ``meta.fit
     >>> raster["C II 1336"][0].meta.fits_header["INSTRUME"]  # doctest: +REMOTE_DATA
     'SPEC'
 
-A slit-jaw file contains a single passband, so `~irispy.io.read_files` returns one cube.
+Use `~irispy.io.read_sji` to read one slit-jaw file as a cube.
 
 .. code-block:: python
 
-    >>> iris_sji = read_files(sample_data.SJI_1330)  # doctest: +REMOTE_DATA
+    >>> iris_sji = read_sji(sample_data.SJI_1330)  # doctest: +REMOTE_DATA
     >>> iris_sji  # doctest: +REMOTE_DATA
     <irispy.sji.SJICube object at ...>
     <BLANKLINE>
@@ -364,7 +364,21 @@ A slit-jaw file contains a single passband, so `~irispy.io.read_files` returns o
     Cube dimensions:       (20, 548, 555)
     <BLANKLINE>
 
-To read all the IRIS files in a folder, pass its path to ``read_files``, as in ``read_files("20211001_060925_3683602040/")``.
+To read a whole observation, pass its folder to `~irispy.io.read_observation`.
+It finds compressed archives and extracted files in the folder and its ``raster``, ``SDO`` and ``SOT`` subfolders.
+The result is a collection even if only one product is present.
+
+.. code-block:: python
+
+    from irispy.io import read_observation
+
+    obs = read_observation("20211001_060925_3683602040/")
+    si_iv = obs["raster"]["Si IV 1394"]
+    sji = obs["SJI_1330"]
+
+If a file also appears in an archive, the reader uses the extracted copy.
+It warns if the raster headers report different processing versions (``IPRPVER``).
+To use only the archived scans, pass the tarball to `~irispy.io.read_raster`.
 
 Use `~irispy.io.fits_info` to inspect the structure of a file before loading it.
 
@@ -496,11 +510,11 @@ Visualizing Level 2 Data
     # This snippet of code is not visible in the rendered documentation.
     import astropy.units as u
 
-    from irispy.io import read_files
+    from irispy.io import read_raster, read_sji
     import irispy.data.sample as sample_data
 
-    raster = read_files(sample_data.RASTER_TAR)
-    iris_sji = read_files(sample_data.SJI_2832)
+    raster = read_raster(sample_data.RASTER_TAR)
+    iris_sji = read_sji(sample_data.SJI_2832)
 
 Both the raster and slit-jaw cubes can be visualized using the ``plot`` method.
 

@@ -87,10 +87,10 @@ A conversion to radiance per unit frequency, or in photons, depends on the wavel
    >>> import astropy.units as u
 
    >>> import irispy.data.sample as sample_data  # doctest: +REMOTE_DATA
-   >>> from irispy.io import read_files
+   >>> from irispy.io import read_raster
    >>> from irispy.utils.spectrograph import radiometric_calibration
 
-   >>> raster = read_files(sample_data.RASTER_FITS, spectral_windows="Mg II k 2796", uncertainty=True)  # doctest: +REMOTE_DATA
+   >>> raster = read_raster(sample_data.RASTER_FITS, spectral_windows="Mg II k 2796", uncertainty=True)  # doctest: +REMOTE_DATA
    >>> cube = raster["Mg II k 2796"][0]  # doctest: +REMOTE_DATA
    >>> calibrated = radiometric_calibration(cube)  # doctest: +REMOTE_DATA
    >>> wavelength = calibrated.axis_world_coords("em.wl")[0]  # doctest: +REMOTE_DATA
@@ -151,11 +151,11 @@ Here :math:`A_\mathrm{eff}` is the passband's effective area (``response["AREA_S
    >>> import astropy.units as u
 
    >>> import irispy.data.sample as sample_data  # doctest: +REMOTE_DATA
-   >>> from irispy.io import read_files
+   >>> from irispy.io import read_sji
    >>> from irispy.utils.lines import get_lines
    >>> from irispy.utils.spectrograph import radiometric_calibration
 
-   >>> sji = read_files(sample_data.SJI_2796)  # doctest: +REMOTE_DATA
+   >>> sji = read_sji(sample_data.SJI_2796)  # doctest: +REMOTE_DATA
    >>> mg_ii_k = get_lines([2796, 2797] * u.AA, main_only=True)["wavelength"][0]
    >>> radiometric_calibration(sji, line=mg_ii_k).unit  # doctest: +REMOTE_DATA
    Unit("erg / (s sr cm2)")
@@ -176,10 +176,10 @@ A cube still in DN raises an error, so calibrate it first:
    >>> import numpy as np
 
    >>> import irispy.data.sample as sample_data  # doctest: +REMOTE_DATA
-   >>> from irispy.io import read_files
+   >>> from irispy.io import read_raster
    >>> from irispy.utils.spectrograph import radiation_temperature, radiometric_calibration
 
-   >>> raster = read_files(sample_data.RASTER_FITS, spectral_windows="Mg II k 2796")  # doctest: +REMOTE_DATA
+   >>> raster = read_raster(sample_data.RASTER_FITS, spectral_windows="Mg II k 2796")  # doctest: +REMOTE_DATA
    >>> calibrated = radiometric_calibration(raster["Mg II k 2796"][0])  # doctest: +REMOTE_DATA
    >>> temperature = radiation_temperature(calibrated)  # doctest: +REMOTE_DATA
    >>> temperature.unit  # doctest: +REMOTE_DATA

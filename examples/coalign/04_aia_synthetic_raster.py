@@ -21,7 +21,7 @@ from astropy.visualization import AsymmetricPercentileInterval
 
 import sunpy.map
 
-from irispy.io import read_files
+from irispy.io import read_observation
 
 ###############################################################################
 # We use cutouts of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20170305_164021_3620106076_2017-03-05T16%3A40%3A212017-03-05T16%3A40%3A21.xml>`__
@@ -47,9 +47,10 @@ aia_filename = pooch.retrieve(
     known_hash="f55401575c6967653e2cab60f79be399d5ee5386023e2316b5fc3d3ae6cc71e8",
 )
 
-raster = read_files(raster_filename, spectral_windows="2832")["2832"][0]
-sji_cube = read_files(sji_filename)
-aia_cube = read_files(aia_filename)
+obs = read_observation([raster_filename, sji_filename, aia_filename], spectral_windows="2832")
+raster = obs["raster"]["2832"][0]
+sji_cube = obs["SJI_2832"]
+aia_cube = obs["1700"]
 
 ###############################################################################
 # We take the raster at the wavelength closest to the reference wavelength of the

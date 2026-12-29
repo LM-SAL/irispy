@@ -1,159 +1,20 @@
-import os
 import sys
 import gzip
-import json
-import hashlib
-import tarfile
 from pathlib import Path
 
-from filelock import FileLock
-
-from astropy.config.paths import get_cache_dir
 from astropy.io import fits
 from astropy.table import Table
 
 from ndcube import NDCollection
 from sunpy import log
 
+from irispy.io._archive import _extract_tarfile
 from irispy.io._level2 import _check_level2
-from irispy.io.sji import read_sji_lvl2
-from irispy.io.spectrograph import read_spectrograph_lvl2
+from irispy.io.sji import read_sji
+from irispy.io.spectrograph import read_raster
+from irispy.meta import _observing_mode_id
 
-__all__ = ["fits_info", "read_files"]
-
-
-def _primary_header(file):
-    """
-    Read the primary header, and nothing else, of a FITS file that may be gzipped.
-
-    `astropy.io.fits.getheader` seeks past the primary data, which inflates a gzipped
-    slit-jaw cube in full just to classify it.
-    """
-    opener = gzip.open if file.suffix == ".gz" else open
-    with opener(file, "rb") as fileobj:
-        return fits.Header.fromfile(fileobj)
-
-
-def _get_simple_metadata(header):
-    """
-    Get simple metadata from a primary FITS header.
-
-    Parameters
-    ----------
-    header : `astropy.io.fits.Header`
-        The primary header to inspect.
-
-    Returns
-    -------
-    `tuple`
-        A tuple containing the instrument name and description.
-    """
-    instrume = header.get("INSTRUME", "")
-    describe = header.get("TDESC1", "")
-    if instrume == "SOT-SP":
-        # SOT-SP maps share a band name; BTYPE distinguishes the measured quantities.
-        describe = f"{describe} {header.get('BTYPE', '')}".strip()
-    return instrume, describe
-
-
-def _extract_tarfile(filenames, extract_dir=None):
-    """
-    Extract tar files, each into its own folder under ``extract_dir``.
-
-    The folder is named after the tar file with a suffix from its absolute path, so two
-    archives with the same name in different folders never share one.
-
-    A complete earlier extraction of the same tar file (same size and modification
-    time) is reused while all of its files still exist with their full sizes.
-    Concurrent callers wait for extraction to finish before reusing its files.
-
-    Parameters
-    ----------
-    filenames : `list of str`
-        The filenames of the tar files to extract.
-    extract_dir : `str` or `pathlib.Path`, optional
-        The folder to extract into. Defaults to the ``irispy`` cache folder,
-        ``astropy.config.paths.get_cache_dir("irispy")``, so the archive's own folder
-        stays untouched and can be read-only.
-    """
-    root = Path(get_cache_dir("irispy") if extract_dir is None else extract_dir)
-    expanded_files = []
-    for fname in filenames:
-        filename = Path(fname)
-        if tarfile.is_tarfile(filename):
-            stem = filename.with_suffix("").with_suffix("").name  # removes .tar.gz or .tar
-            digest = hashlib.sha1(os.fsencode(filename.resolve()), usedforsecurity=False).hexdigest()[:8]
-            target = root / f"{stem}-{digest}"
-            target.mkdir(parents=True, exist_ok=True)
-            # The cache check must share the lock with extraction: a waiting caller can then reuse the files.
-            with FileLock(target / ".irispy-extracted.lock"):
-                # Written only after a complete extraction: the tar file it came from and the
-                # extracted files with their sizes, so a truncated file is extracted again.
-                marker = target / ".irispy-extracted.json"
-                source = [filename.stat().st_size, filename.stat().st_mtime_ns]
-                files = {}
-                if marker.is_file():
-                    try:
-                        extracted = json.loads(marker.read_text())
-                    except ValueError:
-                        extracted = {}
-                    if extracted.get("source") == source and isinstance(extracted.get("files"), dict):
-                        files = extracted["files"]
-                if not files or not all(
-                    (target / name).is_file() and (target / name).stat().st_size == size for name, size in files.items()
-                ):
-                    marker.unlink(missing_ok=True)
-                    with tarfile.open(filename, "r") as tar:
-                        tar.extractall(target, filter="data")
-                        # The data filter extracts a member named "/a.fits" to "a.fits": the map must match it,
-                        # or the returned path would point outside the folder.
-                        files = {
-                            member.name.lstrip("/" + os.sep): member.size
-                            for member in tar.getmembers()
-                            if member.isfile()
-                        }
-                    marker.write_text(json.dumps({"source": source, "files": files}))
-            expanded_files.extend(target / name for name in files)
-        else:
-            expanded_files.append(filename)
-    return expanded_files
-
-
-def _get_spec_group_key(file, header):
-    """
-    Group spectrograph FITS files that belong to the same observation.
-
-    Parameters
-    ----------
-    file : `pathlib.Path`
-        The FITS file.
-    header : `astropy.io.fits.Header`
-        Its primary header.
-
-    Returns
-    -------
-    `tuple`
-        Key built from stable observation-identifying header metadata.
-        Falls back to a per-file key if the observation-grouping metadata is missing.
-    """
-    obsid = header.get("OBSID")
-    startobs = header.get("STARTOBS")
-    if obsid is None or not startobs:
-        return file, None
-    return obsid, startobs
-
-
-def _get_spec_return_key(group_key, describe, returns):
-    key = f"{describe}"
-    if key not in returns:
-        return key
-    obsid, startobs = group_key
-    if startobs is None:
-        return f"{describe} ({Path(obsid).stem})"
-    key = f"{describe} ({obsid})"
-    if key not in returns:
-        return key
-    return f"{describe} ({obsid}, {startobs})"
+__all__ = ["fits_info", "read_observation"]
 
 
 def fits_info(filename: str) -> None:
@@ -221,7 +82,77 @@ def fits_info(filename: str) -> None:
     sys.stdout.flush()
 
 
-def read_files(
+def _is_level2_file(path):
+    return path.name.startswith(("iris_l2_", "aia_l2_", "sot_l2_", "sotsp_l2_")) and path.name.endswith(
+        (".fits", ".fits.gz", "_raster.tar.gz", "_SDO.tar.gz", "_SOTFG.tar.gz", "_SOTSP.tar.gz")
+    )
+
+
+def _folder_files(folder):
+    # Only search the archive layout. Other subfolders can hold processed copies.
+    for path in folder.iterdir():
+        if _is_level2_file(path):
+            yield path
+        elif (
+            path.name in {"raster", "SDO", "SOT", "SOTFG", "SOTSP"}
+            or (path.name.startswith("iris_l2_") and path.name.endswith(("_raster", "_SDO", "_SOTFG", "_SOTSP")))
+        ) and path.is_dir():
+            yield from filter(_is_level2_file, path.iterdir())
+
+
+def _observation_files(paths, extract_dir, allow_errors):
+    files = {}
+    for path in map(Path, paths):
+        for file in _folder_files(path) if path.is_dir() else [path]:
+            # Match archive members by the download name, even for symbolic links.
+            files.setdefault(file.resolve(), file)
+
+    archives = {p for p in files.values() if p.name.endswith(".tar.gz")}
+    loose = set(files.values()) - archives
+    # A download folder can contain both compressed and extracted copies.
+    loose = {p for p in loose if p.suffix != ".gz" or p.with_suffix("") not in loose}
+    present = {p.name.removesuffix(".gz") for p in loose}
+    for archive in sorted(archives):
+        try:
+            loose.update(_extract_tarfile(archive, extract_dir, present=present))
+        except Exception as error:
+            if not allow_errors:
+                raise
+            log.warning(f"Archive {archive} failed to load with {error}")
+    return sorted(loose, key=lambda path: (path.name, path))
+
+
+def _identify_file(file):
+    # fits.getheader seeks past the primary data, inflating an entire gzipped slit-jaw cube.
+    header = None
+    if file.name.endswith((".fits", ".fits.gz")):
+        opener = gzip.open if file.suffix == ".gz" else open
+        try:
+            with opener(file, "rb") as stream:
+                header = fits.Header.fromfile(stream)
+        except (OSError, EOFError, ValueError, TypeError):
+            _check_level2(file, None)
+    product = _check_level2(file, header)
+    return product, (header["STARTOBS"], _observing_mode_id(header))
+
+
+def _image_key(meta, file, products):
+    name = meta["TDESC1"]
+    if meta["INSTRUME"] == "SOT-SP":
+        # SOT-SP maps share a band name. BTYPE identifies the measured quantity.
+        name = f"{name} {meta.get('BTYPE', '')}".strip()
+    if name not in products:
+        return name
+    stem = file.name.removesuffix(".gz").removesuffix(".fits")
+    key = f"{name} ({stem})"
+    suffix = 2
+    while key in products:
+        key = f"{name} ({stem}, {suffix})"
+        suffix += 1
+    return key
+
+
+def read_observation(
     filenames,
     *,
     spectral_windows=None,
@@ -232,181 +163,117 @@ def read_files(
     extract_dir=None,
 ):
     """
-    Read raster, SJI, AIA, or Hinode/SOT data supplied with IRIS observations.
-
-    The goal is to be able to download an entire IRIS observation and read it
-    in one go, without having to worry about the type of file.
+    Read the Level 2 files of one IRIS observation.
 
     Parameters
     ----------
-    filenames : `list` of `str` or `pathlib.Path`, `str`, `pathlib.Path`
-        Filename(s) or folder(s) to load. For a folder, every ``iris_l2_*``, ``aia_l2_*``, ``sot_l2_*``
-        and ``sotsp_l2_*`` ``.fits``, ``.fits.gz`` and ``.tar.gz`` file directly in it is read. The folder
-        should contain either the archives or their extracted files. Supplying both can
-        duplicate images and cause the raster reader to reject repeated exposure times.
-        Multiple paths or symlinks to the same file are read once.
+    filenames : `str`, `pathlib.Path` or a list of either
+        An observation folder, individual files or a mix of both. A folder can contain
+        FITS files, downloaded archives and extracted raster, SDO and Hinode/SOT folders.
+        An extracted file takes precedence over an archive member with the same name.
         Use `irispy.io.read_mosaic` for full-disk mosaics.
     spectral_windows : `str` or iterable of `str`, optional
-        Names of the raster spectral windows to read. By default, read all windows.
-        This option has no effect on slit-jaw, AIA or SOT files.
+        Raster windows to read. By default, read all windows. Images are unaffected.
     uncertainty : `bool`, optional
         Compute uncertainties for each pixel. Ignored when ``memmap=True``.
         Defaults to `False`.
     memmap : `bool`, optional
-        If `True`, read pixels on demand without applying FITS scaling.
-        Raw IRIS integers have ``DN_IRIS_*_UNSCALED`` units. Use the default
-        ``memmap=False`` for analysis that requires scaled data.
-        AIA and Hinode/SOT data keep their original units.
-        The reader maps a single uncompressed raster file into memory.
-        For multiple files, Dask reads each requested step on demand.
-        Keep the files in place and unchanged while using the cube.
-    allow_errors : `bool`, optional
-        If `True`, log a warning and skip a file or archive that fails to load.
-        An unreadable primary header affects only that file. Once raster files
-        are grouped by observation, a read error skips the entire group.
+        Read pixels on demand without applying FITS scaling. IRIS data retain their
+        raw values. AIA and Hinode/SOT data keep their original units. Keep the files
+        in place while using the cubes. Gzip files are decompressed into memory.
         Defaults to `False`.
+    allow_errors : `bool`, optional
+        Warn and skip unreadable files or archives. If the raster fails to load,
+        skip the whole raster. Defaults to `False`.
     revert_v34 : `bool`, optional
-        If `True`, keep the steps of each V34 scan in acquisition order. By default,
-        `irispy.io.read_spectrograph_lvl2` reverses the steps for V34 rasters.
+        Keep V34 raster steps in acquisition order. By default, `irispy.io.read_raster`
+        reverses them.
     extract_dir : `str` or `pathlib.Path`, optional
-        The folder that tar files are extracted into, each in a subfolder named after it and its path.
-        Defaults to the ``irispy`` cache folder, ``astropy.config.paths.get_cache_dir("irispy")``
-        (``~/.cache/irispy`` unless ``XDG_CACHE_HOME`` is set), so the archive's own folder
-        can be read-only. An archive extracted there before is not extracted again. The extracted
-        files stay until deleted; see :ref:`irispy-known-issues-extracted-archives`.
+        Folder for extracted archives. Defaults to the irispy cache. See
+        :ref:`irispy-known-issues-extracted-archives`.
 
     Returns
     -------
-    `irispy.sji.SJICube`, `irispy.sji.AIACube`, `irispy.sji.SOTCube`, `irispy.spectrograph.RasterCollection` or `ndcube.NDCollection`
-        What the files hold, if they hold one product: an `~irispy.sji.SJICube` (or AIA or SOT cube) for a slit-jaw file,
-        a `~irispy.spectrograph.RasterCollection` keyed by spectral window for the raster files of one observation.
-        Each window has axes (raster, step, slit row, wavelength), including for one file.
-        Several products come back in an `~ndcube.NDCollection` keyed by band or measured quantity, with the
-        filename added to repeated names; rasters are keyed by the file's first spectral window, such as
-        ``"C II 1336"``, with the OBSID, then also STARTOBS, added to repeated names.
+    `ndcube.NDCollection`
+        A collection even for one product. The ``"raster"`` entry holds a
+        `~irispy.spectrograph.RasterCollection` keyed by spectral window.
+        Images use the passband or measured quantity, with the filename added
+        to distinguish repeated names. Only products present in the files appear.
 
     Raises
     ------
     ValueError
-        If ``filenames`` holds a full-disk mosaic, or no supported IRIS file could be loaded.
-    Exception
-        The original read error if ``allow_errors=False``.
+        If the files span multiple observations, include a full-disk mosaic or
+        contain no readable Level 2 data.
 
     Examples
     --------
-    One slit-jaw file gives an `~irispy.sji.SJICube`; one raster file gives a
-    `~irispy.spectrograph.RasterCollection` keyed by spectral window:
+    Read a folder containing a raster and four slit-jaw passbands.
 
+    >>> from pathlib import Path
     >>> from irispy.data.test import get_test_filepath
-    >>> from irispy.io import read_files
-    >>> sji = read_files(
+    >>> from irispy.io import read_observation
+    >>> folder = Path(
     ...     get_test_filepath(
     ...         "sns/iris_l2_20210905_001833_3620258102_SJI_1400_t000_test.fits"
     ...     )
-    ... )
-    >>> sji.shape
+    ... ).parent
+    >>> obs = read_observation(folder, spectral_windows="Si IV 1403")
+    >>> obs["raster"]["Si IV 1403"].shape
+    (1, 187, 40, 29)
+    >>> obs["SJI_1400"].shape
     (62, 40, 37)
-    >>> filename = get_test_filepath(
-    ...     "sns/iris_l2_20210905_001833_3620258102_raster_t000_r00000_test.fits"
-    ... )
-    >>> raster = read_files(filename)
-    >>> len(raster), raster["Si IV 1403"].shape
-    (8, (1, 187, 40, 29))
-
-    The same on the sample data, reading one spectral window of the rasters:
-
-    >>> import irispy.data.sample as sample_data  # doctest: +REMOTE_DATA
-    >>> type(read_files(sample_data.SJI_1330)).__name__  # doctest: +REMOTE_DATA
-    'SJICube'
-    >>> window = "Mg II k 2796"
-    >>> raster = read_files(
-    ...     sample_data.RASTER_FITS, spectral_windows=window
-    ... )  # doctest: +REMOTE_DATA
-    >>> list(raster.keys())  # doctest: +REMOTE_DATA
-    ['Mg II k 2796']
     """
     given = [filenames] if isinstance(filenames, (str, bytes, Path)) else list(filenames)
-    paths = []
-    for f in map(Path, given):
-        if f.is_dir():
-            # The IRIS tarballs and files, and the AIA and SOT files extracted from the tarballs.
-            # An archive download folder also holds iris_l2_<obs>_movies.tar, the quick-look movies.
-            paths.extend(
-                p
-                for p in f.iterdir()
-                if p.name.startswith(("iris_l2_", "aia_l2_", "sot_l2_", "sotsp_l2_"))
-                and p.name.endswith((".fits", ".fits.gz", ".tar.gz"))
-            )
-        else:
-            paths.append(f)
-    filenames = sorted({p.resolve() for p in paths})
-    if spectral_windows is not None and not isinstance(spectral_windows, str):
-        # Each observation is read with them, and a generator would be used up by the first
-        spectral_windows = list(spectral_windows)
-    returns = {}
-    spec_groups = {}
-    for filename in filenames:
-        if "IRISMosaic_" in filename.name:
-            msg = f"{filename} is a full-disk mosaic; read it with irispy.io.read_mosaic"
+    images, scans = [], []
+    observation = None
+    for file in _observation_files(given, extract_dir, allow_errors):
+        if "IRISMosaic_" in file.name:
+            msg = f"{file} is a full-disk mosaic. Read it with irispy.io.read_mosaic."
             raise ValueError(msg)
-        sji_tarfile = filename.name.endswith(("SDO.tar.gz", "SOTFG.tar.gz", "SOTSP.tar.gz"))
-        raster_tarfile = filename.name.endswith("_raster.tar.gz")
         try:
-            # The members of a tarball are classified like loose files, so the rasters of several
-            # tarballs are grouped by observation instead of overwriting each other by first window.
-            files = (
-                sorted(_extract_tarfile([filename], extract_dir=extract_dir))
-                if sji_tarfile or raster_tarfile
-                else [filename]
-            )
-        except Exception as e:
-            if allow_errors:
-                log.warning(f"File {filename} failed to load with {e}")
-                continue
-            raise
-        for file in files:
-            try:
-                try:
-                    header = _primary_header(file) if file.name.endswith((".fits", ".fits.gz")) else None
-                except (OSError, EOFError, ValueError, TypeError):
-                    # A file that is not FITS: raises the Level 2 error, chained to this one
-                    _check_level2(file, None)
-                product = _check_level2(file, header)
-                _, describe = _get_simple_metadata(header)
-                log.debug(f"Processing file: {file} as {product}")
-                if product == "SJI":
-                    # SOT-SP archives may contain multiple observations of the same quantity.
-                    key = describe if describe not in returns else f"{describe} ({file.stem})"
-                    suffix = 2
-                    while key in returns:
-                        key = f"{describe} ({file.stem}, {suffix})"
-                        suffix += 1
-                    returns[key] = read_sji_lvl2(file, memmap=memmap, uncertainty=uncertainty)
-                else:
-                    # Keep the first file's description, so the group needs no second header read.
-                    group_key = _get_spec_group_key(file, header)
-                    spec_groups.setdefault(group_key, (describe, []))[1].append(file)
-            except Exception as e:
-                if allow_errors:
-                    log.warning(f"File {file} failed to load with {e}")
-                    continue
+            product, current = _identify_file(file)
+        except Exception as error:
+            if not allow_errors:
                 raise
-    for group_key, (describe, file_group) in spec_groups.items():
+            log.warning(f"File {file} failed to load with {error}")
+            continue
+        if observation is None:
+            observation = current
+        elif current != observation:
+            msg = (
+                f"{file} has OBSID {current[1]} starting at {current[0]}. "
+                f"Expected OBSID {observation[1]} starting at {observation[0]}. Read each observation separately."
+            )
+            raise ValueError(msg)
+        if product == "raster":
+            scans.append(file)
+        else:
+            images.append(file)
+
+    products = {}
+    if scans:
         try:
-            key = _get_spec_return_key(group_key, describe, returns)
-            returns[key] = read_spectrograph_lvl2(
-                file_group,
+            products["raster"] = read_raster(
+                scans,
                 spectral_windows=spectral_windows,
                 memmap=memmap,
                 uncertainty=uncertainty,
                 revert_v34=revert_v34,
             )
-        except Exception as e:
-            if allow_errors:
-                log.warning(f"File group {file_group} failed to load with {e}")
-                continue
-            raise
-    if not returns:
+        except Exception as error:
+            if not allow_errors:
+                raise
+            log.warning(f"Raster failed to load with {error}")
+    for file in images:
+        try:
+            cube = read_sji(file, memmap=memmap, uncertainty=uncertainty)
+            products[_image_key(cube.meta, file, products)] = cube
+        except Exception as error:
+            if not allow_errors:
+                raise
+            log.warning(f"File {file} failed to load with {error}")
+    if not products:
         msg = f"No supported IRIS files were loaded from {', '.join(map(str, given)) or '[]'}."
         raise ValueError(msg)
-    return NDCollection(returns.items()) if len(returns) > 1 else next(iter(returns.values()))
+    return NDCollection(products.items())

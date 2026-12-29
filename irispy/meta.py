@@ -50,11 +50,17 @@ def _mu(center):
         return np.cos(get_heliocentric_angle(center)).to_value(u.one)
 
 
+def _observing_mode_id(header):
+    obsid = header.get("OBSID")
+    # Aligned AIA and SOT files use DATE_TIME_OBSID, which int() would read as one number.
+    return None if obsid is None else int(str(obsid).split("_")[-1])
+
+
 class BaseMeta(NDMeta):
     """
     Metadata of a Level 2 file, read from its primary FITS header.
 
-    The cubes from `irispy.io.read_files` carry this dictionary as ``cube.meta``.
+    The cubes from `irispy.io.read_observation` carry this dictionary as ``cube.meta``.
     Its properties give common keywords descriptive names, units and types.
     A property that reads one keyword returns `None` when that keyword is missing.
     Derived properties require their input keywords.
@@ -128,7 +134,7 @@ class BaseMeta(NDMeta):
     def fits_header(self):
         """
         The ``header`` it was made from: an `astropy.io.fits.Header` for the cubes from
-        `irispy.io.read_files`.
+        `irispy.io.read_observation`.
         """
         return self._fits_header
 
@@ -240,9 +246,7 @@ class BaseMeta(NDMeta):
 
     @property
     def observing_mode_id(self):
-        obsid = self.get("OBSID")
-        # The IRIS-aligned AIA cutouts store DATE_TIME_OBSID, which int() would read as one number
-        return None if obsid is None else int(str(obsid).split("_")[-1])
+        return _observing_mode_id(self)
 
     # ---------- IRIS-specific metadata properties ----------
     @property

@@ -13,7 +13,7 @@ import pooch
 
 from astropy.visualization import quantity_support
 
-from irispy.io import read_files
+from irispy.io import read_raster
 from irispy.utils.cosmic_rays import remove_cosmic_rays
 
 quantity_support()
@@ -31,7 +31,7 @@ raster_filename = pooch.retrieve(
     known_hash="cfed302a860202b1a8fdd90d3f1faec23bfca60a231bbbb9b851ea0c57d14fd8",
 )
 
-raster = read_files(raster_filename, spectral_windows="Si IV 1403")
+raster = read_raster(raster_filename, spectral_windows="Si IV 1403")
 # Open the data and select one slice for the comparison.
 raster = raster["Si IV 1403"][0][4]
 

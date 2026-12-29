@@ -21,7 +21,7 @@ import pooch
 import astropy.units as u
 from astropy.coordinates import SkyCoord, SpectralCoord
 
-from irispy.io import read_files
+from irispy.io import read_raster
 from irispy.utils.moments import calculate_moments
 
 ###############################################################################
@@ -34,7 +34,7 @@ raster_filename = pooch.retrieve(
     known_hash="ff80e6a7900d4d5e1716a6415db25d40b6058f3523184b549c7e0d9928c0b68b",
 )
 
-raster = read_files(raster_filename, spectral_windows="Si IV 1403")
+raster = read_raster(raster_filename, spectral_windows="Si IV 1403")
 
 ###############################################################################
 # We select the only scan of the Si IV 1403 window.

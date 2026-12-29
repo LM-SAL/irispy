@@ -1,1 +1,1 @@
-``irispy.io.read_files`` now loads Hinode/SOT images and magnetic data into ``SOTCube`` objects that preserve units, mask missing pixels and use SunPy’s SOT colormap.
+``irispy.io.read_observation`` now loads Hinode/SOT images and magnetic data into ``SOTCube`` objects that preserve units, mask missing pixels and use SunPy’s SOT colormap.

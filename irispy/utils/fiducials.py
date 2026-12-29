@@ -127,7 +127,7 @@ def find_fiducials(cube, *, min_depth=0.5):
     ----------
     cube : `~irispy.spectrograph.SpectrogramCube` or `~irispy.spectrograph.SpectrogramCubeSequence`
         One spectral window, read with ``memmap=False``. The slit axis is the axis before the
-        wavelength axis, as in the cubes from `irispy.io.read_files`.
+        wavelength axis, as in the cubes from `irispy.io.read_raster`.
     min_depth : `float`, optional
         The smallest fraction of the light a dip must block to count as a mark. In the Level 2
         observations checked, unsummed or summed by 2 along the slit (``SUMSPAT``), the marks

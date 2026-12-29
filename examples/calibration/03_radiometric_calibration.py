@@ -20,17 +20,17 @@ import numpy as np
 import astropy.units as u
 
 from irispy.data import sample
-from irispy.io import read_files
+from irispy.io import read_raster
 from irispy.utils.spectrograph import radiometric_calibration
 
 ###############################################################################
 # We start with the raster sample file, which ``irispy.data.sample`` downloads on first use.
 # To use your own data, pass the path of a Level 2 raster tarball from the
-# `IRIS data archive <https://www.lmsal.com/hek/hcr>`__ to ``read_files`` instead.
+# `IRIS data archive <https://www.lmsal.com/hek/hcr>`__ to ``read_raster`` instead.
 
 raster_filename = sample.RASTER_TAR
 
-raster = read_files(raster_filename, spectral_windows=["Mg II k 2796", "Si IV 1394"])
+raster = read_raster(raster_filename, spectral_windows=["Mg II k 2796", "Si IV 1394"])
 
 ###############################################################################
 # We select the Mg II k 2796 (NUV) and Si IV 1394 (FUV) spectral windows.

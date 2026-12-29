@@ -1,1 +1,1 @@
-The ``read_files`` documentation explains when ``allow_errors=True`` skips a file or an entire raster observation.
+The ``read_observation`` documentation explains when ``allow_errors=True`` skips a file or an entire raster observation.

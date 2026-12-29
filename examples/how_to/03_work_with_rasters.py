@@ -14,7 +14,7 @@ from astropy.coordinates import SkyCoord, SpectralCoord
 from astropy.visualization import quantity_support
 
 from irispy.data import sample
-from irispy.io import read_files
+from irispy.io import read_raster
 from irispy.utils.moments import average_window
 
 quantity_support()
@@ -22,11 +22,11 @@ quantity_support()
 ###############################################################################
 # We start with the raster sample file, which ``irispy.data.sample`` downloads on first use.
 # To use your own data, pass the path of a Level 2 raster tarball from the
-# `IRIS data archive <https://www.lmsal.com/hek/hcr>`__ to ``read_files`` instead.
+# `IRIS data archive <https://www.lmsal.com/hek/hcr>`__ to ``read_raster`` instead.
 
 raster_filename = sample.RASTER_TAR
 
-raster = read_files(raster_filename)
+raster = read_raster(raster_filename)
 
 ###############################################################################
 # Printing gives an overview of the raster collection.
