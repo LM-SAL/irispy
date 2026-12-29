@@ -140,7 +140,24 @@ def _fit_background(cube, windows, degree):
     return np.moveaxis(background, -1, wavelength_axis)
 
 
-def default_rest_wavelength(cube):
+def resolve_rest_wavelength(cube, rest_wavelength=None, *, required=True):
+    """
+    Use the explicit reference or infer one from the wavelengths in the cube.
+    """
+    if rest_wavelength is None:
+        rest_wavelength = _default_rest_wavelength(cube)
+    if rest_wavelength is None:
+        if not required:
+            return None
+        msg = "The spectrum has no unambiguous Doppler reference. Pass rest_wavelength explicitly."
+        raise ValueError(msg)
+    if not rest_wavelength.isscalar or not np.isfinite(rest_wavelength.value) or rest_wavelength.value <= 0:
+        msg = "rest_wavelength must be a positive finite scalar wavelength"
+        raise ValueError(msg)
+    return rest_wavelength
+
+
+def _default_rest_wavelength(cube):
     """
     Return the window's rest wavelength or the catalog reference for a crop.
     """
@@ -153,8 +170,10 @@ def default_rest_wavelength(cube):
     if rest is not None and low <= rest <= high:
         return rest
     lines = get_lines([low, high], main_only=True)
-    if not len(lines) or np.ptp(lines["wavelength"]) > _BLEND_WIDTH:
-        return rest
+    if not len(lines):
+        return rest  # A crop of a line wing keeps the parent reference.
+    if np.ptp(lines["wavelength"]) > _BLEND_WIDTH:
+        return None
     # Every reference model of the catalog ranks the lines of each blend alike.
     return lines["wavelength"][np.argmax(lines["intensity_quiet_sun_coronal"])]
 

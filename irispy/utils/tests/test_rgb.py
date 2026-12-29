@@ -213,6 +213,16 @@ def test_plot_rgb_options_update_image_and_colorbar(si_iv_cube, overrides):
     plt.close(fig)
 
 
+def test_rgb_without_velocity_on_a_multi_line_crop(raster_sg_file):
+    mg = read_raster(raster_sg_file, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
+    crop = mg.crop(*([SpectralCoord(w * u.AA), None, None] for w in (2798.6, 2805)))
+    with pytest.raises(ValueError, match="Pass rest_wavelength"):
+        calculate_rgb(crop)
+    ax = plot_rgb(crop, velocity_range=None, rest_wavelength=False)
+    assert _velocity_axis(ax.figure) is None
+    plt.close(ax.figure)
+
+
 def test_plot_rgb_whole_window(si_iv_cube):
     """
     ``velocity_range=None`` maps the ends of the window, here a slice that ends 3.7 Å

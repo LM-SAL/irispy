@@ -15,7 +15,7 @@ import numpy as np
 import astropy.units as u
 
 from irispy.spectrograph import _wavelength_indices
-from irispy.utils._spectral import _to_unit, check_scaled, check_velocity_range, default_rest_wavelength
+from irispy.utils._spectral import _to_unit, check_scaled, check_velocity_range, resolve_rest_wavelength
 from irispy.utils.utils import _boolean_mask, _import_optional
 from irispy.visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
 
@@ -48,9 +48,6 @@ def _wavelength_limits(wavelength, rest_wavelength, velocity_range):
     The wavelengths that ``velocity_range`` from ``rest_wavelength`` maps to the ends of
     the visible range, or the ends of ``wavelength`` if it is `None`.
     """
-    if rest_wavelength is None:
-        msg = "The cube metadata has no usable TWAVE value. Pass rest_wavelength explicitly."
-        raise ValueError(msg)
     wavelength = u.Quantity(wavelength).to(u.AA)
     if velocity_range is None:
         return wavelength.min(), wavelength.max()
@@ -94,7 +91,8 @@ def calculate_rgb(
         `ValueError`. Defaults to ``(-100, 100) * u.km / u.s``.
     rest_wavelength : `astropy.units.Quantity`, optional
         Doppler reference. Defaults to ``cube.meta.rest_wavelength`` with a
-        :ref:`catalog fallback <irispy-default-rest-wavelength>`. Required if neither is available.
+        :ref:`catalog fallback <irispy-default-rest-wavelength>`.
+        Required only for a velocity range or velocity normalization.
     velocity_norm : `callable`, optional
         Monotonically increasing transform applied to velocity quantities, arrays and
         scalars alike, returning plain numbers. Defaults to a linear mapping of the
@@ -133,16 +131,16 @@ def calculate_rgb(
     if wavelength.ndim != 1:
         msg = f"The wavelength coordinate must be one dimensional, got shape {wavelength.shape}"
         raise ValueError(msg)
-    if rest_wavelength is None:
-        rest_wavelength = default_rest_wavelength(cube)
+    if velocity_range is not None or velocity_norm is not None:
+        rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength)
     wavelength_min, wavelength_max = _wavelength_limits(wavelength, rest_wavelength, velocity_range)
     mapped = _wavelength_indices(wavelength, (wavelength_min, wavelength_max))
     mapped_slice = [slice(None)] * data.ndim
     mapped_slice[axis_wavelength] = slice(mapped[0], mapped[-1] + 1)
     no_data = ~np.isfinite(data[tuple(mapped_slice)]).any(axis=axis_wavelength)
-    doppler = u.doppler_optical(rest_wavelength)
 
     def wavelength_norm(w):
+        doppler = u.doppler_optical(rest_wavelength)
         # A SpectralCoord does not convert to velocity without its own Doppler settings.
         return velocity_norm(u.Quantity(w).to(u.km / u.s, equivalencies=doppler))
 
@@ -223,7 +221,8 @@ def plot_rgb(
     rest_wavelength : `astropy.units.Quantity` or `False`, optional
         Rest wavelength for the color mapping and the optical Doppler velocity axis,
         as in `calculate_rgb`, whose default it shares. `False` hides the velocity axis while
-        keeping the default color mapping.
+        keeping the default color mapping. Use ``False`` with ``velocity_range=None`` and
+        ``velocity_norm=None`` to plot a spectrum with no Doppler reference.
     cbar_fraction : `float`, optional
         Fraction of ``ax`` given to the colorbar when ``cax`` is not given.
     cbar_pad : `float`, optional
@@ -248,9 +247,9 @@ def plot_rgb(
     if coordinates not in {"helioprojective", "time"}:
         msg = f"`coordinates` must be 'helioprojective' or 'time', got {coordinates!r}"
         raise ValueError(msg)
-    mapping_rest = (
-        default_rest_wavelength(cube) if rest_wavelength is None or rest_wavelength is False else rest_wavelength
-    )
+    mapping_rest = rest_wavelength
+    if rest_wavelength is None or rest_wavelength is False:
+        mapping_rest = resolve_rest_wavelength(cube, required=rest_wavelength is not False)
     # calculate_rgb checks the units of the arguments, so it comes before _wavelength_limits
     rgb, (intensity, wavelength, rgb_colorbar) = calculate_rgb(
         cube,

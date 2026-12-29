@@ -14,7 +14,14 @@ from astropy.table import QTable, vstack
 from astropy.time import Time
 
 from irispy.spectrograph import MosaicCube
-from irispy.utils._spectral import _to_unit, check_scaled, check_velocity_range, make_map_cube, make_spatial_template
+from irispy.utils._spectral import (
+    _to_unit,
+    check_scaled,
+    check_velocity_range,
+    make_map_cube,
+    make_spatial_template,
+    resolve_rest_wavelength,
+)
 from irispy.utils.constants import DN_UNIT
 from irispy.utils.response import get_interpolated_effective_area, get_latest_response
 from irispy.utils.utils import _missing_pixels
@@ -135,7 +142,7 @@ def find_bright_spectral_events(
         ``u.DN`` stands for the data's DN; any other unit must convert to the DN of the
         window's detector per second, ``DN_UNIT[band] / u.s`` from `irispy.utils.constants`.
     rest_wavelength : `~astropy.units.Quantity`, optional
-        Rest wavelength of the line. Defaults to that of the window, ``meta.rest_wavelength``.
+        Doppler reference. Defaults to the :ref:`line covered by the spectrum <irispy-default-rest-wavelength>`.
     velocity_range : `~astropy.units.Quantity`, optional
         ``(lower, upper)`` Doppler velocities from ``rest_wavelength`` of the averaged wavelength
         bins, ends included.
@@ -171,11 +178,7 @@ def _spectral_event_maps(cubes, threshold, rest_wavelength, velocity_range, medi
     Label each scan independently, numbering events across the selected rasters.
     """
     meta = cubes[0].meta
-    if rest_wavelength is None:
-        rest_wavelength = meta.rest_wavelength
-        if rest_wavelength is None:
-            msg = f"The {meta.spectral_window} window has no rest wavelength; pass rest_wavelength"
-            raise ValueError(msg)
+    rest_wavelength = resolve_rest_wavelength(cubes[0], rest_wavelength)
     threshold = _to_unit(threshold, DN_UNIT[meta.detector_band] / u.s, "threshold")
     check_velocity_range(velocity_range)
     maps, tables, offset = [], [], 0

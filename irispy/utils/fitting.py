@@ -19,9 +19,9 @@ from irispy.utils._spectral import (
     _QualityFlag,
     _to_unit,
     check_scaled,
-    default_rest_wavelength,
     make_map_cube,
     make_spatial_template,
+    resolve_rest_wavelength,
     standard_deviation,
 )
 from irispy.utils.constants import ATOMIC_MASS, INSTRUMENTAL_FWHM, PASSBAND_LIMITS
@@ -551,7 +551,14 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     else:
         rests = dict.fromkeys(lines, _to_unit(rest_wavelength, u.AA, "rest_wavelength"))
     if unknown := [index for index, rest in rests.items() if rest is None]:
-        default = default_rest_wavelength(cube).to(u.AA)
+        default = resolve_rest_wavelength(cube, required=False)
+        if default is None:
+            msg = (
+                "Pass rest_wavelength for one line. For multiple lines, name the fitted components "
+                "or pass a rest_wavelength dictionary."
+            )
+            raise ValueError(msg)
+        default = default.to(u.AA)
         catalog = get_lines(main_only=True)["wavelength"].to(u.AA)
         # A component nearer another documented line, such as one at Mg II h in the Mg II k window, needs its own.
         elsewhere = []
