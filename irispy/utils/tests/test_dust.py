@@ -66,7 +66,7 @@ def test_remove_dust_preserves_sjicube_state(sns_sjicube_1330):
     assert list(cleaned.global_coords.keys()) == original_global_coord_keys
     assert cleaned.fits_wcs is not None
     assert len(cleaned.fits_wcs) == len(original_fits_wcs)
-    assert cleaned.to_maps(0).wcs is not None
+    assert cleaned[0].to_maps().wcs is not None
 
 
 def test_remove_dust_does_not_share_meta_or_coordinates(sns_sjicube_1330):

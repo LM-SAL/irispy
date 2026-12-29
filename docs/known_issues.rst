@@ -87,7 +87,7 @@ The WCS uses each exposure’s pointing and returns its midpoint as the time coo
 This matters when transforming to frames that depend on the time, such as heliographic coordinates.
 A gWCS output frame cannot yet change its ``obstime`` from one pixel to the next (`#43 <https://github.com/LM-SAL/irispy/issues/43>`__).
 
-For a slit-jaw frame at its exposure time, use `sji_cube.fits_wcs[i] <irispy.sji.SJICube.fits_wcs>` or `sji_cube.to_maps(i) <irispy.sji.SJICube.to_maps>`.
+For a slit-jaw frame at its exposure time, use `sji_cube.fits_wcs[i] <irispy.sji.SJICube.fits_wcs>` or `sji_cube[i].to_maps() <irispy.sji.SJICube.to_maps>`.
 
 .. _irispy-known-issues-memory:
 

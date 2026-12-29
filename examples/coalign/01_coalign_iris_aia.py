@@ -16,7 +16,7 @@ from sunkit_image.coalignment import coalign_map
 
 import astropy.units as u
 from astropy.coordinates import SkyCoord
-from astropy.time import Time, TimeDelta
+from astropy.time import TimeDelta
 
 import sunpy.map
 from aiapy.calibrate import update_pointing
@@ -37,17 +37,15 @@ sji_filename = pooch.retrieve(
 sji_2832 = read_sji(sji_filename)
 
 ###############################################################################
-# To align the data to AIA, we first pick one frame of the observation and its time.
+# We select one slit-jaw frame and use its exposure midpoint to find the closest AIA image.
 
-(time_sji,) = sji_2832.axis_world_coords("time")
-sji_index = 8
-sji_time = Time(time_sji[sji_index])
-# We need a sunpy map, as the co-alignment works on sunpy maps only for now.
-sji_map = sji_2832.to_maps(sji_index)
+sji_frame = sji_2832[8]
+sji_time = sji_frame.time
+sji_map = sji_frame.to_maps()
 
 ###############################################################################
-# We download the closest AIA 170 nm image from the Virtual Solar Observatory (VSO).
-# Once we have it, we use `aiapy` to "prep" this image.
+# We download the AIA 170 nm image from the Virtual Solar Observatory (VSO)
+# and update its pointing with `aiapy`.
 
 search_results = Fido.search(
     a.Time(sji_time, sji_time + TimeDelta(1 * u.minute), near=sji_time),

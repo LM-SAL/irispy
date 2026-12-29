@@ -1,6 +1,5 @@
 import textwrap
 from typing import override
-from numbers import Integral
 from functools import cached_property
 
 import gwcs
@@ -202,26 +201,24 @@ class SJICube(SpectrogramCube):
         frames = headers[item]
         return WCS(frames) if isinstance(frames, MetaDict) else [WCS(h) for h in frames]
 
-    def to_maps(self, index: int | list[int] | None = None):
+    def to_maps(self):
         """
-        Return SunPy Maps for the requested frame(s).
+        Convert a frame to a SunPy map or a cube to a sequence of maps.
 
-        Parameters
-        ----------
-        index : int, list, optional
-            The index of the SJI frames to return.
-            Defaults to `None`, which returns the entire cube as a map sequence.
+        Slice the cube first to select frames or crop the image.
+        For many nonconsecutive frames, convert the cube once with ``maps = cube.to_maps()``.
+        Use ``sunpy.map.MapSequence([maps[i] for i in indices], sortby=None)``
+        to keep the requested order.
 
         Returns
         -------
         `sunpy.map.Map` or `sunpy.map.MapSequence`
-            A single Map if index is an int, otherwise a MapSequence.
-            Each map is built from its frame's FITS header, so sunpy picks the map class
-            from the instrument (`~sunpy.map.sources.SJIMap` for slit-jaw images), and the
-            map has the cube's unit, with DN for the IRIS DN units such as ``DN_IRIS_SJI_1330``,
-            the frame's mask and the frame's own exposure time. Slit-jaw and AIA maps
-            plot with the color table of their passband, such as ``irissji1330`` or ``sdoaia304``,
-            and Hinode/SOT maps with ``hinodesotintensity``.
+            ``cube[0].to_maps()`` returns one map. ``cube[:1].to_maps()`` keeps
+            the time axis and returns a sequence with one map.
+            Each map retains the frame's pointing, time, exposure duration, mask
+            and unit. IRIS data numbers are labeled DN. Slit-jaw and AIA maps
+            use the color table for their passband. Hinode/SOT maps use
+            ``hinodesotintensity``.
 
         Examples
         --------
@@ -232,10 +229,10 @@ class SJICube(SpectrogramCube):
         ...         "sns/iris_l2_20210905_001833_3620258102_SJI_1330_t000_test.fits"
         ...     )
         ... )
-        >>> sji_map = cube.to_maps(0)
+        >>> sji_map = cube[0].to_maps()
         >>> sji_map.date.isot, sji_map.wavelength, sji_map.data.shape
         ('2021-09-05T00:18:37.740', <Quantity 1330. Angstrom>, (40, 37))
-        >>> len(cube.to_maps([0, 1]))
+        >>> len(cube[:2].to_maps())
         2
         """
         from sunpy.map import MapSequence  # NOQA: PLC0415
@@ -248,28 +245,20 @@ class SJICube(SpectrogramCube):
                 "spatial axis), so it cannot be converted to maps."
             )
             raise ValueError(msg)
-        if isinstance(index, Integral):
-            idx_list = [index]
-        elif index is None:
-            idx_list = range(self.data.shape[0])
-        else:
-            idx_list = index
-
-        is_2d = self.wcs.world_n_dim == 2
-        if is_2d:
-            frames = [(self.data, self._frame_headers, self.mask)]
-        else:
-            # The data and header lists wrap negative indices; resolve them once for both.
-            idx_list = [range(self.data.shape[0])[i] for i in idx_list]
-            frames = [
-                (self.data[i], self._frame_headers[i], None if self.mask is None else self.mask[i]) for i in idx_list
-            ]
-        # Keep the requested order; a MapSequence sorts by date by default
-        maps = MapSequence([_make_map(data, header, self.unit, mask) for data, header, mask in frames], sortby=None)
         cmap = _sji_cmap_name(self.meta)
-        for m in maps:
-            m.plot_settings["cmap"] = cmap
-        return maps[0] if is_2d or isinstance(index, Integral) else maps
+
+        def make_map(data, header, mask):
+            frame = _make_map(data, header, self.unit, mask)
+            frame.plot_settings["cmap"] = cmap
+            return frame
+
+        if isinstance(self._frame_headers, MetaDict):
+            return make_map(self.data, self._frame_headers, self.mask)
+        maps = [
+            make_map(self.data[i], header, None if self.mask is None else self.mask[i])
+            for i, header in enumerate(self._frame_headers)
+        ]
+        return MapSequence(maps, sortby=None)
 
 
 class AIACube(SJICube):

@@ -3,7 +3,7 @@
 Plot a quick SJI
 ================
 
-In this example we plot an SJI dataset as an animation, and one frame of it as a sunpy Map.
+We animate a slit-jaw image sequence and plot one frame as a SunPy map.
 """
 
 import matplotlib.pyplot as plt
@@ -35,13 +35,13 @@ plt.title(f"IRIS SJI {sji_2832.meta['TWAVE1']:.0f} Å", pad=25)
 # ``animation.save("sji_2832.mp4")`` saves it as a movie, which needs FFmpeg.
 
 ###############################################################################
-# Next, we output a frame of the SJI as a sunpy Map.
+# We select the first frame and convert it to a SunPy map.
 
-sji_map = sji_2832.to_maps(0)
+sji_map = sji_2832[0].to_maps()
 print(sji_map)
 
 ###############################################################################
-# We plot the SJI Map using sunpy Map's plotting capabilities.
+# We plot the map with its solar coordinates.
 
 fig = plt.figure(layout="constrained")
 ax = fig.add_subplot(projection=sji_map.wcs)
