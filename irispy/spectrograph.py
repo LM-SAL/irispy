@@ -16,7 +16,7 @@ from ndcube.visualization import PlotterDescriptor
 from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 from sunraster import SpectrogramCube as SpecCube
 
-from irispy._gwcs import _slit_coverage
+from irispy._gwcs import _PIXEL_TOLERANCE, _TIME_TOLERANCE, _slit_coverage
 from irispy._wcs import _celestial_frame_from_cube, _raster_epoch, _rebin, _root_wcs, _wcs_array_axis_physical_types
 from irispy.meta import SGMeta
 from irispy.utils.constants import SLIT_WIDTH
@@ -32,7 +32,6 @@ class _RasterSlice(SlicedLowLevelWCS):
 
     def __init__(self, cube, item):
         super().__init__(cube.wcs.low_level_wcs, item)
-        self._epoch = _raster_epoch(cube)
         self._spectral_reduction = getattr(cube.wcs.low_level_wcs, "_spectral_reduction", False)
 
     @property
@@ -55,36 +54,29 @@ class _RasterSlice(SlicedLowLevelWCS):
         return dimensions
 
     @cached_property
-    def _midpoints(self):
-        # A fixed step accepts only its exact detector times, including UTC round trips.
-        raster = np.arange(self._wcs.array_shape[0])
-        step = self._slices_array[1]
-        # ndcube's rebinned WCS needs pixel arrays of the same shape.
-        pixels = np.broadcast_arrays(*([0] * (self._wcs.pixel_n_dim - 2)), step, raster)
-        seconds = self._wcs.pixel_to_world_values(*pixels)[-1]
-        return seconds, (self._epoch + seconds * u.s - self._epoch).sec
-
-    @cached_property
-    def _with_scan_axis(self):
-        # Keep the scan pixel to check its identity even outside the first and last bin centers.
-        return SlicedLowLevelWCS(self._wcs, (slice(None), *self._slices_array[1:]))
+    def _all_exposures(self):
+        # Keep the scan and step pixels to check that a time belongs to the selected one.
+        kept = (index if isinstance(index, slice) else slice(None) for index in self._slices_array[:2])
+        return SlicedLowLevelWCS(self._wcs, (*kept, *self._slices_array[2:]))
 
     @override
     def world_to_pixel_values(self, *world_arrays):
-        # After slicing then rebinning, the inner slice already checks the fixed exposure.
-        if tuple(self._wcs.pixel_axis_names[-2:]) != ("step", "raster"):
-            return super().world_to_pixel_values(*world_arrays)
         raster, step = self._slices_array[:2]
-        if isinstance(step, slice) and not isinstance(raster, slice):
-            *pixels, scan = self._with_scan_axis.world_to_pixel_values(*world_arrays)
-            for i, name in enumerate(self.pixel_axis_names):
-                if name != "wavelength":
-                    pixels[i] = np.where(scan == raster, pixels[i], np.nan)
-            return pixels[0] if self.pixel_n_dim == 1 else tuple(pixels)
-        if isinstance(raster, slice) and not isinstance(step, slice):
-            time = world_arrays[-1]
-            world_arrays = (*world_arrays[:-1], np.where(np.isin(time, self._midpoints), time, np.nan))
-        return super().world_to_pixel_values(*world_arrays)
+        # After slicing then rebinning, the inner slice already checks the fixed exposure.
+        nested = tuple(self._wcs.pixel_axis_names[-2:]) != ("step", "raster")
+        if nested or isinstance(raster, slice) == isinstance(step, slice):
+            return super().world_to_pixel_values(*world_arrays)
+        *pixels, at_step, at_raster = self._all_exposures.world_to_pixel_values(*world_arrays)
+        if isinstance(step, slice):
+            pixels.append(at_step)
+            selected = at_raster == raster
+        else:
+            pixels.append(at_raster)
+            selected = np.abs(at_step - step) <= _PIXEL_TOLERANCE
+        for i, name in enumerate(self.pixel_axis_names):
+            if name != "wavelength":
+                pixels[i] = np.where(selected, pixels[i], np.nan)
+        return pixels[0] if self.pixel_n_dim == 1 else tuple(pixels)
 
 
 class SpectrogramCube(SpecCube):
@@ -294,19 +286,9 @@ class SpectrogramCube(SpecCube):
         if start is None and stop is None:
             return np.ones(self.exposure_time.shape, dtype=bool)
         lower, upper = sorted((start, stop))
-        epoch = _raster_epoch(self)
-        middle, half = self.time, self.exposure_time / 2
-        # Match the TimeDelta.sec conversion used by gWCS, including at shutter edges.
-        opened = (middle - half - epoch).sec
-        closed = (middle + half - epoch).sec
-        starts_in_time = opened <= upper
-        ends_in_time = closed >= lower
-        if self.meta.detector_band == "FUV":
-            # Reconstructing an edge from the midpoint can shift the FITS time by picoseconds.
-            first = self.meta["auxiliary times"]
-            starts_in_time |= upper == (first - epoch).sec
-            ends_in_time |= lower == (first + self.exposure_time - epoch).sec
-        return (half > 0 * u.s) & starts_in_time & ends_in_time
+        middle = (self.time - _raster_epoch(self)).sec
+        half = (self.exposure_time / 2 + _TIME_TOLERANCE).to_value(u.s)
+        return (self.exposure_time > 0 * u.s) & (middle - half <= upper) & (middle + half >= lower)
 
     def _raster_crop(self, points, keepdims):
         """

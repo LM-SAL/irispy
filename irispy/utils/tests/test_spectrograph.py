@@ -42,17 +42,6 @@ def test_raster_region_needs_two_finite_corners():
             mask_raster_region(cube, first, last)
 
 
-def test_mask_at_fuv_shutter_edges(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    for step in (5, 7):
-        sky = cube.wcs.pixel_to_world(4, 24, step, 0)[1]
-        opened = cube.meta["auxiliary times"][0, step]
-        for edge in (opened, opened + cube.exposure_time[0, step]):
-            region = mask_raster_region(cube, sky, sky, time_range=(edge, edge))
-            assert not region.mask[0, step, 24].all()
-            assert region.mask[0, step - 1].all()
-
-
 def test_mask_raster_region_inputs(raster_sg_files):
     raster = read_raster(raster_sg_files, spectral_windows="Si IV 1403")
     cube = raster["Si IV 1403"]

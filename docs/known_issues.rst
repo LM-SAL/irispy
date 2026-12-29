@@ -32,7 +32,7 @@ For pixel corners, select a scan first, for example ``cube[0].axis_world_coords(
 
 The WCS interpolates between steps within a scan, even across gaps between slits.
 For a single scan (``cube[0]``), times between exposure midpoints give fractional steps.
-For a fixed step (``series = cube[:, 3]``), use the exact midpoints in ``series.time``.
+For a fixed step (``series = cube[:, 3]``), use the midpoints in ``series.time``, to within a millisecond.
 At other times the inverse preserves the wavelength pixel but returns NaN for the scan and slit row.
 
 A plot across scans uses scan numbers because there is no observation between visits.

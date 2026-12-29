@@ -53,6 +53,8 @@ from irispy.utils.constants import SLIT_WIDTH
 
 # Match the pixel rounding in ndcube.utils.cube.get_crop_item_from_points.
 _PIXEL_TOLERANCE = 5e-7
+# ``Time.isot`` rounds to a millisecond and ``Time.jd`` to 0.04 ms. Shutters stay closed for 0.6 s or more.
+_TIME_TOLERANCE = 1 * u.ms
 _FAR = 1e15  # pixels: further out than any index asked of a held lookup table
 
 
@@ -156,7 +158,7 @@ def _time_models(t_obs):
     return temporal, to_frame
 
 
-def _time_to_raster(seconds, start, filenames=None):
+def _time_to_raster(seconds, filenames=None):
     """
     Map detector times to steps and scans without interpolating across scans.
     """
@@ -180,33 +182,16 @@ def _time_to_raster(seconds, start, filenames=None):
         )
         raise ValueError(msg)
 
-    def lookup(values, method="nearest"):
-        return m.Tabular1D(times, values, method=method, bounds_error=False, fill_value=np.nan)
-
-    # Test the nearest scan's time bounds because even a constant raster index can round off during interpolation.
-    first = lookup(seconds.min(axis=1)[raster])
-    last = lookup(seconds.max(axis=1)[raster])
-    after_start = (m.Identity(1) - first) | _within([0, np.inf] * u.s)
-    before_end = (last - m.Identity(1)) | _within([0, np.inf] * u.s)
-    within = after_start + before_end
-    to_step = lookup(step * u.pix, "linear") + within
-    to_scan = lookup(raster * u.pix) + within
-    inverse = m.Mapping((0, 0)) | to_step & to_scan
-
-    # A midpoint converted to Time and back by TemporalFrame can move by a few picoseconds.
-    returned = (start + times - start).sec
-    changed = returned != times.value
-    if not changed.any():
-        return inverse
-    # Put zero correction at the adjacent floats so only the exact returned value moves.
-    other = returned[changed]
-    points = np.column_stack((np.nextafter(other, -np.inf), other, np.nextafter(other, np.inf)))
-    offsets = np.zeros_like(points)
-    offsets[:, 1] = times.value[changed] - other
-    correction = m.Tabular1D(
-        points.ravel() * u.s, offsets.ravel() * u.s, method="nearest", bounds_error=False, fill_value=0
-    )
-    return (m.Identity(1) + correction) | inverse
+    # Each midpoint keeps its step within the tolerance. Other times are interpolated, but not between scans.
+    nodes = (times[:, None] + [-1, 1] * _TIME_TOLERANCE).ravel()
+    steps = np.repeat(step, 2).astype(float)
+    start = 2 * np.flatnonzero(np.diff(raster)) + 2
+    nodes = np.insert(nodes, start, (nodes[start - 1] + nodes[start]) / 2)
+    steps = np.insert(steps, start, np.nan)
+    to_step = m.Tabular1D(nodes, steps * u.pix, bounds_error=False, fill_value=np.nan)
+    # Interpolating the scan index would round it off.
+    to_scan = m.Tabular1D(times, raster * u.pix, method="nearest", bounds_error=False, fill_value=None)
+    return m.Mapping((0, 0)) | to_step & (to_scan + (to_step | m.Multiply(0)))
 
 
 def _create_sji_gwcs(pc_table, crval_table, crpix, cdelt, t_obs):
@@ -458,13 +443,13 @@ def _create_raster_gwcs(header, slit_geometry, t_obs, observer, *, filenames=Non
     # Match TemporalFrame's TimeDelta.sec, which converts the two parts of the date separately.
     seconds = (t_obs - start).sec * u.s
     temporal = _table_lookup(seconds.T)
-    to_exposure = _time_to_raster(seconds, start, filenames)
+    to_exposure = _time_to_raster(seconds, filenames)
     missing = np.isnan(x) | np.isnan(y)
     # A NaN in a linear table also spoils the preceding valid center. Mask the step
-    # separately wherever either endpoint of the interpolation is missing.
+    # separately wherever either endpoint of the interpolation is missing, but not for roundoff in the step.
     sky_indices = m.Identity(2)
     if missing.any():
-        mask = _table_lookup(missing.astype(float) * u.one) | _within([0] * u.one)
+        mask = _table_lookup(missing.astype(float) * u.one) | _within([0, _PIXEL_TOLERANCE] * u.one)
         sky_indices = sky_indices + (mask | m.Mapping((0, 0)))
         x, y = np.nan_to_num(x), np.nan_to_num(y)
 
