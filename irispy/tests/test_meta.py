@@ -23,14 +23,9 @@ def test_sgmeta_window_wavelengths(sns_sg_file, spectral_window, nominal_wavelen
     assert u.isclose(meta.rest_wavelength, rest_wavelength, atol=1 * u.mAA, rtol=0)
 
 
-@pytest.mark.parametrize(
-    ("spectral_window", "message"),
-    [("Si X 1430", "Spectral window not found"), ("Si IV", "Spectral window must be unique")],
-    ids=["missing", "ambiguous"],
-)
-def test_sgmeta_rejects_missing_or_ambiguous_window(sns_sg_file, spectral_window, message):
-    with pytest.raises(ValueError, match=message):
-        SGMeta(fits.getheader(sns_sg_file), spectral_window)
+def test_sgmeta_requires_full_window_name(sns_sg_file):
+    with pytest.raises(ValueError, match="Mg II k 2796"):
+        SGMeta(fits.getheader(sns_sg_file), "Mg II k")
 
 
 def test_sgmeta_observer_uses_campaign_start_when_date_obs_is_blank(sns_sg_file):

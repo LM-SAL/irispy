@@ -749,40 +749,27 @@ class SGMeta(_SpectralMeta):
     header : `astropy.io.fits.Header` or `dict`
         The primary header of the file.
     spectral_window : `str`
-        Name, or part of the name, of the spectral window, such as ``"Mg II k"``.
-        It must match exactly one window of the header.
+        Full name of the spectral window in the header, such as ``"Mg II k 2796"``.
     **kwargs
         Passed to `ndcube.meta.NDMeta`.
 
     Raises
     ------
     ValueError
-        If ``spectral_window`` matches no window or more than one.
+        If the header has no window with that name.
     """
 
     def __init__(self, header, spectral_window, **kwargs) -> None:
         super().__init__(header, **kwargs)
-        spectral_windows = np.array([self[f"TDESC{i}"] for i in range(1, self["NWIN"] + 1)])
-        window_mask = np.array([spectral_window in window for window in spectral_windows])
-        if window_mask.sum() < 1:
-            msg = (
-                "Spectral window not found. "
-                f"Input spectral window: {spectral_window}; "
-                f"Spectral windows in header: {spectral_windows}"
-            )
-            raise ValueError(
-                msg,
-            )
-        if window_mask.sum() > 1:
-            msg = (
-                "Spectral window must be unique. "
-                f"Input spectral window: {spectral_window}; "
-                f"Ambiguous spectral windows in header: {spectral_windows[window_mask]}"
-            )
-            raise ValueError(
-                msg,
-            )
-        self._iwin = np.arange(len(spectral_windows))[window_mask][0] + 1
+        windows = self._window_extensions(header)
+        if spectral_window not in windows:
+            msg = f"Unknown spectral window {spectral_window!r}. Choose one of {list(windows)}."
+            raise ValueError(msg)
+        self._iwin = windows[spectral_window]
+
+    @staticmethod
+    def _window_extensions(header):
+        return {header[f"TDESC{i}"]: i for i in range(1, header["NWIN"] + 1)}
 
     @property
     def fits_header(self):
