@@ -49,9 +49,3 @@ def _memmap_data_and_mask(data, header, *, nan_only=False):
 def _is_scaled(header):
     # astropy drops BSCALE and BZERO once it scales the data, but keeps an identity scaling, as in the AIA and SOT cubes
     return header.get("BSCALE", 1) == 1 and header.get("BZERO", 0) == 0
-
-
-def _check_scaled(header):
-    if not _is_scaled(header):
-        msg = "An HDU list opened with do_not_scale_image_data=True needs memmap=True"
-        raise ValueError(msg)

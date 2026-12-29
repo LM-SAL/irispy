@@ -1,6 +1,3 @@
-import io
-from pathlib import Path
-
 import numpy as np
 import pytest
 
@@ -151,24 +148,6 @@ def test_read_sji_reads_an_unquoted_nan():
     assert np.isnan(meta.cadence_planned_stddev.to_value(u.s))
 
 
-def test_read_sji_keeps_the_image_of_a_supplied_hdulist(bursts_sji_1400_file):
-    with fits.open(bursts_sji_1400_file) as hdulist:
-        original = hdulist[0].data.copy()
-        cube = read_sji(hdulist)
-        np.testing.assert_array_equal(hdulist[0].data, original)
-    # The fill values were replaced in the returned cube only
-    assert np.isnan(cube.data).any()
-    assert not np.isnan(original).any()
-
-
-def test_read_sji_unscaled_opened_file_needs_memmap(bursts_sji_1400_file):
-    with (
-        fits.open(bursts_sji_1400_file, do_not_scale_image_data=True) as hdulist,
-        pytest.raises(ValueError, match="needs memmap=True"),
-    ):
-        read_sji(hdulist)
-
-
 @pytest.mark.parametrize("memmap", [False, True])
 def test_read_sji_masks_both_fill_values_without_changing_raw_data(memmap):
     filename = get_test_filepath("bursts/iris_l2_20130902_163935_4000255147_SJI_1400_t000_test.fits")
@@ -219,29 +198,6 @@ def test_read_sji_other_passband_stays_in_dn(tmp_path, sns_sji_1400_file):
     assert read_sji(filename).unit == u.DN
     with pytest.raises(ValueError, match="SJI_5000W"):
         read_sji(filename, uncertainty=True)
-
-
-@pytest.mark.parametrize("input_kind", ["file-like", "hdulist"])
-@pytest.mark.parametrize("memmap", [False, True])
-def test_read_sji_accepts_decompressed_data(input_kind, memmap):
-    filename = get_test_filepath("bursts/iris_l2_20130902_163935_4000255147_SJI_1400_t000_test.fits")
-    expected = read_sji(filename, memmap=memmap)
-    if input_kind == "hdulist":
-        with fits.open(filename, mode="denywrite", memmap=memmap, do_not_scale_image_data=memmap) as hdulist:
-            original = hdulist[0].data
-            cube = read_sji(hdulist, memmap=memmap)
-            assert not hdulist.fileinfo(0)["file"].closed
-            if memmap:
-                assert np.shares_memory(cube.data, original)
-                assert not cube.data.flags["W"]
-    else:
-        cube = read_sji(io.BytesIO(Path(filename).read_bytes()), memmap=memmap)
-
-    np.testing.assert_array_equal(cube.data, expected.data)
-    np.testing.assert_array_equal(cube.mask, expected.mask)
-    assert cube.unit == expected.unit
-    assert cube.meta["scaled"] == expected.meta["scaled"]
-    np.testing.assert_allclose(cube.wcs.pixel_to_world_values(2, 3, 0), expected.wcs.pixel_to_world_values(2, 3, 0))
 
 
 def test_read_sji_is_exported():
@@ -499,11 +455,13 @@ def test_read_sot_cube(kind, unit, date, memmap, request):
 
 
 @pytest.mark.parametrize("memmap", [False, True])
-def test_read_sot_magnetic_values_are_not_fill_values(sot_sp_file, memmap):
+def test_read_sot_magnetic_values_are_not_fill_values(tmp_path, sot_sp_file, memmap):
+    filename = tmp_path / "magnetic.fits"
     with fits.open(sot_sp_file) as hdulist:
         hdulist[0].data.flat[:3] = [-200, -199, np.nan]
         expected = hdulist[0].data.copy()
-        cube = read_sji(hdulist, memmap=memmap)
+        hdulist.writeto(filename)
+    cube = read_sji(filename, memmap=memmap)
 
     np.testing.assert_array_equal(cube.data, expected)
     np.testing.assert_array_equal(cube.mask, np.isnan(expected))

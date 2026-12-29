@@ -9,7 +9,7 @@ from ndcube import NDCollection
 from sunpy import log
 
 from irispy.io._archive import _extract_tarfile
-from irispy.io._level2 import _check_level2, _check_uncertainty, _window_names
+from irispy.io._level2 import _check_level2, _check_uncertainty, _file_paths, _window_names
 from irispy.io.sji import read_sji
 from irispy.io.spectrograph import read_raster
 from irispy.meta import _observing_mode_id
@@ -102,7 +102,7 @@ def _folder_files(folder):
 
 def _observation_files(paths, extract_dir, allow_errors):
     files = {}
-    for path in map(Path, paths):
+    for path in paths:
         for file in _folder_files(path) if path.is_dir() else [path]:
             # Match archive members by the download name, even for symbolic links.
             files.setdefault(file.resolve(), file)
@@ -228,7 +228,7 @@ def read_observation(
     # Invalid options must fail before extraction, even with allow_errors=True.
     _check_uncertainty(memmap=memmap, uncertainty=uncertainty)
     spectral_windows = _window_names(spectral_windows)
-    given = [filenames] if isinstance(filenames, (str, bytes, Path)) else list(filenames)
+    given = _file_paths(filenames)
     images, scans = [], []
     observation = None
     for file in _observation_files(given, extract_dir, allow_errors):

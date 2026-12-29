@@ -1,9 +1,6 @@
-from contextlib import nullcontext
-
 import numpy as np
 
 import astropy.units as u
-from astropy.io import fits
 from astropy.nddata import StdDevUncertainty
 from astropy.time import Time
 from astropy.wcs.utils import celestial_frame_to_wcs
@@ -11,8 +8,8 @@ from astropy.wcs.utils import celestial_frame_to_wcs
 from sunpy.util import MetaDict
 
 from irispy._gwcs import _create_sji_gwcs
-from irispy.io._level2 import _check_level2, _check_uncertainty
-from irispy.io._mask import _check_scaled, _fill_mask_values, _is_scaled, _memmap_data_and_mask
+from irispy.io._level2 import _check_uncertainty, _file_path, _open_level2
+from irispy.io._mask import _fill_mask_values, _is_scaled, _memmap_data_and_mask
 from irispy.meta import SJIMeta
 from irispy.sji import AIACube, SJICube, SOTCube
 from irispy.utils import calculate_uncertainty
@@ -164,11 +161,8 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
 
     Parameters
     ----------
-    filename : `str`, `pathlib.Path`, file-like or `astropy.io.fits.HDUList`
-        File to read. A supplied HDU list is left open, its auxiliary table is edited in
-        place (dropped pointing rows are filled) and, with ``memmap=False``, its image is
-        copied before the fill values are replaced. Open it with ``do_not_scale_image_data=True``
-        when using ``memmap=True``, and without it otherwise.
+    filename : `str` or `pathlib.Path`
+        Path to the FITS file.
     uncertainty : `bool`, optional
         Compute uncertainties for IRIS slit-jaw pixels. Requires ``memmap=False``.
         Defaults to `False`.
@@ -207,28 +201,9 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
     ((62, 40, 37), Unit("DN_IRIS_SJI_1400"))
     >>> cube.axis_world_coords("time")[0][[0, -1]].isot
     array(['2021-09-05T00:18:47.390', '2021-09-05T05:07:22.210'], dtype='<U23')
-
-    FITS data already in memory are read as an HDU list:
-
-    >>> from pathlib import Path
-    >>> from astropy.io import fits
-    >>> content = Path(filename).read_bytes()
-    >>> read_sji(fits.HDUList.fromstring(content)).shape
-    (62, 40, 37)
     """
     _check_uncertainty(memmap=memmap, uncertainty=uncertainty)
-    if isinstance(filename, fits.HDUList):
-        context = nullcontext(filename)
-    else:
-        try:
-            context = fits.open(filename, memmap=memmap, do_not_scale_image_data=memmap, decompress_in_memory=True)
-        except (OSError, ValueError, TypeError):
-            # A directory or a file that is not FITS: raises the Level 2 error, chained to this one
-            _check_level2(filename, None, "SJI")
-    with context as hdulist:
-        _check_level2(hdulist.filename() or filename, hdulist[0].header, "SJI")
-        # An unquoted NAN, such as CADPL_DV of a two-frame SJI: see read_raster
-        hdulist[0].verify("silentfix")
+    with _open_level2(_file_path(filename), "SJI", memmap=memmap) as hdulist:
         instrume = hdulist[0].header["INSTRUME"]
         is_sot = instrume.startswith("SOT")
         if hdulist[1].data.ndim == 1:
@@ -276,7 +251,6 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
             ("ycenix", 0, hdulist[1].data[:, hdulist[1].header["YCENIX"]] * u.arcsec),
         ]
         data = hdulist[0].data
-        data_nan_masked = hdulist[0].data
         out_uncertainty = None
         saturated = None
         scaled = _is_scaled(hdulist[0].header)
@@ -288,24 +262,17 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
         if memmap:
             _, mask = _memmap_data_and_mask(data, hdulist[0].header, nan_only=is_sot)
         else:
-            _check_scaled(hdulist[0].header)
-            # This is a workaround for the AIA cubes being in int and not float
             mask = np.isnan(data) if is_sot else _fill_mask_values(data, *BAD_PIXEL_VALUES_SCALED)
             mask_value = BAD_PIXEL_VALUE_SCALED if np.issubdtype(data.dtype, np.integer) else np.nan
-            # A caller's HDU list keeps its image: the fill values are replaced in a copy.
-            if isinstance(filename, fits.HDUList) or not data_nan_masked.flags["W"]:
-                data_nan_masked = data_nan_masked.copy()
-            data_nan_masked[mask] = mask_value
+            data[mask] = mask_value
             if instrume in ["IRIS", "SJI"]:
-                saturated = data_nan_masked >= SATURATION_LIMIT.value
+                saturated = data >= SATURATION_LIMIT.value
                 mask |= saturated
                 if uncertainty:
                     if passband not in READOUT_NOISE:
                         msg = f"No photons per DN is published for {passband}; read it with uncertainty=False"
                         raise ValueError(msg)
-                    out_uncertainty = StdDevUncertainty(
-                        calculate_uncertainty(data_nan_masked, READOUT_NOISE[passband], unit)
-                    )
+                    out_uncertainty = StdDevUncertainty(calculate_uncertainty(data, READOUT_NOISE[passband], unit))
         cube_class = SJICube if instrume in ["IRIS", "SJI"] else AIACube
         if is_sot:
             # Hinode/SOT cubes are floats without FITS scaling
@@ -326,9 +293,9 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
             np.array([hdulist[0].header["CDELT1"], hdulist[0].header["CDELT2"]]),
             t_obs,
         )
-        wcs.array_shape = data_nan_masked.shape
+        wcs.array_shape = data.shape
         map_cube = cube_class(
-            data_nan_masked,
+            data,
             wcs,
             uncertainty=out_uncertainty,
             unit=unit,

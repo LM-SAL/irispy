@@ -1,3 +1,4 @@
+import io
 import os
 import re
 import shutil
@@ -71,37 +72,32 @@ def test_readers_reject_other_products_and_levels(request, level3_file, reader, 
         message = re.escape(f"{path} is not an IRIS Level 2 {product} file")
         with pytest.raises(ValueError, match=message):
             reader(path)
-        with fits.open(path) as hdulist, pytest.raises(ValueError, match=message):
-            reader(hdulist)
 
 
 @pytest.mark.parametrize(
-    ("reader", "product", "level2_fixture"),
-    [(read_sji, "SJI", "sns_sji_1400_file"), (read_raster, "raster", "sns_sg_file")],
-    ids=["sji-reader", "spectrograph-reader"],
+    ("reader", "file_fixture"),
+    [(read_sji, "sns_sji_1400_file"), (read_raster, "sns_sg_file"), (read_observation, "sns_sg_file")],
 )
-@pytest.mark.parametrize("kind", ["bytes", "HDUList"])
-def test_readers_name_the_data_they_reject_without_a_filename(
-    request, level3_file, reader, product, level2_fixture, kind
-):
-    # Bytes are refused even when they hold a Level 2 file
-    if kind == "bytes":
-        data = Path(request.getfixturevalue(level2_fixture)).read_bytes()
-    else:
-        data = fits.HDUList.fromstring(level3_file.read_bytes())
+def test_readers_require_paths(request, reader, file_fixture):
+    filename = request.getfixturevalue(file_fixture)
+    data = Path(filename).read_bytes()
+    with fits.open(filename) as hdus, io.BytesIO(data) as stream:
+        for source in (hdus, stream, data):
+            with pytest.raises(TypeError, match=f"path.*{type(source).__name__}"):
+                reader(source)
+        assert stream.tell() == 0
+        assert not hdus.fileinfo(0)["file"].closed
 
-    with pytest.raises(ValueError, match=re.escape(f"The data given ({kind}) is not an IRIS Level 2 {product} file")):
-        reader(data)
+
+@pytest.mark.parametrize("reader", [read_raster, read_observation])
+def test_readers_reject_an_open_file_in_a_list(reader, raster_sg_files):
+    with fits.open(raster_sg_files[1]) as hdus, pytest.raises(TypeError, match=r"path.*HDUList"):
+        reader([raster_sg_files[0], hdus])
 
 
 def test_read_raster_refuses_an_empty_list():
     with pytest.raises(ValueError, match="filenames is empty"):
         read_raster([])
-
-
-def test_read_observation_names_bytes_in_its_type_error(sns_sg_file):
-    with pytest.raises(TypeError, match="not 'bytes'"):
-        read_observation(Path(sns_sg_file).read_bytes())
 
 
 # read_observation reads a folder, so only the single-file readers reject one
