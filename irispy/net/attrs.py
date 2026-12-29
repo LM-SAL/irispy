@@ -106,13 +106,22 @@ class YCen(Range):
         return isinstance(other, self.__class__)
 
 
+_PRODUCTS = {
+    "raster": "The raster tarball of the observation.",
+    "sji": "The slit-jaw files of the observation.",
+    "deconvolved": "The deconvolved slit-jaw files of the observation.",
+    "sdo": "The tarball of AIA cubes co-aligned with the observation.",
+    "sot": "The Hinode/SOT tarballs of the observation, SOTFG images and SOTSP maps.",
+}
+
+
 class Product(SimpleAttr):
     """
     The files to find in place of the raster tarball and slit-jaw files.
 
     One of ``"raster"``, ``"sji"``, ``"deconvolved"`` (deconvolved slit-jaw files), ``"sdo"``
-    (co-aligned AIA cubes) or ``"sot"`` (Hinode/SOT tarballs); combine products with ``|``,
-    such as ``Product("raster") | Product("sdo")``.
+    (co-aligned AIA cubes) or ``"sot"`` (Hinode/SOT tarballs).
+    In ``Fido.search``, combine products with ``|``, as in ``Product("raster") | Product("sdo")``.
     `irispy.io.read_observation` on a folder that holds both the slit-jaw and the deconvolved files
     gives two cubes for each band.
 
@@ -122,4 +131,8 @@ class Product(SimpleAttr):
     """
 
     def __init__(self, value):
-        super().__init__(value.lower())
+        value = value.lower()
+        if value not in _PRODUCTS:
+            msg = f"Unknown IRIS product {value!r}. Choose one of {list(_PRODUCTS)}."
+            raise ValueError(msg)
+        super().__init__(value)

@@ -1,1 +1,1 @@
-Install ``irispy-lmsal[net]`` and run ``import irispy.net`` to use ``IRISClient`` with SunPy’s ``Fido`` to find and download IRIS data. Add ``a.iris.NearRealTime(True)`` to include near-real-time observations.
+Install ``irispy-lmsal[net]`` and run ``import irispy.net`` to find and download IRIS data with SunPy’s ``Fido``. Use ``Fido.search`` to combine filters with ``|`` and add ``a.iris.NearRealTime(True)`` to include near-real-time observations.
