@@ -762,9 +762,13 @@ def test_raster_plot_handles_ndcube_high_level_wcs(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     fig = plt.figure()
     try:
+        # One step forces the plotter to slice the WCS supplied by ndcube.
         animator = cube[:, :1].explode_along_axis(0).plot(fig=fig)
         animator.sliders[0]._slider.set_val(1)
-        assert_frame_matches(animator.im.get_array(), cube[1, 0])
+        frame = cube[1, 0]
+        assert_frame_matches(animator.im.get_array(), frame)
+        expected = frame.wcs.low_level_wcs.pixel_to_world_values(3, 54)
+        np.testing.assert_allclose(animator.axes.wcs.pixel_to_world_values(3, 54), expected)
     finally:
         plt.close(fig)
 
