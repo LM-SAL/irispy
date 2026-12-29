@@ -18,9 +18,10 @@ from ndcube import NDCubeSequence
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
 from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
-from irispy.tests.helpers import figure_test, make_test_spectrogram_cube
+from irispy.tests.helpers import assert_frame_matches, figure_test, make_test_spectrogram_cube
 from irispy.utils.constants import SLIT_WIDTH
 from irispy.utils.moments import average_window
+from irispy.utils.red_blue import calculate_red_blue_asymmetry
 from irispy.utils.spectrograph import mask_raster_region
 from irispy.visualization import _registered_colormap
 
@@ -451,19 +452,16 @@ def test_raster_crop_includes_both_rows_at_a_boundary(raster_sg_file):
     np.testing.assert_array_equal(cube.crop(start, end).data, cube.data[2, 23:28])
 
 
-def test_raster_crop_before_first_exposure_with_gap_at_end(raster_sg_file, tmp_path):
-    with fits.open(raster_sg_file) as hdulist:
-        # A trailing gap, as in raster 49 of the 2015 June 22 observation: the archive writes its pointing as 0.
-        auxiliary = hdulist[-2]
-        auxiliary.data[4:, [auxiliary.header["XCENIX"], auxiliary.header["YCENIX"]]] = 0
-        hdulist.writeto(tmp_path / "gap.fits")
-    cube = read_raster(tmp_path / "gap.fits", spectral_windows="C II 1336")["C II 1336"][0]
-    edge = cube.wcs.pixel_to_world(3, 23, -0.5)[1]
+def test_raster_crop_before_first_exposure_with_gap_at_end():
+    filename = get_test_filepath("data_gap/iris_l2_20150622_212524_3620104038_raster_t000_r00049_test.fits")
+    cube = read_raster(filename, spectral_windows="C II 1336")["C II 1336"][0]
+    edge = cube.wcs.pixel_to_world(3, 6, -0.5)[1]
     before = cube.time[0] - (cube.time[1] - cube.time[0])
-    _, sky, time = cube.wcs.pixel_to_world(3, 26, 3)
+    _, sky, time = cube.wcs.pixel_to_world(3, 9, 3)
+    # The slit is rolled by -45°, so the box extends beyond the rows of its two corners.
     cropped = cube.crop([None, edge, before], [None, sky, time])
-    np.testing.assert_array_equal(cropped.data, cube.data[:4, 23:27])
-    assert np.isnan(cube.wcs.low_level_wcs.pixel_to_world_values(3, 23, -1)[1:]).all()
+    np.testing.assert_array_equal(cropped.data, cube.data[:4, 2:13])
+    assert np.isnan(cube.wcs.low_level_wcs.pixel_to_world_values(3, 6, -1)[1:]).all()
 
 
 def test_raster_crop_keeps_the_rows_of_its_corners_on_a_rolled_slit():
@@ -549,27 +547,13 @@ def test_spectrogram_cube_negative_indices(sns_sg_file):
             cube[item]
 
 
-def test_spectral_dispersion():
-    wavelengths = np.arange(10) * 0.02 * u.nm + 140 * u.nm
-    cube = make_test_spectrogram_cube(np.ones((1, 1, 10)), wavelengths)
-    dispersion = cube.spectral_dispersion
-    assert dispersion.unit.is_equivalent(u.nm)
-    assert u.isclose(dispersion, 0.02 * u.nm, rtol=0.01)
-
-
-def test_solid_angle():
-    wavelengths = np.arange(10) * 0.02 * u.nm + 140 * u.nm
-    cube = make_test_spectrogram_cube(np.ones((1, 1, 10)), wavelengths)
-    angle = cube.solid_angle
-    assert angle.unit.is_equivalent(u.sr)
-    expected = 1.0 * u.arcsec * SLIT_WIDTH
-    assert u.isclose(angle.to(u.sr), expected.to(u.sr), rtol=0.01)
-
-
-def test_wavelength_axis():
-    wavelengths = np.arange(10) * 0.02 * u.nm + 140 * u.nm
-    cube = make_test_spectrogram_cube(np.ones((1, 1, 10)), wavelengths)
-    assert cube.wavelength_axis == 2
+def test_raster_pixel_scales(sns_sg_file):
+    window = read_raster(sns_sg_file, spectral_windows="C II 1336")["C II 1336"]
+    header = fits.getheader(sns_sg_file, 1)
+    assert window.wavelength_axis == 3
+    assert window[0].wavelength_axis == 2
+    assert_quantity_allclose(window.spectral_dispersion, header["CDELT1"] * u.AA)
+    assert_quantity_allclose(window.solid_angle, header["CDELT2"] * u.arcsec * SLIT_WIDTH)
 
 
 def test_spectrogram_sequence_slices_as_ndcube_sequence(sns_sg_file):
@@ -593,78 +577,21 @@ def test_length_one_step_axis(sns_sg_file):
     assert "('em.wl',)" in str(cube)
 
 
-@pytest.mark.parametrize("property_name", ["wavelength_axis", "spectral_dispersion"])
-def test_spectral_properties_raise_without_wave(property_name):
-    header = fits.Header()
-    header["NAXIS"] = 2
-    header["NAXIS1"] = 5
-    header["NAXIS2"] = 2
-    header["CTYPE1"] = "HPLT-TAN"
-    header["CTYPE2"] = "HPLN-TAN"
-    header["CDELT1"] = 0.1
-    header["CRVAL1"] = 0
-    header["CRPIX1"] = 1
-    header["CUNIT1"] = "arcsec"
-    header["CDELT2"] = 0.1
-    header["CRVAL2"] = 0
-    header["CRPIX2"] = 1
-    header["CUNIT2"] = "arcsec"
-    wcs = WCS(header)
-    cube = SpectrogramCube(np.ones((2, 5)), wcs=wcs, uncertainty=None, unit=u.DN, meta={}, mask=None)
-    with pytest.raises(ValueError, match="wavelength axis"):
-        getattr(cube, property_name)
-
-
-def test_solid_angle_missing_hplt_raises():
-    header = fits.Header()
-    header["NAXIS"] = 3
-    header["NAXIS1"] = 5
-    header["NAXIS2"] = 2
-    header["NAXIS3"] = 1
-    header["CTYPE1"] = "WAVE"
-    header["CTYPE2"] = "TIME"
-    header["CTYPE3"] = "UTC"
-    header["CDELT1"] = 0.02
-    header["CRVAL1"] = 140.0
-    header["CRPIX1"] = 1
-    header["CUNIT1"] = "nm"
-    header["CDELT2"] = 1.0
-    header["CRVAL2"] = 0
-    header["CRPIX2"] = 1
-    header["CUNIT2"] = "s"
-    header["CDELT3"] = 1.0
-    header["CRVAL3"] = 0
-    header["CRPIX3"] = 1
-    header["CUNIT3"] = "s"
-    wcs = WCS(header)
-    cube = SpectrogramCube(np.ones((1, 2, 5)), wcs=wcs, uncertainty=None, unit=u.DN, meta={}, mask=None)
-    with pytest.raises(ValueError, match="no HPLT ctype"):
-        _ = cube.solid_angle
-
-
-def test_spectral_dispersion_real_data(sns_sg_file):
-    raster = read_raster(sns_sg_file)
-    cube = raster["Si IV 1403"][0]
-    dispersion = cube.spectral_dispersion
-    assert dispersion.unit.is_equivalent(u.nm)
-    assert dispersion.value > 0
-
-
-def test_spectral_dispersion_requires_wavelength_axis(sns_sg_file):
+def test_spectral_properties_require_wavelength_axis(sns_sg_file):
     cube = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"]
     step = cube.spectral_axis[1] - cube.spectral_axis[0]
     assert_quantity_allclose(cube[..., 3:4].spectral_dispersion, step)
     for image in (cube[..., 3], average_window(cube, [1402, 1404] * u.AA)):
-        with pytest.raises(ValueError, match="wavelength axis"):
-            _ = image.spectral_dispersion
+        for name in ("wavelength_axis", "spectral_dispersion"):
+            with pytest.raises(ValueError, match="wavelength axis"):
+                getattr(image, name)
 
 
-def test_solid_angle_real_data(sns_sg_file):
-    raster = read_raster(sns_sg_file)
-    cube = raster["Si IV 1403"][0]
-    angle = cube.solid_angle
-    assert angle.unit.is_equivalent(u.sr)
-    assert angle.value > 0
+def test_velocity_profile_has_no_solid_angle(raster_sg_files):
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    profile = calculate_red_blue_asymmetry(cube[1, 2:4, 20:24], velocity_range=(10, 30) * u.km / u.s)
+    with pytest.raises(ValueError, match="no HPLT ctype"):
+        _ = profile["interpolated_profile"].solid_angle
 
 
 @pytest.mark.parametrize("count", [2, 3])
@@ -693,12 +620,13 @@ def test_scan_axis_in_animation(raster_sg_files):
     cube = read_raster(raster_sg_files[:2], spectral_windows="C II 1336")["C II 1336"]
     fig = plt.figure()
     try:
-        animator = cube.plot(fig=fig, plot_axes=["y", ..., "x"], axes_units=[None, None, None, u.AA])
+        animator = cube[:, :, 20:30].plot(fig=fig, plot_axes=["y", ..., "x"], axes_units=[None, None, None, u.AA])
         assert animator.axes.coords["wavelength"].get_format_unit() == u.AA
         fig.canvas.draw()
         assert animator.axes.get_ylabel() == "Scan number"
-        event = mpl.backend_bases.KeyEvent("key_press_event", fig.canvas, key="right")
-        fig.canvas.callbacks.process(event.name, event)
+        assert_frame_matches(animator.im.get_array(), cube[:, 0, 20])
+        animator.sliders[0]._slider.set_val(1)
+        assert_frame_matches(animator.im.get_array(), cube[:, 1, 20])
         assert animator.axes.coords["wavelength"].get_format_unit() == u.AA
     finally:
         plt.close(fig)
@@ -814,9 +742,8 @@ def test_sequence_plot_keeps_only_axes_that_vary(raster_sg_files):
             animator = SpectrogramCubeSequence(scans, common_axis=0).plot(fig=fig)
             assert animator.slider_labels == labels
             if len(scans) > 1:
-                event = mpl.backend_bases.KeyEvent("key_press_event", fig.canvas, key="right")
-                fig.canvas.callbacks.process(event.name, event)
-                np.testing.assert_array_equal(animator.im.get_array(), np.squeeze(scans[1].data))
+                animator.sliders[0]._slider.set_val(1)
+                assert_frame_matches(animator.im.get_array(), window[1, 0])
         finally:
             plt.close(fig)
 
@@ -853,9 +780,8 @@ def test_plot_single_spectrum_across_steps(sns_sg_file):
     try:
         animator = scan.plot(fig=fig, plot_axes=[..., "x"])
         assert animator.slider_labels == ["Raster step"]
-        event = mpl.backend_bases.KeyEvent("key_press_event", fig.canvas, key="right")
-        fig.canvas.callbacks.process(event.name, event)
-        np.testing.assert_array_equal(animator.im.get_ydata(), scan.data[1, 0])
+        animator.sliders[0]._slider.set_val(1)
+        assert_frame_matches(animator.im.get_ydata(), scan[1, 0])
         assert animator.axes.coords[0].get_format_unit() == u.nm
     finally:
         plt.close(fig)
@@ -884,10 +810,9 @@ def test_line_slider_can_return_from_a_masked_spectrum(raster_sg_files):
     fig = plt.figure()
     try:
         animator = scan[0, :2].plot(fig=fig, plot_axes=[None, "x"])
-        for key in ("right", "left", "right"):
-            event = mpl.backend_bases.KeyEvent("key_press_event", fig.canvas, key=key)
-            fig.canvas.callbacks.process(event.name, event)
-        np.testing.assert_array_equal(animator.im.get_ydata(), scan.data[0, 1])
+        for row in (1, 0, 1):
+            animator.sliders[0]._slider.set_val(row)
+            assert_frame_matches(animator.im.get_ydata(), scan[0, row])
     finally:
         plt.close(fig)
 
@@ -919,7 +844,8 @@ def test_raster_plot_skips_fixed_sliders(raster_sg_files):
         try:
             animator = view.plot(fig=fig, **options)
             assert animator.slider_labels == labels
-            np.testing.assert_array_equal(animator.im.get_array(), view.data[0, 0])
+            assert_frame_matches(animator.im.get_array(), view[0, 0])
+            # irispy only forwards keys to mpl-animators if a slider remains.
             event = mpl.backend_bases.KeyEvent("key_press_event", fig.canvas, key="right")
             fig.canvas.callbacks.process(event.name, event)
             if labels:
@@ -929,7 +855,7 @@ def test_raster_plot_skips_fixed_sliders(raster_sg_files):
                 movie = animator.get_animation()
                 assert len(list(movie.new_frame_seq())) == np.squeeze(view.data).shape[0]
                 fig.canvas.draw()
-                np.testing.assert_array_equal(animator.im.get_array(), np.squeeze(view.data)[1])
+                assert_frame_matches(animator.im.get_array(), view[0, 1] if view.shape[0] == 1 else view[1, 0])
             else:
                 with pytest.raises(ValueError, match="one frame"):
                     animator.get_animation()
