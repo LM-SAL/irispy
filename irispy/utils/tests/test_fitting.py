@@ -933,7 +933,7 @@ def test_maps_from_fit_raises_only_when_no_spectrum_with_data_was_fitted():
 
     # astropy converts the means to nm but not their bounds, so every fit fails.
     fitted, fitter = fit(cube, wavelength.to(u.nm))
-    with pytest.raises(ValueError, match="Every fit of a spectrum with data failed"):
+    with pytest.raises(ValueError, match="needs wavelengths in Å"):
         maps_from_fit(fitted, cube, fitter=fitter)
     missing = cube[:, 31:]
     fitted, fitter = fit(missing, wavelength)

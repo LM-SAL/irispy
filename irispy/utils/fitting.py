@@ -485,10 +485,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     failed = ~usable | np.any([np.isnan(value.value) for value in values.values()], axis=0)
     # A cube with no usable pixels at all, such as a slab of missing steps, still gives its maps.
     if usable.any() and failed.all():
-        msg = (
-            "Every fit of a spectrum with data failed, giving NaN parameters; see Things to know in the fitting "
-            "tutorial, and pass diagnostics='error' and a diagnostics_path to parallel_fit_dask to see the errors."
-        )
+        msg = "Every fit failed; a model with bounds needs wavelengths in Å. The fitting tutorial shows how to see why."
         raise ValueError(msg)
     values = {name: np.where(failed, np.nan, value.value) * value.unit for name, value in values.items()}
     # The covariance covers the free parameters only, in the order of the model's.
