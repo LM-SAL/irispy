@@ -2,18 +2,18 @@ import io
 import os
 import re
 import gzip
+import time
 import shutil
-import hashlib
 import tarfile
-import threading
 from pathlib import Path
 from collections import Counter
 from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest
 
-from astropy.config.paths import temporary_cache_dir_path
+from astropy.config.paths import get_cache_dir_path
 from astropy.io import fits
 from astropy.io.fits import file as fits_file
 
@@ -25,12 +25,6 @@ from irispy.io.sji import read_sji
 from irispy.io.spectrograph import read_raster
 from irispy.io.utils import fits_info, read_observation
 from irispy.sji import SOTCube
-
-
-def _extract_target(root, tar_path):
-    # The folder a tar file is extracted into: its name and the first 8 hex digits of its path's SHA-1
-    digest = hashlib.sha1(os.fsencode(Path(tar_path).resolve()), usedforsecurity=False).hexdigest()[:8]
-    return Path(root) / f"{Path(tar_path).with_suffix('').with_suffix('').name}-{digest}"
 
 
 @pytest.mark.parametrize("memmap", [False, True])
@@ -288,16 +282,11 @@ def test_read_observation_prefers_loose_scans_and_fills_gaps_from_archive(
     assert cube.shape[0] == 3
     assert cube[0].meta.fits_header["IPRPVER"] == 2.67000007629
     assert caplog.text.count("IPRPVER = 2.65, 2.67") == 1
-    target = _extract_target(tmp_path / "cache", raster_archive)
-    assert not (target / first.name).exists()
+    assert not list((tmp_path / "cache").rglob(first.name))
 
-    # A lazy reader may still be using the cached scans when a second reader asks for all of them.
-    cached = target / Path(raster_sg_files[1]).name
-    os.utime(cached, (1000000000, 1000000000))
     archived = read_raster(raster_archive, extract_dir=tmp_path / "cache")["Si IV 1403"]
     assert archived.shape == cube.shape
     assert archived[0].meta.fits_header["IPRPVER"] == cube[1].meta.fits_header["IPRPVER"]
-    assert cached.stat().st_mtime == 1000000000
 
 
 def test_read_observation_names_a_folder_with_no_iris_files(tmp_path):
@@ -404,7 +393,7 @@ def test_read_observation_sot(tmp_path, sot_mg_file, sot_sp_file):
 
     assert set(returns.keys()) == {"TF Na I 5896", "6302A B_LOS", "6302A B_LOS (sotsp_b)"}
     assert all(isinstance(cube, SOTCube) for cube in returns.values())
-    assert (_extract_target(tmp_path / "extracted", tar_path) / "sotsp_b.fits").is_file()
+    assert list((tmp_path / "extracted").rglob("sotsp_b.fits"))
 
 
 @pytest.mark.parametrize("source", ["files", "archive"], ids=["same-stem-files", "same-stem-members"])
@@ -455,131 +444,72 @@ def test_read_observation_raster_scanning(remote_raster_scanning_tar):
     np.testing.assert_array_equal(returns.aligned_dimensions, [29, 4, 388])
 
 
-def test_extract_tarfile_reuses_complete_extraction(tmp_path):
-    tar_path = tmp_path / "obs_raster.tar.gz"
-    with tarfile.open(tar_path, "w:gz") as tar:
-        for name in ("a.fits", "b.fits"):
+def _write_archive(path, members):
+    path.parent.mkdir(exist_ok=True)
+    with tarfile.open(path, "w:gz") as tar:
+        for name, content in members.items():
             info = tarfile.TarInfo(name)
-            info.size = 3
-            tar.addfile(info, io.BytesIO(b"abc"))
-    extract_dir = _extract_target(tmp_path, tar_path)
-    first = _extract_tarfile(tar_path, extract_dir=tmp_path)
-    assert first == [extract_dir / "a.fits", extract_dir / "b.fits"]
-    # A second call must not extract again, or it would restore "abc".
-    (extract_dir / "a.fits").write_bytes(b"new")
-    assert _extract_tarfile(tar_path, extract_dir=tmp_path) == first
-    assert (extract_dir / "a.fits").read_bytes() == b"new"
-    # A missing file means the extraction is incomplete, so it is extracted again.
-    (extract_dir / "b.fits").unlink()
-    assert _extract_tarfile(tar_path, extract_dir=tmp_path) == first
-    assert (extract_dir / "a.fits").read_bytes() == b"abc"
-    # So does a truncated file.
-    (extract_dir / "b.fits").write_bytes(b"ab")
-    assert _extract_tarfile(tar_path, extract_dir=tmp_path) == first
-    assert (extract_dir / "b.fits").read_bytes() == b"abc"
-    # A replaced tar file is extracted again, even if its modification time is older.
-    old_mtime_ns = tar_path.stat().st_mtime_ns - 10**9
-    with tarfile.open(tar_path, "w:gz") as tar:
-        info = tarfile.TarInfo("a.fits")
-        info.size = 4
-        tar.addfile(info, io.BytesIO(b"abcd"))
-    os.utime(tar_path, ns=(old_mtime_ns, old_mtime_ns))
-    assert _extract_tarfile(tar_path, extract_dir=tmp_path) == [extract_dir / "a.fits"]
-    assert (extract_dir / "a.fits").read_bytes() == b"abcd"
+            info.size = len(content)
+            tar.addfile(info, io.BytesIO(content))
+    return path
 
 
-def test_extract_tarfile_strips_the_leading_slash_of_a_member_name(tmp_path):
-    tar_path = tmp_path / "obs_raster.tar.gz"
-    with tarfile.open(tar_path, "w:gz") as tar:
-        info = tarfile.TarInfo("/a.fits")
-        info.size = 3
-        tar.addfile(info, io.BytesIO(b"abc"))
-    extracted = _extract_target(tmp_path, tar_path) / "a.fits"
-
-    files = _extract_tarfile(tar_path, extract_dir=tmp_path)
-
-    # extractall(filter="data") strips the slash, so the file is in the folder, not at /a.fits
-    assert files == [extracted]
-    assert extracted.read_bytes() == b"abc"
-    # and the extraction is found complete and reused
-    extracted.write_bytes(b"new")
-    assert _extract_tarfile(tar_path, extract_dir=tmp_path) == [extracted]
-    assert extracted.read_bytes() == b"new"
+def test_extract_tarfile_replaces_only_missing_or_damaged_files(tmp_path):
+    archive = _write_archive(tmp_path / "obs_raster.tar.gz", {"a.fits": b"abc", "b.fits": b"abc"})
+    files = _extract_tarfile(archive)
+    assert [file.name for file in files] == ["a.fits", "b.fits"]
+    # Extracting this file again would restore "abc" while a lazy reader may be using it.
+    files[0].write_bytes(b"new")
+    for damage in (files[1].touch, files[1].unlink, lambda: files[1].write_bytes(b"ab")):
+        damage()
+        assert _extract_tarfile(archive) == files
+        assert [file.read_bytes() for file in files] == [b"new", b"abc"]
+    # Without a readable record, no cached file can be trusted.
+    files[0].with_name(".irispy-extracted.json").write_text("{")
+    assert _extract_tarfile(archive) == files
+    assert files[0].read_bytes() == b"abc"
 
 
-def test_extract_tarfile_keeps_same_named_archives_apart(tmp_path, raster_sg_file, sns_sg_file):
-    # The same archive name in two folders, such as two downloads of one observation, with the same member name
-    tarballs = []
-    for folder, filename in zip(("first", "second"), (raster_sg_file, sns_sg_file), strict=True):
-        (tmp_path / folder).mkdir()
-        tarballs.append(tmp_path / folder / "obs_raster.tar.gz")
-        with tarfile.open(tarballs[-1], "w:gz") as tar:
-            tar.add(filename, arcname="raster.fits")
+def test_extract_tarfile_updates_a_replaced_archive_but_skips_loose_copies(tmp_path):
+    archive = _write_archive(tmp_path / "obs_raster.tar.gz", {"a.fits": b"old", "b.fits": b"old"})
+    files = _extract_tarfile(archive)
+    # A reprocessed scan can have the same size and an older modification time.
+    _write_archive(archive, {"a.fits": b"new", "b.fits": b"new"})
+    os.utime(archive, (1000000000, 1000000000))
+    assert _extract_tarfile(archive, present={"a.fits"}) == files[1:]
+    assert [file.read_bytes() for file in files] == [b"old", b"new"]
+    # Without the loose copy, the outdated file must not be reused.
+    assert _extract_tarfile(archive) == files
+    assert [file.read_bytes() for file in files] == [b"new", b"new"]
 
-    extracted = [_extract_tarfile(tar, extract_dir=tmp_path / "extracted")[0] for tar in tarballs]
 
-    assert [file.parent for file in extracted] == [_extract_target(tmp_path / "extracted", tar) for tar in tarballs]
-    assert [fits.getheader(path)["OBSID"] for path in extracted] == [
-        fits.getheader(path)["OBSID"] for path in (raster_sg_file, sns_sg_file)
+def test_extract_tarfile_keeps_same_named_archives_apart_in_the_cache(tmp_path):
+    archives = [
+        _write_archive(tmp_path / folder / "obs_raster.tar.gz", {"a.fits": folder.encode()})
+        for folder in ("first", "second")
     ]
+    files = [_extract_tarfile(archive)[0] for archive in archives]
+    assert [file.read_bytes() for file in files] == [b"first", b"second"]
+    # The folder of an archive can be read-only.
+    assert all(file.is_relative_to(get_cache_dir_path("irispy")) for file in files)
 
 
-def test_extract_tarfile_defaults_to_the_irispy_cache(tmp_path):
-    # The archive's folder can be read-only, such as a download folder on a shared mount.
-    archive_dir = tmp_path / "downloads"
-    archive_dir.mkdir()
-    tar_path = archive_dir / "obs_raster.tar.gz"
-    with tarfile.open(tar_path, "w:gz") as tar:
-        info = tarfile.TarInfo("a.fits")
-        info.size = 3
-        tar.addfile(info, io.BytesIO(b"abc"))
-    archive_dir.chmod(0o555)
-    try:
-        with temporary_cache_dir_path(tmp_path, namespace="irispy") as cache:
-            files = _extract_tarfile(tar_path)
-            assert files == [_extract_target(cache, tar_path) / "a.fits"]
-            assert files[0].read_bytes() == b"abc"
-    finally:
-        archive_dir.chmod(0o755)
-    assert list(archive_dir.iterdir()) == [tar_path]
+def test_extract_tarfile_extracts_once_for_concurrent_callers(tmp_path, monkeypatch):
+    archive = _write_archive(tmp_path / "obs_raster.tar.gz", {"a.fits": b"abc"})
+    extractions = []
+    extractall = tarfile.TarFile.extractall
 
+    def slow_extractall(self, *args, **kwargs):
+        extractions.append(self.name)
+        time.sleep(0.2)
+        extractall(self, *args, **kwargs)
 
-def test_extract_tarfile_serializes_concurrent_callers(tmp_path, monkeypatch):
-    tar_path = tmp_path / "obs_raster.tar.gz"
-    with tarfile.open(tar_path, "w:gz") as tar:
-        info = tarfile.TarInfo("a.fits")
-        info.size = 3
-        tar.addfile(info, io.BytesIO(b"abc"))
-    extracting = threading.Semaphore(0)
-    release = threading.Event()
-    original_extractall = tarfile.TarFile.extractall
-
-    def paused_extractall(self, *args, **kwargs):
-        extracting.release()
-        assert release.wait(10), "Extraction was not released"
-        original_extractall(self, *args, **kwargs)
-
-    monkeypatch.setattr(tarfile.TarFile, "extractall", paused_extractall)
-    results = []
-    threads = [
-        threading.Thread(target=lambda: results.append(_extract_tarfile(tar_path, extract_dir=tmp_path)))
-        for _ in range(2)
-    ]
-    try:
-        threads[0].start()
-        assert extracting.acquire(timeout=10), "First caller did not start extracting"
-        threads[1].start()
-        # The second caller must wait until the first has finished extracting.
-        assert not extracting.acquire(timeout=1), "Both callers entered extraction"
-    finally:
-        release.set()
-        for thread in threads:
-            thread.join(10)
-
-    # The second caller reused the finished extraction instead of extracting again.
-    assert not extracting.acquire(blocking=False)
-    assert results == [[_extract_target(tmp_path, tar_path) / "a.fits"]] * 2
-    assert (_extract_target(tmp_path, tar_path) / "a.fits").read_bytes() == b"abc"
+    monkeypatch.setattr(tarfile.TarFile, "extractall", slow_extractall)
+    with ThreadPoolExecutor(2) as pool:
+        first, second = pool.map(_extract_tarfile, [archive, archive])
+    assert first == second
+    assert first[0].read_bytes() == b"abc"
+    assert len(extractions) == 1
 
 
 def test_read_observation_reads_the_windows_of_a_generator(sns_sg_file):

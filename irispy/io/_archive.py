@@ -47,20 +47,19 @@ def _extract_tarfile(filename, extract_dir=None, *, present=()):
     def needed(name):
         return Path(name).name.removesuffix(".gz") not in present
 
+    def missing(name):
+        file = target / name
+        return needed(name) and not (file.is_file() and file.stat().st_size == files.get(name))
+
     def missing_members(archive):
         for member in archive:
             if not member.isfile():
                 continue
-            # The data filter strips leading slashes from member names.
-            name = member.name.lstrip("/" + os.sep)
-            if files.get(name) is not None:
-                continue
-            if needed(name):
-                files[name] = member.size
+            if missing(member.name):
+                files[member.name] = member.size
                 yield member
-            else:
-                # A later call may request the archive without the loose copy.
-                files[name] = None
+            # A later call may request the archive without the loose copy.
+            files.setdefault(member.name)
         # tarfile stops at the first of two zero blocks. Finish reading to check the gzip checksum.
         if archive.fileobj.read(tarfile.BLOCKSIZE) != bytes(tarfile.BLOCKSIZE):
             msg = "Missing end of tar archive"
@@ -86,13 +85,7 @@ def _extract_tarfile(filename, extract_dir=None, *, present=()):
                 extracted = {}
             if extracted.get("source") == source and isinstance(extracted.get("files"), dict):
                 files = extracted["files"]
-        if any(
-            not (target / name).is_file() or (target / name).stat().st_size != size
-            for name, size in files.items()
-            if size is not None
-        ):
-            files = {}
-        if not files or any(size is None and needed(name) for name, size in files.items()):
+        if not files or any(map(missing, files)):
             marker.unlink(missing_ok=True)
             try:
                 with tarfile.open(filename) as tar:
