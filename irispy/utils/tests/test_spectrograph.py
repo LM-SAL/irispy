@@ -150,18 +150,6 @@ def test_rejects_unscaled_data(function, all_scans):
         function(cubes if all_scans else cubes[0])
 
 
-@pytest.fixture
-def idl_input_rad_cal():
-    # Has 'input_spectrum' and 'wavelength' keys
-    return readsav(get_test_filepath("input_calibration.sav"))
-
-
-@pytest.fixture
-def idl_output_rad_cal():
-    # Has 'outputspectrum' and 'factor' keys
-    return readsav(get_test_filepath("output_calibration.sav"))
-
-
 @pytest.mark.parametrize(("name", "divisor"), [("spectral_dispersion_per_pixel", u.pix), ("solid_angle", u.arcsec)])
 def test_radiance_factor_requires_one_pixel_size_with_units(si_iv_scans, name, divisor):
     cube = si_iv_scans[0]
@@ -182,44 +170,20 @@ def test_radiance_factor_requires_one_pixel_size_with_units(si_iv_scans, name, d
             calculate_dn_to_radiance_factor(**(inputs | {name: invalid}))
 
 
-def test_calculate_dn_to_radiance_factor(sns_sg_file, idl_input_rad_cal, idl_output_rad_cal):
-    raster_collection = read_raster(sns_sg_file)
-    cube = raster_collection["C II 1336"][0]
-    idl_wavelength = idl_input_rad_cal["wavelength"] * u.Angstrom
-    idl_factor_cgs = idl_output_rad_cal["factor"]
+def test_radiance_factor_against_solarsoft():
+    wavelength = readsav(get_test_filepath("input_calibration.sav"))["wavelength"] * u.AA
+    expected = readsav(get_test_filepath("output_calibration.sav"))["factor"] * RADIANCE_UNIT
 
-    spectral_dispersion_per_pixel = cube.spectral_dispersion
-    # The slit width is divided by 2 in the IDL code, for an unknown reason.
-    solid_angle = cube.solid_angle / 2
-    iris_response = get_latest_response(parse_time("2025-01-01"))
+    # get_cali_test_data.pro ran on 2025-08-25 with the unbinned FUV1 defaults in iris_calib_spectrum.pro.
     factor = calculate_dn_to_radiance_factor(
-        iris_response=iris_response,
-        wavelength=idl_wavelength,
+        iris_response=get_latest_response("2025-08-25"),
+        wavelength=wavelength,
         detector_type="FUV",
-        spectral_dispersion_per_pixel=spectral_dispersion_per_pixel,
-        solid_angle=solid_angle,
+        spectral_dispersion_per_pixel=0.0129 * u.AA,
+        solid_angle=(u.arcsec / 3) * (u.arcsec / 6),
     )
-    assert len(factor) == len(idl_wavelength)
-    # IDL output is here to help check values
-    # iris_l2_20210905_001833_3620258102_raster_t000_r00000_test.fits |
-    # % IRIS_CALIB_SPECTRUM: Input wavelength range: 1332.68-1337.50 A
-    # % IRIS_CALIB_SPECTRUM: Using FUV response
-    # % IRIS_CALIB_SPECTRUM: Selected effective area statistics: (min,mean,max)=(0.106070,0.114238,0.122407)
-    # % IRIS_CALIB_SPECTRUM: Spectrum converted by: (min,mean,max)=(28811.731,30982.472,33369.609)
-    # IDL factor is in units: erg cm^-2 s^-1 sr^-1 Å^-1
-    idl_unit = u.erg / (u.cm**2 * u.s * u.sr * u.AA)
-    idl_factor = idl_factor_cgs * idl_unit
-    # Convert Python factor to IDL units for comparison
-    # Python factor assumes data is in photons / s
-    factor = factor * 4 * (u.photon / u.s)
-    factor_in_idl_units = factor.to(idl_unit)
-    # The bundled test file is a 10-pixel stride of the native data along both the
-    # wavelength and slit axes, so its CDELTs (dispersion and plate scale) are 10x the
-    # native values the IDL calibration assumed; the per-DN factor is therefore
-    # 1/100 of the IDL one.
-    factor_in_idl_units = factor_in_idl_units * 100
-    # It is not very accurate, hence a large absolute tolerance is used.
-    assert_quantity_allclose(factor_in_idl_units, idl_factor, atol=200 * idl_unit)
+    # SolarSoft gives the radiance for 1 DN/s. The FUV detector records 4 photons per DN.
+    assert_quantity_allclose(factor * (4 * u.photon / u.s), expected, rtol=1e-5)
 
 
 def test_radiometric_calibration(sns_sg_file):
