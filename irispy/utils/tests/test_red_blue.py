@@ -9,12 +9,13 @@ from astropy.nddata import StdDevUncertainty, VarianceUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 
 import irispy.utils.red_blue as red_blue_module
+from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
 from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
 from irispy.utils.constants import SATURATION_LIMIT
 from irispy.utils.red_blue import RBAQualityFlag, calculate_red_blue_asymmetry
-from irispy.utils.spectrograph import subtract_background
+from irispy.utils.spectrograph import radiometric_calibration, subtract_background
 
 REST_WAVELENGTH = 140.277 * u.nm
 
@@ -532,6 +533,34 @@ def test_calculate_red_blue_asymmetry_rejects_rest_wavelength_outside_cube(raste
         calculate_red_blue_asymmetry(cube)
 
 
+def test_red_blue_asymmetry_at_a_measured_zero_peak():
+    path = get_test_filepath("data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r00067_test.fits")
+    line = "Si IV 1403"
+    spectrum = read_raster(path, spectral_windows=line)[line][0, 2, 86:87]
+    # The brightest pixel in the search range is zero, with positive samples outside it.
+    result = calculate_red_blue_asymmetry(spectrum)
+    profile = result["interpolated_profile"]
+    assert profile.data[0, profile.shape[-1] // 2] == 0
+    assert result["quality"].data[0] == RBAQualityFlag.PEAK_IS_ZERO
+    assert np.isnan(result["red_blue_asymmetry"].data[0])
+
+
+def test_red_blue_asymmetry_is_independent_of_radiance_units(v34_sg_file):
+    cube = read_raster(v34_sg_file, spectral_windows="Mg II k 2796", uncertainty=True)["Mg II k 2796"]
+    # Most peaks in this observation are below 1e-8 in SI units.
+    radiance = radiometric_calibration(cube).to(
+        u.W / u.m**2 / u.Hz / u.sr, equivalencies=u.spectral_density(cube.spectral_axis)
+    )
+    si = calculate_red_blue_asymmetry(radiance, return_profiles=False)
+    jy = calculate_red_blue_asymmetry(radiance.to(u.Jy / u.sr), return_profiles=False)
+
+    assert np.all(si["quality"].data == RBAQualityFlag.OK)
+    np.testing.assert_array_equal(si["quality"].data, jy["quality"].data)
+    a, b = si["red_blue_asymmetry"], jy["red_blue_asymmetry"]
+    np.testing.assert_allclose(a.data, b.data, equal_nan=False)
+    np.testing.assert_allclose(a.uncertainty.array, b.uncertainty.array, equal_nan=False)
+
+
 def test_calculate_red_blue_asymmetry_peak_within_velocity_range(v34_sg_file):
     """
     Mg II h measured in the Mg II k window, where Mg II k is brighter, gives what a crop
@@ -704,8 +733,6 @@ def test_calculate_red_blue_asymmetry_rejects_bad_arguments(bursts_si_iv_raster,
     [
         ("rising", RBAQualityFlag.PEAK_AT_EDGE),
         ("two-pixels", RBAQualityFlag.TOO_FEW_POINTS),
-        ("zero", RBAQualityFlag.PEAK_IS_ZERO),
-        ("near-zero", RBAQualityFlag.PEAK_IS_ZERO),
     ],
 )
 def test_calculate_red_blue_asymmetry_flags_unusable_profiles(kind, flag):
@@ -713,15 +740,9 @@ def test_calculate_red_blue_asymmetry_flags_unusable_profiles(kind, flag):
     center = velocity.size // 2
     if kind == "rising":
         profile = np.linspace(1, 10, velocity.size)  # the peak is the last pixel
-    elif kind == "two-pixels":
+    else:
         profile = np.full(velocity.size, np.nan)
         profile[center], profile[center + 1] = 10, 1  # fewer than the cubic spline's four points
-    elif kind == "zero":
-        profile = np.zeros(velocity.size)
-        profile[4:center] = -1  # Exclude the blue side of the peak search but retain both wings.
-    else:
-        profile = np.zeros(velocity.size)
-        profile[center] = 1e-9
     cube = make_test_spectrogram_cube(profile.reshape(1, 1, -1), _wavelengths_from_velocity(velocity))
 
     result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH)
