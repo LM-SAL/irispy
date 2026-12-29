@@ -1,0 +1,1 @@
+``SJICube.to_maps()`` now keeps per-pixel uncertainties in individual maps and map sequences. Each map reports standard deviations in its own unit.
