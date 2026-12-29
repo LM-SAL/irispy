@@ -179,8 +179,12 @@ def test_si_iv_median_test_rejects_spikes(si_iv_cube):
 def test_si_iv_ignores_missing_data():
     path = get_test_filepath("data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r00067_test.fits")
     cube = read_raster(path, spectral_windows="Si IV 1403")["Si IV 1403"][0]
-    labels, _ = find_si_iv_bursts(cube, threshold=1 * u.DN / u.s)
-    np.testing.assert_array_equal(np.flatnonzero(labels.data.any(axis=1)), [2])
+    threshold = 1 * cube.unit / u.s
+    labels, _ = find_si_iv_bursts(cube, threshold=threshold)
+    # Only step 2 has data. The two bins within ±50 km/s have equal mean and median.
+    expected = np.zeros(cube.shape[:2], dtype=bool)
+    expected[2] = cube.data[2, :, 16:18].mean(axis=-1) * cube.unit >= threshold * cube.exposure_time[2]
+    np.testing.assert_array_equal(labels.data > 0, expected)
 
 
 def test_si_iv_excludes_low_and_masked_samples(si_iv_cube):
