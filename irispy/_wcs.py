@@ -12,6 +12,7 @@ import numpy as np
 import astropy.units as u
 import gwcs
 import gwcs.coordinate_frames as cf
+from astropy.nddata import StdDevUncertainty
 from astropy.wcs import WCS
 from astropy.wcs.utils import wcs_to_celestial_frame
 from astropy.wcs.wcsapi import SlicedLowLevelWCS
@@ -36,6 +37,14 @@ def _rebin(cube, bin_shape, propagate_uncertainties):
         raise ValueError(msg)
     if np.all(bins == 1):
         return cube
+
+    # ndcube divides the propagated array by the bin size, which is incorrect for variances.
+    if propagate_uncertainties and not isinstance(cube.uncertainty, StdDevUncertainty | None):
+        msg = (
+            "Propagation requires standard deviations. "
+            "For variances, use cube.uncertainty = cube.uncertainty.represent_as(StdDevUncertainty)."
+        )
+        raise TypeError(msg)
 
     # Mosaics and velocity profiles store observation times in metadata.
     time_axes = getattr(cube.meta, "axes", {}).get("time", ())

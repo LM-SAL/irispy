@@ -444,8 +444,8 @@ class SpectrogramCube(SpecCube):
         Give one bin size per array axis. Use 1 for scans and steps, and -1 to combine
         an entire allowed axis. Mosaics allow only wavelength bins. Calibrate before
         averaging wavelengths if you need radiance. Set ``propagate_uncertainties=True``
-        to propagate independent uncertainties. If any pixel is masked, the bin is
-        masked and its value and uncertainty are NaN.
+        to propagate independent errors given as `~astropy.nddata.StdDevUncertainty`. If
+        any pixel is masked, the bin is masked and its value and uncertainty are NaN.
         """
         binned = _rebin(self, bin_shape, propagate_uncertainties)
         if binned is not self and (factors := binned._raster_binning):

@@ -246,6 +246,14 @@ def test_radiometric_calibration_after_slit_binning(sns_sg_file):
     np.testing.assert_allclose(actual.uncertainty.array[valid], expected_sigma[valid], rtol=1e-6)
 
 
+def test_rebin_requires_standard_deviations_for_propagation(sns_sg_file):
+    cube = read_raster(sns_sg_file, spectral_windows="C II 1336", uncertainty=True)["C II 1336"][0]
+    cube.uncertainty = cube.uncertainty.represent_as(VarianceUncertainty)
+    with pytest.raises(TypeError, match="StdDevUncertainty"):
+        cube.rebin((1, 2, 1), propagate_uncertainties=True)
+    assert cube.rebin((1, 2, 1)).uncertainty is None
+
+
 def test_calibrate_before_wavelength_binning(raster_sg_files):
     window = "Si IV 1403"
     cube = read_raster(raster_sg_files, spectral_windows=window)[window][..., :28]
