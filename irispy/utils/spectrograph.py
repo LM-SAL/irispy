@@ -12,7 +12,7 @@ from astropy.time import Time
 
 from irispy._wcs import _celestial_frame_from_cube, _raster_epoch
 from irispy.sji import SJICube
-from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
+from irispy.spectrograph import SpectrogramCube
 from irispy.utils._spectral import _fit_background, check_scaled, make_map_cube, standard_deviation
 from irispy.utils.constants import RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
 from irispy.utils.response import get_interpolated_effective_area, get_latest_response
@@ -104,12 +104,12 @@ def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
 
 @u.quantity_input
 def radiometric_calibration(
-    cube: SpectrogramCube | SpectrogramCubeSequence | SJICube,
+    cube: SpectrogramCube | SJICube,
     *,
     line: u.AA = None,
-) -> SpectrogramCube | SpectrogramCubeSequence | SJICube:
+) -> SpectrogramCube | SJICube:
     """
-    Convert a cube or cube sequence from DN to radiance.
+    Convert a cube from DN to radiance.
 
     The data are divided by their exposure times and converted with the effective areas at the
     observation time (`~irispy.utils.response.get_latest_response`).
@@ -119,7 +119,7 @@ def radiometric_calibration(
 
     Parameters
     ----------
-    cube : `irispy.spectrograph.SpectrogramCube` | `irispy.spectrograph.SpectrogramCubeSequence` | `irispy.sji.SJICube`
+    cube : `irispy.spectrograph.SpectrogramCube` | `irispy.sji.SJICube`
         The input cube to be calibrated, in DN.
     line : `astropy.units.Quantity`, optional
         Slit-jaw cubes only: the wavelength of the one line all the counts come from, which gives the
@@ -129,7 +129,7 @@ def radiometric_calibration(
 
     Returns
     -------
-    `irispy.spectrograph.SpectrogramCube`, `irispy.spectrograph.SpectrogramCubeSequence` or `irispy.sji.SJICube`
+    `irispy.spectrograph.SpectrogramCube` or `irispy.sji.SJICube`
         New cube with the data type and mask of ``cube``, in :math:`erg s^{-1} sr^{-1} cm^{-2} Å^{-1}`,
         or :math:`erg s^{-1} sr^{-1} cm^{-2}` for a slit-jaw cube with ``line``.
         Pixels with zero exposure time have NaN radiance and uncertainty.
@@ -154,8 +154,6 @@ def radiometric_calibration(
     gives the intensity of a whole line, in :math:`erg s^{-1} sr^{-1} cm^{-2}`: to compare with it, sum the
     calibrated spectra over the line and multiply by ``abs(cube.spectral_dispersion)``.
     """
-    if isinstance(cube, SpectrogramCubeSequence):
-        return SpectrogramCubeSequence([radiometric_calibration(c, line=line) for c in cube])
     check_scaled(cube)
     # As sunraster's apply_exposure_time_correction tells corrected data apart
     if u.s in cube.unit.decompose().bases:
@@ -240,11 +238,9 @@ def _calibrate_sji(cube, line):
     return _calibrate(cube, per_photon / u.photon / solid_angle, unit)
 
 
-def radiation_temperature(
-    cube: SpectrogramCube | SpectrogramCubeSequence,
-) -> SpectrogramCube | SpectrogramCubeSequence:
+def radiation_temperature(cube: SpectrogramCube) -> SpectrogramCube:
     r"""
-    Convert a radiometrically calibrated cube or cube sequence to radiation temperature.
+    Convert a radiometrically calibrated cube to radiation temperature.
 
     The radiation (or brightness) temperature is the temperature of the blackbody whose
     Planck function equals the observed specific intensity, :math:`I_\nu = B_\nu(T_\mathrm{rad})`
@@ -259,13 +255,13 @@ def radiation_temperature(
 
     Parameters
     ----------
-    cube : `irispy.spectrograph.SpectrogramCube` | `irispy.spectrograph.SpectrogramCubeSequence`
+    cube : `irispy.spectrograph.SpectrogramCube`
         Cube in radiance per unit wavelength or frequency, such as the output of
         `~irispy.utils.spectrograph.radiometric_calibration`.
 
     Returns
     -------
-    `irispy.spectrograph.SpectrogramCube` or `irispy.spectrograph.SpectrogramCubeSequence`
+    `irispy.spectrograph.SpectrogramCube`
         New cube in K, with a `~astropy.nddata.StdDevUncertainty` if ``cube`` has an uncertainty.
 
     Notes
@@ -281,8 +277,6 @@ def radiation_temperature(
       Noise just above zero still gives several thousand kelvin.
     * The uncertainty is propagated to first order, so it is unreliable where it is comparable to the radiance.
     """
-    if isinstance(cube, SpectrogramCubeSequence):
-        return SpectrogramCubeSequence([radiation_temperature(c) for c in cube])
     check_scaled(cube)
     wavelength = cube.axis_world_coords(cube.wavelength_axis)[0]
     try:

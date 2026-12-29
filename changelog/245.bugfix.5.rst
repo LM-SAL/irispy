@@ -1,1 +1,0 @@
-``SpectrogramCubeSequence`` now supports range slices, slices along cube axes and slicing through ``index_as_cube``.

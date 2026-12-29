@@ -10,11 +10,10 @@ import numpy as np
 from scipy import ndimage
 
 import astropy.units as u
-from astropy.coordinates import SkyCoord
 from astropy.table import QTable, vstack
 from astropy.time import Time
 
-from irispy.spectrograph import MosaicCube, SpectrogramCubeSequence
+from irispy.spectrograph import MosaicCube
 from irispy.utils._spectral import _to_unit, check_scaled, check_velocity_range, make_map_cube, make_spatial_template
 from irispy.utils.constants import DN_UNIT
 from irispy.utils.response import get_interpolated_effective_area, get_latest_response
@@ -29,14 +28,11 @@ _EIGHT_CONNECTED = np.ones((3, 3), dtype=bool)
 
 
 def _burst_scans(raster):
-    sequence = isinstance(raster, SpectrogramCubeSequence)
-    cubes = raster.data if sequence else [raster]
     # A fixed-step series also has three dimensions, but adjacent rasters are separate visits.
-    for cube in cubes:
-        if cube._raster_binning and not {"step", "slit row"}.issubset(cube.wcs.low_level_wcs.pixel_axis_names):
-            msg = "Burst detection needs both step and slit axes. To keep either axis, slice with a range such as 5:6."
-            raise ValueError(msg)
-    return raster if not sequence and raster.data.ndim == 4 else cubes
+    if raster._raster_binning and not {"step", "slit row"}.issubset(raster.wcs.low_level_wcs.pixel_axis_names):
+        msg = "Burst detection needs both step and slit axes. To keep either axis, slice with a range such as 5:6."
+        raise ValueError(msg)
+    return raster if raster.data.ndim == 4 else [raster]
 
 
 @u.quantity_input
@@ -49,7 +45,7 @@ def find_si_iv_bursts(raster, *, threshold=None, velocity_range: u.km / u.s = (-
 
     Parameters
     ----------
-    raster : `~irispy.spectrograph.SpectrogramCube` or `~irispy.spectrograph.SpectrogramCubeSequence`
+    raster : `~irispy.spectrograph.SpectrogramCube`
         Level 2 spectra covering 1402.77 Å, in DN with axes (step, slit, wavelength)
         or (raster, step, slit, wavelength).
     threshold : `~astropy.units.Quantity`, optional
@@ -67,7 +63,7 @@ def find_si_iv_bursts(raster, *, threshold=None, velocity_range: u.km / u.s = (-
 
     Returns
     -------
-    labels : `~irispy.spectrograph.SpectrogramCube` or `~irispy.spectrograph.SpectrogramCubeSequence`
+    labels : `~irispy.spectrograph.SpectrogramCube`
         As `find_bright_spectral_events`.
     events : `~astropy.table.QTable`
         As `find_bright_spectral_events`; ``events.meta["threshold"]`` is the scaled threshold.
@@ -130,7 +126,7 @@ def find_bright_spectral_events(
 
     Parameters
     ----------
-    raster : `~irispy.spectrograph.SpectrogramCube` or `~irispy.spectrograph.SpectrogramCubeSequence`
+    raster : `~irispy.spectrograph.SpectrogramCube`
         Level 2 spectra of one window, in DN with axes (step, slit, wavelength)
         or (raster, step, slit, wavelength). To select one step across all rasters,
         keep the step axis with a slice such as ``cube[:, 5:6]``.
@@ -148,15 +144,14 @@ def find_bright_spectral_events(
 
     Returns
     -------
-    labels : `~irispy.spectrograph.SpectrogramCube` or `~irispy.spectrograph.SpectrogramCubeSequence`
+    labels : `~irispy.spectrograph.SpectrogramCube`
         A label map for each scan. A four-dimensional window gives one label
         cube with axes (raster, step, slit row). Events are numbered consecutively
         across scans starting at 1. Pixels outside events have label 0.
     events : `~astropy.table.QTable`
         One row per event: ``label``, ``raster`` index, number of pixels ``npix``, and the
         ``step``, ``y``, ``time``, ``coordinate`` and mean ``intensity`` of its brightest pixel.
-        Indices are relative to the input. The coordinates of a sequence are in the
-        frame of its first raster.
+        Indices are relative to the input. Coordinates use the cube's reference frame.
         ``events.meta["threshold"]`` is the threshold.
     """
     if isinstance(raster, MosaicCube):
@@ -165,15 +160,10 @@ def find_bright_spectral_events(
     scans = _burst_scans(raster)
     maps, tables = _spectral_event_maps(scans, threshold, rest_wavelength, velocity_range, median_factor)
 
-    def label_cube(cube, labels):
-        return make_map_cube(make_spatial_template(cube, cube.wavelength_axis), labels, u.one)
-
-    if isinstance(raster, SpectrogramCubeSequence):
-        cubes = [label_cube(scan, labels) for scan, labels in zip(scans, maps, strict=True)]
-        return SpectrogramCubeSequence(cubes, meta=deepcopy(raster.meta)), vstack(tables)
+    template = make_spatial_template(raster, raster.wavelength_axis)
     if raster.data.ndim == 4:
-        return label_cube(raster, np.stack(maps)), vstack(tables)
-    return label_cube(raster, maps[0]), tables[0]
+        return make_map_cube(template, np.stack(maps), u.one), vstack(tables)
+    return make_map_cube(template, maps[0], u.one), tables[0]
 
 
 def _spectral_event_maps(cubes, threshold, rest_wavelength, velocity_range, median_factor):
@@ -225,9 +215,6 @@ def _spectral_event_maps(cubes, threshold, rest_wavelength, velocity_range, medi
         # Read peak coordinates from the scan so the label cube only needs one spatial WCS.
         _, coordinate, *times = cube.wcs.array_index_to_world(step, y, 0)
         time = times[0] if times else cube.time[step]
-        if tables:
-            # Rasters read separately have their own obstime, which vstack rejects
-            coordinate = SkyCoord(tables[0]["coordinate"].frame.realize_frame(coordinate.data))
         table = QTable(
             {
                 "label": label + offset,

@@ -101,9 +101,7 @@ def calculate_wavelength_drift(raster):
     if any(len(window.shape) != 4 for window in raster.values()):
         msg = "For wavelength drift, retain the scan, step, slit and wavelength axes. Use raster[:1] for one scan."
         raise ValueError(msg)
-    if any(
-        getattr(window, "_raster_binning", None) and window._raster_binning["step"] > 1 for window in raster.values()
-    ):
+    if any(window._raster_binning and window._raster_binning["step"] > 1 for window in raster.values()):
         msg = "Measure wavelength drift before binning raster steps. Each shift needs an individual exposure time."
         raise ValueError(msg)
     windows = {name: _window(raster, rest) for name, (rest, *_) in _LINES.items()}

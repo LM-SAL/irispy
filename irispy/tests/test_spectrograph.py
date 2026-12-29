@@ -13,11 +13,9 @@ from astropy.tests.helper import assert_quantity_allclose
 from astropy.time import Time
 from astropy.wcs import WCS
 
-from ndcube import NDCubeSequence
-
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
-from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
+from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import assert_frame_matches, figure_test, make_test_spectrogram_cube
 from irispy.utils.constants import SLIT_WIDTH
 from irispy.utils.moments import average_window
@@ -556,20 +554,6 @@ def test_raster_pixel_scales(sns_sg_file):
     assert_quantity_allclose(window.solid_angle, header["CDELT2"] * u.arcsec * SLIT_WIDTH)
 
 
-def test_spectrogram_sequence_slices_as_ndcube_sequence(sns_sg_file):
-    # Any slice but an integer raised the OBSID check on the empty sequence ndcube starts from
-    cube = read_raster(sns_sg_file)["C II 1336"][0]
-    sequence = SpectrogramCubeSequence([cube, cube], common_axis=0)
-    reference = NDCubeSequence([cube, cube], common_axis=0)
-    for sliced, expected in (
-        (sequence[0:2], reference[0:2]),
-        (sequence[:, 0:5], reference[:, 0:5]),
-        (sequence.index_as_cube[3:9], reference.index_as_cube[3:9]),
-    ):
-        assert isinstance(sliced, SpectrogramCubeSequence)
-        assert [c.shape for c in sliced.data] == [c.shape for c in expected.data]
-
-
 def test_length_one_step_axis(sns_sg_file):
     # The combined WCS of a length-1 step axis raises in ndcube
     cube = read_raster(sns_sg_file)["C II 1336"][0][0:1]
@@ -715,65 +699,6 @@ def test_spectrogram_figure(sns_sg_file):
     read_raster(sns_sg_file)["Si IV 1403"][0][0].plot()
 
 
-@pytest.mark.parametrize(
-    ("plot_axes", "labels"),
-    [(None, ["Raster step", "Scan number"]), (["y", None, "x"], ["Slit row", "Scan number"])],
-)
-def test_spectrogram_sequence_plot_uses_iris_slider_labels(raster_sg_files, plot_axes, labels):
-    window = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    sequence = SpectrogramCubeSequence([window[0], window[1]], common_axis=0)
-    fig = plt.figure()
-    try:
-        assert sequence.plot(fig=fig, plot_axes=plot_axes).slider_labels == labels
-    finally:
-        plt.close(fig)
-
-
-def test_sequence_plot_keeps_only_axes_that_vary(raster_sg_files):
-    window = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    for scans, labels in (
-        ([window[0]], ["Raster step"]),
-        ([window[0][:1]], []),
-        ([window[0][:1], window[1][:1]], ["Scan number"]),
-        ([window[0][0], window[1][0]], ["Scan number"]),
-    ):
-        fig = plt.figure()
-        try:
-            animator = SpectrogramCubeSequence(scans, common_axis=0).plot(fig=fig)
-            assert animator.slider_labels == labels
-            if len(scans) > 1:
-                animator.sliders[0]._slider.set_val(1)
-                assert_frame_matches(animator.im.get_array(), window[1, 0])
-        finally:
-            plt.close(fig)
-
-
-@pytest.mark.parametrize("start", [0, 7])
-def test_sequence_plot_includes_every_exposure_in_partial_scans(raster_sg_files, start):
-    window = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    sequence = SpectrogramCubeSequence([window[0], window[1]], common_axis=0)
-    partial = sequence.index_as_cube[start : start + 9]
-    fig = plt.figure()
-    try:
-        animator = partial.plot(fig=fig, axes_units=[..., u.AA])
-        assert animator.slider_labels == ["Exposure"]
-        for i in range(9):
-            animator.sliders[0]._slider.set_val(i)
-            scan, step = divmod(start + i, 8)
-            np.testing.assert_array_equal(animator.im.get_array(), window[scan].data[step])
-            expected = window[scan][step].wcs.low_level_wcs.pixel_to_world_values(3, 10)
-            np.testing.assert_allclose(animator.wcs.pixel_to_world_values(3, 10), expected)
-        with pytest.raises(ValueError, match="plot each scan"):
-            partial.plot(plot_axes=["y", None, "x"])
-        with pytest.raises(ValueError, match="plot each scan"):
-            partial.plot(axes_coordinates=["em.wl"])
-        with pytest.raises(ValueError, match="plot each scan"):
-            partial[:, :, 10].plot()
-        assert animator.axes.coords[0].get_format_unit() == u.AA
-    finally:
-        plt.close(fig)
-
-
 def test_plot_single_spectrum_across_steps(sns_sg_file):
     scan = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0][:3, 20:21]
     fig = plt.figure()
@@ -831,6 +756,17 @@ def test_sit_and_stare_map_shows_time(sns_sg_file):
         assert ax.coords["time"].get_ticklabel_position()
     finally:
         plt.close(ax.figure)
+
+
+def test_raster_plot_handles_ndcube_high_level_wcs(raster_sg_files):
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    fig = plt.figure()
+    try:
+        animator = cube[:, :1].explode_along_axis(0).plot(fig=fig)
+        animator.sliders[0]._slider.set_val(1)
+        assert_frame_matches(animator.im.get_array(), cube[1, 0])
+    finally:
+        plt.close(fig)
 
 
 def test_raster_plot_skips_fixed_sliders(raster_sg_files):

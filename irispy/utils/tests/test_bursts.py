@@ -12,7 +12,7 @@ from astropy.time import Time
 from irispy.data.test import get_test_filepath
 from irispy.io.sji import read_sji
 from irispy.io.spectrograph import read_raster
-from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
+from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import mark_saturated
 from irispy.utils.bursts import find_bright_image_events, find_bright_spectral_events, find_si_iv_bursts
 from irispy.utils.constants import DN_UNIT, SATURATION_LIMIT
@@ -78,11 +78,10 @@ def test_raster_gwcs_burst_coordinates(bursts_si_iv_file, idl_si_iv):
 def test_bursts_require_step_and_slit_axes(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     for cut in (cube[:, 5], cube[:, :, 50]):
-        for raster in (cut, SpectrogramCubeSequence([cut])):
-            with pytest.raises(ValueError, match="slice with a range"):
-                find_si_iv_bursts(raster, threshold=80 * u.DN / u.s)
-            with pytest.raises(ValueError, match="slice with a range"):
-                find_bright_spectral_events(raster, 80 * u.DN / u.s)
+        with pytest.raises(ValueError, match="slice with a range"):
+            find_si_iv_bursts(cut, threshold=80 * u.DN / u.s)
+        with pytest.raises(ValueError, match="slice with a range"):
+            find_bright_spectral_events(cut, 80 * u.DN / u.s)
 
 
 def test_bursts_at_one_step_stay_separate_between_rasters(raster_sg_files):
@@ -93,6 +92,8 @@ def test_bursts_at_one_step_stay_separate_between_rasters(raster_sg_files):
     assert isinstance(labels, SpectrogramCube)
     assert labels.shape == (3, 1, 20)
     assert len(events) == 3
+    labels.meta["note"] = "changed"
+    assert "note" not in cut.meta
     for i, event in enumerate(events):
         assert event["label"] == labels.data[i, 0, 10] == i + 1
         assert (event["raster"], event["step"], event["y"]) == (i, 0, 10)
@@ -100,6 +101,16 @@ def test_bursts_at_one_step_stay_separate_between_rasters(raster_sg_files):
         label_sky, label_time = labels.wcs.array_index_to_world(i, 0, 10)
         assert event["coordinate"] == label_sky == sky
         assert event["time"] == label_time == time
+
+
+def test_bursts_number_events_across_scans(raster_sg_files):
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    labels, events = find_si_iv_bursts(cube, threshold=80 * u.DN / u.s)
+    np.testing.assert_array_equal(np.bincount(events["raster"]), [2, 5, 2])
+    np.testing.assert_array_equal(events["label"], np.arange(1, 10))
+    peaks = labels.data[events["raster"], events["step"], events["y"]]
+    np.testing.assert_array_equal(peaks, events["label"])
+    np.testing.assert_array_equal(np.bincount(labels.data.ravel())[1:], events["npix"])
 
 
 def test_burst_window_uses_first_selected_scan(raster_sg_files):
@@ -146,19 +157,6 @@ def test_si_iv_default_threshold(si_iv_cube, idl_si_iv):
     assert np.isclose(events.meta["threshold"].value, idl_si_iv.meta["default_threshold"] / 2, rtol=1e-6)
     assert len(events) == 0
     assert not labels.data.any()
-
-
-def test_si_iv_sequence_numbers_events_on(si_iv_cube):
-    later = copy.deepcopy(si_iv_cube)
-    sequence = SpectrogramCubeSequence([si_iv_cube, later], meta={"OBSID": si_iv_cube.meta["OBSID"]})
-    labels, events = find_si_iv_bursts(sequence, threshold=80 * u.DN / u.s)
-    assert list(events["label"]) == [1, 2, 3, 4, 5, 6]
-    assert list(events["raster"]) == [0, 0, 0, 1, 1, 1]
-    first, second = (cube.data for cube in labels.data)
-    np.testing.assert_array_equal(second, np.where(first > 0, first + 3, 0))
-    assert all(events["coordinate"][3:] == events["coordinate"][:3])
-    labels.meta["note"] = "changed"
-    assert "note" not in sequence.meta
 
 
 def test_si_iv_threshold_scales_with_summing(si_iv_cube):

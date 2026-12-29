@@ -11,7 +11,6 @@ from astropy.wcs import WCS
 from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 
 from irispy._wcs import _root_wcs
-from irispy.spectrograph import SpectrogramCubeSequence
 from irispy.utils._spectral import check_scaled
 from irispy.utils.constants import SLIT_WIDTH
 
@@ -52,34 +51,33 @@ def _mark_rows(cube):
     return (_MARK_ROWS - (summing - 1) / 2) / summing - (start - 1)
 
 
-def _candidates(cubes, min_depth):
+def _candidates(cube, min_depth):
     """
     Dark rows along the slit: their positions, depths and significance.
     """
+    check_scaled(cube)
+    if isinstance(_root_wcs(cube), WCS):
+        # FITS raster axes are unnamed. The slit is the second axis from the end in array order.
+        _, dropped = unwrap_wcs_to_fitswcs(cube.wcs)
+        has_slit = not dropped[-2]
+    else:
+        has_slit = "slit row" in cube.wcs.low_level_wcs.pixel_axis_names
+    if not has_slit:
+        msg = "Finding fiducials requires the slit axis. Slice it with a range."
+        raise ValueError(msg)
+    mask = np.broadcast_to(False if cube.mask is None else cube.mask, cube.shape)
+    if cube.data.ndim == 4:
+        # Accumulate one scan at a time without copying its WCS and metadata.
+        scans = zip(cube.data, mask, strict=True)
+        axes = (0, 2)  # step and wavelength
+    else:
+        scans = [(cube.data, mask)]
+        axes = tuple(axis for axis in range(cube.data.ndim) if axis != cube.wavelength_axis - 1)
     sums = counts = 0
-    for cube in cubes:
-        check_scaled(cube)
-        if isinstance(_root_wcs(cube), WCS):
-            # FITS raster axes are unnamed. The slit is the second axis from the end in array order.
-            _, dropped = unwrap_wcs_to_fitswcs(cube.wcs)
-            has_slit = not dropped[-2]
-        else:
-            has_slit = "slit row" in cube.wcs.low_level_wcs.pixel_axis_names
-        if not has_slit:
-            msg = "Finding fiducials requires the slit axis. Slice it with a range."
-            raise ValueError(msg)
-        mask = np.broadcast_to(False if cube.mask is None else cube.mask, cube.shape)
-        if cube.data.ndim == 4:
-            # Accumulate one scan at a time without copying its WCS and metadata.
-            scans = zip(cube.data, mask, strict=True)
-            axes = (0, 2)  # step and wavelength
-        else:
-            scans = [(cube.data, mask)]
-            axes = tuple(axis for axis in range(cube.data.ndim) if axis != cube.wavelength_axis - 1)
-        for pixels, bad in scans:
-            data = np.ma.masked_array(pixels, mask=np.asarray(bad, dtype=bool) | ~np.isfinite(pixels))
-            sums = sums + data.sum(axis=axes, dtype=float).filled(0)
-            counts = counts + data.count(axis=axes)
+    for pixels, bad in scans:
+        data = np.ma.masked_array(pixels, mask=np.asarray(bad, dtype=bool) | ~np.isfinite(pixels))
+        sums = sums + data.sum(axis=axes, dtype=float).filled(0)
+        counts = counts + data.count(axis=axes)
     with np.errstate(invalid="ignore", divide="ignore"):
         profile = sums / counts
     valid = np.isfinite(profile)
@@ -125,7 +123,7 @@ def find_fiducials(cube, *, min_depth=0.5):
 
     Parameters
     ----------
-    cube : `~irispy.spectrograph.SpectrogramCube` or `~irispy.spectrograph.SpectrogramCubeSequence`
+    cube : `~irispy.spectrograph.SpectrogramCube`
         One spectral window, read with ``memmap=False``. The slit axis is the axis before the
         wavelength axis, as in the cubes from `irispy.io.read_raster`.
     min_depth : `float`, optional
@@ -160,13 +158,10 @@ def find_fiducials(cube, *, min_depth=0.5):
     half the slit holds at most one of them; see :ref:`irispy-tutorial-data-idiosyncrasies`. When
     in doubt, compare with the NUV windows, where the marks are clear.
     """
-    cubes = cube if isinstance(cube, SpectrogramCubeSequence) else [cube]
-    positions, depths, significance = _candidates(cubes, min_depth)
+    positions, depths, significance = _candidates(cube, min_depth)
     if positions.size < 2:
         return positions, depths
-    window = cubes[0]
-    if window.data.ndim == 4:
-        window = window[0]
+    window = cube[0] if cube.data.ndim == 4 else cube
     plate_scale = _plate_scale(window)
     separation = (_SEPARATION / plate_scale).to_value(u.pix)
     first, second = np.nonzero(np.abs(positions - positions[:, np.newaxis] - separation) < 2)

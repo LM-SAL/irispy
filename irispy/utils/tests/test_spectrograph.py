@@ -13,7 +13,7 @@ from sunpy.time import parse_time
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster, read_sji
 from irispy.sji import SJICube
-from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
+from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
 from irispy.utils.constants import RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
 from irispy.utils.response import get_latest_response
@@ -140,14 +140,14 @@ def test_raster_region_binning(raster_sg_files):
 
 
 @pytest.mark.parametrize("function", [radiometric_calibration, radiation_temperature])
-@pytest.mark.parametrize("sequence", [False, True])
-def test_rejects_unscaled_data(function, sequence):
+@pytest.mark.parametrize("all_scans", [False, True])
+def test_rejects_unscaled_data(function, all_scans):
     filename = get_test_filepath(
         "wavelength_drift/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift_test.fits"
     )
     cubes = read_raster(filename, memmap=True)["Mg II k 2796"]
     with pytest.raises(ValueError, match=r"unscaled.*memmap=False"):
-        function(cubes if sequence else cubes[0])
+        function(cubes if all_scans else cubes[0])
 
 
 @pytest.fixture
@@ -211,13 +211,6 @@ def test_radiometric_calibration(sns_sg_file):
     assert np.any(new_cube.data != cube.data)
     assert new_cube.unit == u.erg / (u.cm**2 * u.s * u.sr * u.AA)
     assert new_cube.data.shape == cube.data.shape
-
-    sequence = SpectrogramCubeSequence([cube])
-    new_sequence = radiometric_calibration(sequence)
-    assert isinstance(new_sequence, SpectrogramCubeSequence)
-    assert new_sequence[0].unit == u.erg / (u.cm**2 * u.s * u.sr * u.AA)
-    assert new_sequence[0].data.shape == sequence[0].data.shape
-    assert np.any(new_sequence[0].data != sequence[0].data)
 
 
 @pytest.mark.parametrize("raster", ["r00066", "r00067"])
@@ -287,11 +280,13 @@ def test_calibrate_a_raster_series(raster_sg_files):
     window = "Si IV 1403"
     cube = read_raster(raster_sg_files, spectral_windows=window, uncertainty=True)[window]
     calibrated = radiometric_calibration(cube)
+    temperature = radiation_temperature(calibrated)
     series = radiometric_calibration(cube[:, 3])
     for i, file in enumerate(raster_sg_files):
         scan = read_raster(file, spectral_windows=window, uncertainty=True)[window][0]
         expected = radiometric_calibration(scan)
         np.testing.assert_array_equal(calibrated.data[i], expected.data)
+        np.testing.assert_allclose(temperature.data[i], radiation_temperature(expected).data, rtol=1e-12)
         np.testing.assert_array_equal(series.data[i], expected.data[3])
         np.testing.assert_array_equal(series.uncertainty.array[i], expected.uncertainty.array[3])
 

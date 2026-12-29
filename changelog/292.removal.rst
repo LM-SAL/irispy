@@ -1,1 +1,1 @@
-Use ``cube.plot()`` or ``sequence.plot()``. The plotting classes ``IRISArrayAnimatorWCS``, ``IRISPlotter``, ``IRISSequencePlotter`` and ``SJIPlotter`` in ``irispy.visualization`` are no longer public.
+Use ``cube.plot()`` for spectra and slit-jaw images. Removed ``IRISSequencePlotter`` and made ``IRISArrayAnimatorWCS``, ``IRISPlotter`` and ``SJIPlotter`` private in ``irispy.visualization``.

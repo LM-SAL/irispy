@@ -1,1 +1,1 @@
-Plots omit fixed sliders and use one exposure slider for scans with different numbers of steps. For a single frame, ``get_animation()`` now raises ``ValueError``, so use ``fig.savefig("frame.png")`` to save the image.
+Plots omit sliders for axes of length one. For a single frame, ``get_animation()`` now raises ``ValueError``, so use ``fig.savefig("frame.png")`` to save the image.

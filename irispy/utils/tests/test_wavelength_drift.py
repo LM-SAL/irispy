@@ -10,7 +10,7 @@ from astropy.table import QTable
 from irispy.data.test import get_test_filepath
 from irispy.io import _mask
 from irispy.io.spectrograph import read_raster
-from irispy.spectrograph import RasterCollection, SpectrogramCubeSequence
+from irispy.spectrograph import RasterCollection
 from irispy.tests.helpers import make_test_spectrogram_cube
 from irispy.utils.spectrograph import mask_raster_region
 from irispy.utils.wavelength_drift import _LINES, _fit_drift, _line_shifts, _wavelengths, calculate_wavelength_drift
@@ -92,19 +92,29 @@ def test_shifts_match_idl(drift_file):
         np.testing.assert_allclose(table[drift].to_value(u.AA), idl[drift].to_value(u.AA), atol=atol)
 
 
-def test_rasters_out_of_time_order(drift_file):
-    raster = read_raster(drift_file)
-    table = calculate_wavelength_drift(raster)
-    later_first = RasterCollection(
-        [(key, SpectrogramCubeSequence([window[0][3:], window[0][:3]])) for key, window in raster.items()],
-        aligned_axes=(0, 1, 2),
-    )
-    swapped = calculate_wavelength_drift(later_first)
-    assert list(swapped["raster"]) == [1, 1, 1, 0, 0, 0, 0, 0]
-    assert list(swapped["step"]) == [0, 1, 2, 0, 1, 2, 3, 4]
-    assert all(swapped["time"] == table["time"])
+def test_drift_orders_reversed_steps_by_time(v34_sg_file):
+    # The default orientation reverses the step axis of this raster.
+    with pytest.warns(UserWarning, match=SHORT):
+        flipped = calculate_wavelength_drift(read_raster(v34_sg_file))
+    with pytest.warns(UserWarning, match=SHORT):
+        original = calculate_wavelength_drift(read_raster(v34_sg_file, revert_v34=True))
+    np.testing.assert_array_equal(flipped["step"], np.arange(7, -1, -1))
+    assert np.all(np.diff(seconds(flipped)) > 0)
+    assert (flipped["time"] == original["time"]).all()
+    assert np.isfinite(flipped["Ni I"]).any()
     for name in [*LINES, "NUV", "FUV"]:
-        np.testing.assert_array_equal(swapped[name], table[name])
+        np.testing.assert_array_equal(flipped[name], original[name])
+
+
+def test_drift_identifies_each_exposure(raster_sg_files):
+    raster = read_raster(raster_sg_files, spectral_windows="Mg II k 2796")
+    # These subsampled spectra retain the times but have too few bins to fit Ni I.
+    with pytest.warns(UserWarning, match="Too few shifts to fit the NUV drift"):
+        table = calculate_wavelength_drift(raster)
+    times = raster["Mg II k 2796"].meta["auxiliary times"]
+    assert len(table) == times.size
+    assert (table["time"] == times[table["raster"], table["step"]]).all()
+    assert np.all(np.diff(seconds(table)) > 0)
 
 
 def test_drift_fit_matches_idl():

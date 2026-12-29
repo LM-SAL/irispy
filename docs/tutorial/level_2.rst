@@ -182,7 +182,13 @@ A single file has one scan, so the first axis has length 1.
     ((5, 548, 1018), (5,))
 
 Moving from a sequence to a raster cube
-----------------------------------------
+---------------------------------------
+
+Use the 4D cube from ``read_raster(files)[window_name]`` in place of ``SpectrogramCubeSequence``.
+To analyze different step ranges, select each scan separately.
+For example, ``cube[0]`` selects the first scan and ``cube[1, :2]`` selects the first two steps of the second scan.
+Each call to the burst finder numbers scans from 0 and events from 1.
+The default Si IV threshold uses the date of the first selected scan.
 
 .. list-table::
    :header-rows: 1
