@@ -1,0 +1,1 @@
+``read_observation`` stops at the first unreadable file. Remove ``allow_errors`` and pass only the paths you want to read.
