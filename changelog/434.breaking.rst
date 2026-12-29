@@ -1,0 +1,1 @@
+Apply exposure time correction before combining slit-jaw frames with ``rebin``. Time bins keep their center time and lose per-frame coordinates, so ``cube.exposure_time`` raises ``ValueError``.
