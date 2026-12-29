@@ -257,6 +257,24 @@ def test_sji_indexing_matches_ndcube(sns_sjicube_1330):
         cube[0, cube.shape[1]]
 
 
+def test_rebin_preserves_fixed_frame_coordinates(sns_sjicube_1330):
+    cube = sns_sjicube_1330
+    frame = cube[1, :, :36]
+    binned = frame.rebin((2, 2))
+    smaller = binned[:10].rebin((2, 1))
+    for image in (frame, binned, smaller):
+        assert image.time == cube.time[1]
+        assert image.exposure_time == cube.exposure_time[1]
+    corrected = smaller.apply_exposure_time_correction()
+    np.testing.assert_allclose(corrected.data, smaller.data / cube.exposure_time[1].to_value(u.s))
+
+
+def test_rebin_drops_saturation_flags(bursts_sjicube_1400):
+    cube = bursts_sjicube_1400
+    assert "saturated" not in cube.rebin((1, 1, 2)).meta
+    assert cube.meta["saturated"].sum() == 2
+
+
 def test_rebinned_cube_has_no_fits_wcs(sns_sjicube_1330):
     rebinned = sns_sjicube_1330[:, :, :36].rebin((1, 2, 2))
 

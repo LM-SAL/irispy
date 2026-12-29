@@ -1,0 +1,1 @@
+Rebinning now preserves fixed coordinates on both the original cube and the result, including the observation time and exposure duration of a single slit-jaw frame.

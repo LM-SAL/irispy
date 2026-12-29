@@ -224,6 +224,22 @@ def test_mosaic_detector(tmp_path, keywords, detector, spectral_summing, cmap):
     assert cube.to_map(cube.meta.rest_wavelength).plot_settings["cmap"] == cmap
 
 
+def test_mosaic_rebin_keeps_times_only_for_wavelength_bins():
+    cube = read_mosaic(get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits"))
+    assert cube.rebin((1, 1, 2))[1, 0].time == cube.time[1, 0]
+    spectrum = cube[1, 0]
+    binned_spectrum = spectrum.rebin((2,))
+    sky = cube.wcs.pixel_to_world(0, 0, 1)[1]
+    for view in (spectrum, binned_spectrum):
+        assert view.global_coords["helioprojective"].separation(sky) < 1e-6 * u.arcsec
+    # Positions along the slit have equal times. The two scans are 3 s apart.
+    for binned in (cube.rebin((1, 2, 1)), cube[1:].rebin((2, 1, 1))):
+        assert "time" not in binned.meta
+        assert binned.to_map(binned.meta.rest_wavelength).data.shape == binned.shape[1::-1]
+        with pytest.raises(ValueError, match="spatial"):
+            _ = binned[-1, 0].time
+
+
 def test_mosaic_mg_features():
     cube = read_mosaic(get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits"))
     velocity = calculate_mg_features(cube, velocity_range=(-5, 5) * u.km / u.s, lines=("k",))["k3_velocity"]

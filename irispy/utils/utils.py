@@ -51,7 +51,6 @@ def _saturated_pixels(cube):
     not rebinning.
     """
     saturated = cube.meta.get("saturated")
-    # Rebinning leaves the mark at the old shape
     if saturated is None or cube.mask is None or np.shape(saturated) != cube.data.shape:
         return np.zeros(cube.data.shape, dtype=bool)
     return _boolean_mask(cube) & np.asarray(saturated, dtype=bool)

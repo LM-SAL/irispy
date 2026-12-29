@@ -1,5 +1,5 @@
 import textwrap
-from copy import copy, deepcopy
+from copy import deepcopy
 from typing import override
 from functools import wraps, cached_property
 
@@ -21,6 +21,7 @@ from irispy._wcs import (
     _celestial_frame_from_cube,
     _has_raster_axis,
     _raster_epoch,
+    _restore_global_coords,
     _root_wcs,
     _wcs_array_axis_physical_types,
 )
@@ -468,6 +469,7 @@ class SpectrogramCube(SpecCube):
                     msg = "Cannot combine separate raster scans with rebin. Use a bin size of 1 on the raster axis."
                     raise ValueError(msg)
         binned = super().rebin(bin_shape, operation, operation_ignores_mask, *args, **kwargs)
+        _restore_global_coords(self, binned)
         native = _root_wcs(self)
         if (
             binned is self
@@ -477,9 +479,6 @@ class SpectrogramCube(SpecCube):
         ):
             return binned
 
-        # ndcube 2.4 rebinds the input's global coordinates to the output, hiding the input's fixed time.
-        if binned.global_coords is self.global_coords:
-            self._global_coords = copy(self.global_coords)
         # The resampled WCS omits the fixed time when binning rows or wavelengths of one exposure.
         if "exposure time" in self.meta and "exposure time" not in self.meta.axes:
             binned.meta["time"] = self.time
@@ -584,6 +583,19 @@ class MosaicCube(SpectrogramCube):
             Axis Types:      {self.array_axis_physical_types}
             """,
         )
+
+    @property
+    @override
+    def time(self):
+        """
+        Observation time at each mosaic position.
+
+        Spatial binning removes these times.
+        """
+        if "time" not in self.meta:
+            msg = "A spatial bin can span several exposures. Read mosaic.time before spatial binning."
+            raise ValueError(msg)
+        return super().time
 
     @u.quantity_input
     def to_map(self, wavelength: u.AA):
