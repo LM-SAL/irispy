@@ -174,9 +174,9 @@ def calculate_red_blue_asymmetry(
     spline_degree : `int`, optional
         Spline degree for `scipy.interpolate.make_interp_spline`.
     min_intensity : `astropy.units.Quantity`, optional
-        Minimum intensity of the peak pixel (see Notes) required for a profile to be processed.
-        Profiles below this threshold are assigned quality flag
-        `~irispy.utils.red_blue.RBAQualityFlag.LOW_SIGNAL`. ``u.DN`` stands for the data's DN.
+        Minimum intensity of the peak pixel (see Notes). We flag weaker profiles as
+        `~irispy.utils.red_blue.RBAQualityFlag.LOW_SIGNAL`. By default there is no intensity cutoff.
+        ``u.DN`` stands for the data's DN.
     return_profiles : `bool`, optional
         If `True`, include the ``"interpolated_profile"`` cube in the output.
 
@@ -361,7 +361,7 @@ def calculate_red_blue_asymmetry(
         terms = basis.data.reshape(shape) * c[basis.indices.reshape(shape), np.arange(len(at))[:, None, None]]
         return np.where(inside, terms.sum(axis=-1), np.nan)
 
-    def asymmetries(profiles, profile_errors, center, points, todo, quality):
+    def asymmetries(profiles, profile_errors, center, measured_peak, points, todo, quality):
         """
         The asymmetries and uncertainties of a chunk of rows, flagging ``quality`` in
         place, with their interpolated profiles and uncertainties.
@@ -411,7 +411,10 @@ def calculate_red_blue_asymmetry(
             (finite_interpolated * blue_weight).sum(axis=-1) < _MIN_WING_COVERAGE * blue_weight.sum()
         )
         quality[(quality == RBAQualityFlag.OK) & incomplete] = RBAQualityFlag.INCOMPLETE_WINGS
-        rows = np.flatnonzero(quality == RBAQualityFlag.OK)  # with finite pixels in both wings
+        usable = quality == RBAQualityFlag.OK
+        # A spline through a measured zero can leave a rounding error at the peak.
+        interpolated[usable & (measured_peak == 0), peak_bin] = 0
+        rows = np.flatnonzero(usable)
         profile = interpolated[rows]
         red_intensity, blue_intensity = (
             np.nansum(profile * weight, axis=-1) / (np.isfinite(profile) * weight).sum(axis=-1)
@@ -421,7 +424,8 @@ def calculate_red_blue_asymmetry(
         # the spline across a gap; SolarSoft's sgf_rbp_1lp.pro centers on the spline's maximum and
         # takes its value
         peak = profile[:, peak_bin]
-        zero = ~np.isfinite(peak) | np.isclose(peak, 0)
+        # An absolute tolerance would reject different peaks in different radiance units.
+        zero = ~np.isfinite(peak) | (peak == 0)
         quality[rows[zero]] = RBAQualityFlag.PEAK_IS_ZERO
         rows, peak = rows[~zero], peak[~zero]
         numerator = (red_intensity - blue_intensity)[~zero]
@@ -439,7 +443,8 @@ def calculate_red_blue_asymmetry(
                 numerator_error = np.sqrt(np.nansum((weight * error) ** 2, axis=-1))
             numerator_error[(red_norm == 0) | (blue_norm == 0)] = np.nan
             peak_error = error[:, peak_bin]
-            numerator_is_zero = np.isclose(numerator, 0)
+            # Equal wings cancel the peak uncertainty even when it is unavailable.
+            numerator_is_zero = numerator == 0
             valid = np.isfinite(numerator_error) & (numerator_is_zero | np.isfinite(peak_error))
             variance = (numerator_error / peak) ** 2
             variance = variance + np.where(numerator_is_zero, 0, (numerator * peak_error / peak**2) ** 2)
@@ -458,6 +463,7 @@ def calculate_red_blue_asymmetry(
             profiles[chunk],
             None if profile_errors is None else profile_errors[chunk],
             center[chunk],
+            top[chunk],
             points[chunk],
             todo[chunk],
             quality[chunk],
