@@ -20,6 +20,7 @@ from .utils import _boolean_mask
 
 __all__ = ["calculate_dust_mask", "remove_dust"]
 
+
 # The slit center of every Level 1.5 image, a 1-based FITS pixel: cpx1_1p5 and cpx2_1p5 of iris_mk_pointdb (SolarSoft)
 _TARGET_SLIT = (521, 509)
 
@@ -122,57 +123,36 @@ def calculate_dust_mask(cube):
     return mask & np.asarray(np.isfinite(cube.data))
 
 
-def _coerce_dust_mask(cube, data, dust_mask):
-    dust_mask = calculate_dust_mask(cube) if dust_mask is None else np.asarray(dust_mask, dtype=bool)
-    if data.ndim == 3 and dust_mask.shape == data.shape[1:]:
-        dust_mask = np.broadcast_to(dust_mask, data.shape)
-    if dust_mask.shape != data.shape:
-        msg = f"dust_mask must have shape {data.shape} or {data.shape[1:]}; got {dust_mask.shape}"
-        raise ValueError(msg)
-    # Pixels without a value are not dust: filling them would paint over the frame's edges
-    return dust_mask & np.isfinite(data)
-
-
-def _local_median_fill(frame, invalid_mask, spatial_box, target_mask):
+def _local_median(frame, invalid, rows, cols, spatial_box):
     """
-    Fill each target with the median of the first box containing valid pixels.
+    The median of the first box around each pixel that holds valid pixels, else NaN.
 
-    Edge padding matches ``generic_filter`` with ``mode="nearest"``. Only the original
-    pixels contribute to each median. Unfilled pixels remain NaN.
+    Edge padding matches ``generic_filter`` with ``mode="nearest"``.
     """
-    masked_frame = np.where(invalid_mask | ~np.isfinite(frame), np.nan, frame)
-    rows, cols = np.nonzero(target_mask)
-    spatial_fill = np.full(frame.shape, np.nan)
+    masked_frame = np.where(invalid | ~np.isfinite(frame), np.nan, frame)
+    medians = np.full(rows.size, np.nan)
     for box in (spatial_box, 2 * spatial_box - 1, 4 * spatial_box - 3):
+        left = np.isnan(medians)
+        if not left.any():
+            break
         padded = np.pad(masked_frame, box // 2, mode="edge")
-        windows = np.lib.stride_tricks.sliding_window_view(padded, (box, box))
+        windows = np.lib.stride_tricks.sliding_window_view(padded, (box, box))[rows[left], cols[left]]
         with warnings.catch_warnings():
             # A box entirely inside a dust spot has no valid pixels.
-            warnings.filterwarnings("ignore", message="All-NaN slice encountered", category=RuntimeWarning)
-            spatial_fill[rows, cols] = np.nanmedian(windows[rows, cols].reshape(rows.size, box**2), axis=1)
-        left = np.isnan(spatial_fill[rows, cols])
-        rows, cols = rows[left], cols[left]
-        if not rows.size:
-            break
-    return spatial_fill
+            warnings.filterwarnings("ignore", "All-NaN slice", RuntimeWarning)
+            medians[left] = np.nanmedian(windows, axis=(1, 2))
+    return medians
 
 
-def remove_dust(
-    cube,
-    *,
-    dust_mask=None,
-    temporal_window=2,
-    fallback="spatial",
-    spatial_box=5,
-):
+def remove_dust(cube, *, temporal_window=2, spatial_box=5):
     """
     Replace dust-darkened pixels in an IRIS image cube.
 
-    This routine is inspired by SolarSoft's ``IRIS_DUSTBUSTER``. It uses
-    neighboring frames at the same pixel location first, and falls back to a local
-    spatial median when temporal replacement is not available.
+    This routine is inspired by SolarSoft's ``IRIS_DUSTBUSTER``. Each bad pixel of
+    `~irispy.utils.dust.calculate_dust_mask` gets the median of the same pixel in the
+    neighboring frames. Where the dust covers those too, it gets the local median of its own frame.
     The dust moves with the slit, so neighboring frames help only when the slit moves between them,
-    as in a raster; in a sit-and-stare only the spatial median fills the dust.
+    as in a raster; in a sit-and-stare only the local median fills the dust.
     Dust pixels that neither can fill keep their value and stay masked.
     To mask the dust without replacing it, use ``cube.mask | calculate_dust_mask(cube)``.
 
@@ -180,25 +160,14 @@ def remove_dust(
     ----------
     cube : `~irispy.sji.SJICube`
         The image cube to clean. Two-dimensional image slices are also supported.
-    dust_mask : `numpy.ndarray`, optional
-        Boolean mask marking the pixels to repair. If omitted, the pipeline's bad
-        pixels from `~irispy.utils.dust.calculate_dust_mask` are repaired.
-        For a 3D cube, a 2D mask is broadcast over time.
+        In a cube of counts, the neighboring frames are scaled to the exposure time of the frame
+        they repair; an exposure-corrected or calibrated cube is not scaled.
     temporal_window : `int`, optional
-        Number of neighboring frames on either side to consider when computing the
-        replacement value. Defaults to 2, which mirrors the neighboring frames used
-        in the IDL implementation. In a cube of counts, which must carry its exposure
-        times, the neighboring frames are scaled to the exposure time of the frame they
-        repair; an exposure-corrected or calibrated cube is not scaled.
-    fallback : {``"spatial"``, None}, optional
-        Fallback to use when temporal replacement is unavailable.
-        ``"spatial"`` applies a local median filter to the frame.
-        None leaves those pixels masked.
+        Number of neighboring frames to use on either side. Defaults to 2, as in the IDL routine.
+        0 uses the local median only.
     spatial_box : `int`, optional
-        Initial width of the square search box in pixels. For a width of :math:`n`,
-        the spatial median uses the first box of width :math:`n`, :math:`2n - 1` or
-        :math:`4n - 3` that contains valid pixels. The default is 5, so the boxes
-        are 5, 9 and 17 pixels wide. Values of 0 and 1 skip the spatial fallback.
+        Width in pixels of the box for the local median, an odd number. If the dust fills it, boxes of
+        ``2 * spatial_box - 1`` and ``4 * spatial_box - 3`` pixels follow. Defaults to 5.
 
     Returns
     -------
@@ -210,66 +179,34 @@ def remove_dust(
     -----
     Pixels without a value (non-finite) are never repaired.
     """
-    if fallback not in {"spatial", None}:
-        msg = "fallback must be 'spatial' or None."
-        raise ValueError(msg)
-
-    check_scaled(cube)
+    dust_mask = calculate_dust_mask(cube)
     clean_data = np.array(cube.data, dtype=np.promote_types(cube.data.dtype, np.float32))
-    original_mask = _boolean_mask(cube)
-    dust_mask = _coerce_dust_mask(cube, clean_data, dust_mask)
-    filled_mask = np.zeros_like(dust_mask, dtype=bool)
-
-    if clean_data.ndim == 3 and temporal_window > 0 and np.any(dust_mask):
-        # Counts scale with the exposure time and a rate does not, the test sunraster's
-        # exposure time correction makes
-        exposure_times = None
-        if u.s not in cube.unit.decompose().bases:
-            exposure_times = np.broadcast_to(cube.exposure_time.to_value(u.s), clean_data.shape[:1])
-        n_frames = clean_data.shape[0]
-        for frame_index in range(n_frames):
-            rows, cols = np.nonzero(dust_mask[frame_index])
-            if not rows.size:
-                continue
-            window = np.arange(max(frame_index - temporal_window, 0), min(frame_index + temporal_window + 1, n_frames))
-            # The neighbors' values at this frame's dust pixels only, one row per neighbor
-            neighbors = window[window != frame_index, np.newaxis]
-            candidates = clean_data[neighbors, rows, cols]
-            invalid = original_mask[neighbors, rows, cols] | dust_mask[neighbors, rows, cols] | ~np.isfinite(candidates)
-            candidates[invalid] = np.nan
-            if exposure_times is not None:
-                candidates = candidates / exposure_times[neighbors] * exposure_times[frame_index]
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore", category=RuntimeWarning)
-                temporal_fill = np.nanmedian(candidates, axis=0)
-            can_fill = np.isfinite(temporal_fill)
-            clean_data[frame_index, rows[can_fill], cols[can_fill]] = temporal_fill[can_fill]
-            filled_mask[frame_index, rows[can_fill], cols[can_fill]] = True
-
-    if fallback == "spatial" and spatial_box not in (0, 1):
-        if clean_data.ndim == 2:
-            spatial_fill = _local_median_fill(clean_data, original_mask | dust_mask, spatial_box, dust_mask)
-            can_fill = dust_mask & np.isfinite(spatial_fill)
-            clean_data[can_fill] = spatial_fill[can_fill]
-            filled_mask[can_fill] = True
-        else:
-            for frame_index in range(clean_data.shape[0]):
-                target_mask = dust_mask[frame_index] & ~filled_mask[frame_index]
-                if not np.any(target_mask):
-                    continue
-                spatial_fill = _local_median_fill(
-                    clean_data[frame_index],
-                    original_mask[frame_index] | dust_mask[frame_index],
-                    spatial_box,
-                    target_mask,
-                )
-                can_fill = target_mask & np.isfinite(spatial_fill)
-                clean_data[frame_index, can_fill] = spatial_fill[can_fill]
-                filled_mask[frame_index, can_fill] = True
-
-    output_mask = original_mask.copy()
-    output_mask[dust_mask] = True
-    output_mask[filled_mask] = False
+    invalid_mask = _boolean_mask(cube) | dust_mask
+    output_mask = invalid_mask.copy()
+    # Views with one frame for an image
+    frames, dust, invalid, unfilled = (
+        array.reshape(-1, *cube.data.shape[-2:]) for array in (clean_data, dust_mask, invalid_mask, output_mask)
+    )
+    # Counts scale with the exposure time and a rate does not, the test sunraster's
+    # exposure time correction makes
+    exposure_times = np.ones(len(frames))
+    if len(frames) > 1 and u.s not in cube.unit.decompose().bases:
+        exposure_times = np.broadcast_to(cube.exposure_time.to_value(u.s), len(frames))
+    for index, frame in enumerate(frames):
+        rows, cols = np.nonzero(dust[index])
+        window = np.arange(max(index - temporal_window, 0), min(index + temporal_window + 1, len(frames)))
+        # The neighbors' values at this frame's dust pixels only, one row per neighbor
+        neighbors = window[window != index, np.newaxis]
+        candidates = np.where(invalid[neighbors, rows, cols], np.nan, frames[neighbors, rows, cols])
+        with warnings.catch_warnings():
+            # Dust in every neighbor, and an image, which has no neighbor
+            warnings.filterwarnings("ignore", "All-NaN slice|Mean of empty slice", RuntimeWarning)
+            fill = np.nanmedian(candidates / exposure_times[neighbors] * exposure_times[index], axis=0)
+        left = np.isnan(fill)
+        fill[left] = _local_median(frame, invalid[index], rows[left], cols[left], spatial_box)
+        found = np.isfinite(fill)
+        frame[rows[found], cols[found]] = fill[found]
+        unfilled[index, rows[found], cols[found]] = False
     return cube.to_nddata(
         data=clean_data,
         mask=output_mask,
