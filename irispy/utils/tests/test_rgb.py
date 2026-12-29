@@ -5,7 +5,9 @@ import pytest
 
 import astropy.units as u
 from astropy.coordinates import SpectralCoord
+from astropy.io import fits
 
+from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube
 from irispy.utils.rgb import calculate_rgb, plot_rgb
@@ -164,19 +166,36 @@ def test_calculate_rgb_entirely_masked_cube():
     assert np.all(np.isnan(rgb))
 
 
-@pytest.mark.parametrize("shape", [(1, 5), (5, 1)])
-def test_plot_rgb_rejects_a_singleton_spatial_axis(shape):
-    """
-    One pixel across leaves no spacing to size the cells from.
-    """
-    wavelengths = 1402.77 * u.AA + np.linspace(-2, 2, 41) * u.AA
-    data = np.random.default_rng(0).uniform(1, 100, size=(*shape, wavelengths.size))
-    cube = make_test_spectrogram_cube(data, wavelengths)
-    # The colors are still well defined; only the cell edges are not.
-    rgb, _ = calculate_rgb(cube)
-    assert rgb.shape == (*shape, 3)
-    with pytest.raises(ValueError, match=r"only one pixel.*calculate_rgb"):
-        plot_rgb(cube)
+@pytest.mark.parametrize("coordinates", ["helioprojective", "time"])
+def test_plot_rgb_keeps_the_measured_steps(coordinates):
+    filename = get_test_filepath("data_gap/iris_l2_20150622_212524_3620104038_raster_t000_r00049_test.fits")
+    scan = read_raster(filename, spectral_windows="C II 1336")["C II 1336"][0]
+    # The last nine steps have no pointing.
+    mesh = plot_rgb(scan, coordinates=coordinates).collections[0]
+    measured = plot_rgb(scan[:7], coordinates=coordinates).collections[0]
+    np.testing.assert_allclose(mesh.get_coordinates(), measured.get_coordinates(), rtol=1e-12)
+    np.testing.assert_allclose(mesh.get_array(), measured.get_array())
+    plt.close("all")
+
+
+def test_plot_rgb_needs_continuous_pointing(tmp_path, raster_sg_file):
+    files = [raster_sg_file]
+    for scan in ("r00066", "r00067"):
+        name = f"iris_l2_20140329_140938_3860258481_raster_t000_{scan}_test.fits"
+        with fits.open(get_test_filepath(f"data_gap/{name}")) as hdus:
+            # Match the 109 slit rows kept in the first Si IV cutout.
+            hdus[5].data = hdus[5].data[:, :109]
+            hdus.writeto(tmp_path / name)
+        files.append(tmp_path / name)
+    window = read_raster(files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    # The middle scan is empty. In the last scan only step 2 has pointing.
+    visits = window[:, 2]
+    np.testing.assert_array_equal(np.isfinite(visits.celestial.Ty).all(axis=1), [True, False, True])
+    for cube in (visits, window[2], window[0, :1], window[0, :, 20:21]):
+        rgb, _ = calculate_rgb(cube)
+        assert rgb.shape == (*cube.shape[:-1], 3)
+        with pytest.raises(ValueError, match=r"continuous.*calculate_rgb"):
+            plot_rgb(cube, coordinates="time")
 
 
 @pytest.mark.parametrize(
