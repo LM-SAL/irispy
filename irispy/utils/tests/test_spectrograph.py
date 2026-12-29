@@ -162,6 +162,26 @@ def idl_output_rad_cal():
     return readsav(get_test_filepath("output_calibration.sav"))
 
 
+@pytest.mark.parametrize(("name", "divisor"), [("spectral_dispersion_per_pixel", u.pix), ("solid_angle", u.arcsec)])
+def test_radiance_factor_requires_one_pixel_size_with_units(si_iv_scans, name, divisor):
+    cube = si_iv_scans[0]
+    inputs = {
+        "iris_response": get_latest_response(cube.meta.date_reference),
+        "wavelength": cube.spectral_axis,
+        "detector_type": cube.meta.detector_band,
+        "spectral_dispersion_per_pixel": cube.spectral_dispersion,
+        "solid_angle": cube.solid_angle,
+    }
+    size = inputs[name]
+    with pytest.raises(TypeError, match=name):
+        calculate_dn_to_radiance_factor(**(inputs | {name: size.value}))
+    with pytest.raises(u.UnitsError, match=name):
+        calculate_dn_to_radiance_factor(**(inputs | {name: size / divisor}))
+    for invalid in (0 * size, -size, np.inf * size, np.nan * size, size[None]):
+        with pytest.raises(ValueError, match=name):
+            calculate_dn_to_radiance_factor(**(inputs | {name: invalid}))
+
+
 def test_calculate_dn_to_radiance_factor(sns_sg_file, idl_input_rad_cal, idl_output_rad_cal):
     raster_collection = read_raster(sns_sg_file)
     cube = raster_collection["C II 1336"][0]

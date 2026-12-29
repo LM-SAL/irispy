@@ -13,7 +13,13 @@ from astropy.time import Time
 from irispy._wcs import _celestial_frame_from_cube, _raster_epoch
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube
-from irispy.utils._spectral import _fit_background, check_scaled, make_map_cube, standard_deviation
+from irispy.utils._spectral import (
+    _fit_background,
+    check_positive_scalar,
+    check_scaled,
+    make_map_cube,
+    standard_deviation,
+)
 from irispy.utils.constants import RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
 from irispy.utils.response import get_interpolated_effective_area, get_latest_response
 from irispy.utils.utils import _saturated_pixels
@@ -139,10 +145,10 @@ def radiometric_calibration(
     Raises
     ------
     ValueError
-        If ``line`` is given for a spectrograph cube, is not one wavelength or lies where the slit-jaw
-        passband has no effective area, if the cube is already corrected for exposure time or
-        calibrated, if the binning is unsupported, or if it is not from an IRIS slit-jaw
-        passband, such as an AIA cube.
+        If the cube lacks an observation time, is already calibrated or corrected for
+        exposure time, or uses unsupported binning. Images must be from an IRIS slit-jaw
+        passband. Pass ``line`` only for slit-jaw images, as a single wavelength at which
+        the effective area is positive.
 
     Notes
     -----
@@ -301,17 +307,17 @@ def radiation_temperature(cube: SpectrogramCube) -> SpectrogramCube:
     return make_map_cube(cube, temperature, u.K, mask_invalid=True, uncertainty=uncertainty)
 
 
+@u.quantity_input
 def calculate_dn_to_radiance_factor(
     *,
     iris_response,
-    wavelength,
+    wavelength: u.AA,
     detector_type,
-    spectral_dispersion_per_pixel,
-    solid_angle,
+    spectral_dispersion_per_pixel: u.AA,
+    solid_angle: u.sr,
 ):
     """
-    Calculate the factor that multiplies photons/s to give radiance at the given
-    wavelengths.
+    Calculate the factor that converts a photon rate to spectral radiance.
 
     ``cube.unit.to(u.photon)`` gives the photons per DN of a Level 2 spectrograph cube.
 
@@ -324,32 +330,26 @@ def calculate_dn_to_radiance_factor(
     detector_type: `str`
         Detector type: ``"FUV"`` or ``"NUV"``.
     spectral_dispersion_per_pixel: scalar `astropy.units.Quantity`
-        Spectral dispersion (wavelength width) of a pixel.
+        Wavelength interval of one pixel, in units such as Å.
     solid_angle: scalar `astropy.units.Quantity`
-        Solid angle corresponding to a pixel.
+        Solid angle of one spatial pixel, in units such as sr or arcsec².
 
     Returns
     -------
     `astropy.units.Quantity`
-        Factor from photons/s to radiance at each wavelength, NaN outside the
-        spectral ranges of the response.
+        Factor from photons/s to spectral radiance at each wavelength.
+        Values outside the response range are NaN.
+
+    Raises
+    ------
+    ValueError
+        If the wavelength interval or solid angle is not a positive finite scalar.
     """
-    # Get effective area and interpolate to observed wavelength grid.
-    eff_area_interp = get_interpolated_effective_area(
-        iris_response,
-        detector_type,
-        wavelength,
-    )
-    # Return radiometric converted data assuming input data is in units of photons/s.
-    return (
-        constants.h
-        * constants.c
-        / wavelength
-        / u.photon
-        / spectral_dispersion_per_pixel
-        / eff_area_interp
-        / solid_angle
-    )
+    check_positive_scalar(spectral_dispersion_per_pixel, "spectral_dispersion_per_pixel")
+    check_positive_scalar(solid_angle, "solid_angle")
+    area = get_interpolated_effective_area(iris_response, detector_type, wavelength)
+    photon_energy = constants.h * constants.c / wavelength / u.photon
+    return photon_energy / spectral_dispersion_per_pixel / area / solid_angle
 
 
 def subtract_background(cube, windows, *, degree=1):

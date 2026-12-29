@@ -18,7 +18,7 @@ from irispy.spectrograph import RasterCollection
 from irispy.utils._spectral import (
     _QualityFlag,
     _to_unit,
-    check_rest_wavelength,
+    check_positive_scalar,
     check_scaled,
     make_map_cube,
     make_spatial_template,
@@ -610,7 +610,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     maps = [(name, values[name], scaled(variance({name: one}), 1)) for name in names]
     velocity_rests = {}  # The rest wavelength of each velocity map.
     for index, rest in rests.items():
-        check_rest_wavelength(rest)
+        check_positive_scalar(rest, "rest_wavelength")
         leaf, parameters = components[index]
         amplitude, center, width = parameters[:3]
         height = values[amplitude].value

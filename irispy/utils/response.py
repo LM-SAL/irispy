@@ -21,11 +21,9 @@ from irispy.data import ROOTDIR
 __all__ = ["get_interpolated_effective_area", "get_latest_response"]
 
 
-def get_latest_response(
-    observation_time=None,
-):
+def get_latest_response(observation_time):
     """
-    Return the IRIS response, with the effective areas at the observation time.
+    Return the IRIS response for the observation time.
 
     The response comes from the newest SolarSoft response file, version 9
     (``iris_sra_c_20231106.geny``), which ships with irispy; nothing is downloaded.
@@ -33,10 +31,9 @@ def get_latest_response(
 
     Parameters
     ----------
-    observation_time : `astropy.time.Time`, `str` or `datetime.datetime`, optional
-        The observation time, in any format `sunpy.time.parse_time` accepts.
-        One time only; call this function once for each time.
-        Defaults to the current time.
+    observation_time : `astropy.time.Time`, `str` or `datetime.datetime`
+        One observation time in any format `sunpy.time.parse_time` accepts.
+        Pass ``"now"`` for the current time.
 
     Returns
     -------
@@ -72,7 +69,7 @@ def get_latest_response(
     Raises
     ------
     ValueError
-        If ``observation_time`` is an array or list of times, even of one.
+        If ``observation_time`` is `None` or an array of times.
 
     Examples
     --------
@@ -85,7 +82,10 @@ def get_latest_response(
     """
     # A close translation of iris_get_response.pro, keeping its layout and names, so that changes
     # to the IDL routine are easy to follow here. Only the newest response file is supported.
-    observation_time = parse_time("now" if observation_time is None else observation_time)
+    if observation_time is None:
+        msg = "observation_time is required to determine the IRIS response."
+        raise ValueError(msg)
+    observation_time = parse_time(observation_time)
     if not observation_time.isscalar:
         msg = f"observation_time must be a single time, not an array of shape {observation_time.shape}"
         raise ValueError(msg)
