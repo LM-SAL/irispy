@@ -50,7 +50,7 @@ def hcr(monkeypatch):
     return record
 
 
-def test_search(hcr):
+def test_search_converts_tai_to_utc(hcr):
     get = hcr("hcr_20200303.json")
     table = IRISClient().search(a.Time(TIME.start.tai, TIME.end.tai))
     assert get.call_args.kwargs["params"] == {
@@ -128,16 +128,16 @@ def test_search_description(hcr, text, observations):
 
 
 @pytest.mark.parametrize(
-    "query",
+    ("query", "message"),
     [
-        (a.iris.Product.raster,),
-        (TIME, a.iris.Product.raster | a.iris.Product.sdo),
-        (TIME, a.Instrument.aia),
+        ((a.iris.Product.raster,), "time range"),
+        ((TIME, a.iris.Product.raster | a.iris.Product.sdo), "Fido.search"),
+        ((TIME, a.Instrument.aia), "IRIS filters"),
     ],
 )
-def test_invalid_direct_search_sends_no_request(hcr, query):
+def test_invalid_direct_search_sends_no_request(hcr, query, message):
     get = hcr("hcr_20141024.json")
-    with pytest.raises(ValueError, match="IRIS"):
+    with pytest.raises(ValueError, match=message):
         IRISClient().search(*query)
     get.assert_not_called()
 
