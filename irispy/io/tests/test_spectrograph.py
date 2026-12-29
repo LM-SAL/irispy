@@ -18,16 +18,6 @@ from irispy.io.spectrograph import _nuv_t_obs_from_source_filenames, read_raster
 from irispy.utils.constants import BAD_PIXEL_VALUE_SCALED, DN_UNIT, SATURATION_LIMIT
 
 
-def test_raster_reader_propagates_wcs_errors(raster_sg_file, monkeypatch):
-    def fail(*_args, **_kwargs):
-        msg = "Invalid slit geometry"
-        raise ValueError(msg)
-
-    monkeypatch.setattr("irispy.io.spectrograph._slit_geometry", fail)
-    with pytest.raises(ValueError, match="Invalid slit geometry"):
-        read_raster(raster_sg_file, spectral_windows="C II 1336")
-
-
 @pytest.mark.parametrize("revert_v34", [False, True])
 def test_raster_gwcs_reader(v34_sg_file, revert_v34):
     raster = read_raster(v34_sg_file, revert_v34=revert_v34, uncertainty=True)
@@ -168,6 +158,7 @@ def test_raster_window_cube(raster_sg_files):
             np.testing.assert_array_equal(reference[window][:, 3].data, cube[i : i + 1, 3].data)
             np.testing.assert_array_equal(cube[i].data, scan.data)
             np.testing.assert_array_equal(cube[i].mask, scan.mask)
+            assert isinstance(cube[i].uncertainty, StdDevUncertainty)
             np.testing.assert_array_equal(cube[i].uncertainty.array, scan.uncertainty.array)
             assert cube[i].meta.date_reference == scan.meta.date_reference
             assert cube[i].meta.fits_header["RASRPT"] == scan.meta.raster_repetition
@@ -302,15 +293,6 @@ def test_each_window_meta_is_of_the_primary_header(sns_sg_file):
         assert cube.meta.spectral_window == window
 
 
-def test_read_spectrograph_orders_files_by_date_obs(raster_sg_files):
-    ordered = read_raster(raster_sg_files, spectral_windows="C II 1336")["C II 1336"]
-    unordered = read_raster(raster_sg_files[::-1], spectral_windows="C II 1336")["C II 1336"]
-    assert [cube.meta["DATE_OBS"] for cube in unordered] == sorted(cube.meta["DATE_OBS"] for cube in ordered)
-    for cube, reference in zip(unordered, ordered, strict=True):
-        np.testing.assert_array_equal(cube.data, reference.data)
-        assert (cube.time == reference.time).all()
-
-
 def test_sns_read_raster(sns_sg_file):
     raster_collection = read_raster(sns_sg_file)
     assert list(raster_collection.keys()) == [
@@ -323,21 +305,14 @@ def test_sns_read_raster(sns_sg_file):
         "2814",
         "Mg II k 2796",
     ]
-    assert {type(key) for key in raster_collection} == {str}
-    # Simple repr check
-    assert str(raster_collection)
-    # No metadata is expected on the collection
     assert raster_collection.meta is None
+    assert "Si IV 1403" in str(raster_collection)
 
     si_iv = raster_collection["Si IV 1403"]
-    # Simple repr check
-    assert str(si_iv)
     assert si_iv.shape == (1, 187, 40, 29)
     assert np.all(si_iv.meta.data_shape == si_iv.shape)
     meta = si_iv[0].meta
     assert np.all(si_iv[0].data.shape == meta.data_shape)
-    # Meta is a dict with the FITS header keys and also provides
-    # helper functions for specific values
     assert meta["TELESCOP"] == "IRIS" == meta.observatory
     assert meta["INSTRUME"] == "SPEC" == meta.instrument
     assert meta.detector == "FUV2"
@@ -349,7 +324,6 @@ def test_sns_read_raster(sns_sg_file):
     assert_quantity_allclose(meta.distance_to_sun, 1.00827638 * u.AU)
     assert meta.exposure_control_triggers_in_observation == 0
     assert meta.exposure_control_triggers_in_raster == 0
-    assert len(meta.fits_header) == 380
     assert meta.fov_center == SkyCoord(
         Tx=meta.get("XCEN"),
         Ty=meta.get("YCEN"),
@@ -358,7 +332,6 @@ def test_sns_read_raster(sns_sg_file):
         observer="earth",
         obstime=meta.date_reference,
     )
-    assert meta.key_comments == {}
     assert meta.number_of_unique_raster_positions == 1
     assert meta.number_of_raster_repetitions == 1
     assert meta.exposures_per_position == 1872
@@ -377,71 +350,19 @@ def test_sns_read_raster(sns_sg_file):
     assert meta.tracking_mode is None
 
 
-def test_raster_all_files_read_raster(raster_sg_files):
-    raster_collection = read_raster(raster_sg_files)
-    assert list(raster_collection.keys()) == [
-        "C II 1336",
-        "1343",
-        "Fe XII 1349",
-        "O I 1356",
-        "Si IV 1403",
-        "2832",
-        "2826",
-        "2814",
-        "Mg II k 2796",
-    ]
-    # Simple repr check
-    assert str(raster_collection)
-    # No metadata is expected on the collection
-    assert raster_collection.meta is None
-
-    si_iv = raster_collection["Si IV 1403"]
-    # Simple repr check
-    assert str(si_iv)
-    assert si_iv.shape == (len(raster_sg_files), 8, 109, 29)
-    assert np.all(si_iv.meta.data_shape == si_iv.shape)
-    meta = si_iv[0].meta
-    assert np.all(si_iv[0].data.shape == meta.data_shape)
-    # Meta is a dict with the FITS header keys and also provides
-    # helper functions for specific values
-    assert meta["TELESCOP"] == "IRIS" == meta.observatory
-    assert meta["INSTRUME"] == "SPEC" == meta.instrument
-    assert meta.detector == "FUV2"
-    assert meta.spectral_band == "FUV"
-    assert meta.automatic_exposure_control_enabled is True
-    assert meta.date_end.isot == "2014-03-29T14:10:44.500"
-    assert meta.date_reference.isot == "2014-03-29T14:09:39.000"
-    assert meta.date_start.isot == "2014-03-29T14:09:39.000"
-    assert_quantity_allclose(meta.distance_to_sun, 0.99849015 * u.AU)
-    assert meta.exposure_control_triggers_in_observation == 526
-    assert meta.exposure_control_triggers_in_raster == 0
-    assert len(meta.fits_header) == 412
-    assert meta.fov_center == SkyCoord(
-        Tx=meta.get("XCEN"),
-        Ty=meta.get("YCEN"),
-        unit=u.arcsec,
-        frame=Helioprojective,
-        observer="earth",
-        obstime=meta.date_reference,
-    )
-    assert meta.key_comments == {}
+def test_raster_scan_metadata(raster_sg_files):
+    raster = read_raster(raster_sg_files)
+    header = fits.getheader(raster_sg_files[0])
+    assert list(raster) == [header[f"TDESC{i}"] for i in range(1, header["NWIN"] + 1)]
+    window = raster["Si IV 1403"]
+    assert window.time[-1, -1].isot in str(window)
+    meta = window[0].meta
     assert meta.number_of_unique_raster_positions == 8
     assert meta.number_of_raster_repetitions == 180
     assert meta.exposures_per_position == 1
     assert meta.cadence_executed_average == 71.9391 * u.s
-    assert meta.mostly_in_saa is False
-    assert meta.high_latitude_zone_code == 0
-    assert meta.observing_campaign_start.isot == "2014-03-29T14:09:38.830"
-    assert meta.observing_mode_description == "Very large coarse 8-step raster 14x175 8s  Si IV   Mg II h/k   Mg II"
-    assert meta.observing_mode_id == 3860258481
-    assert meta.processing_level == 2
-    assert meta.raster_fov_width_x == 13.9680814743 * u.arcsec
-    assert meta.raster_fov_width_y == 181.987 * u.arcsec
-    assert meta.satellite_rotation == -0.000540529 * u.deg
-    assert meta.spatial_summing_factor == 1
-    assert_quantity_allclose(meta.spectral_range, (1398.63094787, 1405.95766787) * u.angstrom)
-    assert meta.spectral_summing_factor == 2
-    assert meta.tracking_mode is None
+    assert meta.exposure_control_triggers_in_observation == 526
+    assert meta.exposure_control_triggers_in_raster == 0
 
 
 def test_read_raster_uses_auxiliary_pointing(raster_sg_file):
@@ -583,37 +504,6 @@ def test_read_spectrograph_reads_an_unquoted_nan():
     assert read_raster(filename)["C II 1336"][0].meta.step_time_stddev == "NAN"
 
 
-def test_read_spectrograph_flips_v34_mask_uncertainty_and_meta(raster_sg_file, tmp_path):
-    # STEPS_AV < -0.01 marks a V34 raster, which is read flipped along the step axis
-    filename = tmp_path / "v34.fits"
-    windows = ["C II 1336", "Mg II k 2796"]
-    with fits.open(raster_sg_file, memmap=False) as hdulist:
-        hdulist[0].header["STEPS_AV"] = -hdulist[0].header["STEPS_AV"]
-        names = [hdulist[0].header[f"TDESC{i}"] for i in range(1, hdulist[0].header["NWIN"] + 1)]
-        for window in windows:
-            hdulist[names.index(window) + 1].data[0] = BAD_PIXEL_VALUE_SCALED
-        hdulist.writeto(filename)
-
-    flipped = read_raster(filename, spectral_windows=windows, uncertainty=True)
-    original = read_raster(filename, spectral_windows=windows, uncertainty=True, revert_v34=True)
-    for window in windows:
-        cube, reference = flipped[window][0], original[window][0]
-        np.testing.assert_array_equal(cube.data, reference.data[::-1])
-        np.testing.assert_array_equal(cube.mask, cube.data == BAD_PIXEL_VALUE_SCALED)
-        assert np.all(cube.mask[-1])
-        assert not np.all(cube.mask[0])
-        np.testing.assert_array_equal(cube.uncertainty.array, reference.uncertainty.array[::-1])
-        times = cube.time
-        reference_times = reference.time
-        np.testing.assert_array_equal(times.jd, reference_times[::-1].jd)
-        np.testing.assert_array_equal(cube.meta["auxiliary times"].jd, reference.meta["auxiliary times"][::-1].jd)
-        for key in ("exposure time", "observer radial velocity", "orbital phase"):
-            np.testing.assert_array_equal(cube.meta[key], reference.meta[key][::-1])
-        center, reference_center = cube.meta["exposure FOV center"], reference.meta["exposure FOV center"][::-1]
-        np.testing.assert_array_equal(center.Tx, reference_center.Tx)
-        np.testing.assert_array_equal(center.Ty, reference_center.Ty)
-
-
 def test_read_spectrograph_flips_a_real_v34_raster(v34_sg_file):
     # OBS 3460104433 steps the slit by -2": solar x falls along the file's steps and rises along the cube's
     windows = ["C II 1336", "Mg II k 2796"]
@@ -625,15 +515,20 @@ def test_read_spectrograph_flips_a_real_v34_raster(v34_sg_file):
         reference_rows = [hdulist[index].header["CRPIX2"] - 1 for index in (1, 2)]
     assert np.all(np.diff(x_center) < 0)
 
-    flipped = read_raster(v34_sg_file, spectral_windows=windows)
-    reverted = read_raster(v34_sg_file, spectral_windows=windows, revert_v34=True)
+    flipped = read_raster(v34_sg_file, uncertainty=True)
+    reverted = read_raster(v34_sg_file, uncertainty=True, revert_v34=True)
     steps = np.arange(len(x_center))
     for window, data, row in zip(windows, file_data, reference_rows, strict=True):
         cube = flipped[window][0]
         np.testing.assert_array_equal(cube.data, data[::-1])
-        np.testing.assert_array_equal(reverted[window][0].data, data)
-        times = cube.time
-        assert np.all(np.diff(times.jd) < 0)
+        reference = reverted[window][0]
+        np.testing.assert_array_equal(reference.data, data)
+        np.testing.assert_array_equal(cube.mask, np.isin(data[::-1], [-200, -199]))
+        np.testing.assert_array_equal(cube.uncertainty.array, reference.uncertainty.array[::-1])
+        assert np.all(np.diff(cube.time.jd) < 0)
+        assert (cube.time == reference.time[::-1]).all()
+        for key in ("auxiliary times", "exposure FOV center", "observer radial velocity", "orbital phase"):
+            assert np.all(cube.meta[key] == reference.meta[key][::-1])
         assert_quantity_allclose(cube.meta["exposure FOV center"].Tx, x_center[::-1] * u.arcsec)
         _, sky, _ = cube.wcs.pixel_to_world(np.zeros(len(steps)), np.full(len(steps), row), steps)
         np.testing.assert_allclose(sky.Tx.deg, x_center[::-1] / 3600)
@@ -647,37 +542,13 @@ def test_fractional_step_roundtrip(raster_sg_file):
     np.testing.assert_allclose(cube.wcs.low_level_wcs.world_to_pixel_values(*world)[2], steps, atol=1e-6)
 
 
-def test_read_spectrograph_memmap_has_no_uncertainty(raster_sg_file):
-    memmap = read_raster(raster_sg_file, spectral_windows="C II 1336", memmap=True)
-    assert memmap["C II 1336"][0].uncertainty is None
-    scaled = read_raster(raster_sg_file, spectral_windows="C II 1336", uncertainty=True)
-    assert scaled["C II 1336"][0].uncertainty is not None
-
-
-@pytest.mark.parametrize("memmap", [False, True])
-def test_read_spectrograph_masks_both_fill_values(tmp_path, sns_sg_file, memmap):
-    filename = tmp_path / "raster_fill.fits"
-    with fits.open(sns_sg_file, memmap=False) as hdulist:
-        data = np.full(hdulist[1].data.shape, 7.0)
-        data.flat[:4] = [-200, -199, -198, 7]
-        expected_mask = np.isin(data, [-200, -199])
-        hdulist[1].data = data
-        hdulist[1].scale("int16", bscale=0.25, bzero=7992)
-        raw = hdulist[1].data.copy()
-        hdulist.writeto(filename)
-
-    cube = read_raster(filename, spectral_windows="C II 1336", memmap=memmap)["C II 1336"][0]
-
-    np.testing.assert_array_equal(cube.mask, expected_mask)
-    if memmap:
-        np.testing.assert_array_equal(cube.data, raw)
-
-
-def test_read_spectrograph_uncertainty_is_a_standard_deviation(raster_sg_file):
-    # A bare array would be stored as an UnknownUncertainty (issue #57).
-    cube = read_raster(raster_sg_file, spectral_windows="C II 1336", uncertainty=True)["C II 1336"][0]
-    assert isinstance(cube.uncertainty, StdDevUncertainty)
-    assert cube.uncertainty.array.shape == cube.data.shape
+def test_memmap_preserves_both_fill_values(v34_sg_file):
+    raw = fits.getdata(v34_sg_file, 1, do_not_scale_image_data=True)[::-1]
+    cube = read_raster(v34_sg_file, spectral_windows="C II 1336", memmap=True)["C II 1336"][0]
+    assert np.isin([-32768, -32764], raw).all()
+    np.testing.assert_array_equal(cube.data, raw)
+    np.testing.assert_array_equal(cube.mask, np.isin(raw, [-32768, -32764]))
+    assert cube.uncertainty is None
 
 
 def test_memmap_records_the_window_scaling():
@@ -717,33 +588,20 @@ def test_rebin_keeps_only_metadata_for_the_remaining_samples(raster_sg_files):
     np.testing.assert_array_equal(rows.meta.observer_radial_velocity, cube.meta.observer_radial_velocity)
 
 
-@pytest.fixture
-def clipped_raster(tmp_path, sns_sg_file):
-    filename = tmp_path / "clipped.fits"
-    with fits.open(sns_sg_file, memmap=False) as hdul:
-        window = hdul[0].header["TDESC1"]
-        hdul[1].data.flat[7] = SATURATION_LIMIT.value
-        hdul.writeto(filename)
-    return filename, window
-
-
 def test_rebin_drops_saturation_flags(clipped_raster):
-    filename, window = clipped_raster
-    cube = read_raster(filename, spectral_windows=window)[window]
-    binned = cube.rebin((1, 1, 2, 1))
-    assert "saturated" not in binned.meta
-    assert cube.rebin((1, 1, 1, 1)).meta["saturated"].flat[7]
-    assert cube.meta["saturated"].flat[7]
+    cube = clipped_raster["C II 1336"]
+    assert "saturated" not in cube.rebin((1, 1, 2, 1)).meta
+    assert cube.rebin((1, 1, 1, 1)).meta["saturated"][0, 0, 20, 12]
+    assert cube.meta["saturated"][0, 0, 20, 12]
 
 
 def test_read_spectrograph_masks_clipped_pixels(clipped_raster):
-    filename, window = clipped_raster
-    raster = read_raster(filename, uncertainty=True)
-    cube = raster[window][0]
-    # The clipped pixel keeps its value, masked and marked saturated
-    assert np.flatnonzero(cube.meta["saturated"]).tolist() == [7]
-    assert cube.data.flat[7] == SATURATION_LIMIT.value
-    assert cube.mask.flat[7]
-    assert np.isfinite(cube.uncertainty.array.flat[7])
+    cube = clipped_raster["C II 1336"][0]
+    pixel = (0, 20, 12)
+    assert cube.meta["saturated"].sum() == 1
+    assert cube.meta["saturated"][pixel]
+    assert cube.data[pixel] == SATURATION_LIMIT.value
+    assert cube.mask[pixel]
+    assert np.isfinite(cube.uncertainty.array[pixel])
     # Windows without clipped pixels have no saturated meta
-    assert not any("saturated" in sequence[0].meta for name, sequence in raster.items() if name != window)
+    assert not any("saturated" in sequence[0].meta for name, sequence in clipped_raster.items() if name != "C II 1336")

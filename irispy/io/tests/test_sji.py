@@ -69,6 +69,9 @@ def test_read_sji_matches_the_file(request, file_fixture):
         "observatory": header["TELESCOP"],
         "instrument": header["INSTRUME"],
         "detector": header["TDET1"],
+        "detector_band": "SJI",
+        "data_type": header["BTYPE"],
+        "number_of_saturated_pixels": header["NSATPIX"],
         "spectral_window": header["TDESC1"].removeprefix("SJI_"),
         "spectral_band": "FUV" if header["TWAVE1"] < 2000 else "NUV",
         "observing_mode_id": int(header["OBSID"]),
@@ -220,21 +223,20 @@ def test_read_sji_unrotated_pointing(tmp_path, sns_sji_1330_file):
             assert header[f"PC{key[2]}_{key[4]}"] == 0.0
 
 
-def test_read_sji_fills_dropped_pointing_rows(tmp_path, sns_sji_1330_file):
-    # A dropped exposure zeroes its whole pointing row; those rows are filled
-    # with the average of the neighboring exposures.
-    keys = ("XCENIX", "YCENIX", "PC1_1IX", "PC1_2IX", "PC2_1IX", "PC2_2IX")
-    filename = tmp_path / "dropped_row.fits"
-    with fits.open(sns_sji_1330_file, memmap=False) as hdulist:
-        columns = [hdulist[1].header[key] for key in keys]
-        expected = {key: hdulist[1].data[[0, 2], column].mean() for key, column in zip(keys, columns, strict=True)}
-        hdulist[1].data[1, columns] = 0.0
-        hdulist.writeto(filename)
+@pytest.fixture
+def dropped_sji_file():
+    return get_test_filepath("data_gap/iris_l2_20150622_212524_3620104038_SJI_2832_t000_test.fits")
 
-    cube = read_sji(filename)
-    header = cube.meta["frame_wcs_headers"][1]
-    np.testing.assert_allclose(header["CRVAL1"], expected["XCENIX"])
-    np.testing.assert_allclose(header["CRVAL2"], expected["YCENIX"])
+
+def test_read_sji_fills_dropped_pointing_rows(dropped_sji_file):
+    cube = read_sji(dropped_sji_file)
+    assert cube.mask[2:5].all()
+    with fits.open(dropped_sji_file) as hdul:
+        aux = hdul[1]
+        for coord, key in (("CRVAL1", "XCENIX"), ("CRVAL2", "YCENIX")):
+            expected = aux.data[[1, 5], aux.header[key]].mean()
+            for header in cube.meta["frame_wcs_headers"][2:5]:
+                np.testing.assert_allclose(header[coord], expected)
 
 
 # The pixels of the SOT SP map are not square, so its PC matrix must be scaled by rows
@@ -325,6 +327,10 @@ def test_read_aia_cube(aia_1700_file, memmap):
     assert aia.meta.mostly_in_saa is None
     assert aia.meta.high_latitude_zone_code is None
     assert aia.meta.tracking_mode is None
+    assert aia.meta.spectral_range is None
+    assert "3620106076" in str(aia.meta)
+    assert aia.meta.cadence_executed_average is None
+    assert aia.meta.observer_radial_velocity is None
     # The cube keeps the file's integers: no fill values, so nothing to replace or mask
     np.testing.assert_array_equal(aia.data, data)
     assert not aia.mask.any()
@@ -435,6 +441,7 @@ def test_read_sot_cube(kind, unit, date, memmap, request):
     assert cube.meta.date_reference.isot == date
     # DSUN_OBS and TWAVE1 are 0, so the solar distance and wavelength are missing
     assert cube.meta.distance_to_sun is None
+    assert cube.meta.sun_angular_radius is None
     assert cube.meta.rest_wavelength is None
     # mu needs only the pointing and the date
     assert 0 < cube.meta.mu < 1
@@ -514,16 +521,16 @@ def test_celestial_frame_is_the_frame_of_the_gwcs_off_the_limb(raster_sji_1400_f
     assert cube.crop([lower, first_time], [upper, last_time]).data.shape == (2, 99, 11)
 
 
-def test_file_with_no_pointing_reads_with_no_sky_positions(sns_sji_1400_file, tmp_path):
-    # A PC matrix of zeros has no inverse, which stopped the read
-    with fits.open(sns_sji_1400_file) as hdulist:
-        auxiliary = hdulist[1]
-        pointing = [auxiliary.header[key] for key in ("XCENIX", "YCENIX", "PC1_1IX", "PC1_2IX", "PC2_1IX", "PC2_2IX")]
-        auxiliary.data[:, pointing] = 0
-        hdulist.writeto(tmp_path / "no_pointing.fits")
+def test_file_with_no_pointing_reads_with_no_sky_positions(dropped_sji_file, tmp_path):
+    # Keep just the three dropped exposures. Their pointing matrices have no inverse.
+    with fits.open(dropped_sji_file, memmap=False) as hdul:
+        for hdu in hdul:
+            hdu.data = hdu.data[2:5]
+        hdul[0].header["NEXP"] = 3
+        hdul.writeto(tmp_path / "no_pointing.fits")
     cube = read_sji(tmp_path / "no_pointing.fits")
-    np.testing.assert_array_equal(cube.data, read_sji(sns_sji_1400_file).data)
-    longitude, latitude, seconds = cube.wcs.pixel_to_world_values(5, 5, 3)
+    assert cube.mask.all()
+    longitude, latitude, seconds = cube.wcs.pixel_to_world_values(5, 5, 1)
     assert np.isnan(longitude)
     assert np.isnan(latitude)
     assert seconds > 0
