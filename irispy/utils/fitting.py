@@ -292,16 +292,15 @@ def starts_from_model(model, cube):
     for (leaf, names), (name, center) in zip(lines, line_names, strict=True):
         amplitude = fitted[name]
         # The height of a Voigt, for one, is not its amplitude but in proportion to it.
-        parameters = fitted | {name: amplitude or 1}
+        parameters = fitted | {name: 1}
         # The search radius in half widths at half maximum: two standard deviations of a Gaussian, as a wider search
         # confuses the two peaks of Mg II k, and two full widths of the profiles with broader wings.
         radius = 2 / np.sqrt(2 * np.log(2)) if isinstance(leaf, models.Gaussian1D) else 4
         scaled = fitted[center] + (wavelength - fitted[center]) / radius
         with np.errstate(divide="ignore", invalid="ignore"):
-            peak, *profile = leaf.evaluate(np.append(fitted[center], scaled), *(parameters[n] for n in names))
-            profile = np.array(profile) / peak
-        gain = peak / parameters[name]
-        if not (gain > 0 and profile.max() < 1 + 1e-9):
+            gain, *profile = leaf.evaluate(np.append(fitted[center], scaled), *(parameters[n] for n in names))
+            profile = np.array(profile) / gain
+        if not (gain > 0 and profile.min() < 1 and profile.max() < 1 + 1e-9):
             msg = f"{type(leaf).__name__} has no peak at its center; check its widths and, for a Moffat, alpha."
             raise ValueError(msg)
         lower, upper = seeded.bounds[name] if name in adjustable else (None, None)
@@ -497,7 +496,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     covariance = _fit_property(fit_info, "param_cov", np.nan)
     if covariance is not None:
         covariance[failed] = np.nan
-    lines = {i: leaf.name for i, (leaf, _) in enumerate(components) if type(leaf) not in _BACKGROUNDS}
+    lines = {i: leaf.name for i, (leaf, _) in enumerate(components) if {"mean", "x_0"} & set(leaf.param_names)}
     if rest_wavelength is None:
         rest_wavelength = {}
     elif not isinstance(rest_wavelength, dict):
@@ -563,6 +562,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
             # Fits can end at an alpha of 0 or less, which has no half maximum, or too small for a finite one.
             with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
                 to_fwhm = _moffat_fwhm(alpha)
+                to_fwhm = np.where(np.isfinite(to_fwhm), to_fwhm, np.nan)
                 x = np.log(2) / alpha
                 fwhm_gradient[alpha_name] = scale * x / (2 * alpha * np.expm1(-x))
             area_alpha = np.where(alpha > 0.5, alpha, np.nan)

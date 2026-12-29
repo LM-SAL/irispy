@@ -288,6 +288,7 @@ def test_starts_from_model_rejects_models_other_than_sums(model, operator):
     [
         (models.Exponential1D(150, 0.1), TypeError, "Exponential1D is not a .* background, nor a line"),
         (models.Moffat1D(150, 1402.77, 0, 1), ValueError, "Moffat1D has no peak"),
+        (models.Moffat1D(150, 1402.77, 0.08, 0), ValueError, "Moffat1D has no peak"),
         (models.Moffat1D(150, 1402.77, 0.08, -2), ValueError, "Moffat1D has no peak"),
     ],
 )
@@ -743,9 +744,20 @@ def test_maps_from_fit_of_a_moffat_without_a_width():
     _, cube = _line_cube(np.random.default_rng(7))
     start = starts_from_model(models.Moffat1D(100, 1402.77, 0.1, 2), cube)
     fitted, fitter = _fit(start, cube.data, np.ones_like(cube.data), unit=cube.unit)
-    fitted.alpha.value[0, 0] = -0.1  # As some fits to faint spectra end.
+    fitted.alpha.value[0, :3] = [-0.1, 0, 1e-4]  # As some fits to faint spectra end.
     maps = maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength=1402.77 * u.AA)
-    assert np.isnan(maps["fwhm_0"].data[0, 0])
+    assert np.isnan(maps["fwhm_0"].data[0, :3]).all()
+
+
+def test_maps_from_fit_with_another_background():
+    _, cube = _line_cube(np.random.default_rng(7))
+    line = models.Gaussian1D(150 * u.DN, 1402.77 * u.AA, 0.06 * u.AA, name="Si IV 1403")
+    fitted, fitter = _fit(
+        models.Exponential1D(5 * u.DN, 1e4 * u.AA) + line, cube.data, np.ones_like(cube.data), unit=u.DN
+    )
+    maps = maps_from_fit(fitted, cube, fitter=fitter)
+    assert "velocity_1" in maps
+    assert "velocity_0" not in maps
 
 
 def test_maps_from_fit_takes_absolute_widths():
