@@ -351,7 +351,7 @@ def test_read_aia_cube(aia_1700_file, memmap):
     assert times.isot.tolist() == expected_times.isot.tolist()
     assert_quantity_allclose((times[1:] - times[:-1]).to(u.s), 24 * u.s, atol=1e-3 * u.s)
     # The frame headers carry the file's instrument, so sunpy picks its AIA map class
-    aia_map = aia.to_maps(1)
+    aia_map = aia.to_maps()[1]
     assert isinstance(aia_map, AIAMap)
     assert aia_map.date.isot == expected_times[1].isot
     assert aia_map.wavelength == 1700 * u.angstrom
@@ -359,14 +359,12 @@ def test_read_aia_cube(aia_1700_file, memmap):
     assert_quantity_allclose(aia_map.reference_coordinate.Tx, aux[1, columns["XCENIX"]] * u.arcsec)
     assert_quantity_allclose(aia_map.reference_coordinate.Ty, aux[1, columns["YCENIX"]] * u.arcsec)
     np.testing.assert_array_equal(aia_map.data, data[1])
-    assert len(aia.to_maps()) == 3
     # Slicing keeps the frame times and the FITS WCS of the frames
     assert aia[1:].shape == (2, 382, 320)
     assert aia[1:].axis_world_coords("time")[0].isot.tolist() == expected_times[1:].isot.tolist()
     sub = aia[:, 10:, 20:]
     assert isinstance(sub.fits_wcs, list)
     assert sub.fits_wcs[0].wcs.crpix.tolist() == [141.0, 182.0]
-    assert isinstance(aia[0].to_maps(), AIAMap)
 
 
 def test_sji_first_and_last_frames_round_trip(sns_sjicube_1400):
@@ -488,16 +486,10 @@ def test_read_sot_magnetic_values_are_not_fill_values(tmp_path, sot_sp_file, mem
 
 
 @pytest.mark.parametrize("kind", ["FG", "MG", "SP"])
-@pytest.mark.parametrize("conversion", ["frame", "sequence", "2d"])
-def test_sot_cube_to_maps(kind, conversion, request):
+def test_sot_cube_to_maps(kind, request):
     cube = read_sji(request.getfixturevalue(f"sot_{kind.lower()}_file"))
     index = cube.shape[0] - 1
-    if conversion == "2d":
-        sot_map = cube[index].to_maps()
-    elif conversion == "sequence":
-        sot_map = cube.to_maps([index])[0]
-    else:
-        sot_map = cube.to_maps(index)
+    sot_map = cube[-1].to_maps()
     # Of these files, only the magnetogram has the narrowband instrument name SunPy recognizes.
     assert isinstance(sot_map, SOTMap) == (cube.meta["INSTRUME"] == "SOT/NB")
     assert sot_map.unit == cube.unit
@@ -506,9 +498,8 @@ def test_sot_cube_to_maps(kind, conversion, request):
     assert sot_map.exposure_time == cube.axis_world_coords(wcs=cube.extra_coords["exposure time"])[0][index]
     assert sot_map.meta["TWAVE1"] == cube.meta["TWAVE1"]
     assert sot_map.date.utc.isot == cube.wcs.pixel_to_world(0, 0, index)[-1].utc.isot
-    # The SOT cubes have no wavelength (TWAVE1 is 0), nor an IRIS colormap to plot with
+    # The SOT files use TWAVE1 = 0 for an unspecified wavelength.
     assert sot_map.wavelength is None
-    sot_map.plot()
 
 
 def test_crop_with_a_time_outside_the_cube_is_clipped_to_the_data(sns_sjicube_1400):

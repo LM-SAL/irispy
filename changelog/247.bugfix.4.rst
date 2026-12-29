@@ -1,1 +1,1 @@
-``SJICube.to_maps`` now returns slit-jaw and AIA frames as ``SJIMap`` and ``AIAMap`` objects in the requested order, with each frame’s time, exposure and unit. Unscaled IRIS data raise ``ValueError``.
+``SJICube.to_maps`` now returns slit-jaw and AIA frames as ``SJIMap`` and ``AIAMap`` objects in cube order, with each frame’s time, exposure and unit. Unscaled IRIS data raise ``ValueError``.

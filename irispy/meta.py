@@ -106,6 +106,18 @@ class BaseMeta(NDMeta):
     def __repr__(self) -> str:
         return f"{object.__repr__(self)}\n{self!s}"
 
+    @property
+    @override
+    def slice(self):
+        # Slit-jaw frame headers stay independent because they are editable on a slice.
+        keys = self.keys() & {"raster headers", "saturated"}
+        if not keys:
+            return super().slice
+        meta = copy(self)
+        for key in keys:
+            meta[key] = _SliceView(self[key])
+        return super(BaseMeta, meta).slice
+
     @override
     def rebin(self, bin_shape):
         return _drop_binned_samples(self, super().rebin(bin_shape))
@@ -771,16 +783,6 @@ class SGMeta(_SpectralMeta):
                 msg,
             )
         self._iwin = np.arange(len(spectral_windows))[window_mask][0] + 1
-
-    @property
-    @override
-    def slice(self):
-        if "raster headers" not in self:
-            return super().slice
-        meta = copy(self)
-        for key in self.keys() & {"raster headers", "saturated"}:
-            meta[key] = _SliceView(self[key])
-        return super(SGMeta, meta).slice
 
     @property
     def fits_header(self):

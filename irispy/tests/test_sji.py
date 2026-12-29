@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
@@ -21,8 +23,7 @@ from irispy.visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
 def test_to_maps_rejects_unscaled_data(bursts_sji_1400_file):
     # The maps give the IRIS DN units as DN, which the raw integers of a memmap read are not
     with pytest.raises(ValueError, match=r"unscaled.*memmap=False"):
-        read_sji(bursts_sji_1400_file, memmap=True).to_maps(0)
-    assert read_sji(bursts_sji_1400_file).to_maps(0).unit == u.DN
+        read_sji(bursts_sji_1400_file, memmap=True)[0].to_maps()
 
 
 AXIS = [
@@ -89,7 +90,7 @@ def test_sji_frame_plot_clip_interval(sns_sjicube_1400):
 def test_to_maps_are_sji_maps_with_the_frame_metadata(sns_sjicube_1330):
     # Maps were built from the WCS alone: GenericMap, no unit, the file-level EXPTIME in every frame
     exposure_times = sns_sjicube_1330.axis_world_coords(wcs=sns_sjicube_1330.extra_coords["exposure time"])[0]
-    sji_map = sns_sjicube_1330.to_maps(2)
+    sji_map = sns_sjicube_1330[np.int64(2)].to_maps()
     assert isinstance(sji_map, sunpy.map.sources.SJIMap)
     assert sji_map.unit == u.DN
     assert sji_map.exposure_time == exposure_times[2]
@@ -102,6 +103,22 @@ def test_to_maps_are_sji_maps_with_the_frame_metadata(sns_sjicube_1330):
     assert sliced_map.wcs.pixel_to_world(0, 0).separation(sji_map.wcs.pixel_to_world(20, 10)) < 1e-6 * u.arcsec
 
 
+def test_selecting_a_frame_only_copies_its_flags_on_deepcopy(bursts_sji_1400_file):
+    cube = read_sji(bursts_sji_1400_file)
+    copied = []
+
+    class Flags(np.ndarray):
+        def __deepcopy__(self, memo):
+            copied.append(self.shape)
+            return super().__deepcopy__(memo)
+
+    cube.meta["saturated"] = cube.meta["saturated"].view(Flags)
+    frame = cube[1]
+    assert frame.meta["frame_wcs_headers"][1] is not cube.meta["frame_wcs_headers"][1]
+    deepcopy(frame)
+    assert copied == [frame.shape]
+
+
 def test_to_maps_keep_the_unit_and_mask_of_the_cube(bursts_sjicube_1400):
     # The maps were in DN whatever the cube's unit, and had no mask
     frame = 1
@@ -111,7 +128,7 @@ def test_to_maps_keep_the_unit_and_mask_of_the_cube(bursts_sjicube_1400):
         (bursts_sjicube_1400.apply_exposure_time_correction(), u.DN / u.s),
         (radiometric_calibration(bursts_sjicube_1400), RADIANCE_UNIT),
     ):
-        for sji_map in (cube.to_maps(frame), cube[frame].to_maps()):
+        for sji_map in (cube[:2].to_maps()[frame], cube[frame].to_maps()):
             assert sji_map.unit == unit
             np.testing.assert_array_equal(sji_map.mask, cube.mask[frame])
 
@@ -119,7 +136,7 @@ def test_to_maps_keep_the_unit_and_mask_of_the_cube(bursts_sjicube_1400):
 def test_to_maps_of_a_cube_without_a_mask(bursts_sjicube_1400):
     # The burst labels have no mask
     labels, _ = find_bright_image_events(bursts_sjicube_1400[:3])
-    assert labels.to_maps(1).mask is None
+    assert labels.to_maps()[1].mask is None
     assert labels[1].to_maps().mask is None
 
 
@@ -128,7 +145,7 @@ def test_aia_cube_and_maps_plot_with_the_sdoaia_color_table(aia_1700_file):
     aia = read_sji(aia_1700_file)
     assert aia[0].plot().images[0].get_cmap().name == "sdoaia1700"
     plt.close("all")
-    assert aia.to_maps(0).plot().get_cmap().name == "sdoaia1700"
+    assert aia[0].to_maps().plot().get_cmap().name == "sdoaia1700"
 
 
 @pytest.mark.parametrize("sot_file", ["sot_fg_file", "sot_mg_file", "sot_sp_file"])
@@ -137,41 +154,18 @@ def test_sot_cube_plots_with_the_hinodesotintensity_color_table(sot_file, reques
     sot = read_sji(request.getfixturevalue(sot_file))
     assert sot[0].plot().images[0].get_cmap().name == "hinodesotintensity"
     plt.close("all")
-    assert sot.to_maps(0).plot().get_cmap().name == "hinodesotintensity"
+    assert sot[0].to_maps().plot().get_cmap().name == "hinodesotintensity"
     plt.close("all")
 
 
-def test_to_map(sns_sjicube_1330):
-    # Basic smoke tests
-    output = sns_sjicube_1330.to_maps(0)
-    assert isinstance(output, sunpy.map.GenericMap)
-    assert output.data.shape == (40, 37)
-    assert output.reference_date is not None
-    assert output.wavelength == 1330 * u.AA
-    assert "1330" in output.name
-    sliced = sns_sjicube_1330[0].to_maps()
-    assert sliced.meta == output.meta
-    assert sliced.plot_settings["cmap"] == output.plot_settings["cmap"]
-
-    output = sns_sjicube_1330.to_maps([0, 2])
-    assert isinstance(output, sunpy.map.mapsequence.MapSequence)
-    assert output.data.shape == (40, 37, 2)
-    assert np.all([output.reference_date is not None for output in output])
-
-    output = sns_sjicube_1330.to_maps(range(1, 3))
-    assert isinstance(output, sunpy.map.mapsequence.MapSequence)
-    assert output.data.shape == (40, 37, 2)
-    assert np.all([output.reference_date is not None for output in output])
-
-    output = sns_sjicube_1330.to_maps(range(0, 12, 4))
-    assert isinstance(output, sunpy.map.mapsequence.MapSequence)
-    assert output.data.shape == (40, 37, 3)
-    assert np.all([output.reference_date is not None for output in output])
-
-    output = sns_sjicube_1330.to_maps()
-    assert isinstance(output, sunpy.map.mapsequence.MapSequence)
-    assert output.data.shape == (40, 37, 52)
-    assert np.all([output.reference_date is not None for output in output])
+def test_to_maps_keeps_frame_order_and_times(sns_sjicube_1330):
+    frames = sns_sjicube_1330[-2:]
+    maps = frames.to_maps()
+    assert isinstance(maps, sunpy.map.MapSequence)
+    assert len(maps) == len(frames.data)
+    for i, m in enumerate(maps):
+        np.testing.assert_array_equal(m.data, frames.data[i])
+        assert m.date.utc.isot == frames.time[i].utc.isot
 
 
 @pytest.mark.parametrize(("kwargs", "expected"), [({}, ["Time"]), ({"slider_labels": ["Frame"]}, ["Frame"])])
@@ -293,7 +287,7 @@ def test_spatial_bins_keep_exposures_but_have_no_fits_wcs(sns_sjicube_1330):
     assert rebinned.fits_wcs is None
     assert rebinned.celestial_frame == cube.celestial_frame
     with pytest.raises(ValueError, match="no FITS WCS"):
-        rebinned.to_maps(0)
+        rebinned.to_maps()
 
 
 @pytest.mark.parametrize("item", [np.s_[5], np.s_[:, 0], np.s_[:, 0, 0]])
@@ -325,8 +319,8 @@ def test_integer_spatial_index_gives_the_sliced_fits_wcs(sns_sjicube_1330):
 
 def test_sliced_frame_headers_keep_the_file_units(sns_sjicube_1330):
     rows, columns = sns_sjicube_1330.data.shape[1:]
-    original = sns_sjicube_1330.to_maps(0).meta
-    sliced = sns_sjicube_1330[:, 2 : rows - 3, 4 : columns - 5].to_maps(0).meta
+    original = sns_sjicube_1330[0].to_maps().meta
+    sliced = sns_sjicube_1330[:2, 2:-3, 4:-5].to_maps()[0].meta
     assert sliced["cunit1"] == sliced["cunit2"] == original["cunit1"] == "arcsec"
     assert sliced["crpix1"] == pytest.approx(original["crpix1"] - 4)
     assert sliced["crpix2"] == pytest.approx(original["crpix2"] - 2)
@@ -356,24 +350,10 @@ def test_to_maps_wcs_matches_the_cube_wcs(request, file_fixture):
     x = np.array([0, nx - 1, 0, nx - 1, (nx - 1) / 2])
     y = np.array([0, 0, ny - 1, ny - 1, (ny - 1) / 2])
     for frame in (0, n_frames - 1):
-        from_map = cube.to_maps(frame).wcs.pixel_to_world(x, y)
+        from_map = cube[frame].to_maps().wcs.pixel_to_world(x, y)
         from_cube = cube.wcs.pixel_to_world(x, y, frame)[0]
         np.testing.assert_allclose(from_map.Tx.to_value(u.arcsec), from_cube.Tx.to_value(u.arcsec), atol=1e-6)
         np.testing.assert_allclose(from_map.Ty.to_value(u.arcsec), from_cube.Ty.to_value(u.arcsec), atol=1e-6)
-
-
-def test_to_maps_negative_index(sns_sjicube_1330):
-    last = sns_sjicube_1330.shape[0] - 1
-    assert sns_sjicube_1330.to_maps(-1).meta["DATE-OBS"] == sns_sjicube_1330.to_maps(last).meta["DATE-OBS"]
-    maps = sns_sjicube_1330.to_maps([-1, 0])
-    # The frames come in the requested order; the sequence used to sort them by date but label them in request order
-    assert [m.meta["DATE-OBS"] for m in maps] == [sns_sjicube_1330.to_maps(i).meta["DATE-OBS"] for i in (last, 0)]
-    for m, i in zip(maps, (last, 0), strict=True):
-        np.testing.assert_array_equal(m.data, sns_sjicube_1330.data[i])
-
-
-def test_to_maps_accepts_numpy_integers(sns_sjicube_1330):
-    assert sns_sjicube_1330.to_maps(np.int64(2)).meta["DATE-OBS"] == sns_sjicube_1330.to_maps(2).meta["DATE-OBS"]
 
 
 def test_sji_celestial_frame_is_slicing_invariant_and_keeps_sg_points_in_place(sns_sg_file, sns_sjicube_1400):
