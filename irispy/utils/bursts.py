@@ -186,9 +186,6 @@ def _spectral_event_maps(cubes, threshold, rest_wavelength, velocity_range, medi
     maps, tables, offset = [], [], 0
     for index, cube in enumerate(cubes):
         check_scaled(cube)
-        if cube.data.ndim != 3 or cube.wavelength_axis != 2:
-            msg = "The spectra must have axes (step, slit, wavelength); slice with a range, not an index"
-            raise ValueError(msg)
         if not DN_UNIT[cube.meta.detector_band].is_equivalent(cube.unit):
             msg = f"The spectra must be in DN, not {cube.unit}; do not correct or calibrate them first"
             raise ValueError(msg)

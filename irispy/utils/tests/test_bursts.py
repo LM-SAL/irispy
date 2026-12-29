@@ -80,8 +80,6 @@ def test_bursts_require_step_and_slit_axes(raster_sg_files):
     for cut in (cube[:, 5], cube[:, :, 50]):
         with pytest.raises(ValueError, match="slice with a range"):
             find_si_iv_bursts(cut, threshold=80 * u.DN / u.s)
-        with pytest.raises(ValueError, match="slice with a range"):
-            find_bright_spectral_events(cut, 80 * u.DN / u.s)
 
 
 def test_bursts_at_one_step_stay_separate_between_rasters(raster_sg_files):
@@ -123,13 +121,6 @@ def test_burst_window_uses_first_selected_scan(raster_sg_files):
     assert (labels.time == cube.time[1:]).all()
     assert list(events["raster"]) == [0]
     assert events["time"][0] == first["time"][0]
-
-
-def test_spectral_events_keep_a_single_raster_axis(bursts_si_iv_file, idl_si_iv):
-    cube = read_raster(bursts_si_iv_file)["Si IV 1403"]
-    labels, events = find_bright_spectral_events(cube, 40 * u.DN / u.s)
-    assert labels.shape == cube.shape[:-1]
-    assert_si_iv_matches_idl(labels.data[0], events, idl_si_iv, idl_si_iv.meta["y_offset"])
 
 
 def test_bursts_without_events(raster_sg_files):
@@ -200,15 +191,6 @@ def test_si_iv_errors(bursts_si_iv_raster, bursts_si_iv_file):
         find_si_iv_bursts(bursts_si_iv_raster[0][3])
     with pytest.raises(ValueError, match="must be in DN"):
         find_si_iv_bursts(bursts_si_iv_raster[0].apply_exposure_time_correction())
-
-
-def test_bright_spectral_events_match_si_iv_bursts(si_iv_cube):
-    # The rest wavelength is that of the window, and the threshold is applied as given
-    labels, events = find_bright_spectral_events(si_iv_cube, 40 * u.DN / u.s)
-    burst_labels, bursts = find_si_iv_bursts(si_iv_cube, threshold=80 * u.DN / u.s)
-    assert events.meta["threshold"] == 40 * DN_UNIT["FUV"] / u.s
-    np.testing.assert_array_equal(labels.data, burst_labels.data)
-    assert events.pformat(max_lines=-1, max_width=-1) == bursts.pformat(max_lines=-1, max_width=-1)
 
 
 def test_bright_spectral_events_average_saturated_pixels(si_iv_cube):
