@@ -318,6 +318,9 @@ def read_raster(
             try:
                 header = fits.getheader(filename)
                 date_obs.append(header["DATE_OBS"])
+            except EOFError as error:
+                msg = f"Incomplete FITS file: {filename}"
+                raise EOFError(msg) from error
             except (OSError, ValueError, TypeError):
                 # A directory or a file that is not FITS: raises the Level 2 error, chained to this one
                 _check_level2(filename, None, "raster")

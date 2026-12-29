@@ -67,7 +67,11 @@ def _extract_tarfile(filename, extract_dir=None, *, present=()):
             files = {}
         if not files or any(size is None and needed(name) for name, size in files.items()):
             marker.unlink(missing_ok=True)
-            with tarfile.open(filename) as tar:
-                tar.extractall(target, members=missing_members(tar), filter="data")
+            try:
+                with tarfile.open(filename) as tar:
+                    tar.extractall(target, members=missing_members(tar), filter="data")
+            except (EOFError, tarfile.ReadError) as error:
+                msg = f"Cannot read archive {filename}: {error}"
+                raise type(error)(msg) from error
             marker.write_text(json.dumps({"source": source, "files": files}))
     return [target / name for name in files if needed(name)]

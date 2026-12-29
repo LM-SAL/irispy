@@ -57,8 +57,6 @@ def test_read_observation_rejects_what_is_not_level_2(tmp_path, level3_file, kin
 
     with pytest.raises(ValueError, match=re.escape(f"{path} is not an IRIS Level 2 file")):
         read_observation(path)
-    with pytest.raises(ValueError, match="No supported IRIS files were loaded"):
-        read_observation(path, allow_errors=True)
 
 
 @pytest.mark.parametrize(

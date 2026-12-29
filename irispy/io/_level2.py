@@ -31,6 +31,9 @@ def _open_level2(filename, product, *, memmap):
     try:
         # Reading extensions out of order would rewind a gzip stream. Inflate it once.
         hdulist = fits.open(filename, memmap=memmap, do_not_scale_image_data=memmap, decompress_in_memory=True)
+    except EOFError as error:
+        msg = f"Incomplete FITS file: {filename}"
+        raise EOFError(msg) from error
     except (OSError, ValueError, TypeError):
         _check_level2(filename, None, product)
     with hdulist:
