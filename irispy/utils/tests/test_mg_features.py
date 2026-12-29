@@ -248,6 +248,11 @@ def test_rejects_bad_velocity_ranges(raster, velocity_range, match):
         calculate_mg_features(raster["Mg II k 2796"][0], velocity_range=velocity_range * u.km / u.s)
 
 
+def test_rejects_other_line_names(raster):
+    with pytest.raises(ValueError, match="lines must be 'k', 'h' or both, not 'Mg II k'"):
+        calculate_mg_features(raster["Mg II k 2796"][0], lines="Mg II k")
+
+
 def test_maxima():
     # As in lclxtrem.pro, a maximum is dropped only near a kept one of larger absolute value.
     x = np.arange(40)

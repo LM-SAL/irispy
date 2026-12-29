@@ -92,6 +92,9 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
         raise ValueError(msg)
     check_scaled(cube)
     check_velocity_range(velocity_range)
+    if not lines or not set(lines) <= set(_REST_WAVELENGTH):
+        msg = f"lines must be 'k', 'h' or both, not {lines!r}"
+        raise ValueError(msg)
     low, high = velocity_range.to_value(u.km / u.s)
     wavelength = cube.axis_world_coords(cube.wavelength_axis)[0]
     if not np.all(np.diff(wavelength) > 0):
