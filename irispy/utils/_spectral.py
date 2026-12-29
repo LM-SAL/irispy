@@ -201,7 +201,7 @@ def spectral_extra_coords(extra_coords, axis, *, profile):
     new_extra_coords = ExtraCoords()
     for array_dimension, coord in extra_coords._lookup_tables:
         dimensions = (array_dimension,) if isinstance(array_dimension, Integral) else tuple(array_dimension)
-        # Profiles store times with the exposure durations so binning can remove both.
+        # Profiles store times with the exposure durations in metadata.
         if axis in dimensions or (profile and coord.names == ["time"]):
             continue
         new_array_dimension = array_dimension

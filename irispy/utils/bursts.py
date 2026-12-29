@@ -17,7 +17,7 @@ from irispy.spectrograph import MosaicCube
 from irispy.utils._spectral import _to_unit, check_scaled, check_velocity_range, make_map_cube, make_spatial_template
 from irispy.utils.constants import DN_UNIT
 from irispy.utils.response import get_interpolated_effective_area, get_latest_response
-from irispy.utils.utils import _boolean_mask, _saturated_pixels
+from irispy.utils.utils import _missing_pixels
 
 __all__ = ["find_bright_image_events", "find_bright_spectral_events", "find_si_iv_bursts"]
 
@@ -121,8 +121,8 @@ def find_bright_spectral_events(
 
     Neighboring pixels, including diagonal neighbors, form one event within a scan.
     In sit-and-stare data, adjacent steps are consecutive exposures.
-    Saturated pixels retain their measured values (see :ref:`irispy-tutorial-saturated-data`).
-    Other masked pixels are excluded.
+    Saturated pixels count at their recorded value (see :ref:`irispy-tutorial-saturated-data`).
+    Masked bins are always excluded.
 
     Parameters
     ----------
@@ -201,9 +201,7 @@ def _spectral_event_maps(cubes, threshold, rest_wavelength, velocity_range, medi
         # NaN, the -200 fill and, as in iris_getwindata.pro, any other value below -10
         data = np.ma.masked_where(~(data >= -10), data)
         if cube.mask is not None:
-            # Saturated pixels are masked, but count at their value, as in IDL
-            left_out = _boolean_mask(cube) & ~_saturated_pixels(cube)
-            data[left_out[..., bins]] = np.ma.masked
+            data[_missing_pixels(cube)[..., bins]] = np.ma.masked
         mean = data.mean(axis=-1, dtype=float)
         intensity = (mean / duration[:, np.newaxis]).filled(np.nan)
         burst = intensity >= threshold.to_value(cube.unit / u.s)
@@ -242,7 +240,8 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
     the median of its frame. Pixels that touch within a frame, diagonally included, form one event,
     so an event that lasts several frames is one event in each. To join them in time, label the
     event pixels again: ``scipy.ndimage.label(labels.data > 0, structure=np.ones((3, 3, 3)))``.
-    Saturated pixels (see :ref:`irispy-tutorial-saturated-data`) count at their value, as in IDL.
+    Saturated pixels count at their recorded value (see :ref:`irispy-tutorial-saturated-data`).
+    Masked bins are always excluded.
 
     Parameters
     ----------
@@ -289,10 +288,9 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
     if cube.data.ndim != 3:
         msg = "The slit-jaw cube must have axes (frame, y, x); slice with a range, such as [0:1], not an index"
         raise ValueError(msg)
-    # Saturated pixels are masked, but count at their value, as in IDL
     data = cube.data
     if cube.mask is not None:
-        data = np.where(_boolean_mask(cube) & ~_saturated_pixels(cube), np.nan, data)
+        data = np.where(_missing_pixels(cube), np.nan, data)
     frames = data.reshape(len(data), -1)
     with warnings.catch_warnings():
         # Frames without valid pixels, or with only one

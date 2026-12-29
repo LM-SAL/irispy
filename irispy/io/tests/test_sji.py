@@ -18,7 +18,6 @@ from irispy.data.test import get_test_filepath
 from irispy.io.sji import _create_headers_wcs, _fill_dropped_pointing_rows, _t_obs, read_sji
 from irispy.sji import AIACube, SOTCube
 from irispy.utils.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, SATURATION_LIMIT
-from irispy.utils.spectrograph import radiometric_calibration
 
 SJI_FILES = [
     "sns_sji_1330_file",
@@ -240,22 +239,17 @@ def test_read_sji_fills_dropped_pointing_rows(dropped_sji_file):
                 np.testing.assert_allclose(header[coord], expected)
 
 
-def test_sji_time_bin_with_a_dropped_frame(dropped_sji_file):
-    pair = read_sji(dropped_sji_file)[4:6]
-    binned = pair.rebin((-1, 1, 1))
+def test_rebin_keeps_frames_separate(dropped_sji_file):
+    pair = read_sji(dropped_sji_file, uncertainty=True)[4:6]
     assert pair.exposure_time[0] == 0 * u.s < pair.exposure_time[1]
-    midpoint = pair.time[0] + (pair.time[1] - pair.time[0]) / 2
-    assert abs(binned[0].time - midpoint) < 1 * u.us
-    assert binned.extra_coords.is_empty
-    assert abs(pair[:, 10, 10].rebin((2,)).time[0] - midpoint) < 1 * u.us
-    with pytest.raises(ValueError, match="before binning frames"):
-        binned[0].apply_exposure_time_correction()
-
-    calibrated = radiometric_calibration(pair).rebin((2, 1, 1))
-    valid = ~pair.mask[1]
-    assert valid.any()
-    np.testing.assert_array_equal(calibrated.mask[0], pair.mask[1])
-    np.testing.assert_allclose(calibrated.data[0, valid], radiometric_calibration(pair[1]).data[valid])
+    with pytest.raises(ValueError, match="frame"):
+        pair.rebin((-1, 1, 1))
+    with pytest.raises(ValueError, match="frame"):
+        pair[:, 10, 10].rebin((2,))
+    missing = pair[0, :, :8].rebin((1, 2), propagate_uncertainties=True)
+    assert missing.mask.all()
+    assert np.isnan(missing.data).all()
+    assert np.isnan(missing.uncertainty.array).all()
 
 
 # The pixels of the SOT SP map are not square, so its PC matrix must be scaled by rows

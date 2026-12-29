@@ -115,8 +115,7 @@ Positions that no raster covered are 0 in the data, NaN in the time extension an
 Its array axes are solar X, solar Y and wavelength, as in a Level 2 raster, and `~irispy.spectrograph.MosaicCube` lists the analysis functions that take it.
 The mosaic is not derotated.
 Use ``mosaic.time`` for the observation time at each position.
-Binning in wavelength preserves these times.
-Binning along either spatial axis removes them because one bin can span several exposures.
+You can average wavelength pixels with ``rebin``. Spatial bins would combine positions observed at different times.
 `~irispy.spectrograph.MosaicCube.to_map` makes a `sunpy.map.Map` from it; see :ref:`sphx_glr_generated_gallery_how_to_08_full_disk_mosaic.py`.
 
 ``AllSDOMaps.tar.gz`` holds SDO pseudo-mosaics, AIA 171, 193, 304, 1600 and 1700 Å and an HMI magnetogram, sampled at the times IRIS observed each part of the disk.
@@ -246,9 +245,7 @@ Use ``sky.Tx`` for longitude and ``sky.Ty`` for latitude.
 On raster maps the two axes have swapped order. Refer to them by name with ``ax.coords["longitude"]`` and ``ax.coords["latitude"]``.
 
 Use ``cube[:, 3]`` for the fourth step of each scan or ``cube[:, 3:4]`` to keep the step axis for burst detection.
-Binning steps removes the individual exposure durations, shutter times, pointing and observer velocities from the metadata.
-The original FITS headers remain available in ``cube.meta.fits_header``.
-Measure wavelength drift before binning steps. Keep all four axes, for example with ``raster[:1]`` for one scan.
+Keep all four axes when measuring wavelength drift. Use ``raster[:1]`` for one scan.
 For exposure correction with SunRaster, select a scan or a fixed step first.
 Radiometric calibration accepts the full cube.
 
@@ -285,7 +282,7 @@ Use `astropy.time.Time` with ``crop`` to specify absolute times.
 For ``crop_by_values``, pass quantities or use ``units=`` for numeric coordinates.
 Time is relative to the original WCS reference time, even after slicing.
 Use ``-np.inf * u.s`` or ``np.inf * u.s`` for an open time limit.
-Select the region before binning slit rows or steps. Binning in wavelength preserves the slit footprints.
+Select the region before binning slit rows. Binning in wavelength preserves the slit footprints.
 
 .. warning::
 
@@ -295,7 +292,12 @@ Select the region before binning slit rows or steps. Binning in wavelength prese
 Averaging spectra across scans
 ------------------------------
 
-Each scan is a separate visit. When rebinning a spectral window, use a bin size of 1 along the raster axis.
+Each scan is a separate visit, and each step is a separate exposure.
+Use ``cube.rebin((1, 1, 2, 1))`` to average adjacent slit rows in a raster with an even number of rows.
+Keep the scan and step bin sizes at 1.
+A masked pixel masks the whole bin. Its value and any propagated uncertainty are NaN.
+Pass ``propagate_uncertainties=True`` to propagate independent uncertainties. This can be slow for large bins.
+
 To average visits, choose what stays fixed.
 These examples average unmasked count rates in DN per second at each wavelength.
 
@@ -498,7 +500,7 @@ For μ at each pixel, take the cosine of `~sunpy.coordinates.utils.get_heliocent
     ((548, 555), '0.75 to 0.92')
 
 The cube stores coordinates from the auxiliary data in ``extra_coords``.
-For example, the slit position in each frame uses zero-based cube pixels. FITS pixels start at one.
+Slit positions use zero-based pixels of the original Level 2 image, even after cropping or binning. FITS pixels start at one.
 
 .. code-block:: python
 
@@ -508,9 +510,8 @@ For example, the slit position in each frame uses zero-based cube pixels. FITS p
     >>> slit_x[:2]  # doctest: +REMOTE_DATA
     <Quantity [257.75      , 269.74543085] pix>
 
-After you combine slit-jaw frames with ``rebin``, ``cube.time`` gives the time at each bin center.
-A bin has no single exposure duration or slit position, so the cube drops these per-frame coordinates.
-Apply exposure time correction before combining frames.
+Use ``rebin`` to average spatial pixels within each frame. Keep the frame bin size at 1.
+For calibrated images, apply radiometric calibration before binning.
 
 Visualizing Level 2 Data
 ========================

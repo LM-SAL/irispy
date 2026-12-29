@@ -165,14 +165,18 @@ def test_memmap_reads_only_the_selected_step_across_rasters(raster_sg_files, ras
         np.testing.assert_array_equal(mask[i], scan.mask[3].compute())
 
 
-@pytest.mark.parametrize("lazy", [False, True])
-def test_shared_mask_follows_raster_slice(raster_sg_files, lazy):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+@pytest.mark.parametrize(("lazy_data", "lazy_mask"), [(False, True), (True, False)])
+def test_shared_mask_follows_raster_slice_and_rebin(raster_sg_files, lazy_data, lazy_mask):
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403", memmap=lazy_data)["Si IV 1403"]
     mask = np.arange(cube.shape[-1]) == 5
-    cube.mask = da.from_array(mask) if lazy else mask
+    cube.mask = da.from_array(mask) if lazy_mask else mask
 
     cut = cube[1, 2:4, 10:12, 3:7]
 
-    assert isinstance(cut.mask, da.Array) == lazy
+    assert isinstance(cut.mask, da.Array) == lazy_mask
     np.testing.assert_array_equal(cut.mask, np.broadcast_to(mask[3:7], cut.shape))
+    binned = cube.rebin((1, 1, 1, -1))
+    assert isinstance(binned.data, da.Array) == lazy_data
+    assert binned.mask.all()
+    assert np.isnan(binned.data).all()
     assert cube.mask.shape == mask.shape

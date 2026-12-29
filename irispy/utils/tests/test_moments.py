@@ -368,7 +368,9 @@ def test_calculate_moments_saturation_after_exposure_correction_and_rebinning(cl
         saturated = calculate_moments(view, velocity_range=None)["saturated"].data
         assert saturated[0, 20]
         assert saturated.sum() == 1
-    assert not calculate_moments(cube.rebin((1, 2, 1)), velocity_range=None)["saturated"].data.any()
+    binned = cube.rebin((1, 2, 1))
+    assert binned.mask[0, 10, 12]
+    assert calculate_moments(binned, velocity_range=None)["saturated"].data[0, 10]
 
 
 def test_calculate_moments_saturated_survives_subtract_background():
@@ -608,7 +610,7 @@ def test_calculate_moments_mask_representations(mask):
 
 def test_average_window_has_no_single_wavelength(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    for spectra in (cube, cube.rebin((1, 2, 1, 1)), cube[1].rebin((2, 1, 1))):
+    for spectra in (cube, cube[:, :, :10].rebin((1, 1, 2, 1)), cube[1, :, :10].rebin((1, 2, 1))):
         result = average_window(spectra, [1402, 1404] * u.AA)
         assert "wavelength" not in result.global_coords
         assert "wavelength" not in result[1].global_coords

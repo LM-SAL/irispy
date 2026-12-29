@@ -9,6 +9,7 @@ import numpy as np
 import astropy.units as u
 from astropy.constants import R_sun as _R_SUN
 from astropy.coordinates import SkyCoord
+from astropy.nddata import block_reduce
 
 from ndcube.meta import NDMeta
 from sunpy.coordinates import Helioprojective, get_earth
@@ -23,20 +24,14 @@ __all__ = ["BaseMeta", "MosaicMeta", "SGMeta", "SJIMeta"]
 
 
 def _drop_binned_samples(meta, binned):
-    # ndcube detaches these arrays from combined axes but keeps the original values.
-    samples = {
-        "time",
-        "auxiliary times",
-        "exposure time",
-        "exposure FOV center",
-        "observer radial velocity",
-        "orbital phase",
-        "slit geometry",
-        "slit row",
-        "saturated",
-    }
-    for key in samples & (meta.axes.keys() - binned.axes.keys()):
-        del binned[key]
+    # ndcube leaves the original arrays detached from the axes that were binned.
+    if "slit row" in meta.axes and "slit row" not in binned.axes:
+        del binned["slit row"]
+    if "saturated" in meta.axes and "saturated" not in binned.axes:
+        axes = meta.axes["saturated"]
+        factors = meta.data_shape[axes] // binned.data_shape[axes]
+        flags = block_reduce(meta["saturated"], factors, func=np.any)
+        binned.add("saturated", flags, axes=axes, overwrite=True)
     return binned
 
 

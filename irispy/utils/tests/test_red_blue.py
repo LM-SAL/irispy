@@ -252,10 +252,10 @@ def test_red_blue_profile_times_follow_raster_and_step(raster_sg_files):
     assert np.isfinite(asymmetry.data).any()
     assert_quantity_allclose(asymmetry.meta["rba_rest_wavelength"] * u.nm, REST_WAVELENGTH)
     profile = result["interpolated_profile"]
-    with pytest.raises(ValueError, match="separate raster scans"):
-        profile.rebin((-1, 1, 1, 1))
-    with pytest.raises(ValueError, match="separate raster scans"):
+    with pytest.raises(ValueError, match="exposures"):
         profile[:, 3].rebin((-1, 1, 1))
+    with pytest.raises(ValueError, match="exposures"):
+        profile[1].rebin((2, 1, 1))
     for item in (np.s_[:, 3], np.s_[1, 3], np.s_[1:, 2:5]):
         profile = result[item]["interpolated_profile"]
         np.testing.assert_array_equal(profile.time, cube.time[item])
@@ -273,36 +273,11 @@ def test_red_blue_profile_times_after_binning(raster_sg_files):
         result = profile(spectra)
         np.testing.assert_array_equal(result.time, spectra.time)
         assert_quantity_allclose(result.exposure_time, spectra.exposure_time)
-    for source in (scan, cube[1]):
-        step = source[2]
-        for spectra in (step.rebin((2, 1)), source.rebin((1, 2, 1))[2]):
-            result = profile(spectra)
-            assert result.time == spectra.time
-            assert step.time == source.time[2]
-            assert_quantity_allclose(result.exposure_time, source.exposure_time[2])
-    summed = scan.rebin((1, 2, 1), operation=np.sum)
-    assert "calibration solid angle" in summed.meta
-    assert "calibration solid angle" not in profile(summed).meta
+    for spectra in (scan[2].rebin((2, 1)), scan.rebin((1, 2, 1))[2]):
+        result = profile(spectra)
+        assert result.time == scan.time[2]
+        assert_quantity_allclose(result.exposure_time, scan.exposure_time[2])
     window = profile(cube)
-    grouped = cube.rebin((1, 2, 1, 1))
-    binned_window = window.rebin((1, 2, 1, 1))
-    np.testing.assert_array_equal(binned_window.meta["EXPTIME"], cube.meta["EXPTIME"])
-    for binned in (
-        binned_window,
-        profile(grouped),
-        window[1].rebin((2, 1, 1)),
-        profile(scan).rebin((2, 1, 1)),
-        profile(scan.rebin((2, 1, 1))),
-        profile(scan.rebin((2, 1, 1))[1]),
-        profile(grouped[1, 2]),
-    ):
-        assert not {"raster binning", "auxiliary times", "observer radial velocity", "slit geometry"}.intersection(
-            binned.meta
-        )
-        with pytest.raises(ValueError, match="Time axis"):
-            _ = binned.time
-        with pytest.raises(ValueError, match="Exposure time axis"):
-            _ = binned.exposure_time
     for binned in (window.rebin((1, 1, 2, 1)), window.rebin((1, 1, 1, 3))):
         np.testing.assert_array_equal(binned.time, cube.time)
         assert_quantity_allclose(binned.exposure_time, cube.exposure_time)

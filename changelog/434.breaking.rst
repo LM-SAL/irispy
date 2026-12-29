@@ -1,1 +1,1 @@
-Apply exposure time correction before combining slit-jaw frames with ``rebin``. Time bins keep their center time and lose per-frame coordinates, so ``cube.exposure_time`` raises ``ValueError``.
+``rebin`` now averages pixels within one exposure and masks any bin containing a masked pixel, setting its value and uncertainty to NaN. Pass only ``bin_shape`` and optionally ``propagate_uncertainties=True``, with a bin size of 1 for frames, scans, steps and mosaic positions.

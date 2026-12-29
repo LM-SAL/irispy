@@ -172,8 +172,6 @@ The uncertainty of the mean is :math:`\sqrt{\sum \sigma^2} / n`.
     >>> spectrum = spectra.mean(axis=(0, 1))  # doctest: +REMOTE_DATA
     >>> spectrum_error = np.sqrt(np.sum(sigma**2, axis=(0, 1))) / spectra.count(axis=(0, 1))  # doctest: +REMOTE_DATA
 
-``region.rebin`` with ``propagate_uncertainties=True`` also averages with uncertainties, but its cost grows with the square of the number of pixels in a bin, so it gets slow for large regions.
-
 The model, built with astropy, is a narrow core and a broad component on a constant background.
 The fit may return them in either order, so the narrower one is the core:
 
@@ -269,7 +267,8 @@ Things to know
   `~astropy.modeling.fitting.LMLSQFitter`, which is faster, clips them to the bounds at each step.
 * **Faint lines**
   When a line is not much brighter than the noise, its fit is poorly constrained whatever its start.
-  Average neighboring spectra first, keeping the uncertainties with ``cube.rebin((2, 2, 1), propagate_uncertainties=True)``; the bin shape has to divide the cube's shape, so trim the spatial axes to even lengths first, as the gallery examples do.
+  Average pairs of slit rows in each exposure with ``cube.rebin((1, 2, 1), propagate_uncertainties=True)``.
+  Trim the slit to an even number of rows first, as in the gallery examples.
 * **Two Gaussians can swap**
   With `~irispy.utils.fitting.line_model` and `~irispy.utils.fitting.starts_from_model`, the k2v Gaussian starts at the blue peak and the k2r one at the red peak, but both may move anywhere within 40 km/s of the rest wavelength.
   A fit can end with them the other way round, so sort the components by velocity before combining their maps, as the :ref:`Mg II k gallery example <sphx_glr_generated_gallery_analysis_07_mg_ii_two_gaussian_fitting.py>` does.

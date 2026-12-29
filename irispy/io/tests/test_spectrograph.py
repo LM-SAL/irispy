@@ -67,22 +67,24 @@ def test_pixel_corners_need_a_single_scan(raster_sg_files):
     assert_quantity_allclose(sky.Ty, expected_sky.Ty, equal_nan=False)
 
 
-def test_rebin_only_within_a_raster(raster_sg_files):
+def test_rebin_only_within_an_exposure(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="C II 1336")["C II 1336"]
     for window, bins in (
-        (cube[:2], (2, 1, 1, 1)),
         (cube[:, 3], (-1, 1, 1)),
         (cube, [3, 1, 1, 1] * u.pix),
+        (cube, (1, 2, 1, 1)),
+        (cube[0], (2, 1, 1)),
     ):
-        with pytest.raises(ValueError, match="separate raster scans"):
+        with pytest.raises(ValueError, match=r"raster|step"):
             window.rebin(bins)
-    # After selecting a scan, the first array axis is the step axis.
-    expected = cube[0].rebin((2, 1, 1))
-    binned = cube.rebin((1, 2, 1, 1))
-    pairs = cube.time.reshape(*binned.time.shape, 2)
-    assert_quantity_allclose((binned.time - pairs.mean(axis=-1)).to(u.s), 0 * u.s, atol=1 * u.ns)
-    np.testing.assert_array_equal(binned.data[0], expected.data)
-    np.testing.assert_array_equal(cube[:1].rebin((-1, 2, 1, 1)).data[0], expected.data)
+    with pytest.raises(ValueError, match="integer"):
+        cube.rebin((1, 1, 1.5, 1))
+    with pytest.raises(ValueError, match="divide"):
+        cube.rebin((1, 1, 0, 1))
+    with pytest.raises(TypeError, match="operation"):
+        cube.rebin((1, 1, 2, 1), operation=np.sum)
+    with pytest.raises(TypeError, match="propagate_uncertainties"):
+        cube.rebin((1, 1, 2, 1), propagate_uncertainties=np.sum)
 
 
 def test_duplicate_detector_times(raster_sg_file):
@@ -136,7 +138,7 @@ def test_pixel_statistics_follow_scans_and_describe_the_original_window(raster_s
     np.testing.assert_array_equal(cube.meta.file_percent_present, [h["PERCENTD"] for h in headers])
     np.testing.assert_array_equal(cube.meta.window_percent_present, [h["TPCTD5"] for h in headers])
 
-    meta = cube[1, :4].rebin((2, 1, 1)).meta
+    meta = cube[1, :4, :10].rebin((1, 2, 1)).meta
     header = headers[1]
     assert header["TDESC5"] == "Si IV 1403"
     assert meta.file_recorded_pixels == header["DATAVALS"]
@@ -576,23 +578,10 @@ def test_memmap_unit_is_unscaled(window, band, raster_sg_file):
 
 def test_rebin_keeps_only_metadata_for_the_remaining_samples(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    steps = cube.rebin((1, 2, 1, 1))
-    for binned in (steps, steps[1, 2]):
-        assert binned.meta.exposure_mu is None
-        assert binned.meta.observer_radial_velocity is None
-        assert not {"auxiliary times", "exposure time", "orbital phase", "slit geometry"}.intersection(binned.meta)
-    np.testing.assert_array_equal(steps.meta["EXPTIME"], cube.meta["EXPTIME"])
     rows = cube[:, :, :10].rebin((1, 1, 2, 1))
     assert "slit row" not in rows.meta
     np.testing.assert_array_equal(rows.meta.exposure_mu, cube.meta.exposure_mu)
     np.testing.assert_array_equal(rows.meta.observer_radial_velocity, cube.meta.observer_radial_velocity)
-
-
-def test_rebin_drops_saturation_flags(clipped_raster):
-    cube = clipped_raster["C II 1336"]
-    assert "saturated" not in cube.rebin((1, 1, 2, 1)).meta
-    assert cube.rebin((1, 1, 1, 1)).meta["saturated"][0, 0, 20, 12]
-    assert cube.meta["saturated"][0, 0, 20, 12]
 
 
 def test_read_spectrograph_masks_clipped_pixels(clipped_raster):

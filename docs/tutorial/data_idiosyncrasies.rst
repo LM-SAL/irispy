@@ -144,14 +144,15 @@ The stored value alone cannot tell them apart.
 With ``memmap=False``, the IRIS slit-jaw and raster readers mask pixels at or above this ceiling and keep their values.
 The mosaic reader does the same.
 If any pixels meet this limit, ``cube.meta["saturated"]`` marks them so you can distinguish them from missing data.
-The mark survives slicing, `~irispy.utils.spectrograph.subtract_background`, exposure time correction and calibration, but not rebinning.
+The mark survives slicing, `~irispy.utils.spectrograph.subtract_background`, exposure time correction and calibration.
+A bin retains the saturation flag if any input pixel was flagged.
 When a pixel is both masked and marked as saturated, its effect depends on the analysis.
 
 * `~irispy.utils.moments.calculate_moments`, `~irispy.utils.mg_features.calculate_mg_features` and `~irispy.utils.red_blue.calculate_red_blue_asymmetry` flag the spectrum and return no measurement if the pixel falls in the range they use.
 * `~irispy.utils.moments.average_window` masks the result if the pixel falls in the selected window.
-* The burst finders use the stored value, as IDL does. Other utilities skip the pixel.
+* The burst finders use the stored value of a saturated pixel, as IDL does. They skip masked bins.
 
-To include these values, unmask the pixels.
+To include these values, unmask the pixels before binning.
 To apply a stricter limit, mask the additional pixels and mark them as saturated.
 When fitting spectra, give masked pixels zero weight, as shown in :ref:`irispy-tutorial-fitting`.
 

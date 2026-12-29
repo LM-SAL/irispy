@@ -5,7 +5,7 @@ FITS WCS, the celestial frame.
 ``irispy._gwcs`` builds the gWCS of each cube.
 """
 
-from copy import deepcopy
+from copy import copy, deepcopy
 
 import numpy as np
 
@@ -16,30 +16,61 @@ from astropy.wcs import WCS
 from astropy.wcs.utils import wcs_to_celestial_frame
 from astropy.wcs.wcsapi import SlicedLowLevelWCS
 
-from ndcube import GlobalCoords
+from ndcube import ExtraCoords, GlobalCoords
 from ndcube.utils.wcs import pixel_axis_to_physical_types
 from ndcube.wcs.wrappers import ResampledLowLevelWCS
+from sunraster import SpectrogramCube
 
 
-def _bins_first_axis(cube, bin_shape):
-    # Match ndcube's rounding and its -1 shorthand for the full axis.
-    bins = bin_shape.to_value(u.pix) if isinstance(bin_shape, u.Quantity) else bin_shape
-    if cube.shape[0] == 1 or np.shape(bins) != (cube.data.ndim,):
-        return False
-    first = np.rint(bins[0])
-    return first == -1 or first > 1
+def _rebin(cube, bin_shape, propagate_uncertainties):
+    if not isinstance(propagate_uncertainties, bool):
+        msg = "propagate_uncertainties must be True or False."
+        raise TypeError(msg)
+    bins = bin_shape.to_value(u.pix) if isinstance(bin_shape, u.Quantity) else np.asarray(bin_shape)
+    if np.shape(bins) != (cube.data.ndim,) or not np.array_equal(bins, np.rint(bins)):
+        msg = "Give one integer bin size per array axis."
+        raise ValueError(msg)
+    bins = np.where(bins == -1, cube.shape, bins)
+    if np.any(bins < 1) or np.any(np.mod(cube.shape, bins)):
+        msg = "Each bin size must divide its axis length. Use -1 for the full axis."
+        raise ValueError(msg)
+    if np.all(bins == 1):
+        return cube
 
+    # Mosaics and velocity profiles store observation times in metadata.
+    time_axes = getattr(cube.meta, "axes", {}).get("time", ())
+    for axis, name in enumerate(reversed(cube.wcs.low_level_wcs.pixel_axis_names)):
+        if bins[axis] > 1 and (axis in time_axes or name in ("frame", "raster", "step")):
+            label = f"the {name} axis" if name else f"axis {axis}"
+            msg = f"Cannot combine exposures. Use a bin size of 1 on {label}."
+            raise ValueError(msg)
 
-def _restore_global_coords(cube, binned):
-    if binned is cube:
-        return
-    # ndcube 2.4.3 links the original coordinates to the output. Restore their owner first.
-    coords = cube.global_coords
-    if binned.global_coords is coords:
-        cube._global_coords = coords
-        binned._global_coords = GlobalCoords()
-    # Rebinning loses the axes fixed by slicing. GlobalCoords.add cannot store a two-axis sky position.
-    binned.global_coords._internal_coords.update(deepcopy(coords._all_coords))
+    source = copy(cube)
+    # ndcube reshapes the mask with the data. Dask needs a Dask mask for boolean assignment.
+    if cube.mask is not None:
+        mask = np.asarray(cube.mask, dtype=bool, like=cube.data)
+        source.mask = np.broadcast_to(mask, cube.shape)
+    # ndcube links the output's global coordinates to the input and loses axes fixed by slicing.
+    source._global_coords = GlobalCoords()
+    # Interpolating unchanged per-frame coordinates can fail on equal-length axes in ndcube.
+    mapping = cube.extra_coords.mapping
+    keep_coords = mapping and all(bins[::-1][axis] == 1 for axis in mapping)
+    if keep_coords:
+        source._extra_coords = ExtraCoords()
+    # Compute ordinary means and discard incomplete bins. This also handles a fully masked frame.
+    binned = SpectrogramCube.rebin(
+        source, bins, operation_ignores_mask=True, handle_mask=np.any, propagate_uncertainties=propagate_uncertainties
+    )
+    if keep_coords:
+        binned._extra_coords = deepcopy(cube.extra_coords, {id(cube): binned})
+    binned.global_coords._internal_coords.update(deepcopy(cube.global_coords._all_coords))
+
+    # A partial mean or zero uncertainty could look like a measurement in the bare arrays.
+    if binned.mask is not None:
+        binned.data[binned.mask] = np.nan
+        if binned.uncertainty is not None:
+            binned.uncertainty.array[binned.mask] = np.nan
+    return binned
 
 
 def _has_raster_axis(cube):

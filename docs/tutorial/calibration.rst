@@ -128,7 +128,7 @@ Slit-jaw images
 ---------------
 
 `~irispy.utils.spectrograph.radiometric_calibration` also calibrates a `~irispy.sji.SJICube`.
-Calibrate before combining pixels or frames with ``rebin``, even when averaging.
+Calibrate before averaging spatial pixels with ``rebin``.
 This restriction does not affect detector summing recorded in the FITS file.
 
 A slit-jaw pixel counts the photons of a whole passband, so you choose what spectrum to assume within it:

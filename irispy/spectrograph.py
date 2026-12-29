@@ -1,7 +1,7 @@
 import textwrap
 from copy import deepcopy
 from typing import override
-from functools import wraps, cached_property
+from functools import cached_property
 
 import numpy as np
 
@@ -17,15 +17,7 @@ from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 from sunraster import SpectrogramCube as SpecCube
 
 from irispy._gwcs import _slit_coverage
-from irispy._wcs import (
-    _bins_first_axis,
-    _celestial_frame_from_cube,
-    _has_raster_axis,
-    _raster_epoch,
-    _restore_global_coords,
-    _root_wcs,
-    _wcs_array_axis_physical_types,
-)
+from irispy._wcs import _celestial_frame_from_cube, _raster_epoch, _rebin, _root_wcs, _wcs_array_axis_physical_types
 from irispy.meta import SGMeta
 from irispy.utils.constants import SLIT_WIDTH
 from irispy.visualization import IRISPlotter, _make_map
@@ -183,8 +175,7 @@ class SpectrogramCube(SpecCube):
         """
         Exposure midpoints as an `~astropy.time.Time`, one per scan and step.
 
-        The raster WCS takes precedence over a time table in ``extra_coords``. After
-        binning steps, these are the WCS times at the bin centers.
+        The raster WCS takes precedence over a time table in ``extra_coords``.
         """
         if "time" not in self.wcs.world_axis_physical_types:
             for name in ("Time (UTC)", "time"):
@@ -304,11 +295,8 @@ class SpectrogramCube(SpecCube):
         """
         Select exposures whose shutter intervals overlap the requested time range.
         """
-        if sky and any(factor != 1 for axis, factor in self._raster_binning.items() if axis != "wavelength"):
-            msg = "Crop or mask the sky region before rebinning slit rows or exposures."
-            raise ValueError(msg)
-        if self._raster_binning["step"] > 1:
-            msg = "Crop by time before binning raster steps. Each step has its own shutter interval."
+        if sky and self._raster_binning["slit row"] > 1:
+            msg = "Crop or mask the sky region before rebinning slit rows."
             raise ValueError(msg)
         if start is None and stop is None:
             return np.ones(self.exposure_time.shape, dtype=bool)
@@ -410,16 +398,6 @@ class SpectrogramCube(SpecCube):
         return covered
 
     @property
-    def exposure_time(self):
-        """
-        Exposure durations, or a scalar for a single exposure.
-        """
-        if self._raster_binning and self._raster_binning["step"] > 1:
-            msg = "A bin has no single exposure duration. Calibrate spectra or find bursts before binning exposures."
-            raise ValueError(msg)
-        return super().exposure_time
-
-    @property
     def _fits_wcs(self):
         """
         Underlying FITS WCS object, unwrapped if necessary.
@@ -459,52 +437,22 @@ class SpectrogramCube(SpecCube):
         return wcs.cdelt[lat_idx] * u.Unit(wcs.cunit[lat_idx]) * SLIT_WIDTH
 
     @override
-    @wraps(SpecCube.rebin)
-    def rebin(self, bin_shape, operation=np.mean, operation_ignores_mask=False, *args, **kwargs):
-        if _has_raster_axis(self) and _bins_first_axis(self, bin_shape):
-            msg = "Cannot combine separate raster scans with rebin. Use a bin size of 1 on the raster axis."
-            raise ValueError(msg)
-        binned = super().rebin(bin_shape, operation, operation_ignores_mask, *args, **kwargs)
-        _restore_global_coords(self, binned)
-        native = _root_wcs(self)
-        if (
-            binned is self
-            or not isinstance(self.meta, SGMeta)
-            or native.pixel_n_dim not in (3, 4)
-            or "em.wl" not in native.world_axis_physical_types
-        ):
-            return binned
+    def rebin(self, bin_shape, *, propagate_uncertainties=False):
+        """
+        Average neighboring slit rows or spectral pixels within each exposure.
 
-        # The resampled WCS omits the fixed time when binning rows or wavelengths of one exposure.
-        if "exposure time" in self.meta and "exposure time" not in self.meta.axes:
-            binned.meta["time"] = self.time
-        if factors := binned._raster_binning:
-            # Accumulate by name so an integer slice between rebins cannot shift or lose a factor.
+        Give one bin size per array axis. Use 1 for scans and steps, and -1 to combine
+        an entire allowed axis. Mosaics allow only wavelength bins. Calibrate before
+        averaging wavelengths if you need radiance. Set ``propagate_uncertainties=True``
+        to propagate independent uncertainties. If any pixel is masked, the bin is
+        masked and its value and uncertainty are NaN.
+        """
+        binned = _rebin(self, bin_shape, propagate_uncertainties)
+        if binned is not self and (factors := binned._raster_binning):
+            # Slicing a binned cube can remove an axis, so accumulate factors by name.
             names = self.wcs.low_level_wcs.pixel_axis_names[::-1]
             for name, factor in zip(names, np.array(self.shape) // binned.shape, strict=True):
                 factors[name] *= factor
-        if not u.photon.is_equivalent(binned.unit):
-            return binned
-        if factors:
-            wavelength, slit = factors["wavelength"] != 1, factors["slit row"] != 1
-            exposure = factors["step"] != 1
-        else:
-            # FITS pixel scales retain earlier binning even after slicing away an axis.
-            wavelength, slit, exposure = binned._fits_wcs.cdelt != native.wcs.cdelt
-        if slit or wavelength:
-            key = "calibration solid angle"
-            area = self.meta.get(key, self.solid_angle)
-            if wavelength or exposure or operation not in (np.mean, np.sum):
-                # No single factor converts the combined counts to spectral radiance.
-                area = None
-            elif area is not None and (operation is np.sum or not area.isscalar):
-                # Combine solid angles like the DN. A mean of equal areas needs only one scalar.
-                mask = np.ma.nomask if operation_ignores_mask or self.mask is None else self.mask
-                pixels = np.ma.array(np.broadcast_to(area.value, self.shape), mask=mask)
-                groups = pixels.reshape(*binned.shape[:-1], -1, binned.shape[-1])
-                area = operation(groups, axis=-2).filled(np.nan) << area.unit
-            axes = None if area is None or area.isscalar else tuple(range(area.ndim))
-            binned.meta.add(key, area, axes=axes, overwrite=True)
         return binned
 
     @property
@@ -579,19 +527,6 @@ class MosaicCube(SpectrogramCube):
             Axis Types:      {self.array_axis_physical_types}
             """,
         )
-
-    @property
-    @override
-    def time(self):
-        """
-        Observation time at each mosaic position.
-
-        Spatial binning removes these times.
-        """
-        if "time" not in self.meta:
-            msg = "A spatial bin can span several exposures. Read mosaic.time before spatial binning."
-            raise ValueError(msg)
-        return super().time
 
     @u.quantity_input
     def to_map(self, wavelength: u.AA):

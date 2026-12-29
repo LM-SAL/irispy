@@ -37,7 +37,7 @@ def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
-        Raster data before binning slit rows or steps.
+        Raster data before binning slit rows.
     bottom_left, top_right : `astropy.coordinates.SkyCoord`
         Two scalar coordinates at opposite corners of the sky region. Pixels that touch the boundary are included.
     time_range : pair of `astropy.time.Time`, optional
@@ -113,10 +113,8 @@ def radiometric_calibration(
 
     The data are divided by their exposure times and converted with the effective areas at the
     observation time (`~irispy.utils.response.get_latest_response`).
-    Calibrate slit-jaw images before binning pixels or frames.
-    Calibrate spectra before binning along the wavelength axis or combining exposures.
-    You can bin slit rows first with `numpy.mean` or `numpy.sum`. In both cases,
-    the result is the mean spectral radiance over the contributing rows.
+    Calibrate slit-jaw images before binning pixels and spectra before binning wavelengths.
+    You can average slit rows before or after calibration.
 
     Parameters
     ----------
@@ -168,34 +166,31 @@ def radiometric_calibration(
     if line is not None:
         msg = "line is for slit-jaw cubes; spectra are calibrated at each of their wavelengths"
         raise ValueError(msg)
-    solid_angle = cube.meta.get("calibration solid angle", cube.solid_angle)
-    if solid_angle is None:
-        msg = (
-            "Calibrate spectra before binning along the wavelength axis or combining exposures. "
-            "Only slit rows can be binned first, with np.mean or np.sum."
-        )
-        raise ValueError(msg)
+    solid_angle = cube.solid_angle
+    if factors := cube._raster_binning:
+        if factors["wavelength"] > 1:
+            msg = "Calibrate spectra before binning along the wavelength axis."
+            raise ValueError(msg)
+        # A mean in DN uses the solid angle of one detector row.
+        solid_angle /= factors["slit row"]
     wavelength = cube.axis_world_coords(cube.wavelength_axis)[0]
 
-    def conversion(date, area):
+    def conversion(date):
         return calculate_dn_to_radiance_factor(
             iris_response=get_latest_response(date),
             wavelength=wavelength,
             detector_type=cube.meta.detector_band,
             spectral_dispersion_per_pixel=cube.spectral_dispersion,
-            solid_angle=area,
+            solid_angle=solid_angle,
         )
 
     dates = cube.meta.date_reference
     if dates is None or dates.isscalar:
-        factor = conversion(dates, solid_angle)
+        factor = conversion(dates)
     else:
         # Each raster has its own response even when only one step per raster remains.
-        factor = np.stack(
-            [conversion(date, solid_angle if solid_angle.isscalar else solid_angle[i]) for i, date in enumerate(dates)]
-        )
-        if solid_angle.isscalar:
-            factor = factor.reshape(len(dates), *([1] * (cube.data.ndim - 2)), -1)
+        factor = np.stack([conversion(date) for date in dates])
+        factor = factor.reshape(len(dates), *([1] * (cube.data.ndim - 2)), -1)
     return _calibrate(cube, factor, RADIANCE_UNIT)
 
 
@@ -219,8 +214,8 @@ def _calibrate_sji(cube, line):
     if cube.meta.spectral_window[:3] not in names:
         msg = f"There is no IRIS slit-jaw response for {cube.meta.spectral_window}"
         raise ValueError(msg)
-    if "sji binning" in cube.meta:
-        msg = "Calibrate slit-jaw images before binning pixels or frames. Use radiometric_calibration(cube).rebin(...)."
+    if cube.meta.get("sji binning"):
+        msg = "Calibrate slit-jaw images before binning pixels. Use radiometric_calibration(cube).rebin(...)."
         raise ValueError(msg)
     band = names.index(cube.meta.spectral_window[:3])
     area, wavelength = response["AREA_SJI"][band], response["LAMBDA"]
