@@ -8,6 +8,7 @@ from astropy.wcs.utils import celestial_frame_to_wcs
 from sunpy.util import MetaDict
 
 from irispy._gwcs import _create_sji_gwcs
+from irispy.io._archive import _download_error
 from irispy.io._level2 import _check_uncertainty, _file_path, _open_level2
 from irispy.io._mask import _fill_mask_values, _is_scaled, _memmap_data_and_mask
 from irispy.meta import SJIMeta
@@ -38,7 +39,7 @@ def _t_obs(hdulist):
     frame_count = len(hdulist[0].data)
     auxiliary_count = len(hdulist[1].data)
     if auxiliary_count != frame_count:
-        msg = f"Expected {frame_count} SJI auxiliary rows, found {auxiliary_count}"
+        msg = f"{hdulist.filename()}: Expected {frame_count} SJI auxiliary rows, found {auxiliary_count}"
         raise ValueError(msg)
 
     return Time(hdulist[0].header["STARTOBS"], format="isot", scale="utc") + (
@@ -206,6 +207,9 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
     with _open_level2(_file_path(filename), "SJI", memmap=memmap) as hdulist:
         instrume = hdulist[0].header["INSTRUME"]
         is_sot = instrume.startswith("SOT")
+        if len(hdulist) < 2:
+            msg = _download_error(hdulist.filename(), "is missing the auxiliary table")
+            raise ValueError(msg)
         if hdulist[1].data.ndim == 1:
             # A one-frame cube, such as a Hinode/SOT-SP map, stores its auxiliary row as a 1D array
             hdulist[1].data = hdulist[1].data[np.newaxis]

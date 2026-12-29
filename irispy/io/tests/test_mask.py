@@ -64,13 +64,13 @@ def test_memmap_releases_raster_files_before_computing(raster_sg_files, monkeypa
     first = []
     open_fits = fits.open
 
-    def track_maps(filename, *args, **kwargs):
-        if filename == Path(raster_sg_files[-1]):
+    def track_maps(stream, *args, **kwargs):
+        if stream.name == raster_sg_files[-1]:
             gc.collect()
             assert first
             assert all(ref() is None for ref in first)
-        hdus = open_fits(filename, *args, **kwargs)
-        if filename == Path(raster_sg_files[0]):
+        hdus = open_fits(stream, *args, **kwargs)
+        if stream.name == raster_sg_files[0]:
             first.extend(weakref.ref(hdus[i].data.base) for i in (1, -2))
         return hdus
 

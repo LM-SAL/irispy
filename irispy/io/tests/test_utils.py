@@ -223,7 +223,17 @@ def test_read_observation_names_incomplete_download(downloaded_observation, patt
     with incomplete.open("r+b") as stream:
         stream.truncate(incomplete.stat().st_size // 2 if size is None else size)
 
-    with pytest.raises(error, match=re.escape(incomplete.name)):
+    with pytest.raises(error, match=rf"{re.escape(incomplete.name)}.*Download.*IRIS team"):
+        read_observation(downloaded_observation)
+
+
+@pytest.mark.parametrize("pattern", ["*.tar.gz", "*1330*.fits.gz"])
+def test_read_observation_checks_gzip_checksum(downloaded_observation, pattern):
+    path = next(downloaded_observation.glob(pattern))
+    data = bytearray(path.read_bytes())
+    data[-8] ^= 1  # Damage the checksum without changing any FITS data.
+    path.write_bytes(data)
+    with pytest.raises(gzip.BadGzipFile, match=rf"{re.escape(path.name)}.*Download"):
         read_observation(downloaded_observation)
 
 
@@ -343,7 +353,7 @@ def test_read_observation_opens_each_scan_twice_after_classification(monkeypatch
     real_init = fits_file._File.__init__
 
     def tracked_init(self, fileobj=None, *args, **kwargs):
-        opens.append(Path(fileobj).name)
+        opens.append(Path(getattr(fileobj, "name", fileobj)).name)
         return real_init(self, fileobj, *args, **kwargs)
 
     monkeypatch.setattr(fits_file._File, "__init__", tracked_init)
@@ -354,11 +364,27 @@ def test_read_observation_opens_each_scan_twice_after_classification(monkeypatch
     assert Counter(opens) == expected
 
 
-def test_read_observation_rejects_truncated_raster(tmp_path, sns_sg_file):
-    truncated = tmp_path / "truncated.fits"
-    fits.getheader(sns_sg_file).tofile(truncated)
-    with pytest.raises(ValueError, match=re.escape(f"{truncated} is missing")):
-        read_observation(truncated)
+def test_read_observation_names_damaged_scan_in_archive(tmp_path, raster_sg_files):
+    first, middle, last = map(Path, raster_sg_files)
+    truncated = tmp_path / middle.name
+    fits.getheader(middle).tofile(truncated)
+    archive = tmp_path / "obs_raster.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        for file in (first, truncated, last):
+            tar.add(file, arcname=file.name)
+    with pytest.raises(ValueError, match=rf"{re.escape(middle.name)}.*missing.*Download.*IRIS team") as exc:
+        read_observation(archive, extract_dir=tmp_path / "cache")
+    assert archive.name in str(exc.value)
+
+
+@pytest.mark.parametrize(("cut", "error"), [("inside image", EOFError), ("after image", ValueError)])
+def test_read_observation_names_incomplete_image(tmp_path, sns_sji_1400_file, sns_sg_file, cut, error):
+    image = tmp_path / Path(sns_sji_1400_file).name
+    with fits.open(sns_sji_1400_file) as hdus:
+        end = hdus[1].fileinfo()["hdrLoc"]
+    image.write_bytes(Path(sns_sji_1400_file).read_bytes()[: end if cut == "after image" else end // 2])
+    with pytest.raises(error, match=rf"{re.escape(image.name)}.*Download.*IRIS team"):
+        read_observation([sns_sg_file, image])
 
 
 def test_read_observation_sot(tmp_path, sot_mg_file, sot_sp_file):

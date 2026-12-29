@@ -8,7 +8,7 @@ from astropy.table import Table
 from ndcube import NDCollection
 
 from irispy.io._archive import _extract_tarfile
-from irispy.io._level2 import _check_level2, _check_uncertainty, _file_paths, _window_names
+from irispy.io._level2 import _check_level2, _check_uncertainty, _file_paths, _fits_errors, _window_names
 from irispy.io.sji import read_sji
 from irispy.io.spectrograph import read_raster
 from irispy.meta import _observing_mode_id
@@ -121,14 +121,8 @@ def _identify_file(file):
     header = None
     if file.name.endswith((".fits", ".fits.gz")):
         opener = gzip.open if file.suffix == ".gz" else open
-        try:
-            with opener(file, "rb") as stream:
-                header = fits.Header.fromfile(stream)
-        except EOFError as error:
-            msg = f"Incomplete FITS file: {file}"
-            raise EOFError(msg) from error
-        except (OSError, ValueError, TypeError):
-            _check_level2(file, None)
+        with _fits_errors(file), opener(file, "rb") as stream:
+            header = fits.Header.fromfile(stream)
     product = _check_level2(file, header)
     return product, (header["STARTOBS"], _observing_mode_id(header))
 
@@ -198,12 +192,14 @@ def read_observation(
     Raises
     ------
     ValueError
-        If the window selection is empty or both ``memmap`` and ``uncertainty`` are true.
-        Also raised for multiple observations, full-disk mosaics or no readable Level 2 data.
+        If the options are incompatible, a requested window or required FITS
+        table is missing, or the files do not describe one Level 2 observation.
     EOFError
         If a file ends before all the data can be read.
     tarfile.ReadError
         If a download is not a readable tar archive.
+    gzip.BadGzipFile, zlib.error
+        If the compressed data are corrupt.
 
     Examples
     --------
