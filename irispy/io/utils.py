@@ -46,39 +46,26 @@ def fits_info(filename: str) -> None:
       9 ... Auxiliary data
      10 ... Auxiliary data
     """
-
-    def get_description(window):
-        # Windows 1 to NWIN of the primary header are the data HDUs; the HDUs after them hold auxiliary data.
-        if window == 0:
-            return "Primary Header (no data)"
-        if window > header["NWIN"]:
-            return "Auxiliary data"
-        description = header[f"TDESC{window}"].replace("_", " ")
-        # AIA and SOT files give no wavelength range.
-        if f"TWMIN{window}" in header:
-            description += f" ({header[f'TWMIN{window}']:.0f} - {header[f'TWMAX{window}']:.0f} AA)"
-        return description
-
-    table = Table(
-        names=("No.", "Name", "Ver", "Type", "Cards", "Dimensions", "Format", "Description"),
-        dtype=("S8", "S32", "S8", "S16", "S8", "S40", "S16", "U200"),
-    )
     with fits.open(filename) as hdulist:
-        hdu_info = hdulist.info(output=False)
         header = hdulist[0].header
-        results = [
-            f"Filename: {Path(filename).absolute()}",
-            f"Observation: {header['OBS_DESC']}",
-            f"OBS ID: {header['OBSID']}",
-        ]
-        for idx in range(len(hdulist)):
-            description = get_description(idx if "SPEC" in header["INSTRUME"] else idx + 1)
-            hdu_info[idx] = (*hdu_info[idx][:-1], description)
-            table.add_row(list(map(str, hdu_info[idx])))
-
-    sys.stdout.write("\n".join(results) + "\n")
+        rows = [list(map(str, row[:-1])) for row in hdulist.info(output=False)]
+    # Windows 1 to NWIN are the first HDUs with data. A raster has none in its primary HDU.
+    descriptions = ["Primary Header (no data)"] if header["INSTRUME"] == "SPEC" else []
+    for i in range(1, header["NWIN"] + 1):
+        description = header[f"TDESC{i}"].replace("_", " ")
+        # AIA and SOT files give no wavelength range.
+        if f"TWMIN{i}" in header:
+            description += f" ({header[f'TWMIN{i}']:.0f} - {header[f'TWMAX{i}']:.0f} AA)"
+        descriptions.append(description)
+    descriptions += ["Auxiliary data"] * (len(rows) - len(descriptions))
+    table = Table(
+        rows=[(*row, description) for row, description in zip(rows, descriptions, strict=True)],
+        names=("No.", "Name", "Ver", "Type", "Cards", "Dimensions", "Format", "Description"),
+    )
+    sys.stdout.write(
+        f"Filename: {Path(filename).absolute()}\nObservation: {header['OBS_DESC']}\nOBS ID: {header['OBSID']}\n"
+    )
     table.pprint(max_width=-1)
-    sys.stdout.flush()
 
 
 def _is_level2_file(path):

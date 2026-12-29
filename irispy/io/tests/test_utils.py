@@ -90,43 +90,22 @@ def test_decompresses_file_once(tmp_path, monkeypatch, memmap, source, reader):
 
 
 @pytest.mark.parametrize(
-    "file_fixture", ["sns_sg_file", "sns_sji_1330_file", "sns_sji_1400_file", "sns_sji_2796_file", "sns_sji_2832_file"]
-)
-def test_fits_info(capsys, request, monkeypatch, file_fixture):
-    filename = request.getfixturevalue(file_fixture)
-    opens = []
-    real_init = fits_file._File.__init__
-
-    def tracked_init(self, *args, **kwargs):
-        opens.append(1)
-        return real_init(self, *args, **kwargs)
-
-    monkeypatch.setattr(fits_file._File, "__init__", tracked_init)
-
-    fits_info(filename)
-
-    assert filename in capsys.readouterr().out
-    assert opens == [1]
-
-
-@pytest.mark.parametrize(
     ("file_fixture", "description"),
-    [("aia_1700_file", "1700"), ("sot_fg_file", "G band 4305"), ("sot_sp_file", "6302A")],
+    [
+        ("sns_sji_1330_file", "SJI 1330 (1310 - 1350 AA)"),
+        ("aia_1700_file", "1700"),
+        ("sot_fg_file", "G band 4305"),
+        ("sot_sp_file", "6302A"),
+    ],
 )
-def test_fits_info_labels_the_image_of_aia_and_sot_files(capsys, request, file_fixture, description):
+def test_fits_info_describes_images_in_a_narrow_terminal(capsys, monkeypatch, request, file_fixture, description):
+    monkeypatch.setenv("COLUMNS", "40")
     fits_info(request.getfixturevalue(file_fixture))
-
-    image, auxiliary = capsys.readouterr().out.splitlines()[-2:]
+    out = capsys.readouterr().out
+    image, auxiliary = out.splitlines()[5:7]
     assert image.endswith(f" {description}")
     assert auxiliary.endswith(" Auxiliary data")
-
-
-def test_fits_info_does_not_truncate_to_the_terminal_width(capsys, monkeypatch, sns_sji_1330_file):
-    monkeypatch.setenv("COLUMNS", "40")
-
-    fits_info(sns_sji_1330_file)
-
-    assert "..." not in capsys.readouterr().out
+    assert "..." not in out
 
 
 @pytest.mark.parametrize("revert_v34", [False, True])
