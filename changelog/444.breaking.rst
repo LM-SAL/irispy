@@ -1,0 +1,1 @@
+``SpectrogramCube`` and ``MosaicCube`` now require keywords after ``data`` and ``wcs``. For example, replace ``SpectrogramCube(data, wcs, None, unit)`` with ``SpectrogramCube(data, wcs, unit=unit)``.
