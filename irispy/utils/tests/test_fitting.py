@@ -18,7 +18,7 @@ from irispy.data.test import get_test_filepath
 from irispy.io.spectrograph import read_raster
 from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import make_test_spectrogram_cube
-from irispy.utils.constants import ATOMIC_MASS, INSTRUMENTAL_FWHM
+from irispy.utils.constants import INSTRUMENTAL_FWHM
 from irispy.utils.fitting import FitQualityFlag, line_model, maps_from_fit, non_thermal_velocity, starts_from_model
 
 SHAPE = (20, 20)
@@ -1058,26 +1058,17 @@ def test_non_thermal_velocity_formula():
     # Standard deviations of 0.05 and 0.01 Å, and one whose width is all instrumental.
     sigma = np.array([[0.05, 0.01, 0.02]])
     widths = 2 * np.sqrt(2 * np.log(2)) * sigma
-    velocity = non_thermal_velocity(
-        _width_map(sigma, error=1e-3),
-        1402.77 * u.AA,
-        instrumental_fwhm=widths[0, 2] * u.AA,
-        thermal_fwhm=0.02 * u.AA,
-    )
+    # At 0 K, without a thermal width. The IDL widths check that one.
+    keywords = {"ion": "Si IV", "temperature": 0 * u.K, "instrumental_fwhm": widths[0, 2] * u.AA}
+    velocity = non_thermal_velocity(_width_map(sigma, error=1e-3), 1402.77 * u.AA, **keywords)
     assert velocity.unit == u.km / u.s
-    radicand = widths**2 - widths[0, 2] ** 2 - 0.02**2
+    radicand = widths**2 - widths[0, 2] ** 2
     expected = C_KMS / (1402.77 * np.sqrt(4 * np.log(2))) * np.sqrt(np.where(radicand > 0, radicand, np.nan))
     np.testing.assert_allclose(velocity.data, expected)
     # dv/dW by a central difference, for the FWHM uncertainty of 2 sqrt(2 ln 2) 1e-3 Å.
     step = 1e-6
     shifted = [
-        non_thermal_velocity(
-            _width_map(sigma + sign * step),
-            1402.77 * u.AA,
-            instrumental_fwhm=widths[0, 2] * u.AA,
-            thermal_fwhm=0.02 * u.AA,
-        ).data
-        for sign in (1, -1)
+        non_thermal_velocity(_width_map(sigma + sign * step), 1402.77 * u.AA, **keywords).data for sign in (1, -1)
     ]
     # The step is in the standard deviation, so dv/dW is the difference over the step in FWHM.
     derivative = (shifted[0] - shifted[1]) / (2 * step * 2 * np.sqrt(2 * np.log(2)))
@@ -1088,22 +1079,14 @@ def test_non_thermal_velocity_formula():
 
 def test_non_thermal_velocity_defaults():
     sigma = np.array([[0.05, np.nan]])
+    result = non_thermal_velocity(_width_map(sigma), 1402.77 * u.AA, ion="Si IV")
     # Si IV peaks at log T = 4.9 in CHIANTI's ionization equilibrium.
-    result = non_thermal_velocity(_width_map(sigma), 1402.77 * u.AA, ion="Si IV", temperature=10**4.9 * u.K)
-    thermal = (
-        np.sqrt(4 * np.log(2))
-        * 1402.77
-        * u.AA
-        * np.sqrt(2 * constants.k_B * 10**4.9 * u.K / ATOMIC_MASS["Si"])
-        / constants.c
-    )
-    expected = non_thermal_velocity(
-        _width_map(sigma), 1402.77 * u.AA, instrumental_fwhm=INSTRUMENTAL_FWHM["FUV2"], thermal_fwhm=thermal
-    )
+    keywords = {"ion": "Si IV", "instrumental_fwhm": INSTRUMENTAL_FWHM["FUV2"]}
+    expected = non_thermal_velocity(_width_map(sigma), 1402.77 * u.AA, temperature=10**4.9 * u.K, **keywords)
     np.testing.assert_allclose(result.data, expected.data)
     assert result.mask[0, 1]
     # A hotter ion leaves less width for the non-thermal velocity.
-    hotter = non_thermal_velocity(_width_map(sigma), 1402.77 * u.AA, ion="Si IV", temperature=2e5 * u.K)
+    hotter = non_thermal_velocity(_width_map(sigma), 1402.77 * u.AA, temperature=2e5 * u.K, **keywords)
     assert hotter.data[0, 0] < result.data[0, 0]
 
 
@@ -1111,7 +1094,7 @@ def test_non_thermal_velocity_non_positive_widths():
     widths = _width_map(
         [[0.05, -0.05, 0, np.nan, -0.05]], error=1e-3, mask=np.array([[False, False, False, False, True]])
     )
-    velocity = non_thermal_velocity(widths, 1402.77 * u.AA, thermal_fwhm=0.03 * u.AA)
+    velocity = non_thermal_velocity(widths, 1402.77 * u.AA, ion="Si IV")
     assert np.isfinite(velocity.data[0, 0])
     assert np.isfinite(velocity.uncertainty.array[0, 0])
     assert np.all(np.isnan(velocity.data[0, 1:]))
@@ -1125,9 +1108,8 @@ def test_non_thermal_velocity_non_positive_widths():
 @pytest.mark.parametrize(
     ("keywords", "match"),
     [
-        ({}, "Pass ion"),
         ({"ion": "O I"}, "no formation temperature"),
-        ({"ion": "Xx IV", "temperature": 1e5 * u.K}, "No atomic mass"),
+        ({"ion": "Ne VIII"}, "no atomic mass for 'Ne VIII', only for ions of H, He"),
         ({"ion": "Si IV", "rest_wavelength": 1500 * u.AA}, "outside the IRIS passbands"),
     ],
 )
@@ -1148,13 +1130,6 @@ def test_non_thermal_velocity_errors(keywords, match):
 def test_non_thermal_velocity_needs_quantities(keywords, name):
     with pytest.raises(TypeError, match=name):
         non_thermal_velocity(_width_map(np.array([[0.05]])), ion="Si IV", **keywords)
-
-
-def test_non_thermal_velocity_temperature_from_the_catalog():
-    widths = _width_map(np.array([[0.05, 0.06]]))
-    from_catalog = non_thermal_velocity(widths, 1402.77 * u.AA, ion="Si IV")
-    explicit = non_thermal_velocity(widths, 1402.77 * u.AA, ion="Si IV", temperature=10**4.9 * u.K)
-    np.testing.assert_allclose(from_catalog.data, explicit.data)
 
 
 @pytest.fixture

@@ -638,10 +638,9 @@ def non_thermal_velocity(
     fwhm,
     rest_wavelength: u.AA,
     *,
-    instrumental_fwhm: u.AA = None,
-    thermal_fwhm: u.AA = None,
+    ion,
     temperature: u.K = None,
-    ion=None,
+    instrumental_fwhm: u.AA = None,
 ):
     r"""
     The non-thermal velocity of a line from a map of its full width at half maximum.
@@ -666,18 +665,16 @@ def non_thermal_velocity(
         maximum: multiply it by :math:`\sqrt{8 \ln 2} \approx 2.355` first.
     rest_wavelength : `~astropy.units.Quantity`
         The rest wavelength :math:`\lambda` of the line.
+    ion : `str`
+        The ion, such as ``"Si IV"``, for its mass :math:`m`, the standard atomic weight of its element
+        :cite:p:`prohaska2022`, and its temperature.
+    temperature : `~astropy.units.Quantity`, optional
+        The ion temperature :math:`T`. Defaults to the ion's temperature of maximum abundance in the
+        line catalog (`~irispy.utils.lines.get_lines`), which neutral ions do not have.
     instrumental_fwhm : `~astropy.units.Quantity`, optional
         The instrumental width. Defaults to the spectral resolution of the passband of ``rest_wavelength``
         in `irispy.utils.constants.INSTRUMENTAL_FWHM`, 26 mÅ in the FUV and 53 mÅ in the NUV
         :cite:p:`depontieu2014`.
-    thermal_fwhm : `~astropy.units.Quantity`, optional
-        The thermal width. Defaults to the width above for the mass of ``ion`` and ``temperature``.
-    temperature : `~astropy.units.Quantity`, optional
-        The ion temperature :math:`T`. Defaults to the ion's temperature of maximum abundance in the
-        line catalog (`~irispy.utils.lines.get_lines`), which neutral ions do not have.
-    ion : `str`, optional
-        The ion, such as ``"Si IV"``, for its mass :math:`m`, the standard atomic weight of its element
-        :cite:p:`prohaska2022`, and its temperature. Needed unless ``thermal_fwhm`` is given.
 
     Returns
     -------
@@ -703,24 +700,20 @@ def non_thermal_velocity(
             msg = f"{rest_wavelength} is outside the IRIS passbands; pass instrumental_fwhm."
             raise ValueError(msg)
         instrumental_fwhm = INSTRUMENTAL_FWHM[band]
-    if thermal_fwhm is None:
-        if ion is None:
-            msg = "Pass ion, for its mass and temperature, or thermal_fwhm."
+    element = ion.split()[0]
+    if element not in ATOMIC_MASS:
+        msg = f"irispy has no atomic mass for {ion!r}, only for ions of {', '.join(ATOMIC_MASS)}."
+        raise ValueError(msg)
+    if temperature is None:
+        lines = _load_lines()
+        lines = lines[lines["ion"] == ion]
+        # Neutral ions sit at the lower edge of the ionization equilibrium's temperature grid
+        if not len(lines) or lines["ion_stage"][0] == 1 or not np.isfinite(lines["log_t_max"][0]):
+            msg = f"The line catalog has no formation temperature for {ion!r}; pass temperature."
             raise ValueError(msg)
-        element = ion.split()[0]
-        if element not in ATOMIC_MASS:
-            msg = f"No atomic mass for {ion!r}; pass thermal_fwhm."
-            raise ValueError(msg)
-        if temperature is None:
-            lines = _load_lines()
-            lines = lines[lines["ion"] == ion]
-            # Neutral ions sit at the lower edge of the ionization equilibrium's temperature grid
-            if not len(lines) or lines["ion_stage"][0] == 1 or not np.isfinite(lines["log_t_max"][0]):
-                msg = f"The line catalog has no formation temperature for {ion!r}; pass temperature."
-                raise ValueError(msg)
-            temperature = 10 ** lines["log_t_max"][0] * u.K
-        speed = np.sqrt(2 * constants.k_B * temperature / ATOMIC_MASS[element])
-        thermal_fwhm = np.sqrt(4 * np.log(2)) * rest_wavelength * speed / constants.c
+        temperature = 10 ** lines["log_t_max"][0] * u.K
+    speed = np.sqrt(2 * constants.k_B * temperature / ATOMIC_MASS[element])
+    thermal_fwhm = np.sqrt(4 * np.log(2)) * rest_wavelength * speed / constants.c
     width = u.Quantity(fwhm.data, fwhm.unit).to_value(u.AA)
     radicand = width**2 - instrumental_fwhm.to_value(u.AA) ** 2 - thermal_fwhm.to_value(u.AA) ** 2
     scale = (constants.c / (rest_wavelength * np.sqrt(4 * np.log(2)))).to_value(u.km / u.s / u.AA)
