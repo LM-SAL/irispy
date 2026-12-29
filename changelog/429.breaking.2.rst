@@ -1,0 +1,1 @@
+``read_raster`` and ``read_observation`` now reject an empty ``spectral_windows`` selection. Omit the argument or pass ``None`` to read all windows.
