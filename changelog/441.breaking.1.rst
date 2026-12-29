@@ -1,0 +1,1 @@
+Pass one observation time to ``get_latest_response``, such as ``scan.meta.date_reference``. Use ``"now"`` for the current response.

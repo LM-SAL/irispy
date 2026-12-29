@@ -106,8 +106,10 @@ def test_get_latest_response_rejects_several_times(observation_time):
         get_latest_response(observation_time)
 
 
-def test_get_latest_response_no_observation_time():
-    assert abs(Time(get_latest_response()["DATE_OBS"]) - Time.now()) < 1 * u.min
+def test_get_latest_response_requires_explicit_time():
+    with pytest.raises(ValueError, match="observation_time"):
+        get_latest_response(None)
+    assert abs(Time(get_latest_response("now")["DATE_OBS"]) - Time.now()) < 1 * u.min
 
 
 @pytest.mark.filterwarnings("ignore:.*dubious year")  # Past ERFA's leap-second table
