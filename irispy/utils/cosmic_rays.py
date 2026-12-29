@@ -11,13 +11,13 @@ __all__ = ["remove_cosmic_rays"]
 
 
 def _remove_cosmic_rays_rsliding(data, keep, method_kwargs):
-    rsliding = _import_optional("rsliding", reason="method='rsliding'", extra="cosmic-rays")
+    rsliding = _import_optional("rsliding", "cosmic-rays")
     data = np.where(keep, np.nan, data).astype(np.float64)
     return np.ma.getdata(rsliding.SlidingSigmaClipping(data=data, masked_array=True, **method_kwargs).clipped)
 
 
 def _remove_cosmic_rays_astroscrappy(data, keep, method_kwargs):
-    astroscrappy = _import_optional("astroscrappy", reason="method='astroscrappy'", extra="cosmic-rays")
+    astroscrappy = _import_optional("astroscrappy", "cosmic-rays")
     data = np.where(keep, 0, data)
     cleaned = np.empty_like(data)
     for index in np.ndindex(data.shape[:-2]):

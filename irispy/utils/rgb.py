@@ -118,7 +118,7 @@ def calculate_rgb(
         same peak intensity; this is not a calibration of line intensity or velocity.
     """
     check_scaled(cube)
-    colorsynth = _import_optional("colorsynth", reason="false-color RGB images", extra="rgb")
+    colorsynth = _import_optional("colorsynth", "rgb")
     axis_wavelength = cube.wavelength_axis
     data = np.ma.filled(np.ma.MaskedArray(cube.data, mask=_boolean_mask(cube), dtype=float), np.nan)
     data[np.isinf(data)] = np.nan  # blank like a masked pixel

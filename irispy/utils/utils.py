@@ -11,21 +11,15 @@ import astropy.units as u
 __all__ = ["calculate_uncertainty"]
 
 
-def _import_optional(module_name: str, *, reason: str, extra: str):
+def _import_optional(module_name, extra):
     """
-    Import an optional dependency, raising a helpful error when it is missing.
+    Import a package of an optional extra, naming the extra when it is missing.
     """
     try:
         return import_module(module_name)
     except ModuleNotFoundError as exc:
-        if exc.name != module_name:
-            raise
-        msg = (
-            f"{module_name} is an optional dependency required for {reason}. "
-            f"Install it with `pip install {module_name}` or "
-            f"`pip install 'irispy-lmsal[{extra}]'`."
-        )
-        raise ImportError(msg) from exc
+        exc.add_note(f"Install it with `pip install 'irispy-lmsal[{extra}]'`.")
+        raise
 
 
 def _boolean_mask(cube):
