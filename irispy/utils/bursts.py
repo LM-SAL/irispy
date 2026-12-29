@@ -26,7 +26,7 @@ from irispy.utils.constants import DN_UNIT
 from irispy.utils.response import get_interpolated_effective_area, get_latest_response
 from irispy.utils.utils import _missing_pixels
 
-__all__ = ["find_bright_image_events", "find_bright_spectral_events", "find_si_iv_bursts"]
+__all__ = ["find_bright_image_events", "find_bright_spectral_events"]
 
 _SI_IV = 1402.77 * u.AA
 # The 500 DN/s default threshold was set on this observation, summed by 2 in wavelength.
@@ -43,84 +43,16 @@ def _burst_scans(raster):
 
 
 @u.quantity_input
-def find_si_iv_bursts(raster, *, threshold=None, velocity_range: u.km / u.s = (-50, 50) * u.km / u.s, median_factor=10):
-    """
-    Find UV bursts in Si IV 1402.77 Å spectra.
-
-    This is `find_bright_spectral_events` for Si IV 1402.77 Å, with the threshold convention
-    and default of ``iris_burst_check.pro``.
-
-    Parameters
-    ----------
-    raster : `~irispy.spectrograph.SpectrogramCube`
-        Level 2 spectra covering 1402.77 Å, in DN with axes (step, slit, wavelength)
-        or (raster, step, slit, wavelength).
-    threshold : `~astropy.units.Quantity`, optional
-        Burst threshold per wavelength bin for data summed by 2 in wavelength and not along
-        the slit; it is scaled by the data's spatial summing and half its spectral summing.
-        Defaults to 500 DN/s times the ratio of the 1402.77 Å effective area at the observation
-        date to that on 2013-10-22 21:00. The first selected raster sets the threshold
-        for all scans. ``u.DN`` stands for the data's DN. Any other unit
-        must convert to ``DN_UNIT["FUV"] / u.s`` from `irispy.utils.constants`.
-    velocity_range : `~astropy.units.Quantity`, optional
-        ``(lower, upper)`` Doppler velocities from 1402.77 Å of the averaged wavelength bins,
-        ends included.
-    median_factor : `float` or `None`, optional
-        Particle-hit test factor; `None` switches the test off.
-
-    Returns
-    -------
-    labels : `~irispy.spectrograph.SpectrogramCube`
-        As `find_bright_spectral_events`.
-    events : `~astropy.table.QTable`
-        As `find_bright_spectral_events`; ``events.meta["threshold"]`` is the scaled threshold.
-
-    Notes
-    -----
-    Port of `iris_burst_check.pro <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/nrl/iris_burst_check.pro>`__.
-    It finds the same burst pixels and events as IDL on the reference data, with these deliberate differences:
-
-    * IDL does not scale the threshold by the spectral summing, so the same threshold gives the
-      same result only on data summed by 2 in wavelength.
-    * The median leaves out missing bins; IDL's includes the -200 fill values.
-    * The median of an even number of bins is the mean of the two middle values, not IDL's
-      upper one.
-    * IDL's ``/no_median`` sets the factor to 1e10, which, unlike ``median_factor=None``, still
-      rejects every pixel whose median is not positive.
-    * Labels are 32-bit integers numbered by step, then slit position; IDL numbers them by slit
-      position, then step, in bytes that wrap after 255.
-    * Times are exposure midpoints and coordinates follow the per-step pointing of the WCS;
-      IDL reports the shutter-open time, the per-step XCEN in x and a header grid along the slit.
-
-    References
-    ----------
-    * :cite:t:`young2018`
-    """
-    meta = _burst_scans(raster)[0].meta
-    unit = DN_UNIT["FUV"] / u.s
-    if threshold is None:
-        now, then = (
-            get_interpolated_effective_area(get_latest_response(time), "FUV", _SI_IV)
-            for time in (meta.date_reference, _REFERENCE_TIME)
-        )
-        threshold = 500 * (now / then).to_value(u.one) * unit
-    threshold = _to_unit(threshold, unit, "threshold") * meta.spatial_summing_factor * meta.spectral_summing_factor / 2
-    return find_bright_spectral_events(
-        raster, threshold, rest_wavelength=_SI_IV, velocity_range=velocity_range, median_factor=median_factor
-    )
-
-
-@u.quantity_input
 def find_bright_spectral_events(
     raster,
-    threshold,
     *,
+    threshold=None,
     rest_wavelength: u.AA = None,
     velocity_range: u.km / u.s = (-50, 50) * u.km / u.s,
     median_factor=10,
 ):
     """
-    Find compact bright events in the spectra of one line.
+    Find compact bright events, such as UV bursts, in the spectra of one line.
 
     At each step and slit row, the mean intensity within ``velocity_range`` of
     ``rest_wavelength`` must reach ``threshold`` and stay below ``median_factor``
@@ -137,10 +69,13 @@ def find_bright_spectral_events(
         Level 2 spectra of one window, in DN with axes (step, slit, wavelength)
         or (raster, step, slit, wavelength). To select one step across all rasters,
         keep the step axis with a slice such as ``cube[:, 5:6]``.
-    threshold : `~astropy.units.Quantity`
+    threshold : `~astropy.units.Quantity`, optional
         Threshold per wavelength bin of the data, applied as given, such as ``80 * u.DN / u.s``.
         ``u.DN`` stands for the data's DN; any other unit must convert to the DN of the
         window's detector per second, ``DN_UNIT[band] / u.s`` from `irispy.utils.constants`.
+        Only Si IV 1402.77 Å has a default, that of ``iris_burst_check.pro``: 500 DN/s for data
+        summed by 2 in wavelength and not along the slit on 2013-10-22 21:00, scaled by the summing
+        of the data and by the effective area on the date of the first selected raster.
     rest_wavelength : `~astropy.units.Quantity`, optional
         Doppler reference. Supply it when the :ref:`default rest wavelength <irispy-default-rest-wavelength>`
         is ambiguous or unavailable.
@@ -162,6 +97,28 @@ def find_bright_spectral_events(
         Indices are relative to the input. Coordinates use the cube's reference frame.
         ``events.meta["threshold"]`` gives the detection threshold and
         ``events.meta["rest_wavelength"]`` gives the Doppler reference in nm.
+
+    Notes
+    -----
+    For Si IV 1402.77 Å, this is a port of
+    `iris_burst_check.pro <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/nrl/iris_burst_check.pro>`__.
+    It finds the same burst pixels and events as IDL on the reference data, with these deliberate differences:
+
+    * IDL multiplies every threshold by the summing along the slit; here only the default is scaled,
+      and by the summing in wavelength as well.
+    * The median leaves out missing bins; IDL's includes the -200 fill values.
+    * The median of an even number of bins is the mean of the two middle values, not IDL's
+      upper one.
+    * IDL's ``/no_median`` sets the factor to 1e10, which, unlike ``median_factor=None``, still
+      rejects every pixel whose median is not positive.
+    * Labels are 32-bit integers numbered by step, then slit position; IDL numbers them by slit
+      position, then step, in bytes that wrap after 255.
+    * Times are exposure midpoints and coordinates follow the per-step pointing of the WCS;
+      IDL reports the shutter-open time, the per-step XCEN in x and a header grid along the slit.
+
+    References
+    ----------
+    * :cite:t:`young2018`
     """
     if isinstance(raster, MosaicCube):
         msg = "The burst finders need the exposure time of each raster step, which a mosaic does not have"
@@ -181,7 +138,18 @@ def _spectral_event_maps(cubes, threshold, rest_wavelength, velocity_range, medi
     """
     meta = cubes[0].meta
     rest_wavelength = resolve_rest_wavelength(cubes[0], rest_wavelength)
-    threshold = _to_unit(threshold, DN_UNIT[meta.detector_band] / u.s, "threshold")
+    unit = DN_UNIT[meta.detector_band] / u.s
+    if threshold is None:
+        if not u.isclose(rest_wavelength, _SI_IV, atol=0.1 * u.AA):
+            msg = f"Pass a threshold for the line at {rest_wavelength.to(u.AA):.2f}; only Si IV 1402.77 Å has a default"
+            raise ValueError(msg)
+        now, then = (
+            get_interpolated_effective_area(get_latest_response(time), "FUV", _SI_IV)
+            for time in (meta.date_reference, _REFERENCE_TIME)
+        )
+        summing = meta.spatial_summing_factor * meta.spectral_summing_factor / 2
+        threshold = 500 * (now / then).to_value(u.one) * summing * unit
+    threshold = _to_unit(threshold, unit, "threshold")
     check_velocity_range(velocity_range)
     maps, tables, offset = [], [], 0
     for index, cube in enumerate(cubes):
