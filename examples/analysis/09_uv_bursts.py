@@ -47,9 +47,10 @@ events
 
 ###############################################################################
 # `~irispy.utils.bursts.find_bright_spectral_events` runs the same search on any line, with the
-# threshold applied as given. In C II 1335.71 Å, 40 DN/s finds the two larger bursts.
+# threshold applied as given. In C II 1335.71 Å, 40 DN/s finds the two larger bursts, one of them
+# as two events, and one pixel that is not a burst in Si IV.
 
-c_ii_labels, c_ii_events = find_bright_spectral_events(raster["C II 1336"][0], 40 * u.DN / u.s)
+_, c_ii_events = find_bright_spectral_events(raster["C II 1336"][0], 40 * u.DN / u.s)
 c_ii_events
 
 ###############################################################################
@@ -64,8 +65,7 @@ ax = fig.add_subplot(111, projection=core_image.wcs)
 core_image.plot(axes=ax, plot_axes=["x", "y"], vmin=0, vmax=100)
 # The map is plotted with the raster steps along x, so the labels are transposed to match.
 ax.contour(labels.data.T > 0, levels=[0.5], colors="red", linewidths=1.5)
-ax.contour(c_ii_labels.data.T > 0, levels=[0.5], colors="cyan", linewidths=1)
-ax.set_title("Bursts in Si IV (red) and C II (cyan)")
+ax.set_title("Bursts in Si IV 1402.77 Å")
 
 ###############################################################################
 # Next, we reproduce Figure 3 of :cite:t:`young2018`, a burst in 1400 Å slit-jaw images
