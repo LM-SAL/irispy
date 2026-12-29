@@ -15,7 +15,6 @@ from ndcube.utils.cube import get_crop_item_from_points
 from ndcube.visualization import PlotterDescriptor
 from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 from sunraster import SpectrogramCube as SpecCube
-from sunraster import SpectrogramSequence as SpecSeq
 
 from irispy._gwcs import _slit_coverage
 from irispy._wcs import (
@@ -27,9 +26,9 @@ from irispy._wcs import (
 )
 from irispy.meta import SGMeta
 from irispy.utils.constants import SLIT_WIDTH
-from irispy.visualization import IRISPlotter, IRISSequencePlotter, _make_map
+from irispy.visualization import IRISPlotter, _make_map
 
-__all__ = ["MosaicCube", "RasterCollection", "SpectrogramCube", "SpectrogramCubeSequence"]
+__all__ = ["MosaicCube", "RasterCollection", "SpectrogramCube"]
 
 
 class _RasterSlice(SlicedLowLevelWCS):
@@ -645,31 +644,6 @@ class MosaicCube(SpectrogramCube):
         passband = min((1330, 1400, 2796, 2832), key=lambda band: abs(band - mean_wavelength.to_value(u.AA)))
         sunpy_map.plot_settings["cmap"] = f"irissji{passband}"
         return sunpy_map
-
-
-class SpectrogramCubeSequence(SpecSeq):
-    """
-    A sequence of `SpectrogramCube` objects, each with its own WCS.
-
-    Parameters
-    ----------
-    data_list: `list`
-        List of `SpectrogramCube` objects from the same spectral window and OBS ID.
-    meta: `dict` or header object, optional
-        Metadata associated with the sequence.
-    common_axis: `int`, optional
-        The axis of the NDCubes corresponding to time.
-    """
-
-    plotter = PlotterDescriptor(default_type=IRISSequencePlotter)
-
-    def __init__(self, data_list, meta=None, common_axis=0, **kwargs) -> None:
-        # Check that all spectrograms are from same spectral window and OBS ID.
-        # NDCubeSequence slices into an empty sequence first.
-        if data_list and len(np.unique([cube.meta["OBSID"] for cube in data_list])) != 1:
-            msg = "Constituent SpectrogramCube objects must have the same value of 'OBSID' in their meta."
-            raise ValueError(msg)
-        super().__init__(data_list, meta=meta, common_axis=common_axis, **kwargs)
 
 
 class RasterCollection(NDCollection):

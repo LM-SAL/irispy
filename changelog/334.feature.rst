@@ -1,1 +1,1 @@
-For a raster with 1,230 files, ``SpectrogramCube.time`` and ``SpectrogramCubeSequence.time`` were about 60 times faster.
+Accessing ``SpectrogramCube.time`` is faster for large rasters.

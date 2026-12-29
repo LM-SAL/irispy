@@ -6,7 +6,6 @@ import astropy.units as u
 
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
-from irispy.spectrograph import SpectrogramCubeSequence
 from irispy.tests.helpers import make_test_spectrogram_cube
 from irispy.utils.fiducials import find_fiducials
 
@@ -15,14 +14,13 @@ MARKS = np.array([40.3, 130.0])
 MG_FEATURES_FILE = "mg_features/iris_l2_20130902_182935_4000005156_raster_t000_r00000_mg_features_test.fits"
 
 
-def make_window(marks=MARKS, *, darkest=0.9, rows=200, seed=0):
-    rng = np.random.default_rng(seed)
+def make_window(marks=MARKS, *, darkest=0.9):
+    rows = 200
+    rng = np.random.default_rng(0)
     y = np.arange(rows)
     profile = 1 - sum((darkest * np.exp(-((y - mark) ** 2) / (2 * 1.3**2)) for mark in marks), np.zeros(rows))
     data = 100 * profile[np.newaxis, :, np.newaxis] * (1 + 0.01 * rng.standard_normal((4, rows, 8)))
-    cube = make_test_spectrogram_cube(data, np.linspace(279.5, 279.7, 8) * u.nm)
-    cube.meta["OBSID"] = "3893010094"  # SpectrogramCubeSequence wants one OBSID
-    return cube
+    return make_test_spectrogram_cube(data, np.linspace(279.5, 279.7, 8) * u.nm)
 
 
 def test_find_fiducials_sub_pixel():
@@ -31,11 +29,17 @@ def test_find_fiducials_sub_pixel():
     np.testing.assert_allclose(depths, 0.9, atol=0.03)
 
 
-def test_find_fiducials_averages_a_sequence():
-    # Half the exposures show the marks, so the mean profile dips by 0.45: below the default min_depth
-    sequence = SpectrogramCubeSequence([make_window(seed=1), make_window(marks=[], seed=2)], common_axis=0)
-    assert find_fiducials(sequence)[0].size == 0
-    np.testing.assert_allclose(find_fiducials(sequence, min_depth=0.4)[0], MARKS, atol=0.05)
+def test_find_fiducials_pools_unmasked_scans(raster_sg_files):
+    window = read_raster(raster_sg_files, spectral_windows="O I 1356")["O I 1356"]
+    # The dark row in the last scan falls below the depth threshold when all scans contribute.
+    assert find_fiducials(window)[0].size == 0
+    positions, depths = find_fiducials(window, min_depth=0.3)
+    np.testing.assert_allclose(positions, [58.7], atol=0.1)
+    np.testing.assert_allclose(depths, [0.34], atol=0.01)
+    window.mask[:2] = True
+    positions, depths = find_fiducials(window)
+    np.testing.assert_allclose(positions, [58.8], atol=0.1)
+    np.testing.assert_allclose(depths, [0.70], atol=0.01)
 
 
 @pytest.mark.parametrize("hide", ["mask", "nan"])

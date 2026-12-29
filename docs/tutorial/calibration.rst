@@ -63,10 +63,8 @@ IRIS Technical Note 24 :cite:p:`itn24` discusses in detail the radiometric calib
 
 .. note::
 
-   The exposure time :math:`t_\mathrm{exp}` can be different for each exposure in the same sequence when Automatic Exposure Control (AEC) is switched on.
-   This is the default for most active region observations, although different exposures are only used in extreme cases when bright phenomena, such as a flare, can lead to CCD saturation.
-   The Level 2 FITS headers have only one value for the exposure time (the value without AEC).
-   The sequence-dependent exposure times are available in the auxiliary metadata in the FITS files (see :ref:`irispy-tutorial-lev2`), with table index given by ``EXPTIMEF``, ``EXPTIMEN``, and ``EXPTIME`` for FUV, NUV, and slit-jaw, respectively.
+   Automatic exposure control can change the exposure time between frames.
+   Use ``cube.exposure_time`` for the duration of each exposure. The primary FITS header records the mean in ``EXPTIME``.
 
 Calibrate spectra before combining wavelength pixels.
 The effective area varies with wavelength, and averaging the counts first can underestimate the spectral radiance.
@@ -167,7 +165,7 @@ The FUV passbands overlap, so a single-line intensity from an FUV image is appro
 Radiation Temperature
 =====================
 
-`irispy.utils.spectrograph.radiation_temperature` converts a radiometrically calibrated cube or sequence to radiation temperature by inverting the Planck function.
+`irispy.utils.spectrograph.radiation_temperature` converts a radiometrically calibrated cube to radiation temperature by inverting the Planck function.
 Its docstring gives the formula and the caveats.
 A cube still in DN raises an error, so calibrate it first:
 

@@ -9,7 +9,6 @@ from astropy.wcs.wcsapi import BaseHighLevelWCS, HighLevelWCSWrapper, SlicedLowL
 
 import sunpy.visualization.colormaps as cm  # NOQA: F401
 from ndcube.visualization.mpl_plotter import MatplotlibPlotter
-from ndcube.visualization.mpl_sequence_plotter import MatplotlibSequencePlotter, SequenceAnimator
 from ndcube.visualization.plotting_utils import prep_plot_kwargs
 
 __all__ = []
@@ -161,26 +160,19 @@ def _map_aspect(cube, wcs, plot_axes):
     return (scale[plot_axes.index("y")] / scale[plot_axes.index("x")]).to_value(u.one)
 
 
-def _prepare_slider_labels(cube, plot_axes, kwargs, scans=None):
-    # Sliders follow array order, with the sequence slider last.
+def _prepare_slider_labels(cube, plot_axes, kwargs):
     sliders = [i for i, axis in enumerate(reversed(plot_axes)) if axis is None]
     sizes = [cube.shape[i] for i in sliders]
     labels = kwargs.pop("slider_labels", None)
     if labels is None:
-        # The FITS reader has no pixel axis names to distinguish step from slit row.
+        # FITS WCS can omit the names of the step and slit axes.
         wcs = cube.wcs.low_level_wcs
         unnamed_spectrum = "em.wl" in wcs.world_axis_physical_types and not any(wcs.pixel_axis_names)
-        if cube.data.ndim == 3 and (scans is not None or unnamed_spectrum):
+        if cube.data.ndim == 3 and unnamed_spectrum:
             names = ["Raster step", "Slit row", "Wavelength"]
             labels = [names[i] for i in sliders]
-        elif scans is not None and not sliders:
-            labels = []
         else:
             return
-        if scans is not None:
-            labels.append("Scan number")
-    if scans is not None:
-        sizes.append(scans)
     kwargs["slider_labels"] = [label for i, label in enumerate(labels) if i >= len(sizes) or sizes[i] > 1]
 
 
@@ -234,31 +226,6 @@ class IRISArrayAnimatorWCS(ArrayAnimatorWCS):
         ]
 
 
-class IRISSequenceAnimator(SequenceAnimator, IRISArrayAnimatorWCS):
-    def __init__(self, sequence, **kwargs):
-        cube = sequence.data[0]
-        axes, _, _ = prep_plot_kwargs(cube.data.ndim, cube.wcs, kwargs.get("plot_axes"), None, None)
-        if isinstance(sequence.shape[1], tuple):
-            if list(axes) != ["x", "y", None] or kwargs.get("axes_coordinates") is not None:
-                msg = "Scans have different numbers of steps. To use these axes, plot each scan separately."
-                raise ValueError(msg)
-            # ndcube's explode_along_axis uses the length of the first scan for every scan.
-            frames = [scan[i] for scan in sequence.data for i in range(scan.shape[0])]
-            sequence = type(sequence)(frames, common_axis=None)
-            kwargs.pop("plot_axes", None)
-            if kwargs.get("slider_labels") is None:
-                kwargs["slider_labels"] = ["Exposure"]
-        else:
-            _prepare_slider_labels(cube, axes, kwargs, len(sequence.data))
-            if len(sequence.data) == 1:
-                kwargs.update(slider_functions=[], slider_ranges=[])
-        super().__init__(sequence, **kwargs)
-
-    def _sequence_slider_function(self, val, artist, slider):
-        super()._sequence_slider_function(val, artist, slider)
-        self._apply_coord_params(self.axes)
-
-
 def _registered_colormap(name):
     """
     ``name`` when matplotlib knows that colormap, viridis otherwise.
@@ -299,11 +266,7 @@ def _sji_cmap_name(meta):
     return _registered_colormap(f"{prefix}{int(twave)}")
 
 
-class _IRISPlotMixin:
-    """
-    Shared IRIS plot behavior for cube and sequence plotters.
-    """
-
+class IRISPlotter(MatplotlibPlotter):
     def _default_cmap_name(self):
         # sunpy registers the IRIS spectrograph color tables as irissjiFUV and irissjiNUV
         return _registered_colormap(f"irissji{getattr(self._ndcube.meta, 'detector_band', '')}")
@@ -331,9 +294,6 @@ class _IRISPlotMixin:
         frame, use ``fig.savefig()`` to save the image. ``get_animation()`` requires
         more than one frame.
 
-        For 3D scans with different numbers of steps, one slider shows all exposures in
-        order. Select one scan before choosing other axes or coordinates.
-
         By default the colors run linearly from the minimum to the maximum of the image,
         or of the first frame of an animation, which the other frames keep. A few bright
         pixels, such as cosmic-ray hits, can then leave little contrast.
@@ -341,12 +301,12 @@ class _IRISPlotMixin:
         ``clip_interval=(1, 99.5) * u.percent`` sets them to those percentiles of the
         image, or of each frame.
         """
-        plot_axes = args[1] if isinstance(self, MatplotlibPlotter) and len(args) > 1 else kwargs.get("plot_axes")
+        plot_axes = args[1] if len(args) > 1 else kwargs.get("plot_axes")
         if len(self._ndcube.shape) == 1 or (plot_axes is not None and "y" not in plot_axes):
             kwargs.pop("cmap", None)
         else:
             kwargs["cmap"] = kwargs.get("cmap") or self._default_cmap_name()
-        if isinstance(self, MatplotlibPlotter) and len(args) < 3 and kwargs.get("axes_coordinates") is None:
+        if len(args) < 3 and kwargs.get("axes_coordinates") is None:
             if kwargs.get("wcs") is None and (display := _scan_plot_wcs(self._ndcube, plot_axes)) is not None:
                 kwargs["wcs"] = display
                 kwargs["axes_coordinates"] = display.world_axis_names
@@ -374,8 +334,6 @@ class _IRISPlotMixin:
             set_axis_properties(ax, list(reversed(units)) if isinstance(units, (tuple, list)) else [units])
         return ax
 
-
-class IRISPlotter(_IRISPlotMixin, MatplotlibPlotter):
     def _not_visible_coords(self, axes, axes_coordinates):
         # WCSAxes normalizes aliases such as Velocity to lowercase.
         names = [name.lower() if name else name for name in axes_coordinates]
@@ -404,7 +362,7 @@ class IRISPlotter(_IRISPlotMixin, MatplotlibPlotter):
         return ax
 
     def _prep_animate_args(self, wcs, plot_axes, axes_units, data_unit):
-        # SequenceAnimator passes the high-level WCS of each scan.
+        # ndcube's SequenceAnimator passes the high-level WCS of each cube.
         if isinstance(wcs, BaseHighLevelWCS):
             wcs = wcs.low_level_wcs
         data, wcs, plot_axes, _ = super()._prep_animate_args(wcs, plot_axes, None, data_unit)
@@ -444,29 +402,3 @@ class IRISPlotter(_IRISPlotMixin, MatplotlibPlotter):
 class SJIPlotter(IRISPlotter):
     def _default_cmap_name(self):
         return _sji_cmap_name(self._ndcube.meta)
-
-
-class IRISSequencePlotter(_IRISPlotMixin, MatplotlibSequencePlotter):
-    def animate(self, sequence_axis_coords=None, sequence_axis_unit=None, **kwargs):
-        """
-        Animate the `~ndcube.NDCubeSequence` with the sequence axis as a slider.
-
-        Keyword arguments are passed to
-        `ndcube.visualization.mpl_plotter.MatplotlibPlotter.plot` and therefore only
-        apply to cube axes, not the sequence axis.
-        See that method's docstring for definition of keyword arguments.
-
-        Parameters
-        ----------
-        sequence_axis_coords: `str` optional
-            The name of the coordinate in `~ndcube.NDCubeSequence.sequence_axis_coords`
-            to be used as the slider pixel values.
-            If None, array indices will be used.
-
-        sequence_axis_unit: `astropy.units.Unit` or `str`, optional
-            The unit in which the sequence_axis_coordinates should be displayed.
-            If None, the default unit will be used.
-        """
-        return IRISSequenceAnimator(
-            self._ndcube, sequence_axis_coords=sequence_axis_coords, sequence_axis_unit=sequence_axis_unit, **kwargs
-        )

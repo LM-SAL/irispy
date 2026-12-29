@@ -604,4 +604,4 @@ def test_read_spectrograph_masks_clipped_pixels(clipped_raster):
     assert cube.mask[pixel]
     assert np.isfinite(cube.uncertainty.array[pixel])
     # Windows without clipped pixels have no saturated meta
-    assert not any("saturated" in sequence[0].meta for name, sequence in clipped_raster.items() if name != "C II 1336")
+    assert not any("saturated" in window.meta for name, window in clipped_raster.items() if name != "C II 1336")
