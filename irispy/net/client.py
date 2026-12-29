@@ -9,7 +9,7 @@ from astropy.time import Time
 from astropy.utils.masked import Masked
 
 from sunpy.net import attrs as a
-from sunpy.net.attr import AttrAnd, and_
+from sunpy.net.attr import AttrAnd, AttrOr, and_
 from sunpy.net.base_client import BaseClient, QueryResponseTable
 from sunpy.util.exceptions import warn_user
 
@@ -191,7 +191,8 @@ class IRISClient(BaseClient):
         Parameters
         ----------
         *query : `sunpy.net.attr.Attr`
-            The attrs to search with, combined with AND.
+            A time range and optional filters combined with AND. Use ``Fido.search``
+            for alternatives joined by ``|``.
 
         Returns
         -------
@@ -199,6 +200,12 @@ class IRISClient(BaseClient):
             One row per file.
         """
         query = and_(*query)
+        filters = query.attrs if isinstance(query, AttrAnd) else [query]
+        if not self._valid_query(filters):
+            msg = "Supply a time range and supported IRIS filters."
+            if isinstance(query, AttrOr):
+                msg = "Use Fido.search to combine IRIS queries with OR."
+            raise ValueError(msg)
         params = {
             "cmd": "search-events3",
             "outputformat": "json",
@@ -208,10 +215,10 @@ class IRISClient(BaseClient):
         }
         products = {"raster", "sji"}
         text = None
-        for attr in query.attrs if isinstance(query, AttrAnd) else [query]:
+        for attr in filters:
             match attr:
                 case a.Time():
-                    params["startTime"], params["stopTime"] = attr.start.isot, attr.end.isot
+                    params["startTime"], params["stopTime"] = attr.start.utc.isot, attr.end.utc.isot
                 case iris_attrs.ObsID():
                     params["obsid"] = attr.value
                 case iris_attrs.Target():
@@ -304,6 +311,11 @@ class IRISClient(BaseClient):
 
     @classmethod
     def _can_handle_query(cls, *query):
+        # Fido needs an instrument or provider to route the query to this client.
+        return any(isinstance(q, a.Instrument | a.Provider) for q in query) and cls._valid_query(query)
+
+    @classmethod
+    def _valid_query(cls, query):
         optional = {
             a.Instrument,
             a.Provider,
@@ -315,11 +327,8 @@ class IRISClient(BaseClient):
             iris_attrs.Product,
             iris_attrs.NearRealTime,
         }
-        # As sunpy's GOES XRSClient does, the client's own attrs only refine a search for the
-        # instrument or the provider.
         return (
             cls.check_attr_types_in_query(query, {a.Time}, optional)
-            and any(isinstance(q, a.Instrument | a.Provider) for q in query)
             and all(str(q.value).upper() == "IRIS" for q in query if isinstance(q, a.Instrument))
             and all(str(q.value).upper() == "LMSAL" for q in query if isinstance(q, a.Provider))
         )
@@ -333,11 +342,5 @@ class IRISClient(BaseClient):
         return {
             a.Instrument: [("IRIS", "Interface Region Imaging Spectrograph")],
             a.Provider: [("LMSAL", "Lockheed Martin Solar and Astrophysics Laboratory")],
-            iris_attrs.Product: [
-                ("raster", "The raster tarball of the observation."),
-                ("sji", "The slit-jaw files of the observation."),
-                ("deconvolved", "The deconvolved slit-jaw files of the observation."),
-                ("sdo", "The tarball of AIA cubes co-aligned with the observation."),
-                ("sot", "The Hinode/SOT tarballs of the observation, SOTFG images and SOTSP maps."),
-            ],
+            iris_attrs.Product: list(iris_attrs._PRODUCTS.items()),
         }

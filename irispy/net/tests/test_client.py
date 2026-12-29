@@ -52,7 +52,7 @@ def hcr(monkeypatch):
 
 def test_search(hcr):
     get = hcr("hcr_20200303.json")
-    table = IRISClient().search(TIME)
+    table = IRISClient().search(a.Time(TIME.start.tai, TIME.end.tai))
     assert get.call_args.kwargs["params"] == {
         "cmd": "search-events3",
         "outputformat": "json",
@@ -127,15 +127,35 @@ def test_search_description(hcr, text, observations):
     assert {name[8:34] for name in table["Filename"]} == observations
 
 
+@pytest.mark.parametrize(
+    "query",
+    [
+        (a.iris.Product.raster,),
+        (TIME, a.iris.Product.raster | a.iris.Product.sdo),
+        (TIME, a.Instrument.aia),
+    ],
+)
+def test_invalid_direct_search_sends_no_request(hcr, query):
+    get = hcr("hcr_20141024.json")
+    with pytest.raises(ValueError, match="IRIS"):
+        IRISClient().search(*query)
+    get.assert_not_called()
+
+
+def test_unknown_product_lists_choices():
+    with pytest.raises(ValueError, match=r"raster.*sji"):
+        a.iris.Product("rasters")
+
+
 def test_search_products(hcr):
     hcr("hcr_20141024.json")
     time = a.Time("2014-10-24 01:00", "2014-10-24 02:00")
-    sot = Fido.search(time, a.Provider("LMSAL"), a.iris.Product("SOT"))["iris"]
+    result = Fido.search(time, a.Provider("LMSAL"), a.iris.Product("SOT") | a.iris.Product.sdo)
+    sot, sdo = result
     assert list(sot["Filename"]) == [
         "iris_l2_20141024_003952_3860261353_SOTFG.tar.gz",
         "iris_l2_20141024_003952_3860261353_SOTSP.tar.gz",
     ]
-    sdo = Fido.search(time, a.Provider("LMSAL"), a.iris.Product.sdo)["iris"]
     assert list(sdo["Filename"]) == ["iris_l2_20141024_003952_3860261353_SDO.tar.gz"]
     # The tarballs have the observation's times and active region and no field of view or wavelength.
     assert sdo[0]["Start Time"].isot == "2014-10-24T00:39:52.000"
