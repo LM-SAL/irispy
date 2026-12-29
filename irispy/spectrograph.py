@@ -91,35 +91,28 @@ class SpectrogramCube(SpecCube):
     """
     A spectral window with one WCS for all scans, including sit-and-stare data.
 
+    Pass all arguments after ``data`` and ``wcs`` by keyword.
+
     Parameters
     ----------
-    data: `numpy.ndarray`
-        The array holding the actual data in this object.
-    wcs: `astropy.wcs.wcsapi.BaseHighLevelWCS`
-        The WCS object containing the axes' information
+    data : array-like
+        Spectral data.
+    wcs : `astropy.wcs.wcsapi.BaseHighLevelWCS`
+        World coordinate system of the data.
     uncertainty : any type, optional
-        Uncertainty in the dataset. Should have an attribute uncertainty_type
-        that defines what kind of uncertainty is stored, for example "std"
-        for standard deviation or "var" for variance. A metaclass defining
-        such an interface is NDUncertainty - but isn't mandatory. If the uncertainty
-        has no such attribute the uncertainty is stored as UnknownUncertainty.
-        Defaults to None.
+        Uncertainty per pixel. Use `~astropy.nddata.StdDevUncertainty` for
+        standard deviations. Astropy wraps inputs without ``uncertainty_type``
+        in `~astropy.nddata.UnknownUncertainty`.
     unit : `astropy.units.Unit` or `str`, optional
-        Unit for the dataset. Strings that can be converted to a Unit are allowed.
-        Defaults to None, which takes the unit of ``data`` if it is a `~astropy.units.Quantity`.
-    meta : `dict` object, optional
-        Additional meta information about the dataset, such as the
-        `~irispy.meta.SGMeta` of the observation the data comes from.
-        Defaults to None.
+        Data unit. Defaults to the unit of ``data`` if it is a `~astropy.units.Quantity`.
+    meta : `dict`, optional
+        Metadata for this window, such as `~irispy.meta.SGMeta` for a raster.
     mask : any type, optional
         ``True`` marks invalid pixels. A mask can cover just the trailing axes,
         such as wavelength. Slicing a raster with a shared NumPy mask gives a
         read-only view. Use ``cut.mask = cut.mask.copy()`` before editing it.
     copy : `bool`, optional
-        Indicates whether to save the arguments as copy. True copies every attribute
-        before saving it while False tries to save every parameter as reference.
-        Note however that it is not always possible to save the input as reference.
-        Default is False.
+        If ``True``, copy the inputs. The default (``False``) reuses them where possible.
 
     Examples
     --------
@@ -144,7 +137,7 @@ class SpectrogramCube(SpecCube):
 
     plotter = PlotterDescriptor(default_type=IRISPlotter)
 
-    def __init__(self, data, wcs, uncertainty=None, unit=None, meta=None, *, mask=None, copy=False, **kwargs) -> None:
+    def __init__(self, data, wcs, *, uncertainty=None, unit=None, meta=None, mask=None, copy=False, **kwargs) -> None:
         super().__init__(data, wcs, unit=unit, uncertainty=uncertainty, mask=mask, meta=meta, copy=copy, **kwargs)
 
     def __repr__(self) -> str:

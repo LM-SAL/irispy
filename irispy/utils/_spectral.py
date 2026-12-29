@@ -261,9 +261,9 @@ def make_spatial_template(cube, wavelength_axis):
     return SpectrogramCube(
         sliced_template.data,
         template_wcs,
-        sliced_template.uncertainty,
-        sliced_template.unit,
-        meta,
+        uncertainty=sliced_template.uncertainty,
+        unit=sliced_template.unit,
+        meta=meta,
         mask=template_mask,
         extra_coords=spectral_extra_coords(cube.extra_coords, wavelength_axis, profile=False),
     )
