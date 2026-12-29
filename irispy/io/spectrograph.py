@@ -14,8 +14,8 @@ from sunpy.coordinates.ephemeris import get_body_heliographic_stonyhurst
 from sunpy.coordinates.frames import Helioprojective
 
 from irispy._gwcs import _create_raster_gwcs
-from irispy.io._archive import _extract_tarfile
-from irispy.io._level2 import _check_level2, _check_uncertainty, _file_paths, _open_level2, _window_names
+from irispy.io._archive import _download_error, _extract_tarfile
+from irispy.io._level2 import _check_uncertainty, _file_paths, _fits_errors, _open_level2, _window_names
 from irispy.io._mask import _fill_mask_values, _memmap_data_and_mask, _raw_fill_values
 from irispy.meta import SGMeta
 from irispy.spectrograph import RasterCollection, SpectrogramCube
@@ -38,7 +38,7 @@ def _nuv_t_obs_from_source_filenames(source_data, exposure_times, auxiliary_time
     if np.any(valid_rows):
         if source_data is None or len(source_data) != len(exposure_times):
             found = 0 if source_data is None else len(source_data)
-            msg = f"Expected {len(exposure_times)} NUV source filename rows, found {found}"
+            msg = f"{filename}: Expected {len(exposure_times)} NUV source filename rows, found {found}"
             raise ValueError(msg)
         try:
             timestamps = [
@@ -46,7 +46,7 @@ def _nuv_t_obs_from_source_filenames(source_data, exposure_times, auxiliary_time
             ]
             t_obs[valid_rows] = Time.strptime(timestamps, "%Y%m%d_%H%M%S%f")
         except (KeyError, TypeError, ValueError) as error:
-            msg = "Invalid timestamp in NUV source filenames"
+            msg = f"{filename}: Invalid timestamp in NUV source filenames"
             raise ValueError(msg) from error
     missing_rows = np.flatnonzero(~valid_rows)
     if missing_rows.size:
@@ -62,7 +62,7 @@ def _auxiliary_times(hdulist):
     """
     # A raster needs one extension per window followed by two auxiliary tables.
     if len(hdulist) < hdulist[0].header["NWIN"] + 3:
-        msg = f"{hdulist.filename()} is missing spectral windows or auxiliary tables."
+        msg = _download_error(hdulist.filename(), "is missing spectral windows or auxiliary tables")
         raise ValueError(msg)
     auxiliary = hdulist[-2]
     return Time(hdulist[0].header["STARTOBS"]) + TimeDelta(auxiliary.data[:, auxiliary.header["TIME"]], format="sec")
@@ -315,14 +315,11 @@ def read_raster(
         # A file list from a glob can be out of time order.
         date_obs = []
         for filename in filenames:
-            try:
+            with _fits_errors(filename, "raster"):
                 header = fits.getheader(filename)
                 date_obs.append(header["DATE_OBS"])
-            except (OSError, ValueError, TypeError):
-                # A directory or a file that is not FITS: raises the Level 2 error, chained to this one
-                _check_level2(filename, None, "raster")
             if not date_obs[-1]:  # a file with no data
-                with fits.open(filename) as hdulist:
+                with _open_level2(filename, "raster", memmap=memmap) as hdulist:
                     date_obs[-1] = _auxiliary_times(hdulist)[0].isot
         filenames = [filenames[i] for i in Time(date_obs).argsort()]
     processing_versions = set()

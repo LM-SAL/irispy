@@ -6,10 +6,9 @@ from astropy.io import fits
 from astropy.table import Table
 
 from ndcube import NDCollection
-from sunpy import log
 
 from irispy.io._archive import _extract_tarfile
-from irispy.io._level2 import _check_level2, _check_uncertainty, _file_paths, _window_names
+from irispy.io._level2 import _check_level2, _check_uncertainty, _file_paths, _fits_errors, _window_names
 from irispy.io.sji import read_sji
 from irispy.io.spectrograph import read_raster
 from irispy.meta import _observing_mode_id
@@ -100,7 +99,7 @@ def _folder_files(folder):
             yield from filter(_is_level2_file, path.iterdir())
 
 
-def _observation_files(paths, extract_dir, allow_errors):
+def _observation_files(paths, extract_dir):
     files = {}
     for path in paths:
         for file in _folder_files(path) if path.is_dir() else [path]:
@@ -113,12 +112,7 @@ def _observation_files(paths, extract_dir, allow_errors):
     loose = {p for p in loose if p.suffix != ".gz" or p.with_suffix("") not in loose}
     present = {p.name.removesuffix(".gz") for p in loose}
     for archive in sorted(archives):
-        try:
-            loose.update(_extract_tarfile(archive, extract_dir, present=present))
-        except Exception as error:
-            if not allow_errors:
-                raise
-            log.warning(f"Archive {archive} failed to load with {error}")
+        loose.update(_extract_tarfile(archive, extract_dir, present=present))
     return sorted(loose, key=lambda path: (path.name, path))
 
 
@@ -127,11 +121,8 @@ def _identify_file(file):
     header = None
     if file.name.endswith((".fits", ".fits.gz")):
         opener = gzip.open if file.suffix == ".gz" else open
-        try:
-            with opener(file, "rb") as stream:
-                header = fits.Header.fromfile(stream)
-        except (OSError, EOFError, ValueError, TypeError):
-            _check_level2(file, None)
+        with _fits_errors(file), opener(file, "rb") as stream:
+            header = fits.Header.fromfile(stream)
     product = _check_level2(file, header)
     return product, (header["STARTOBS"], _observing_mode_id(header))
 
@@ -158,7 +149,6 @@ def read_observation(
     spectral_windows=None,
     uncertainty=False,
     memmap=False,
-    allow_errors=False,
     revert_v34=False,
     extract_dir=None,
 ):
@@ -171,7 +161,8 @@ def read_observation(
         An observation folder, individual files or a mix of both. A folder can contain
         FITS files, downloaded archives and extracted raster, SDO and Hinode/SOT folders.
         An extracted file takes precedence over an archive member with the same name.
-        Use `irispy.io.read_mosaic` for full-disk mosaics.
+        If a file cannot be read, the whole call fails. To load a subset, pass the
+        paths of the files you want. Use `irispy.io.read_mosaic` for full-disk mosaics.
     spectral_windows : `str` or iterable of `str`, optional
         One or more raster window names. The default (``None``) reads all windows.
         Images are unaffected.
@@ -183,9 +174,6 @@ def read_observation(
         raw values. AIA and Hinode/SOT data keep their original units. Keep the files
         in place while using the cubes. Gzip files are decompressed into memory.
         Defaults to `False`.
-    allow_errors : `bool`, optional
-        Warn and skip unreadable files or archives. If the raster fails to load,
-        skip the whole raster. Defaults to `False`.
     revert_v34 : `bool`, optional
         Keep V34 raster steps in acquisition order. By default, `irispy.io.read_raster`
         reverses them.
@@ -204,8 +192,14 @@ def read_observation(
     Raises
     ------
     ValueError
-        If the window selection is empty or both ``memmap`` and ``uncertainty`` are true.
-        Also raised for multiple observations, full-disk mosaics or no readable Level 2 data.
+        If the options are incompatible, a requested window or required FITS
+        table is missing, or the files do not describe one Level 2 observation.
+    EOFError
+        If a file ends before all the data can be read.
+    tarfile.ReadError
+        If a download is not a readable tar archive.
+    gzip.BadGzipFile, zlib.error
+        If the compressed data are corrupt.
 
     Examples
     --------
@@ -225,23 +219,16 @@ def read_observation(
     >>> obs["SJI_1400"].shape
     (62, 40, 37)
     """
-    # Invalid options must fail before extraction, even with allow_errors=True.
     _check_uncertainty(memmap=memmap, uncertainty=uncertainty)
     spectral_windows = _window_names(spectral_windows)
     given = _file_paths(filenames)
     images, scans = [], []
     observation = None
-    for file in _observation_files(given, extract_dir, allow_errors):
+    for file in _observation_files(given, extract_dir):
         if "IRISMosaic_" in file.name:
             msg = f"{file} is a full-disk mosaic. Read it with irispy.io.read_mosaic."
             raise ValueError(msg)
-        try:
-            product, current = _identify_file(file)
-        except Exception as error:
-            if not allow_errors:
-                raise
-            log.warning(f"File {file} failed to load with {error}")
-            continue
+        product, current = _identify_file(file)
         if observation is None:
             observation = current
         elif current != observation:
@@ -257,26 +244,16 @@ def read_observation(
 
     products = {}
     if scans:
-        try:
-            products["raster"] = read_raster(
-                scans,
-                spectral_windows=spectral_windows,
-                memmap=memmap,
-                uncertainty=uncertainty,
-                revert_v34=revert_v34,
-            )
-        except Exception as error:
-            if not allow_errors:
-                raise
-            log.warning(f"Raster failed to load with {error}")
+        products["raster"] = read_raster(
+            scans,
+            spectral_windows=spectral_windows,
+            memmap=memmap,
+            uncertainty=uncertainty,
+            revert_v34=revert_v34,
+        )
     for file in images:
-        try:
-            cube = read_sji(file, memmap=memmap, uncertainty=uncertainty)
-            products[_image_key(cube.meta, file, products)] = cube
-        except Exception as error:
-            if not allow_errors:
-                raise
-            log.warning(f"File {file} failed to load with {error}")
+        cube = read_sji(file, memmap=memmap, uncertainty=uncertainty)
+        products[_image_key(cube.meta, file, products)] = cube
     if not products:
         msg = f"No supported IRIS files were loaded from {', '.join(map(str, given)) or '[]'}."
         raise ValueError(msg)

@@ -2,13 +2,21 @@
 Check Level 2 reader options and identify products from their FITS headers.
 """
 
-from os import PathLike
+import gzip
+import zlib
+import warnings
+from os import SEEK_END, PathLike
 from pathlib import Path
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 
 from astropy.io import fits
+from astropy.utils.exceptions import AstropyUserWarning
+
+from irispy.io._archive import _download_error
 
 __all__ = []
+
+_SHORT_FILE_WARNINGS = ("File may have been truncated", "Error validating header for HDU #")
 
 
 def _file_path(filename):
@@ -27,14 +35,49 @@ def _file_paths(filenames):
 
 
 @contextmanager
-def _open_level2(filename, product, *, memmap):
+def _fits_errors(filename, product=None):
+    """
+    Handle file errors only while reading FITS headers.
+    """
     try:
-        # Reading extensions out of order would rewind a gzip stream. Inflate it once.
-        hdulist = fits.open(filename, memmap=memmap, do_not_scale_image_data=memmap, decompress_in_memory=True)
+        yield
+    except AstropyUserWarning as error:
+        if not str(error).startswith(_SHORT_FILE_WARNINGS):
+            raise
+        msg = _download_error(filename, "has an incomplete FITS header or data array")
+        raise EOFError(msg) from error
+    except (EOFError, gzip.BadGzipFile, zlib.error) as error:
+        msg = _download_error(filename, "is incomplete or corrupt")
+        raise type(error)(msg) from error
     except (OSError, ValueError, TypeError):
         _check_level2(filename, None, product)
-    with hdulist:
+
+
+@contextmanager
+def _open_level2(filename, product, *, memmap):
+    with ExitStack() as files:
+        # Astropy can warn about a short file before it returns the open HDU list.
+        with _fits_errors(filename, product), warnings.catch_warnings():
+            for message in _SHORT_FILE_WARNINGS:
+                warnings.filterwarnings("error", message, AstropyUserWarning)
+            stream = files.enter_context(filename.open("rb"))
+            hdulist = files.enter_context(
+                fits.open(
+                    stream,
+                    memmap=memmap,
+                    do_not_scale_image_data=memmap,
+                    decompress_in_memory=True,
+                    lazy_load_hdus=False,
+                )
+            )
         _check_level2(filename, hdulist[0].header, product)
+        # Astropy checks the length of plain FITS files only. The gzip data are already in memory.
+        last = hdulist[-1].fileinfo()
+        if last["file"].compression:
+            last["file"].seek(0, SEEK_END)
+            if last["file"].tell() < last["datLoc"] + last["datSpan"]:
+                msg = _download_error(filename, "has an incomplete FITS data array")
+                raise EOFError(msg)
         # Older Level 2 files contain unquoted NAN values. Read them as the string "NAN", as IDL does.
         hdulist[0].verify("silentfix")
         yield hdulist
@@ -86,8 +129,7 @@ def _classify(header):
 
 def _check_level2(file, header, product=None):
     """
-    Return the product of an IRIS Level 2 file, or raise `ValueError`, or the `OSError`
-    of a path that cannot be read.
+    Identify the Level 2 product or explain why the file cannot be read.
 
     Parameters
     ----------
@@ -100,7 +142,14 @@ def _check_level2(file, header, product=None):
     """
     if header is None and not file.is_dir():
         # A missing or unreadable path raises what opening it raises, as in irispy 0.9.1
-        file.open("rb").close()
+        with file.open("rb") as stream:
+            signature = stream.read(8)
+        # A broken FITS or gzip download needs different advice from an unrelated input.
+        if file.name.endswith((".fits", ".fits.gz")) and (
+            signature in (b"", b"SIMPLE  ") or signature.startswith(b"\x1f\x8b")
+        ):
+            msg = _download_error(file, "has an incomplete FITS header")
+            raise EOFError(msg)
     found, level = _classify(header) if header is not None else (None, None)
     if found is None or level != 2 or product not in (None, found):
         expected = f"{product} file" if product else "file"

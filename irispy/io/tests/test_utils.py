@@ -129,15 +129,11 @@ def test_fits_info_does_not_truncate_to_the_terminal_width(capsys, monkeypatch, 
     assert "..." not in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(
-    "kwargs",
-    [{}, {"revert_v34": True}, {"revert_v34": True, "allow_errors": True}],
-    ids=["defaults", "revert-v34", "revert-v34-allow-errors"],
-)
-def test_read_observation_revert_v34(v34_sg_file, kwargs):
-    returns = read_observation(v34_sg_file, spectral_windows="C II 1336", **kwargs)
+@pytest.mark.parametrize("revert_v34", [False, True])
+def test_read_observation_revert_v34(v34_sg_file, revert_v34):
+    returns = read_observation(v34_sg_file, spectral_windows="C II 1336", revert_v34=revert_v34)
     cube = returns["raster"]["C II 1336"][0]
-    reference = read_raster(v34_sg_file, spectral_windows="C II 1336", revert_v34=kwargs.get("revert_v34", False))
+    reference = read_raster(v34_sg_file, spectral_windows="C II 1336", revert_v34=revert_v34)
     np.testing.assert_array_equal(cube.data, reference["C II 1336"][0].data)
     np.testing.assert_array_equal(cube.time.jd, reference["C II 1336"][0].time.jd)
 
@@ -148,6 +144,8 @@ def test_read_observation_window_lookup_is_independent_of_images(sns_sg_file, sn
     assert list(single["raster"]) == list(mixed["raster"]) == ["Si IV 1403"]
     assert single["raster"]["Si IV 1403"].shape == mixed["raster"]["Si IV 1403"].shape == (1, 187, 40, 29)
     assert mixed["SJI_1400"].shape == (62, 40, 37)
+    with pytest.raises(ValueError, match="Si IV 1404"):
+        read_observation([sns_sg_file, sns_sji_1400_file], spectral_windows="Si IV 1404")
 
 
 @pytest.mark.parametrize(
@@ -207,23 +205,36 @@ def test_read_observation_folder(tmp_path, downloaded_observation):
 def test_read_observation_checks_options_before_extraction(tmp_path, downloaded_observation, options, message):
     cache = tmp_path / "cache"
     with pytest.raises(ValueError, match=message):
-        read_observation(downloaded_observation, allow_errors=True, extract_dir=cache, **options)
+        read_observation(downloaded_observation, extract_dir=cache, **options)
     assert not cache.exists()
 
 
-@pytest.mark.parametrize(("pattern", "remaining"), [("*.tar.gz", "SJI_1330"), ("*1330*.fits.gz", "raster")])
-def test_read_observation_incomplete_download(downloaded_observation, pattern, remaining, caplog):
+@pytest.mark.parametrize(
+    ("pattern", "size", "error"),
+    [
+        ("*.tar.gz", 0, tarfile.ReadError),
+        ("*.tar.gz", None, EOFError),
+        ("*1330*.fits.gz", 200, EOFError),
+        ("*1330*.fits.gz", None, EOFError),
+    ],
+)
+def test_read_observation_names_incomplete_download(downloaded_observation, pattern, size, error):
     incomplete = next(downloaded_observation.glob(pattern))
     with incomplete.open("r+b") as stream:
-        stream.truncate(incomplete.stat().st_size // 2)
+        stream.truncate(incomplete.stat().st_size // 2 if size is None else size)
 
-    with pytest.raises(EOFError):
+    with pytest.raises(error, match=rf"{re.escape(incomplete.name)}.*Download.*IRIS team"):
         read_observation(downloaded_observation)
-    with caplog.at_level("WARNING", logger="sunpy"):
-        obs = read_observation(downloaded_observation, allow_errors=True)
 
-    assert incomplete.name in caplog.text
-    assert set(obs) == {"SJI_1400", remaining}
+
+@pytest.mark.parametrize("pattern", ["*.tar.gz", "*1330*.fits.gz"])
+def test_read_observation_checks_gzip_checksum(downloaded_observation, pattern):
+    path = next(downloaded_observation.glob(pattern))
+    data = bytearray(path.read_bytes())
+    data[-8] ^= 1  # Damage the checksum without changing any FITS data.
+    path.write_bytes(data)
+    with pytest.raises(gzip.BadGzipFile, match=rf"{re.escape(path.name)}.*Download"):
+        read_observation(downloaded_observation)
 
 
 def test_read_observation_extracted_folder(tmp_path, sns_sg_file, sns_sji_1400_file):
@@ -265,15 +276,31 @@ def test_read_observation_keeps_deconvolved_images_but_skips_compressed_copies(t
     assert set(read_observation(tmp_path)) == keys
 
 
-def test_read_observation_prefers_loose_scans_and_fills_gaps_from_archive(tmp_path, raster_sg_files, caplog):
-    (tmp_path / "raster").mkdir()
-    first = Path(shutil.copy(raster_sg_files[0], tmp_path / "raster"))
-    # The standalone sample scan was processed with a newer pipeline than the archive.
-    fits.setval(first, "IPRPVER", value=2.67000007629)
+@pytest.fixture
+def raster_archive(tmp_path, raster_sg_files):
     archive = tmp_path / "iris_l2_20140329_140938_3860258481_raster.tar.gz"
     with tarfile.open(archive, "w:gz") as tar:
         for filename in raster_sg_files:
             tar.add(filename, arcname=Path(filename).name)
+    return archive
+
+
+def test_read_observation_rejects_archive_ending_between_scans(tmp_path, raster_archive):
+    with tarfile.open(raster_archive) as tar:
+        end = tar.getmembers()[1].offset
+    # The first scan and the gzip checksum are both valid.
+    raster_archive.write_bytes(gzip.compress(gzip.decompress(raster_archive.read_bytes())[:end]))
+    with pytest.raises(tarfile.ReadError, match=rf"{re.escape(raster_archive.name)}.*Download"):
+        read_observation(raster_archive, extract_dir=tmp_path)
+
+
+def test_read_observation_prefers_loose_scans_and_fills_gaps_from_archive(
+    tmp_path, raster_sg_files, raster_archive, caplog
+):
+    (tmp_path / "raster").mkdir()
+    first = Path(shutil.copy(raster_sg_files[0], tmp_path / "raster"))
+    # The standalone sample scan was processed with a newer pipeline than the archive.
+    fits.setval(first, "IPRPVER", value=2.67000007629)
 
     with caplog.at_level("WARNING", logger="sunpy"):
         obs = read_observation(tmp_path, extract_dir=tmp_path / "cache")
@@ -282,13 +309,13 @@ def test_read_observation_prefers_loose_scans_and_fills_gaps_from_archive(tmp_pa
     assert cube.shape[0] == 3
     assert cube[0].meta.fits_header["IPRPVER"] == 2.67000007629
     assert caplog.text.count("IPRPVER = 2.65, 2.67") == 1
-    target = _extract_target(tmp_path / "cache", archive)
+    target = _extract_target(tmp_path / "cache", raster_archive)
     assert not (target / first.name).exists()
 
     # A lazy reader may still be using the cached scans when a second reader asks for all of them.
     cached = target / Path(raster_sg_files[1]).name
     os.utime(cached, (1000000000, 1000000000))
-    archived = read_raster(archive, extract_dir=tmp_path / "cache")["Si IV 1403"]
+    archived = read_raster(raster_archive, extract_dir=tmp_path / "cache")["Si IV 1403"]
     assert archived.shape == cube.shape
     assert archived[0].meta.fits_header["IPRPVER"] == cube[1].meta.fits_header["IPRPVER"]
     assert cached.stat().st_mtime == 1000000000
@@ -318,9 +345,8 @@ def test_read_observation_raster_file_list(raster_sg_files):
 
 
 @pytest.mark.parametrize("source", ["files", "tarballs", "images", "mixed"])
-@pytest.mark.parametrize("allow_errors", [False, True])
 def test_read_observation_rejects_mixed_observations(
-    tmp_path, raster_sg_file, sns_sg_file, sns_sji_1400_file, raster_sji_1400_file, source, allow_errors
+    tmp_path, raster_sg_file, sns_sg_file, sns_sji_1400_file, raster_sji_1400_file, source
 ):
     filenames = [raster_sg_file, sns_sg_file]
     if source == "images":
@@ -335,7 +361,7 @@ def test_read_observation_rejects_mixed_observations(
         filenames = tarballs
 
     with pytest.raises(ValueError, match="Read each observation separately"):
-        read_observation(filenames, allow_errors=allow_errors, extract_dir=tmp_path / "cache")
+        read_observation(filenames, extract_dir=tmp_path / "cache")
 
 
 def test_read_observation_opens_each_scan_twice_after_classification(monkeypatch, raster_sg_files):
@@ -343,7 +369,7 @@ def test_read_observation_opens_each_scan_twice_after_classification(monkeypatch
     real_init = fits_file._File.__init__
 
     def tracked_init(self, fileobj=None, *args, **kwargs):
-        opens.append(Path(fileobj).name)
+        opens.append(Path(getattr(fileobj, "name", fileobj)).name)
         return real_init(self, fileobj, *args, **kwargs)
 
     monkeypatch.setattr(fits_file._File, "__init__", tracked_init)
@@ -354,38 +380,37 @@ def test_read_observation_opens_each_scan_twice_after_classification(monkeypatch
     assert Counter(opens) == expected
 
 
-def test_read_observation_skips_only_the_failed_raster(tmp_path, sns_sg_file, sns_sji_1330_file):
-    truncated = tmp_path / "truncated.fits"
-    fits.getheader(sns_sg_file).tofile(truncated)
-    with pytest.raises(ValueError, match=re.escape(f"{truncated} is missing")):
-        read_observation(truncated)
-    with pytest.raises(ValueError, match="No supported IRIS files were loaded"):
-        read_observation(truncated, allow_errors=True)
-
-    obs = read_observation([truncated, sns_sji_1330_file], allow_errors=True)
-    assert list(obs) == ["SJI_1330"]
-
-
-def test_read_observation_skips_a_bad_tar_member_with_allow_errors(tmp_path, raster_sg_files):
-    tar_path = tmp_path / "obs_raster.tar.gz"
-    with tarfile.open(tar_path, "w:gz") as tar:
-        for filename in raster_sg_files:
-            tar.add(filename, arcname=Path(filename).name)
-        info = tarfile.TarInfo("corrupt.fits")  # sorts before the rasters
-        info.size = 3
-        tar.addfile(info, io.BytesIO(b"abc"))
-
-    with pytest.raises(ValueError, match=r"corrupt\.fits is not an IRIS Level 2 file"):
-        read_observation(tar_path)
-    returns = read_observation(tar_path, allow_errors=True)
-
-    # The other members still load
-    assert returns["raster"]["Si IV 1403"].shape[0] == len(raster_sg_files)
+def test_read_observation_names_damaged_scan_in_archive(tmp_path, raster_sg_files):
+    first, middle, last = map(Path, raster_sg_files)
+    truncated = tmp_path / middle.name
+    fits.getheader(middle).tofile(truncated)
+    archive = tmp_path / "obs_raster.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        for file in (first, truncated, last):
+            tar.add(file, arcname=file.name)
+    with pytest.raises(ValueError, match=rf"{re.escape(middle.name)}.*missing.*Download.*IRIS team") as exc:
+        read_observation(archive, extract_dir=tmp_path / "cache")
+    assert archive.name in str(exc.value)
 
 
-def test_read_observation_sji_more_than_one(sns_sji_1330_file, sns_sji_1400_file):
-    returns = read_observation([sns_sji_1330_file, sns_sji_1400_file])
-    assert len(returns) == 2
+@pytest.mark.parametrize(("offset", "error"), [(-2880, EOFError), (0, ValueError), (80, EOFError), (2880, EOFError)])
+def test_read_observation_names_incomplete_image(tmp_path, sns_sji_1400_file, sns_sg_file, offset, error):
+    image = tmp_path / Path(sns_sji_1400_file).name
+    # Cut before the auxiliary header, at its start, or after its first card or block.
+    with fits.open(sns_sji_1400_file) as hdus:
+        end = hdus[1].fileinfo()["hdrLoc"] + offset
+    image.write_bytes(Path(sns_sji_1400_file).read_bytes()[:end])
+    with pytest.raises(error, match=rf"{re.escape(image.name)}.*Download.*IRIS team"):
+        read_observation([sns_sg_file, image])
+
+
+def test_read_sji_names_short_table_in_intact_gzip(tmp_path, sns_sji_1400_file):
+    image = tmp_path / (Path(sns_sji_1400_file).name + ".gz")
+    with fits.open(sns_sji_1400_file) as hdus:
+        end = hdus[1].fileinfo()["datLoc"]
+    image.write_bytes(gzip.compress(Path(sns_sji_1400_file).read_bytes()[:end]))
+    with pytest.raises(EOFError, match=rf"{re.escape(image.name)}.*Download"):
+        read_sji(image)
 
 
 def test_read_observation_sot(tmp_path, sot_mg_file, sot_sp_file):
@@ -423,15 +448,11 @@ def test_read_observation_sot_repeated_names(tmp_path, sot_sp_file, source):
     assert len(returns) == 4
 
 
-def test_read_observation_raster_tarball_matches_the_loose_files(tmp_path, raster_sg_files):
-    tar_path = tmp_path / "iris_l2_20140329_140938_3860258481_raster.tar.gz"
-    with tarfile.open(tar_path, "w:gz") as tar:
-        for filename in raster_sg_files:
-            tar.add(filename, arcname=Path(filename).name)
+def test_read_observation_raster_tarball_matches_the_loose_files(tmp_path, raster_sg_files, raster_archive):
     expected = read_raster(raster_sg_files)
 
-    returns = read_observation(tar_path, extract_dir=tmp_path)["raster"]
-    direct = read_raster(tar_path, extract_dir=tmp_path)
+    returns = read_observation(raster_archive, extract_dir=tmp_path)["raster"]
+    direct = read_raster(raster_archive, extract_dir=tmp_path)
     np.testing.assert_array_equal(direct["Si IV 1403"].data, returns["Si IV 1403"].data)
 
     assert list(returns.keys()) == list(expected.keys())

@@ -3,7 +3,9 @@ Cache extracted Level 2 archives for the observation and raster readers.
 """
 
 import os
+import gzip
 import json
+import zlib
 import hashlib
 import tarfile
 from pathlib import Path
@@ -13,6 +15,25 @@ from filelock import FileLock
 from astropy.config.paths import get_cache_dir
 
 __all__ = []
+
+_MARKER = ".irispy-extracted.json"
+
+
+def _download_error(filename, reason):
+    """
+    Name the original download when a cached FITS file is incomplete.
+    """
+    filename = Path(filename)
+    download = "the file"
+    for folder in filename.parents:
+        if (folder / _MARKER).is_file():
+            # Cache folders are named after the archive with a path hash appended.
+            download = folder.name.rsplit("-", 1)[0] + ".tar.gz"
+            break
+    return (
+        f"{filename} {reason}. Download {download} again. "
+        "If the problem persists, report the observation ID, filename and error to the IRIS team."
+    )
 
 
 def _extract_tarfile(filename, extract_dir=None, *, present=()):
@@ -40,6 +61,12 @@ def _extract_tarfile(filename, extract_dir=None, *, present=()):
             else:
                 # A later call may request the archive without the loose copy.
                 files[name] = None
+        # tarfile stops at the first of two zero blocks. Finish reading to check the gzip checksum.
+        if archive.fileobj.read(tarfile.BLOCKSIZE) != bytes(tarfile.BLOCKSIZE):
+            msg = "Missing end of tar archive"
+            raise tarfile.ReadError(msg)
+        while archive.fileobj.read(65536):
+            pass
 
     filename = Path(filename)
     root = Path(get_cache_dir("irispy") if extract_dir is None else extract_dir)
@@ -49,7 +76,7 @@ def _extract_tarfile(filename, extract_dir=None, *, present=()):
     target.mkdir(parents=True, exist_ok=True)
     # A waiting reader must check the cache after the first reader finishes extracting.
     with FileLock(target / ".irispy-extracted.lock"):
-        marker = target / ".irispy-extracted.json"
+        marker = target / _MARKER
         source = [filename.stat().st_size, filename.stat().st_mtime_ns]
         files = {}
         if marker.is_file():
@@ -67,7 +94,11 @@ def _extract_tarfile(filename, extract_dir=None, *, present=()):
             files = {}
         if not files or any(size is None and needed(name) for name, size in files.items()):
             marker.unlink(missing_ok=True)
-            with tarfile.open(filename) as tar:
-                tar.extractall(target, members=missing_members(tar), filter="data")
+            try:
+                with tarfile.open(filename) as tar:
+                    tar.extractall(target, members=missing_members(tar), filter="data")
+            except (EOFError, gzip.BadGzipFile, zlib.error, tarfile.ReadError) as error:
+                msg = _download_error(filename, "is incomplete or unreadable")
+                raise type(error)(msg) from error
             marker.write_text(json.dumps({"source": source, "files": files}))
     return [target / name for name in files if needed(name)]
