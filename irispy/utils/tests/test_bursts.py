@@ -5,7 +5,7 @@ import pooch
 import pytest
 
 import astropy.units as u
-from astropy.coordinates import SkyCoord
+from astropy.coordinates import SkyCoord, SpectralCoord
 from astropy.table import Table
 from astropy.time import Time
 
@@ -221,6 +221,17 @@ def test_bright_spectral_events_average_saturated_pixels(si_iv_cube):
     _, expected = find_bright_spectral_events(unmasked, 40 * u.DN / u.s, median_factor=None)
     assert list(events[events["step"] == 5]["y"]) == [100]
     assert events.pformat(max_lines=-1, max_width=-1) == expected.pformat(max_lines=-1, max_width=-1)
+
+
+def test_bright_spectral_events_on_mg_ii_h(raster_sg_files):
+    mg = read_raster(raster_sg_files[:3], spectral_windows="Mg II k 2796")["Mg II k 2796"]
+    h = mg.crop(*([SpectralCoord(w * u.AA), None, None] for w in (2802, 2805)))
+    labels, events = find_bright_spectral_events(h, 100 * u.DN / u.s)
+    expected, _ = find_bright_spectral_events(h, 100 * u.DN / u.s, rest_wavelength=2803.53 * u.AA)
+    assert len(events) > 0
+    assert events.meta["rest_wavelength"].unit == u.nm
+    assert u.allclose(events.meta["rest_wavelength"], 280.353 * u.nm)
+    np.testing.assert_array_equal(labels.data, expected.data)
 
 
 def test_bright_spectral_events_nuv():

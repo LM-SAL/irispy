@@ -131,15 +131,13 @@ def test_calculate_moments_requires_wavelength_axis(bursts_si_iv_raster):
         calculate_moments(cube, velocity_range=None)
 
 
-def test_calculate_moments_velocity_range_no_meta_no_rest_wavelength():
-    """
-    velocity_range with no rest_wavelength and no detectable meta should raise.
-    """
-    cube = make_test_spectrogram_cube(np.ones((1, 1, 5)), np.arange(1, 6) * u.nm)
-    # Simulate meta without rest_wavelength attribute
-    del cube.meta["TWAVE1"]
-    with pytest.raises(ValueError, match="rest_wavelength must be provided"):
-        calculate_moments(cube, velocity_range=(-100, 100) * u.km / u.s)
+def test_moments_do_not_infer_a_velocity_across_several_lines(raster_sg_file):
+    mg = read_raster(raster_sg_file, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
+    crop = mg.crop(*([SpectralCoord(w * u.AA), None, None] for w in (2798.6, 2805)))
+    maps = calculate_moments(crop, velocity_range=None)
+    assert set(maps) == {"intensity", "centroid", "width", "saturated"}
+    with pytest.raises(ValueError, match="Pass rest_wavelength"):
+        calculate_moments(crop, velocity_range=(-100, 100) * u.km / u.s)
 
 
 @pytest.mark.parametrize(
@@ -522,10 +520,9 @@ def test_calculate_moments_scalar_uncertainty_with_velocity_range():
     np.testing.assert_allclose(moments["intensity"].uncertainty.array, 3 * np.sqrt(3))
 
 
-def test_calculate_moments_zero_rest_wavelength_warns():
-    cube = make_test_spectrogram_cube(np.ones((1, 1, 3)), [500.0, 501.0, 502.0] * u.nm)
-    with pytest.warns(RuntimeWarning, match="divide by zero"):
-        calculate_moments(cube, rest_wavelength=0 * u.nm, velocity_range=None)
+def test_calculate_moments_rejects_zero_rest_wavelength(si_iv_scans):
+    with pytest.raises(ValueError, match="positive"):
+        calculate_moments(si_iv_scans, rest_wavelength=0 * u.nm, velocity_range=None)
 
 
 @pytest.mark.parametrize(

@@ -1037,6 +1037,9 @@ def test_maps_from_fit_velocities_against_each_line():
     k2v = maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength={"k2v": 2796.0 * u.AA}, residual=False)
     np.testing.assert_allclose(k2v["velocity_1"].data, (maps["mean_1"].data / 2796.0 - 1) * C_KMS)
     np.testing.assert_array_equal(k2v["velocity_3"].data, maps["velocity_3"].data)
+    for rest in ({"k2v": 0 * u.AA}, [2796.352, 2803.53] * u.AA):
+        with pytest.raises(ValueError, match="positive finite scalar"):
+            maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength=rest, residual=False)
 
 
 def test_maps_from_fit_needs_a_rest_wavelength_for_each_component():
@@ -1068,12 +1071,7 @@ def test_maps_from_fit_defaults_to_the_line_of_the_window(raster_sg_file):
     assert u.allclose(maps["velocity_3"].meta["fit_rest_wavelength"], 2796.352 * u.AA)
     raster = read_raster(raster_sg_file, uncertainty=True)
 
-    def one_gaussian(window, center):
-        """
-        The maps of a Gaussian without a name at ``center`` fitted to every spectrum of
-        ``window``.
-        """
-        cube = raster[window][0]
+    def one_gaussian(cube, center):
         wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
         good = np.isfinite(cube.data) & ~cube.mask
         model = models.Const1D(0 * cube.unit) + models.Gaussian1D(1 * cube.unit, center, 0.2 * u.AA)
@@ -1086,10 +1084,15 @@ def test_maps_from_fit_defaults_to_the_line_of_the_window(raster_sg_file):
     # A whole Si IV 1403 window, which covers five documented lines, and the 2832 continuum window, whose rest
     # wavelength is its center.
     for window, rest in (("Si IV 1403", 1402.77 * u.AA), ("2832", raster["2832"][0].meta.rest_wavelength.to(u.AA))):
-        assert u.allclose(one_gaussian(window, rest)["velocity_1"].meta["fit_rest_wavelength"], rest)
+        assert u.allclose(one_gaussian(raster[window][0], rest)["velocity_1"].meta["fit_rest_wavelength"], rest)
     # C II 1334.53 in the C II window, whose line is C II 1335.71.
     with pytest.raises(ValueError, match=r"rest_wavelength: 1\.$"):
-        one_gaussian("C II 1336", 1334.53 * u.AA)
+        one_gaussian(raster["C II 1336"][0], 1334.53 * u.AA)
+
+    mg = raster["Mg II k 2796"][0, :1, :3]
+    crop = mg.crop(*([SpectralCoord(w * u.AA), None, None] for w in (2798.6, 2805)))
+    with pytest.raises(ValueError, match="rest_wavelength dictionary"):
+        one_gaussian(crop, 2803.53 * u.AA)
 
 
 def test_maps_from_fit_on_one_spectrum():

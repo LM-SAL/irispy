@@ -13,9 +13,9 @@ from irispy.utils._spectral import (
     _to_unit,
     check_scaled,
     check_velocity_range,
-    default_rest_wavelength,
     make_map_cube,
     make_spatial_template,
+    resolve_rest_wavelength,
     standard_deviation,
 )
 from irispy.utils.utils import _boolean_mask, _saturated_pixels
@@ -41,8 +41,8 @@ def calculate_moments(
     cube : `irispy.spectrograph.SpectrogramCube`
         Input cube with a wavelength axis.
     rest_wavelength : `astropy.units.Quantity`, optional
-        Defaults to ``cube.meta.rest_wavelength`` with a :ref:`catalog fallback <irispy-default-rest-wavelength>`.
-        Required if no default is available and ``velocity_range`` is given.
+        Doppler reference. If the :ref:`default rest wavelength <irispy-default-rest-wavelength>` is
+        ambiguous, supply one or set ``velocity_range=None`` to omit the velocity maps.
     velocity_range : `astropy.units.Quantity` or `None`
         ``(lower, upper)`` Doppler velocities from ``rest_wavelength`` within which to use the pixels,
         such as ``(-100, 100) * u.km / u.s``, or `None` to use the whole window.
@@ -95,8 +95,7 @@ def calculate_moments(
     check_scaled(cube)
     if min_intensity is not None:
         min_intensity = _to_unit(min_intensity, cube.unit, "min_intensity")
-    if rest_wavelength is None:
-        rest_wavelength = default_rest_wavelength(cube)
+    rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength, required=velocity_range is not None)
     wavelength_axis = cube.wavelength_axis
     wavelengths = cube.axis_world_coords(wavelength_axis)[0].to(u.nm)
     data = np.asarray(cube.data)
@@ -104,9 +103,6 @@ def calculate_moments(
     clipped = _saturated_pixels(cube)
     sigma = standard_deviation(cube)
     if velocity_range is not None:
-        if rest_wavelength is None:
-            msg = "rest_wavelength must be provided (or detectable from cube metadata) when velocity_range is given"
-            raise ValueError(msg)
         check_velocity_range(velocity_range)
         limits = rest_wavelength * (1 + (velocity_range / constants.c).to_value(u.one))
         crop_indices = _wavelength_indices(wavelengths, limits)

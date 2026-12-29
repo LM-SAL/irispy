@@ -407,13 +407,6 @@ def test_calculate_red_blue_asymmetry_real_cube_shape_and_coords(sns_sg_file):
             np.testing.assert_array_equal(sliced.data, result[name].data[item], err_msg=name)
 
 
-def test_calculate_red_blue_asymmetry_rest_wavelength_required_without_meta():
-    cube = make_test_spectrogram_cube(np.ones((1, 1, 5)), np.arange(1, 6) * u.nm)
-    del cube.meta["TWAVE1"]
-    with pytest.raises(ValueError, match="rest_wavelength"):
-        calculate_red_blue_asymmetry(cube, spline_degree=1)
-
-
 def _crop(cube, limits):
     return cube.crop(*([SpectralCoord(wavelength * u.AA), None, None] for wavelength in limits))
 
@@ -422,7 +415,10 @@ def test_calculate_red_blue_asymmetry_default_rest_wavelength(raster_sg_file):
     """
     A crop of the Mg II k window to Mg II h is measured from Mg II h.
     """
-    cube = _crop(read_raster(raster_sg_file)["Mg II k 2796"][0], (2802, 2805))
+    mg = read_raster(raster_sg_file, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
+    with pytest.raises(ValueError, match="Pass rest_wavelength"):
+        calculate_red_blue_asymmetry(_crop(mg, (2798.6, 2805)))
+    cube = _crop(mg, (2802, 2805))
     result = calculate_red_blue_asymmetry(cube, return_profiles=False)["red_blue_asymmetry"]
     expected = calculate_red_blue_asymmetry(cube, rest_wavelength=2803.53 * u.AA, return_profiles=False)
     assert_quantity_allclose(result.meta["rba_rest_wavelength"] * u.nm, 2803.53 * u.AA)

@@ -22,9 +22,9 @@ from irispy.utils._spectral import (
     _to_unit,
     check_scaled,
     check_velocity_range,
-    default_rest_wavelength,
     make_map_cube,
     make_spatial_template,
+    resolve_rest_wavelength,
     spectral_extra_coords,
 )
 from irispy.utils.utils import _boolean_mask, _saturated_pixels
@@ -140,8 +140,8 @@ def calculate_red_blue_asymmetry(
         Keep at least one axis besides wavelength for the output maps.
         For one spectrum from a single scan, use ``scan[3, 24:25]``.
     rest_wavelength : `astropy.units.Quantity`, optional
-        Doppler reference. Defaults to ``cube.meta.rest_wavelength`` with a
-        :ref:`catalog fallback <irispy-default-rest-wavelength>`. Required if neither is available.
+        Doppler reference. Supply it when the :ref:`default rest wavelength <irispy-default-rest-wavelength>`
+        is ambiguous or unavailable.
     velocity_range : `astropy.units.Quantity`, optional
         Two positive velocities. The red wing spans these velocities and the blue wing their
         negatives, both measured from the peak of each profile, which is looked for no farther
@@ -214,19 +214,7 @@ def calculate_red_blue_asymmetry(
     check_scaled(cube)
     if min_intensity is not None:
         min_intensity = _to_unit(min_intensity, cube.unit, "min_intensity")
-    if rest_wavelength is None:
-        rest_wavelength = default_rest_wavelength(cube)
-        if rest_wavelength is None:
-            msg = (
-                "rest_wavelength was not provided and could not be read from cube.meta. "
-                "Pass rest_wavelength explicitly or provide a cube with SGMeta containing TWAVE keywords."
-            )
-            raise ValueError(msg)
-    rest_wavelength = rest_wavelength.to(u.nm)
-    if rest_wavelength.shape != () or not np.isfinite(rest_wavelength.value) or rest_wavelength <= 0 * u.nm:
-        msg = "rest_wavelength must be a positive finite scalar wavelength"
-        raise ValueError(msg)
-
+    rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength).to(u.nm)
     check_velocity_range(velocity_range)
     if velocity_range[0] < 0:
         msg = f"velocity_range must be positive, not {velocity_range}"
