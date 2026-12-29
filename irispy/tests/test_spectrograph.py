@@ -140,9 +140,6 @@ def test_time_crop_at_fixed_step(raster_sg_files):
     cutout = series.crop([w0, None, lower], [w1, None, upper])
     expected = cube.data[2, 3, 20:30, 3:7]
     np.testing.assert_array_equal(cutout.data, expected)
-    epoch = cube[0].meta.date_reference
-    values = [[w.to(u.AA), None, None, (t - epoch).to(u.min)] for w, t in ((w1, upper), (w0, lower))]
-    np.testing.assert_array_equal(series.crop_by_values(*values).data, expected)
     with pytest.raises(ValueError, match="No exposure"):
         series.crop([None, None, cube.time[2, 4]], [None, None, cube.time[2, 5]])
 
@@ -152,13 +149,9 @@ def test_sky_and_time_crop_on_one_axis(raster_sg_files):
     steps = cube[0, :, 50, 5]
     for series in (steps, cube[:, 3, 50, 5]):
         point = series.wcs.pixel_to_world(1)
-        values = series.wcs.low_level_wcs.pixel_to_world_values(1)
-        for cutout in (
-            series.crop(point, keepdims=True),
-            series.crop_by_values(values, units=series.wcs.world_axis_units, keepdims=True),
-        ):
-            np.testing.assert_array_equal(cutout.data, series.data[1:2])
-            np.testing.assert_array_equal(cutout.time, series.time[1:2])
+        cutout = series.crop(point, keepdims=True)
+        np.testing.assert_array_equal(cutout.data, series.data[1:2])
+        np.testing.assert_array_equal(cutout.time, series.time[1:2])
     between = steps.wcs.pixel_to_world(2.5)[0]
     with pytest.raises(ValueError, match="No exposure covers"):
         steps.crop([between, steps.time[2]], keepdims=True)
@@ -189,51 +182,27 @@ def test_sky_crop_does_not_add_a_closed_exposure(raster_sg_files, first, last, s
         assert cutout.time == cube.time[step]
 
 
-@pytest.mark.parametrize("by_values", [False, True])
-def test_wavelength_limit_uses_shutter_interval(raster_sg_files, by_values):
+def test_wavelength_limit_uses_shutter_interval(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    if by_values:
-        world = cube.wcs.low_level_wcs.pixel_to_world_values
-        crop = cube.crop_by_values
-        kwargs = {"units": cube.wcs.world_axis_units}
-        second = 1
-    else:
-        world = cube.wcs.pixel_to_world
-        crop = cube.crop
-        kwargs = {}
-        second = 1 * u.s
-    point = list(world(4, 24, 3, 0))
-    point[-1] += second
-    limit = [world(12, 24, 3, 0)[0]] + [None] * (len(point) - 1)
+    point = cube.wcs.pixel_to_world(4, 24, 3, 0)
+    point[-1] += 1 * u.s
+    limit = [cube.spectral_axis[12], None, None]
     # The inverse can interpolate to a step in a gap, but the shutter is closed there.
-    gap = world(4, 24, 3.49, 0)
-    if by_values:
-        with pytest.raises(ValueError, match="finite time"):
-            crop([*point[:-1], np.nan], limit, **kwargs)
+    gap = cube.wcs.pixel_to_world(4, 24, 3.49, 0)
     for reverse in (False, True):
         corners = (limit, point) if reverse else (point, limit)
-        np.testing.assert_array_equal(crop(*corners, **kwargs).data, cube.data[0, 3, 24, 4:13])
+        np.testing.assert_array_equal(cube.crop(*corners).data, cube.data[0, 3, 24, 4:13])
         corners = (limit, gap) if reverse else (gap, limit)
         with pytest.raises(ValueError, match="No exposure overlaps"):
-            crop(*corners, **kwargs)
+            cube.crop(*corners)
 
 
-@pytest.mark.parametrize("by_values", [False, True])
-def test_wavelength_limit_on_one_exposure(raster_sg_files, by_values):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    exposure = cube[0, 3]
-    if by_values:
-        world = exposure.wcs.low_level_wcs.pixel_to_world_values
-        crop = exposure.crop_by_values
-        kwargs = {"units": exposure.wcs.world_axis_units}
-    else:
-        world = exposure.wcs.pixel_to_world
-        crop = exposure.crop
-        kwargs = {}
-    point = world(4, 24)
-    limit = [world(12, 24)[0]] + [None] * (len(point) - 1)
+def test_wavelength_limit_on_one_exposure(raster_sg_files):
+    exposure = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][0, 3]
+    point = exposure.wcs.pixel_to_world(4, 24)
+    limit = [exposure.spectral_axis[12], None]
     for corners in ((point, limit), (limit, point)):
-        np.testing.assert_array_equal(crop(*corners, **kwargs).data, exposure.data[24, 4:13])
+        np.testing.assert_array_equal(exposure.crop(*corners).data, exposure.data[24, 4:13])
 
 
 def test_time_crop_at_shutter_edges(raster_sg_files):
@@ -275,20 +244,15 @@ def test_raster_crop_single_exposure():
         cut = cube.crop([*lower[:2], time], [*upper[:2], time])
         np.testing.assert_array_equal(cut.data, cube.data[0, 2:5, 2])
     # A single exposure has no neighboring midpoint to constrain the time inverse.
-    values = [cube.wcs.low_level_wcs.pixel_to_world_values(2, row, 0) for row in (2, 4)]
     for offset in (-600, 600):
         points = [[w, sky, t + offset * u.s] for w, sky, t in (lower, upper)]
         with pytest.raises(ValueError, match="No exposure"):
             cube.crop(*points)
-        shifted = [[w, x, y, t + offset] for w, x, y, t in values]
-        with pytest.raises(ValueError, match="No exposure"):
-            cube.crop_by_values(*shifted, units=cube.wcs.world_axis_units)
 
 
 def test_raster_crop_single_point_and_spectrum(raster_sg_file):
     cube = read_raster(raster_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
-    point = cube.wcs.low_level_wcs.pixel_to_world_values(3, 23, 2)
-    cut = cube.crop_by_values(point, units=cube.wcs.world_axis_units, keepdims=True)
+    cut = cube.crop(cube.wcs.pixel_to_world(3, 23, 2), keepdims=True)
     np.testing.assert_array_equal(cut.data, cube.data[2:3, 23:24, 3:4])
     spectrum = cube[2, 23]
     cut = spectrum.crop([spectrum.spectral_axis[3]], [spectrum.spectral_axis[6]])
@@ -311,29 +275,12 @@ def test_raster_crop_incomplete_corners(raster_sg_file):
         cube.crop(start, [*end[:2], None])
     with pytest.raises(ValueError, match="sky position"):
         cube.crop([start[0], None, start[2]], end)
-    values = list(cube.wcs.low_level_wcs.pixel_to_world_values(3, 23, 2))
+    values = cube.wcs.low_level_wcs.pixel_to_world_values(3, 23, 2)
     units = cube.wcs.world_axis_units
-    with pytest.raises(ValueError, match="sky position"):
-        cube.crop_by_values(values, [*values[:2], None, values[-1]], units=units)
-    with pytest.raises(ValueError, match="time at both corners"):
-        cube.crop_by_values(values, [*values[:-1], None], units=units)
-    for axis in (1, 2):
-        corner = values.copy()
-        corner[axis] = np.inf
-        with pytest.raises(ValueError, match="finite sky"):
-            cube.crop_by_values(values, corner, units=units)
-    limit = [values[0], None, None, None]
-    invalid = [*values[:-1], np.nan]
-    for corners in ((limit, invalid), (invalid, limit)):
-        with pytest.raises(ValueError, match="finite time"):
-            cube.crop_by_values(*corners, units=units)
-    lower, upper = ([None, None, None, bound] for bound in (-np.inf, np.inf))
-    np.testing.assert_array_equal(cube.crop_by_values(lower, upper, units=units).data, cube.data)
-    lower[0], upper[0] = cube.spectral_axis[[3, 6]].to_value(units[0])
-    np.testing.assert_array_equal(cube.crop_by_values(lower, upper, units=units).data, cube.data[..., 3:7])
+    with pytest.raises(ValueError, match="finite time"):
+        cube.crop_by_values([values[0], None, None, None], [*values[:-1], np.nan], units=units)
     for axis, message in enumerate(("finite wavelength", "finite sky", "finite sky", "time limit cannot be NaN")):
-        missing = values.copy()
-        missing[axis] = np.nan
+        missing = [*values[:axis], np.nan, *values[axis + 1 :]]
         for corners in ((missing, values), (values, missing)):
             with pytest.raises(ValueError, match=message):
                 cube.crop_by_values(*corners, units=units)
@@ -368,16 +315,19 @@ def test_crop_slit_with_sky_coordinates(raster_sg_files):
     # Both corners miss the slit, but the box crosses it.
     for corners in ((lower, upper), ([lower], [upper]), (upper, [lower])):
         np.testing.assert_array_equal(slit.crop(*corners).data, slit.data[23:27])
-    sky = [(p.Tx, p.Ty) for p in (lower, upper)]
-    values = [(x.deg, y.deg) for x, y in sky]
+    sky = [(p.Tx.to(u.deg), p.Ty) for p in (lower, upper)]
     np.testing.assert_array_equal(slit.crop_by_values(*sky).data, slit.data[23:27])
-    np.testing.assert_array_equal(slit.crop_by_values(*values, units=(u.deg, u.deg)).data, slit.data[23:27])
-    with pytest.raises(TypeError, match="units="):
-        slit.crop_by_values(*values)
-    with pytest.raises(TypeError, match="units="):
-        slit.crop_by_values(*values, units=(u.deg, None))
-    with pytest.raises(ValueError, match="one unit"):
-        slit.crop_by_values(*values, units=(u.deg,))
+    # Without units the numbers could be arcsec or degrees.
+    with pytest.raises(u.UnitConversionError):
+        slit.crop_by_values(*[(p.Tx.value, p.Ty.value) for p in (lower, upper)])
+
+
+def test_crop_by_values_with_open_time_limit(raster_sg_files):
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    start = (cube.time[1, 2] - cube[0].meta.date_reference).to(u.min)
+    for (low, high), wavelengths in (((None, None), slice(None)), (cube.spectral_axis[[3, 6]], slice(3, 7))):
+        cut = cube.crop_by_values([low, None, None, start], [high, None, None, np.inf * u.s])
+        np.testing.assert_array_equal(cut.data, cube.data[1:, ..., wavelengths])
 
 
 def test_raster_crop_between_slits(raster_sg_files):

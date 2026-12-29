@@ -261,19 +261,15 @@ class SpectrogramCube(SpecCube):
         if corners is None:
             return super()._get_crop_by_values_item(*points, units=units, wcs=wcs, keepdims=keepdims)
         targets = self.wcs.world_axis_units
-        units = (None,) * len(targets) if units is None else tuple(units)
-        if len(units) != len(targets):
-            msg = f"Give one unit per world coordinate ({len(targets)} in total)."
-            raise ValueError(msg)
-        values = []
-        for point in corners:
-            converted = []
-            for value, unit, target in zip(point, units, targets, strict=True):
-                if value is not None and unit is None and not isinstance(value, u.Quantity):
-                    msg = "Pass Astropy quantities or specify units= for numeric crop coordinates."
-                    raise TypeError(msg)
-                converted.append(None if value is None else u.Quantity(value, unit).to_value(target))
-            values.append(converted)
+        if units is None:
+            units = [None] * len(targets)
+        values = [
+            [
+                None if value is None else u.Quantity(value, unit).to_value(target)
+                for value, unit, target in zip(point, units, targets, strict=True)
+            ]
+            for point in corners
+        ]
         return self._raster_crop(values, keepdims)
 
     def _exposure_overlap(self, start, stop, *, sky):
