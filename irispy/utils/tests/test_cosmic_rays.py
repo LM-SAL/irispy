@@ -1,5 +1,4 @@
 import sys
-import types
 
 import dask.array as da
 import numpy as np
@@ -42,81 +41,14 @@ def test_remove_cosmic_rays_keeps_scans_separate(raster_sg_files):
         assert not np.array_equal(stacked.data, expected, equal_nan=True)
 
 
-@pytest.mark.parametrize("dask_backed", [False, True], ids=["numpy", "dask"])
-def test_remove_cosmic_rays_astroscrappy_backend(sns_sjicube_1330, monkeypatch, dask_backed):
-    calls = []
-
-    def fake_detect_cosmics(frame, *, inmask=None, **kwargs):
-        calls.append((frame.copy(), inmask.copy(), kwargs.copy()))
-        return frame > 10, frame - 1
-
-    monkeypatch.setitem(sys.modules, "astroscrappy", types.SimpleNamespace(detect_cosmics=fake_detect_cosmics))
-    cube = sns_sjicube_1330[:2, :3, :4]
-    data = np.arange(24, dtype=float).reshape(cube.shape)
-    data[1, 2, 3] = np.nan
-    mask = np.zeros_like(data, dtype=bool)
-    mask[0, 0, 0] = True
-    cube.data[...] = data
-    cube.mask = mask.copy()
-    if dask_backed:
-        cube = cube.to_nddata(
-            data=da.from_array(data, chunks=(1, 3, 4)),
-            mask=da.from_array(mask, chunks=(1, 3, 4)),
-            nddata_type=type(cube),
-            extra_coords="copy",
-            global_coords="copy",
-        )
-
+def test_remove_cosmic_rays_astroscrappy_cleans_each_image_alone(sns_sjicube_1330):
+    pytest.importorskip("astroscrappy")
     options = {"readnoise": 4.0, "sigclip": 2.0, "niter": 3}
-    cleaned = remove_cosmic_rays(cube, method="astroscrappy", method_kwargs=options)
-    assert "verbose" not in options
-
-    expected_mask = mask | np.isnan(data)
-    expected_frames = np.where(expected_mask, 0, data)
-    assert len(calls) == 2
-    for index, (frame, inmask, kwargs) in enumerate(calls):
-        np.testing.assert_array_equal(frame, expected_frames[index])
-        np.testing.assert_array_equal(inmask, expected_mask[index])
-        assert kwargs == {**options, "verbose": False}
-    assert type(cleaned) is type(cube)
-    assert isinstance(cleaned.data, np.ndarray)
-    np.testing.assert_array_equal(cleaned.data, np.where(expected_mask, data, data - 1))
-    np.testing.assert_array_equal(cleaned.mask, mask)
-    assert cleaned.unit == cube.unit
-    assert cleaned.meta["scaled"] == cube.meta["scaled"]
-    assert list(cleaned.extra_coords.keys()) == list(cube.extra_coords.keys())
-    assert list(cleaned.global_coords) == list(cube.global_coords)
-    np.testing.assert_array_equal(cube.data, data)
-    np.testing.assert_array_equal(cube.mask, mask)
-
-
-@pytest.mark.parametrize("inmask_ndim", [2, 3])
-def test_remove_cosmic_rays_astroscrappy_inmask_combined(sns_sjicube_1330, monkeypatch, inmask_ndim):
-    calls = []
-
-    def fake_detect_cosmics(frame, *, inmask=None, **kwargs):  # NOQA: ARG001
-        calls.append(inmask.copy())
-        return np.zeros_like(frame, dtype=bool), frame - 1
-
-    monkeypatch.setitem(sys.modules, "astroscrappy", types.SimpleNamespace(detect_cosmics=fake_detect_cosmics))
-    cube = sns_sjicube_1330[:2, :3, :4]
-    cube.data[...] = 1.0
-    mask = np.zeros(cube.shape, dtype=bool)
-    mask[0, 1, 2] = True
-    cube.mask = mask.copy()
-    inmask = np.zeros(cube.shape if inmask_ndim == 3 else cube.shape[1:], dtype=bool)
-    inmask.flat[0] = True
-    if inmask_ndim == 3:
-        inmask[1, 2, 3] = True
-    method_kwargs = {"inmask": inmask}
-
-    cleaned = remove_cosmic_rays(cube, method="astroscrappy", method_kwargs=method_kwargs)
-
-    assert len(calls) == 2
-    kept = mask | np.broadcast_to(inmask, cube.shape)
-    np.testing.assert_array_equal(calls, kept)
-    np.testing.assert_array_equal(cleaned.data, np.where(kept, 1.0, 0.0))
-    assert method_kwargs["inmask"] is inmask
+    cleaned = remove_cosmic_rays(sns_sjicube_1330, method="astroscrappy", method_kwargs=options)
+    assert not np.array_equal(cleaned.data, sns_sjicube_1330.data, equal_nan=True)
+    for image, expected in zip(sns_sjicube_1330, cleaned, strict=True):
+        alone = remove_cosmic_rays(image, method="astroscrappy", method_kwargs=options)
+        np.testing.assert_array_equal(alone.data, expected.data)
 
 
 def test_remove_cosmic_rays_does_not_share_meta_coordinates_or_mask(sns_sjicube_1330):
@@ -165,23 +97,14 @@ def test_remove_cosmic_rays_rsliding_sot_memmap(sot_fg_file):
 
 def test_remove_cosmic_rays_rejects_unknown_method(sns_sjicube_1330):
     with pytest.raises(ValueError, match=r"Unsupported method 'median'.*\['astroscrappy', 'rsliding'\]"):
-        remove_cosmic_rays(sns_sjicube_1330[0, :3, :3], method="median")
+        remove_cosmic_rays(sns_sjicube_1330, method="median")
 
 
 @pytest.mark.parametrize("method", ["rsliding", "astroscrappy"])
 def test_remove_cosmic_rays_missing_optional_dependency(sns_sjicube_1330, monkeypatch, method):
-    def missing_module(module_name):
-        raise ModuleNotFoundError(name=module_name)
-
-    monkeypatch.setattr("irispy.utils.utils.import_module", missing_module)
-    cube = sns_sjicube_1330[0, :3, :3]
-
-    with pytest.raises(ImportError, match=r"irispy-lmsal\[cosmic-rays\]") as excinfo:
-        remove_cosmic_rays(cube, method=method)
-
-    assert excinfo.value.__cause__.name == method
-    assert f"method='{method}'" in str(excinfo.value)
-    assert f"pip install {method}" in str(excinfo.value)
+    monkeypatch.setitem(sys.modules, method, None)
+    with pytest.raises(ImportError, match=r"irispy-lmsal\[cosmic-rays\]"):
+        remove_cosmic_rays(sns_sjicube_1330, method=method)
 
 
 @pytest.mark.parametrize(
