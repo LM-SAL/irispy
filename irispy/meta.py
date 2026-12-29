@@ -111,6 +111,10 @@ class BaseMeta(NDMeta):
     def __repr__(self) -> str:
         return f"{object.__repr__(self)}\n{self!s}"
 
+    @override
+    def rebin(self, bin_shape):
+        return _drop_binned_samples(self, super().rebin(bin_shape))
+
     def _nonblank(self, key):
         # Aligned AIA and Hinode files leave some IRIS fields blank. Keep numeric zeros.
         value = self.get(key)
@@ -772,10 +776,6 @@ class SGMeta(_SpectralMeta):
                 msg,
             )
         self._iwin = np.arange(len(spectral_windows))[window_mask][0] + 1
-
-    @override
-    def rebin(self, bin_shape):
-        return _drop_binned_samples(self, super().rebin(bin_shape))
 
     @property
     @override

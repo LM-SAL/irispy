@@ -1,6 +1,7 @@
 import textwrap
+from typing import override
 from numbers import Integral
-from functools import cached_property
+from functools import wraps, cached_property
 
 import gwcs
 from astropy.wcs import WCS
@@ -9,7 +10,13 @@ from ndcube.visualization import PlotterDescriptor
 from sunpy.util import MetaDict
 from sunraster import SpectrogramCube
 
-from irispy._wcs import _celestial_frame_from_cube, _fits_wcs_from_cube, _root_and_item, _wcs_array_axis_physical_types
+from irispy._wcs import (
+    _celestial_frame_from_cube,
+    _fits_wcs_from_cube,
+    _restore_global_coords,
+    _root_and_item,
+    _wcs_array_axis_physical_types,
+)
 from irispy.utils._spectral import check_scaled
 from irispy.visualization import SJIPlotter, _make_map, _sji_cmap_name
 
@@ -140,6 +147,13 @@ class SJICube(SpectrogramCube):
         if "exposure time" in self.global_coords:
             return self.global_coords["exposure time"]
         return super().exposure_time
+
+    @override
+    @wraps(SpectrogramCube.rebin)
+    def rebin(self, *args, **kwargs):
+        binned = super().rebin(*args, **kwargs)
+        _restore_global_coords(self, binned)
+        return binned
 
     def _get_axis_coord_index(self, axis_name, coord_loc):
         # The exposure time of a slit-jaw cube is an extra coordinate, whose axis sunraster

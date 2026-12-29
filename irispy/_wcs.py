@@ -5,6 +5,8 @@ FITS WCS, the celestial frame.
 ``irispy._gwcs`` builds the gWCS of each cube.
 """
 
+from copy import deepcopy
+
 import numpy as np
 
 import gwcs
@@ -13,8 +15,21 @@ from astropy.wcs import WCS
 from astropy.wcs.utils import wcs_to_celestial_frame
 from astropy.wcs.wcsapi import SlicedLowLevelWCS
 
+from ndcube import GlobalCoords
 from ndcube.utils.wcs import pixel_axis_to_physical_types
 from ndcube.wcs.wrappers import ResampledLowLevelWCS
+
+
+def _restore_global_coords(cube, binned):
+    if binned is cube:
+        return
+    # ndcube 2.4.3 links the original coordinates to the output. Restore their owner first.
+    coords = cube.global_coords
+    if binned.global_coords is coords:
+        cube._global_coords = coords
+        binned._global_coords = GlobalCoords()
+    # Rebinning loses the axes fixed by slicing. GlobalCoords.add cannot store a two-axis sky position.
+    binned.global_coords._internal_coords.update(deepcopy(coords._all_coords))
 
 
 def _has_raster_axis(cube):
