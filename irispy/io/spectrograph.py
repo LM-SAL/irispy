@@ -225,7 +225,7 @@ def _window_indices(header, names, filename):
     """
     Map window names to FITS extensions in the requested order.
     """
-    windows = {header[f"TDESC{i}"]: i for i in range(1, header["NWIN"] + 1)}
+    windows = SGMeta._window_extensions(header)
     if names is None:
         return windows
     # Keep the first occurrence of each name and use plain strings for NumPy input.
