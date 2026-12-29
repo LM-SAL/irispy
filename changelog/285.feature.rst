@@ -1,0 +1,1 @@
+Slicing the result of ``calculate_red_blue_asymmetry`` now selects the same region in every map and profile cube.

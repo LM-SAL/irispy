@@ -11,7 +11,6 @@ from scipy.interpolate import BSpline, make_interp_spline
 
 import astropy.units as u
 from astropy import constants
-from astropy.nddata import StdDevUncertainty
 from astropy.wcs import WCS
 
 from ndcube import NDMeta
@@ -27,7 +26,6 @@ from irispy.utils._spectral import (
     make_map_cube,
     make_spatial_template,
     spectral_extra_coords,
-    standard_deviation,
 )
 from irispy.utils.utils import _boolean_mask, _saturated_pixels
 
@@ -98,7 +96,7 @@ class _ProfileMeta(NDMeta):
         return _drop_binned_samples(self, super().rebin(bin_shape))
 
 
-def _make_profile_cube(cube, *, data, velocity_grid, wavelength_axis, meta, uncertainty=None, mask=None):
+def _make_profile_cube(cube, *, data, velocity_grid, wavelength_axis, meta):
     # The velocity grid replaces the wavelength samples but leaves the other axes in place.
     axes = {key: dims for key, dims in getattr(cube.meta, "axes", {}).items() if wavelength_axis not in dims}
     for key in ("saturated", "raster binning"):
@@ -110,31 +108,11 @@ def _make_profile_cube(cube, *, data, velocity_grid, wavelength_axis, meta, unce
     return SpectrogramCube(
         data,
         wcs=_make_velocity_wcs(data.shape, wavelength_axis, velocity_grid, cube.wcs.low_level_wcs.pixel_axis_names),
-        uncertainty=uncertainty,
         unit=cube.unit,
         meta=_ProfileMeta(deepcopy(meta), axes=axes, data_shape=data.shape),
-        mask=mask,
+        mask=~np.isfinite(data),
         extra_coords=spectral_extra_coords(cube.extra_coords, wavelength_axis, profile=True),
     )
-
-
-def _prepare_data(cube, wavelength_axis):
-    """
-    Data and uncertainties, negatives masked, wavelength axis last.
-    """
-    data = np.asarray(cube.data, dtype=float)
-    # Negative pixels are left out
-    mask = _boolean_mask(cube)
-    data = np.where((data < 0) | mask, np.nan, data)
-
-    errors = standard_deviation(cube)
-    if errors is not None:
-        errors = np.where(mask, np.nan, errors)
-
-    data = np.moveaxis(data, wavelength_axis, -1)
-    if errors is not None:
-        errors = np.moveaxis(errors, wavelength_axis, -1)
-    return data, errors
 
 
 @u.quantity_input
@@ -186,12 +164,13 @@ def calculate_red_blue_asymmetry(
         The ``"red_blue_asymmetry"`` and ``"quality"`` maps retain all axes except wavelength.
         The asymmetry is NaN and masked wherever ``"quality"`` is not
         `~irispy.utils.red_blue.RBAQualityFlag.OK`.
-        If the input has uncertainties, the asymmetry map includes a
-        `~astropy.nddata.StdDevUncertainty`.
         With ``return_profiles=True``, the last axis of ``"interpolated_profile"``
         is velocity relative to each line peak. The other axes count from zero.
         Use ``profile.time`` for exposure midpoints and ``profile.exposure_time``
         for durations. Keep the scan and step axes separate when binning.
+
+        The outputs have ``uncertainty=None``. See :ref:`irispy-red-blue-noise`
+        for an example of how to test sensitivity to noise.
 
     Raises
     ------
@@ -292,11 +271,12 @@ def calculate_red_blue_asymmetry(
     first, last = searched[0], searched[-1]
     in_range = slice(first, last + 1)
 
-    data, errors = _prepare_data(cube, wavelength_axis)
+    data = np.asarray(cube.data, dtype=float)
+    data = np.where((data < 0) | _boolean_mask(cube), np.nan, data)
+    data = np.moveaxis(data, wavelength_axis, -1)
     output_shape = data.shape[:-1]
     # One row per spatial pixel
     profiles = data.reshape(-1, data.shape[-1])
-    profile_errors = None if errors is None else errors.reshape(profiles.shape)
 
     quality = np.full(len(profiles), RBAQualityFlag.OK, dtype=np.uint8)
     with warnings.catch_warnings():
@@ -344,9 +324,6 @@ def calculate_red_blue_asymmetry(
     quality[rows[(saturated[rows] & near).any(axis=-1)]] = RBAQualityFlag.SATURATED
     todo &= quality == RBAQualityFlag.OK
 
-    def interpolate(x, y):
-        return make_interp_spline(x, y, k=spline_degree, axis=-1)(interp_velocity, extrapolate=False)
-
     def interpolate_rows(x, y, center):
         """
         The splines through the rows of ``y`` at ``x``, each at ``interp_velocity`` from
@@ -361,50 +338,30 @@ def calculate_red_blue_asymmetry(
         terms = basis.data.reshape(shape) * c[basis.indices.reshape(shape), np.arange(len(at))[:, None, None]]
         return np.where(inside, terms.sum(axis=-1), np.nan)
 
-    def asymmetries(profiles, profile_errors, center, measured_peak, points, todo, quality):
+    def asymmetries(profiles, center, measured_peak, points, todo, quality):
         """
-        The asymmetries and uncertainties of a chunk of rows, flagging ``quality`` in
-        place, with their interpolated profiles and uncertainties.
+        Calculate asymmetries and interpolated profiles for a chunk of rows, updating
+        quality in place.
         """
         interpolated = np.full((len(profiles), interp_velocity.size), np.nan)
-        interpolated_errors = None if profile_errors is None else np.full_like(interpolated, np.nan)
-        # Profiles without gaps share their velocity grid, so one spline fits all of them;
-        # a gap leaves a profile its own grid, and its own spline.
+        # Fit spectra without gaps together on their shared velocity grid.
         complete = todo & points.all(axis=-1)
-        if profile_errors is not None:
-            complete &= np.isfinite(profile_errors).all(axis=-1)
         order = np.argsort(velocity)
         rows = np.flatnonzero(complete)
         try:
             interpolated[rows] = interpolate_rows(velocity[order], profiles[rows][:, order], center[rows])
-            if profile_errors is not None:
-                interpolated_errors[rows] = interpolate_rows(
-                    velocity[order], profile_errors[rows][:, order], center[rows]
-                )
         except ValueError:
             quality[rows] = RBAQualityFlag.INTERP_FAILED
-            interpolated[rows] = np.nan
         for row in np.flatnonzero(todo & ~complete):
             kept = points[row]
             shifted_velocity = velocity[kept] - center[row]
             order = np.argsort(shifted_velocity)
             x = shifted_velocity[order]
             values = profiles[row][kept][order]
-            row_errors = None if profile_errors is None else profile_errors[row][kept][order]
-            finite_errors = None if row_errors is None else np.isfinite(row_errors)
             try:
-                if row_errors is not None and finite_errors.all():
-                    # Uncertainties on the same grid: one spline through both
-                    interpolated[row], interpolated_errors[row] = interpolate(x, [values, row_errors])
-                else:
-                    interpolated[row] = interpolate(x, values)
-                    if row_errors is not None and finite_errors.sum() >= min_points:
-                        interpolated_errors[row] = interpolate(x[finite_errors], row_errors[finite_errors])
+                interpolated[row] = make_interp_spline(x, values, k=spline_degree)(interp_velocity, extrapolate=False)
             except ValueError:
                 quality[row] = RBAQualityFlag.INTERP_FAILED
-                interpolated[row] = np.nan
-        if interpolated_errors is not None:
-            interpolated_errors = np.where(interpolated_errors >= 0, interpolated_errors, np.nan)
 
         finite_interpolated = np.isfinite(interpolated)
         incomplete = ((finite_interpolated * red_weight).sum(axis=-1) < _MIN_WING_COVERAGE * red_weight.sum()) | (
@@ -420,9 +377,7 @@ def calculate_red_blue_asymmetry(
             np.nansum(profile * weight, axis=-1) / (np.isfinite(profile) * weight).sum(axis=-1)
             for weight in (red_weight, blue_weight)
         )
-        # I_p is the profile at its center, not its maximum, which can be a spike or an overshoot of
-        # the spline across a gap; SolarSoft's sgf_rbp_1lp.pro centers on the spline's maximum and
-        # takes its value
+        # Use the fitted center because the spline maximum can be a spike or an overshoot across a gap.
         peak = profile[:, peak_bin]
         # An absolute tolerance would reject different peaks in different radiance units.
         zero = ~np.isfinite(peak) | (peak == 0)
@@ -431,50 +386,20 @@ def calculate_red_blue_asymmetry(
         numerator = (red_intensity - blue_intensity)[~zero]
         red_blue = np.full(len(profiles), np.nan)
         red_blue[rows] = numerator / peak
-        red_blue_error = np.full(len(profiles), np.nan)
-        if interpolated_errors is not None:
-            error = interpolated_errors[rows]
-
-            red_norm, blue_norm = ((np.isfinite(error) * weight).sum(axis=-1) for weight in (red_weight, blue_weight))
-            # Each bin counts by its red less its blue weight, each over its wing's total, so that a
-            # bin in both wings, the center bin when velocity_range[0] < dv / 2, cancels
-            with np.errstate(divide="ignore", invalid="ignore"):
-                weight = red_weight / red_norm[:, None] - blue_weight / blue_norm[:, None]
-                numerator_error = np.sqrt(np.nansum((weight * error) ** 2, axis=-1))
-            numerator_error[(red_norm == 0) | (blue_norm == 0)] = np.nan
-            peak_error = error[:, peak_bin]
-            # Equal wings cancel the peak uncertainty even when it is unavailable.
-            numerator_is_zero = numerator == 0
-            valid = np.isfinite(numerator_error) & (numerator_is_zero | np.isfinite(peak_error))
-            variance = (numerator_error / peak) ** 2
-            variance = variance + np.where(numerator_is_zero, 0, (numerator * peak_error / peak**2) ** 2)
-            red_blue_error[rows[valid]] = np.sqrt(variance[valid])
-        return red_blue, red_blue_error, interpolated, interpolated_errors
+        return red_blue, interpolated
 
     red_blue = np.full(len(profiles), np.nan)
-    red_blue_error = np.full(len(profiles), np.nan)
-    interpolated = interpolated_errors = None
     if return_profiles:
         interpolated = np.full((len(profiles), interp_velocity.size), np.nan)
-        interpolated_errors = None if profile_errors is None else np.full_like(interpolated, np.nan)
     for start in range(0, len(profiles), _CHUNK_ROWS):
         chunk = slice(start, start + _CHUNK_ROWS)
-        red_blue[chunk], red_blue_error[chunk], chunk_profiles, chunk_errors = asymmetries(
-            profiles[chunk],
-            None if profile_errors is None else profile_errors[chunk],
-            center[chunk],
-            top[chunk],
-            points[chunk],
-            todo[chunk],
-            quality[chunk],
+        red_blue[chunk], chunk_profiles = asymmetries(
+            profiles[chunk], center[chunk], top[chunk], points[chunk], todo[chunk], quality[chunk]
         )
         if return_profiles:
             interpolated[chunk] = chunk_profiles
-            if interpolated_errors is not None:
-                interpolated_errors[chunk] = chunk_errors
 
     red_blue = red_blue.reshape(output_shape)
-    red_blue_error = red_blue_error.reshape(output_shape)
     quality = quality.reshape(output_shape)
 
     meta = {
@@ -486,12 +411,8 @@ def calculate_red_blue_asymmetry(
     }
 
     template = make_spatial_template(cube, wavelength_axis)
-    uncertainty = None if errors is None else StdDevUncertainty(red_blue_error)
     result_cubes = [
-        (
-            "red_blue_asymmetry",
-            make_map_cube(template, red_blue, u.dimensionless_unscaled, mask_invalid=True, uncertainty=uncertainty),
-        ),
+        ("red_blue_asymmetry", make_map_cube(template, red_blue, u.dimensionless_unscaled, mask_invalid=True)),
         ("quality", make_map_cube(template, quality, u.dimensionless_unscaled)),
     ]
     for _, map_cube in result_cubes:
@@ -499,11 +420,6 @@ def calculate_red_blue_asymmetry(
 
     if return_profiles:
         interpolated_data = np.moveaxis(interpolated.reshape(*output_shape, -1), -1, wavelength_axis)
-        interpolated_uncertainty = (
-            StdDevUncertainty(np.moveaxis(interpolated_errors.reshape(*output_shape, -1), -1, wavelength_axis))
-            if interpolated_errors is not None
-            else None
-        )
         result_cubes.append(
             (
                 "interpolated_profile",
@@ -513,8 +429,6 @@ def calculate_red_blue_asymmetry(
                     velocity_grid=interp_velocity,
                     wavelength_axis=wavelength_axis,
                     meta={**cube.meta, **meta, "rba_profile": "interpolated_peak_centered"},
-                    uncertainty=interpolated_uncertainty,
-                    mask=~np.isfinite(interpolated_data),
                 ),
             )
         )

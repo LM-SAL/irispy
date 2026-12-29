@@ -1,1 +1,1 @@
-``calculate_red_blue_asymmetry`` now gives consistent results, quality flags and uncertainties when you change radiance units. Use ``min_intensity`` to exclude weak signals.
+``calculate_red_blue_asymmetry`` now gives consistent results and quality flags when you change radiance units. Use ``min_intensity`` to exclude weak signals.
