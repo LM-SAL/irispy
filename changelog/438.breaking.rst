@@ -1,0 +1,1 @@
+``density_diagnostic`` no longer chooses between possible densities. Restrict ``density_grid`` and ``theoretical_ratio`` to an interval where the ratio strictly increases or decreases.
