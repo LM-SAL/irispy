@@ -4,17 +4,6 @@ This module provides the following sample data files.
 When a sample shortname is accessed, the corresponding file is downloaded if needed.
 All files can be downloaded by calling :func:`~irispy.data.sample.download_all`.
 
-Summary variables
------------------
-.. list-table::
-   :widths: auto
-
-   * - ``file_dict``
-     - Dictionary of all sample shortnames and, if downloaded, corresponding
-       file locations on disk (otherwise, ``None``)
-   * - ``file_list``
-     - List of disk locations for sample data files that have been downloaded
-
 Sample shortnames
 -----------------
 .. list-table::
@@ -25,55 +14,62 @@ Sample shortnames
      - Name of downloaded file
 """
 
-from ._sample import _SAMPLE_DATA, _get_sample_files
+import os
+from pathlib import Path
 
+import sunpy
+from sunpy.util.parfive_helpers import Downloader
+
+_BASE_URLS = (
+    "https://github.com/sunpy/data/raw/main/irispy-lmsal/",
+    "http://data.sunpy.org/irispy-lmsal/",
+)
+_SAMPLE_DATA = {
+    "RASTER_FITS": "iris_l2_20211001_060925_3683602040_raster_t000_r00000.fits",
+    "RASTER_TAR": "iris_l2_20211001_060925_3683602040_raster.tar.gz",
+    "SJI_1330": "iris_l2_20211001_060925_3683602040_SJI_1330_t000.fits.gz",
+    "SJI_1400": "iris_l2_20211001_060925_3683602040_SJI_1400_t000.fits.gz",
+    "SJI_2796": "iris_l2_20211001_060925_3683602040_SJI_2796_t000.fits.gz",
+    "SJI_2832": "iris_l2_20211001_060925_3683602040_SJI_2832_t000.fits.gz",
+}
 # Add a table row to the module docstring for each sample file
-for _keyname, _filename in sorted(_SAMPLE_DATA.items()):
+for _keyname, _filename in _SAMPLE_DATA.items():
     __doc__ += f"   * - ``{_keyname}``\n     - {_filename}\n"
 
-
-# file_dict and file_list are not normal variables; see __getattr__() below
-__all__ = [  # NOQA: PLE0604, F822
-    "download_all",
-    "file_dict",
-    "file_list",
-    *sorted(_SAMPLE_DATA.keys()),
-]
+__all__ = ["download_all", *_SAMPLE_DATA]  # NOQA: PLE0604
 
 
-# See PEP 562 (https://peps.python.org/pep-0562/) for module-level __dir__()
+# See PEP 562 (https://peps.python.org/pep-0562/) for module-level __dir__() and __getattr__()
 def __dir__():
     return __all__
 
 
-# See PEP 562 (https://peps.python.org/pep-0562/) for module-level __getattr__()
 def __getattr__(name):
-    if name in _SAMPLE_DATA:
-        return _get_sample_files([_SAMPLE_DATA[name]])[0]
-    if name == "file_dict":
-        return dict(
-            sorted(
-                zip(
-                    _SAMPLE_DATA.keys(),
-                    _get_sample_files(_SAMPLE_DATA.values(), no_download=True),
-                    strict=True,
-                )
-            )
-        )
-    if name == "file_list":
-        return [v for v in __getattr__("file_dict").values() if v]
-    msg = f"module '{__name__}' has no attribute '{name}'"
-    raise AttributeError(msg)
+    if name not in _SAMPLE_DATA:
+        msg = f"module '{__name__}' has no attribute '{name}'"
+        raise AttributeError(msg)
+    return _get_sample_files([name])[0]
 
 
-def download_all(*, force_download=False):
+def _get_sample_files(names):
+    # SUNPY_SAMPLEDIR is sunpy's override for tox, not a user option
+    folder = Path(os.environ.get("SUNPY_SAMPLEDIR") or sunpy.config.get("downloads", "sample_dir")).expanduser()
+    paths = [folder / _SAMPLE_DATA[name] for name in names]
+    errors = []
+    for base_url in _BASE_URLS:
+        if missing := [path.name for path in paths if not path.exists()]:
+            downloader = Downloader(progress=True)
+            for filename in missing:
+                downloader.enqueue_file(base_url + filename, path=folder, filename=filename)
+            errors += [f"{error.url}: {error.exception}" for error in downloader.download().errors]
+    if missing := [path.name for path in paths if not path.exists()]:
+        msg = f"Could not download {', '.join(missing)}:\n" + "\n".join(errors)
+        raise RuntimeError(msg)
+    return paths
+
+
+def download_all():
     """
-    Download all sample data at once that has not already been downloaded.
-
-    Parameters
-    ----------
-    force_download : `bool`
-        If ``True``, files are downloaded even if they already exist.
-        Defaults to ``False``.
+    Download the sample files that are not on disk yet.
     """
-    _get_sample_files(_SAMPLE_DATA.values(), force_download=force_download)
+    _get_sample_files(_SAMPLE_DATA)
