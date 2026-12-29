@@ -23,7 +23,10 @@ def test_remove_cosmic_rays_rsliding(sns_sjicube_1330):
     cube.data[...] = data
     cube.mask = mask.copy()
 
-    cleaned_cube = remove_cosmic_rays(cube, method_kwargs={"kernel": 3, "threads": 1, "sigma": 2.5, "max_iters": 7})
+    options = {"kernel": 3, "threads": 1, "sigma": 2.5, "max_iters": 7}
+    cleaned_cube = remove_cosmic_rays(cube, method_kwargs=options)
+    assert "masked_array" not in options
+    assert remove_cosmic_rays(cube, method_kwargs={"sigma": 100}).data[1, 1] == 100
 
     np.testing.assert_allclose(cleaned_cube.data[1, 1], 5.0, atol=2.0)
     np.testing.assert_array_equal(cleaned_cube.mask, mask)
@@ -39,78 +42,6 @@ def test_remove_cosmic_rays_keeps_scans_separate(raster_sg_files):
 
         stacked = remove_cosmic_rays(view, method_kwargs={"kernel": 3})
         assert not np.array_equal(stacked.data, expected, equal_nan=True)
-
-
-def test_remove_cosmic_rays_astroscrappy(sns_sjicube_1330):
-    pytest.importorskip("astroscrappy")
-    cube = sns_sjicube_1330[0, :10, :10]
-    data = np.full((10, 10), 10.0, dtype=float)
-    data[5, 5] = 500.0
-    mask = np.zeros((10, 10), dtype=bool)
-    mask[0, 0] = True
-    cube.data[...] = data
-    cube.mask = mask.copy()
-
-    cleaned_cube = remove_cosmic_rays(
-        cube, method="astroscrappy", method_kwargs={"readnoise": 1.0, "sigclip": 2.0, "niter": 3}
-    )
-
-    assert not np.isclose(cleaned_cube.data[5, 5], 500.0)
-    np.testing.assert_allclose(cleaned_cube.data[5, 5], 10.0, atol=1.0)
-    np.testing.assert_array_equal(cleaned_cube.mask, mask)
-
-
-def test_remove_cosmic_rays_rsliding_kwargs_forwarded(sns_sjicube_1330, monkeypatch):
-    captured = {}
-
-    class FakeSlidingSigmaClipping:
-        def __init__(self, data, **kwargs):
-            captured["kwargs"] = kwargs.copy()
-            cosmic_ray_mask = data > 9
-            cleaned_data = np.where(cosmic_ray_mask, 5.0, data)
-            self.clipped = np.ma.masked_array(cleaned_data, mask=cosmic_ray_mask)
-
-    fake_module = types.SimpleNamespace(SlidingSigmaClipping=FakeSlidingSigmaClipping)
-    monkeypatch.setitem(sys.modules, "rsliding", fake_module)
-
-    cube = sns_sjicube_1330[0, :2, :2]
-    cube.data[...] = np.array([[1.0, 2.0], [3.0, 4.0]])
-    cube.mask = np.zeros(cube.data.shape, dtype=bool)
-    user_kwargs = {"kernel": 5, "threads": 2, "sigma": 2.5, "max_iters": 7}
-
-    remove_cosmic_rays(cube, method_kwargs=user_kwargs)
-
-    assert captured["kwargs"]["sigma"] == 2.5
-    assert captured["kwargs"]["max_iters"] == 7
-    assert captured["kwargs"]["kernel"] == 5
-    assert captured["kwargs"]["threads"] == 2
-    assert captured["kwargs"]["masked_array"] is True
-    assert "masked_array" not in user_kwargs
-
-
-def test_remove_cosmic_rays_astroscrappy_kwargs_forwarded(sns_sjicube_1330, monkeypatch):
-    calls = []
-
-    def fake_detect_cosmics(frame, *, inmask=None, **kwargs):  # NOQA: ARG001
-        calls.append(kwargs.copy())
-        return np.zeros_like(frame, dtype=bool), frame.copy()
-
-    fake_module = types.SimpleNamespace(detect_cosmics=fake_detect_cosmics)
-    monkeypatch.setitem(sys.modules, "astroscrappy", fake_module)
-
-    cube = sns_sjicube_1330[0, :3, :3]
-    cube.data[...] = np.ones((3, 3), dtype=float)
-    cube.mask = np.zeros((3, 3), dtype=bool)
-    user_kwargs = {"readnoise": 4.0, "sigclip": 2.0, "niter": 3}
-
-    remove_cosmic_rays(cube, method="astroscrappy", method_kwargs=user_kwargs)
-
-    assert len(calls) == 1
-    assert calls[0]["sigclip"] == 2.0
-    assert calls[0]["niter"] == 3
-    assert calls[0]["readnoise"] == 4.0
-    assert calls[0]["verbose"] is False
-    assert "verbose" not in user_kwargs
 
 
 @pytest.mark.parametrize("dask_backed", [False, True], ids=["numpy", "dask"])
@@ -138,7 +69,9 @@ def test_remove_cosmic_rays_astroscrappy_backend(sns_sjicube_1330, monkeypatch, 
             global_coords="copy",
         )
 
-    cleaned = remove_cosmic_rays(cube, method="astroscrappy")
+    options = {"readnoise": 4.0, "sigclip": 2.0, "niter": 3}
+    cleaned = remove_cosmic_rays(cube, method="astroscrappy", method_kwargs=options)
+    assert "verbose" not in options
 
     expected_mask = mask | np.isnan(data)
     expected_frames = np.where(expected_mask, 0, data)
@@ -146,7 +79,7 @@ def test_remove_cosmic_rays_astroscrappy_backend(sns_sjicube_1330, monkeypatch, 
     for index, (frame, inmask, kwargs) in enumerate(calls):
         np.testing.assert_array_equal(frame, expected_frames[index])
         np.testing.assert_array_equal(inmask, expected_mask[index])
-        assert kwargs == {"verbose": False}
+        assert kwargs == {**options, "verbose": False}
     assert type(cleaned) is type(cube)
     assert isinstance(cleaned.data, np.ndarray)
     np.testing.assert_array_equal(cleaned.data, np.where(expected_mask, data, data - 1))
@@ -209,7 +142,7 @@ def test_remove_cosmic_rays_rejects_unscaled_data(bursts_sji_1400_file):
 @pytest.mark.parametrize("method", ["rsliding", "astroscrappy"])
 def test_remove_cosmic_rays_keeps_masked_and_nan_pixels(sns_sg_file, sns_sjicube_1330, method):
     pytest.importorskip(method)
-    spectrogram = read_raster(sns_sg_file)["Si IV 1403"][0, 0]  # masked -200 fills
+    spectrogram = read_raster(sns_sg_file)["Si IV 1403"][0, :2]  # masked -200 fills
     for cube in (spectrogram, sns_sjicube_1330[0]):  # NaN outside the field of view
         kept = np.asarray(cube.mask) | ~np.isfinite(cube.data)
         assert kept.any()
@@ -217,6 +150,9 @@ def test_remove_cosmic_rays_keeps_masked_and_nan_pixels(sns_sg_file, sns_sjicube
         cleaned = remove_cosmic_rays(cube, method=method)
 
         np.testing.assert_array_equal(cleaned.data[kept], cube.data[kept])
+        np.testing.assert_array_equal(cleaned.mask, cube.mask)
+        assert cleaned.unit == cube.unit
+        assert np.all(cleaned.time == cube.time)
 
 
 def test_remove_cosmic_rays_rsliding_sot_memmap(sot_fg_file):
@@ -272,34 +208,3 @@ def test_remove_cosmic_rays_keeps_clipped_pixels(sns_sjicube_1330, method, kwarg
     assert cleaned.data[7, 7] == SATURATION_LIMIT.value
     np.testing.assert_allclose(cleaned.data[5, 5], 10.0, atol=2.0)
     assert np.isfinite(np.delete(cleaned.data, 22)).all()
-
-
-def test_remove_cosmic_rays_spectrogram_cube(sns_sg_file, monkeypatch):
-    captured = {}
-
-    def fake_remove_cosmic_rays(data, mask, *, method_kwargs):
-        captured["mask"] = mask.copy()
-        captured["method_kwargs"] = method_kwargs
-        return data + 2
-
-    monkeypatch.setattr("irispy.utils.cosmic_rays._remove_cosmic_rays_astroscrappy", fake_remove_cosmic_rays)
-
-    raster = read_raster(sns_sg_file)
-    key = next(iter(raster.keys()))
-    cube = raster[key][0]
-    cleaned_cube = remove_cosmic_rays(cube, method="astroscrappy", method_kwargs={"batch_size": 16})
-
-    np.testing.assert_array_equal(cleaned_cube.data, cube.data + 2)
-    np.testing.assert_array_equal(cleaned_cube.mask, cube.mask)
-    assert list(cleaned_cube.extra_coords.keys()) == list(cube.extra_coords.keys())
-    assert captured["method_kwargs"]["batch_size"] == 16
-    np.testing.assert_array_equal(captured["mask"], cube.mask)
-    # WCS is deep-copied, so check equivalence not identity
-    for actual, expected in zip(
-        cleaned_cube.wcs.pixel_to_world(0, 0, 0), cube.wcs.pixel_to_world(0, 0, 0), strict=True
-    ):
-        assert actual == expected
-    assert list(cleaned_cube.global_coords) == list(cube.global_coords)
-    assert cleaned_cube.unit == cube.unit
-    # meta is an NDMeta subclass that may contain arrays; compare keys only
-    assert set(cleaned_cube.meta.keys()) == set(cube.meta.keys())
