@@ -223,12 +223,14 @@ def test_bright_spectral_events_average_saturated_pixels(si_iv_cube):
     assert events.pformat(max_lines=-1, max_width=-1) == expected.pformat(max_lines=-1, max_width=-1)
 
 
-def test_bright_spectral_events_on_mg_ii_h(raster_sg_file):
-    mg = read_raster(raster_sg_file, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
+def test_bright_spectral_events_on_mg_ii_h(raster_sg_files):
+    mg = read_raster(raster_sg_files[:3], spectral_windows="Mg II k 2796")["Mg II k 2796"]
     h = mg.crop(*([SpectralCoord(w * u.AA), None, None] for w in (2802, 2805)))
     labels, events = find_bright_spectral_events(h, 100 * u.DN / u.s)
     expected, _ = find_bright_spectral_events(h, 100 * u.DN / u.s, rest_wavelength=2803.53 * u.AA)
     assert len(events) > 0
+    assert events.meta["rest_wavelength"].unit == u.nm
+    assert u.allclose(events.meta["rest_wavelength"], 280.353 * u.nm)
     np.testing.assert_array_equal(labels.data, expected.data)
 
 
