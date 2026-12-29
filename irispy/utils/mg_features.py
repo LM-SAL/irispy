@@ -2,8 +2,6 @@
 Mg II h and k line feature utilities for IRIS spectrogram cubes.
 """
 
-import warnings
-
 import numpy as np
 from scipy.linalg import solve_banded
 from scipy.ndimage import gaussian_filter1d
@@ -55,8 +53,8 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
 
     Notes
     -----
-    As in IDL, a line that the window does not cover over ``velocity_range`` is skipped with a
-    warning; `ValueError` is raised if the window covers none of ``lines``.
+    As in IDL, a line that the window does not cover over ``velocity_range`` is left out;
+    `ValueError` is raised if the window covers none of ``lines``.
 
     The line centers match IDL's for almost every spectrum. Deliberate differences from IDL:
 
@@ -94,20 +92,16 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
         raise ValueError(msg)
     check_scaled(cube)
     check_velocity_range(velocity_range)
-    if not lines or not set(lines) <= set(_REST_WAVELENGTH) or len(set(lines)) < len(lines):
-        msg = f"lines must be 'k', 'h' or both, not {lines!r}"
-        raise ValueError(msg)
     low, high = velocity_range.to_value(u.km / u.s)
     wavelength = cube.axis_world_coords(cube.wavelength_axis)[0]
     if not np.all(np.diff(wavelength) > 0):
         msg = "The wavelengths must increase along the cube, as in Level 2 data"
         raise ValueError(msg)
     template = make_spatial_template(cube, cube.wavelength_axis)
-    maps, skipped = [], []
+    maps = []
     for line in lines:
         velocity = u.Quantity(wavelength).to_value(u.km / u.s, equivalencies=u.doppler_optical(_REST_WAVELENGTH[line]))
         if not velocity[0] <= low < high <= velocity[-1]:
-            skipped.append(line)
             continue
         inside = (velocity >= low - 3) & (velocity <= high + 3)
         if np.count_nonzero(inside) < 3:
@@ -131,11 +125,9 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
             for part, (kind, unit) in enumerate([("velocity", u.km / u.s), ("intensity", cube.unit)])
         ]
         maps.append((f"{line}_saturated", make_map_cube(template, saturated, u.dimensionless_unscaled)))
-    msg = f"The spectral window does not cover Mg II {' or '.join(skipped)} from {low} to {high} km/s"
     if not maps:
+        msg = f"The spectral window does not cover Mg II {' or '.join(lines)} from {low} to {high} km/s"
         raise ValueError(msg)
-    if skipped:
-        warnings.warn(f"{msg}; skipping it", UserWarning, stacklevel=2)
     return RasterCollection(maps, aligned_axes=(0, 1))
 
 

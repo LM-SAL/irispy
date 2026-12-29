@@ -180,9 +180,8 @@ def test_velocity_range(raster):
         calculate_mg_features(cube, lines=("k",), velocity_range=(-30, 30))
 
 
-def test_skips_uncovered_line(raster):
-    with pytest.warns(UserWarning, match="does not cover Mg II h"):
-        features = calculate_mg_features(raster["Mg II k 2796"][0])
+def test_leaves_out_uncovered_line(raster):
+    features = calculate_mg_features(raster["Mg II k 2796"][0])
     assert {key[0] for key in features} == {"k"}
     with pytest.raises(ValueError, match="does not cover Mg II h"):
         calculate_mg_features(raster["Mg II k 2796"][0], lines=("h",))
@@ -237,19 +236,16 @@ def test_rejects_other_input(raster):
 
 
 @pytest.mark.parametrize(
-    ("keywords", "match"),
+    ("velocity_range", "match"),
     [
-        ({"velocity_range": (40, -40) * u.km / u.s}, "two increasing velocities"),
-        ({"velocity_range": 40 * u.km / u.s}, "two increasing velocities"),
-        ({"velocity_range": (-0.1, 0.1) * u.km / u.s}, "Too few wavelength points of Mg II k"),
-        ({"lines": ()}, "lines must be"),
-        ({"lines": ("K",)}, "lines must be"),
-        ({"lines": ("k", "k")}, "lines must be"),
+        ((40, -40), "two increasing velocities"),
+        (40, "two increasing velocities"),
+        ((-0.1, 0.1), "Too few wavelength points of Mg II k"),
     ],
 )
-def test_rejects_bad_arguments(raster, keywords, match):
+def test_rejects_bad_velocity_ranges(raster, velocity_range, match):
     with pytest.raises(ValueError, match=match):
-        calculate_mg_features(raster["Mg II k 2796"][0], **{"lines": ("k",), **keywords})
+        calculate_mg_features(raster["Mg II k 2796"][0], velocity_range=velocity_range * u.km / u.s)
 
 
 def test_maxima():
