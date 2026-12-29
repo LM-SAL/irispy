@@ -1,0 +1,1 @@
+If a crop excludes the window reference, Doppler measurements and spectral event searches use the remaining catalog line or blend. If several distinct lines remain, pass one positive, finite ``rest_wavelength`` per line.
