@@ -169,21 +169,33 @@ def test_si_iv_threshold_scales_with_summing(si_iv_cube):
 
 
 def test_si_iv_median_test_rejects_spikes(si_iv_cube):
-    si_iv_cube.data[5, 100, 20] = 1e5  # a one-bin spike, like a particle hit
+    si_iv_cube.data[5, 100, 20] = 10_000  # a one-bin spike, like a particle hit
     _, events = find_si_iv_bursts(si_iv_cube, threshold=80 * u.DN / u.s)
     assert 5 not in events["step"]
     _, events = find_si_iv_bursts(si_iv_cube, threshold=80 * u.DN / u.s, median_factor=None)
     assert list(events[events["step"] == 5]["y"]) == [100]
 
 
-def test_si_iv_ignores_missing_data(si_iv_cube):
-    si_iv_cube.data[3] = -200
-    si_iv_cube.meta["exposure time"][3:5] = 0 * u.s  # step 4 keeps its data
-    si_iv_cube.data[10, :, ::2] = -150  # iris_getwindata.pro treats values below -10 as missing too
-    si_iv_cube.data[10, :, 21] = np.nan
-    labels, _ = find_si_iv_bursts(si_iv_cube, threshold=1 * u.DN / u.s)
-    assert not labels.data[3:5].any()
-    assert labels.data[10].any()
+def test_si_iv_ignores_missing_data():
+    path = get_test_filepath("data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r00067_test.fits")
+    cube = read_raster(path, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+    threshold = 1 * cube.unit / u.s
+    labels, _ = find_si_iv_bursts(cube, threshold=threshold)
+    # Only step 2 has data. The two bins within ±50 km/s have equal mean and median.
+    expected = np.zeros(cube.shape[:2], dtype=bool)
+    expected[2] = cube.data[2, :, 16:18].mean(axis=-1) * cube.unit >= threshold * cube.exposure_time[2]
+    np.testing.assert_array_equal(labels.data > 0, expected)
+
+
+def test_si_iv_excludes_low_and_masked_samples(si_iv_cube):
+    cube = si_iv_cube[34:35, 160:161]
+    # Including the -10.25 DN sample drops the mean below threshold. The other 36 bins sum to 63 DN.
+    _, events = find_si_iv_bursts(cube, threshold=1.5 * u.DN / u.s)
+    assert len(events) == 1
+    assert u.isclose(events["intensity"][0], 63 * cube.unit / (36 * cube.exposure_time[0]))
+    cube.mask[0, 0, 22] = True  # Excluding the 11.25 DN bin takes it below threshold.
+    _, events = find_si_iv_bursts(cube, threshold=1.5 * u.DN / u.s)
+    assert len(events) == 0
 
 
 def test_si_iv_errors(bursts_si_iv_raster, bursts_si_iv_file):
@@ -265,9 +277,9 @@ def test_sji_matches_idl_with_updated_fill_mask(bursts_sjicube_1400):
 
 def test_sji_edge_and_small_events(bursts_sjicube_1400):
     sji = copy.deepcopy(bursts_sjicube_1400)
-    sji.data[0, :2, :2] = 1e5  # IDL's REGION_GROW leaves edge pixels out of every region
+    sji.data[0, :2, :2] = 10_000  # IDL's REGION_GROW leaves edge pixels out of every region
     sji.mask[0, :2, :2] = False  # they are fill in this file
-    sji.data[0, 200, 200] = 1e5
+    sji.data[0, 200, 200] = 10_000
     labels, _ = find_bright_image_events(sji)
     assert labels.data[0, :2, :2].all()
     assert labels.data[0, 200, 200] == 0

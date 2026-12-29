@@ -9,10 +9,12 @@ import pytest
 from scipy.io import readsav
 
 from astropy.config.paths import temporary_cache_dir_path
+from astropy.io import fits
 
 from irispy.data.test import get_test_filepath
 from irispy.io.sji import read_sji
 from irispy.io.spectrograph import _RasterFile, read_raster
+from irispy.utils.constants import SATURATION_LIMIT
 from irispy.utils.response import _record_to_dict
 
 console_logger = logging.getLogger()
@@ -92,6 +94,26 @@ def remote_raster_scanning_tar():
 @pytest.fixture
 def sns_sg_file():
     return get_test_filepath("sns/iris_l2_20210905_001833_3620258102_raster_t000_r00000_test.fits")
+
+
+@pytest.fixture
+def clipped_raster(tmp_path, sns_sg_file):
+    filename = tmp_path / "clipped.fits"
+    with fits.open(sns_sg_file, memmap=False) as hdul:
+        hdul[1].data[0, 20, 12] = SATURATION_LIMIT.value  # A measured pixel near C II 1335.71 Å.
+        hdul.writeto(filename)
+    return read_raster(filename, uncertainty=True)
+
+
+@pytest.fixture
+def unscaled_si_iv(bursts_si_iv_file):
+    return read_raster(bursts_si_iv_file, memmap=True)["Si IV 1403"][0]
+
+
+@pytest.fixture
+def si_iv_scans(raster_sg_files):
+    raster = read_raster(raster_sg_files[:2], spectral_windows="Si IV 1403", uncertainty=True)
+    return raster["Si IV 1403"][:, :2, 60:62, 6:23]
 
 
 @pytest.fixture

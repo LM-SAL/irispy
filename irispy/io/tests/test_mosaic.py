@@ -224,9 +224,13 @@ def test_mosaic_detector(tmp_path, keywords, detector, spectral_summing, cmap):
     assert cube.to_map(cube.meta.rest_wavelength).plot_settings["cmap"] == cmap
 
 
-def test_mosaic_mg_features(mosaic_file):
-    features = calculate_mg_features(read_mosaic(mosaic_file), velocity_range=(-5, 5) * u.km / u.s, lines=("k",))
-    assert features["k3_velocity"].data.shape == (3, 4)
+def test_mosaic_mg_features():
+    cube = read_mosaic(get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits"))
+    velocity = calculate_mg_features(cube, velocity_range=(-5, 5) * u.km / u.s, lines=("k",))["k3_velocity"]
+    assert velocity.unit == u.km / u.s
+    assert velocity.mask[0].all()  # No scan covers this column.
+    assert np.isfinite(velocity.data[2, 19])
+    assert velocity.time[2, 19] == cube.time[2, 19]
 
 
 def test_mosaic_rejected_by_burst_finders(mosaic_file):

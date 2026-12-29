@@ -11,7 +11,7 @@ from sunpy.coordinates import Helioprojective
 
 from irispy.io import read_raster, read_sji
 from irispy.sji import SJICube
-from irispy.tests.helpers import figure_test
+from irispy.tests.helpers import assert_frame_matches, figure_test
 from irispy.utils.bursts import find_bright_image_events
 from irispy.utils.constants import RADIANCE_UNIT
 from irispy.utils.spectrograph import radiometric_calibration
@@ -199,8 +199,7 @@ def test_sji_plot_slider_updates_the_frame(sns_sjicube_1330):
 
     animator.sliders[0]._slider.set_val(3)
 
-    expected = np.ma.masked_array(sns_sjicube_1330.data[3], sns_sjicube_1330.mask[3])
-    np.testing.assert_array_equal(animator.im.get_array(), expected)
+    assert_frame_matches(animator.im.get_array(), sns_sjicube_1330[3])
     # The update resets the WCS axes, so the IRIS labels are applied again
     assert {axis.get_axislabel() for axis in animator.axes.coords} >= {LON_AXIS_LABEL, LAT_AXIS_LABEL}
     plt.close(fig)
@@ -252,6 +251,8 @@ def test_sji_indexing_matches_ndcube(sns_sjicube_1330):
     np.testing.assert_array_equal(cube[[0, 1]].data, cube.data[0, 1])
     with pytest.raises(ValueError, match=r"basic index|truth value of an array"):
         cube[np.array([0, 1])]
+    with pytest.raises(IndexError, match="step"):
+        cube[::2]
     with pytest.raises(np.exceptions.AxisError):
         cube[0, cube.shape[1]]
 
@@ -294,8 +295,8 @@ def test_integer_spatial_index_gives_the_sliced_fits_wcs(sns_sjicube_1330):
 
 def test_sliced_frame_headers_keep_the_file_units(sns_sjicube_1330):
     rows, columns = sns_sjicube_1330.data.shape[1:]
-    original = sns_sjicube_1330._frame_headers[0]
-    sliced = sns_sjicube_1330[:, 2 : rows - 3, 4 : columns - 5]._frame_headers[0]
+    original = sns_sjicube_1330.to_maps(0).meta
+    sliced = sns_sjicube_1330[:, 2 : rows - 3, 4 : columns - 5].to_maps(0).meta
     assert sliced["cunit1"] == sliced["cunit2"] == original["cunit1"] == "arcsec"
     assert sliced["crpix1"] == pytest.approx(original["crpix1"] - 4)
     assert sliced["crpix2"] == pytest.approx(original["crpix2"] - 2)

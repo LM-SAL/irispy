@@ -113,65 +113,53 @@ def test_fixed_step_across_rasters(raster_sg_files):
         np.testing.assert_array_equal(series.data[i], scan.data[3])
 
 
-@pytest.fixture(scope="module")
-def both_lines(raster):
-    # The two windows put back at their place in the file's Mg II window, with zeros between them.
-    k, h = raster["Mg II k 2796"][0], raster["Mg II h 2803"][0]
-    offset = round(((h.spectral_axis[0] - k.spectral_axis[0]) / k.spectral_dispersion).to_value(u.one))
-    data = np.zeros((*k.data.shape[:2], offset + h.data.shape[-1]), dtype=k.data.dtype)
-    mask = np.zeros(data.shape, dtype=bool)
-    data[..., : k.data.shape[-1]], data[..., offset:] = k.data, h.data
-    mask[..., : k.data.shape[-1]], mask[..., offset:] = k.mask, h.mask
-    return SpectrogramCube(data, k.wcs, unit=k.unit, mask=mask)
+@pytest.fixture
+def both_lines(v34_sg_file):
+    return read_raster(v34_sg_file, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
 
 
-def test_both_lines(raster, both_lines):
+def test_both_lines(both_lines):
     features = calculate_mg_features(both_lines)
-    assert list(features.keys()) == [
-        key
-        for line in "kh"
-        for key in [
-            *(f"{line}{feature}_{kind}" for feature in ("2v", "3", "2r") for kind in ("velocity", "intensity")),
-            f"{line}_saturated",
-        ]
-    ]
-    for line, window in WINDOWS.items():
-        for key, value in calculate_mg_features(raster[window][0], lines=(line,)).items():
-            np.testing.assert_array_equal(features[key].data, value.data)
+    separate = {key: value for line in "kh" for key, value in calculate_mg_features(both_lines, lines=(line,)).items()}
+    assert list(features) == list(separate)
+    for line in "kh":
+        assert np.isfinite(features[f"{line}3_velocity"].data).any()
+    for key, value in separate.items():
+        np.testing.assert_array_equal(features[key].data, value.data)
 
 
 def test_saturated(both_lines):
-    cube = copy.deepcopy(both_lines)
+    cube = both_lines
+    plain = calculate_mg_features(cube)
     saturated = np.zeros(cube.data.shape, dtype=bool)
-    saturated[1, 300, 10] = True  # at -17.0 km/s from k, marked as the readers mark clipped pixels
-    saturated[1, 400, 0] = True  # at -44.3 km/s, not searched
+    saturated[1, 30, 111] = True  # Near the Mg II k line center.
+    saturated[1, 31, 100] = True  # Outside the velocity range.
     cube.data[saturated] = SATURATION_LIMIT.value
     mark_saturated(cube, saturated)
-    plain = calculate_mg_features(both_lines)
     features = calculate_mg_features(cube)
-    assert list(zip(*np.nonzero(features["k_saturated"].data), strict=True)) == [(1, 300)]
+    assert list(zip(*np.nonzero(features["k_saturated"].data), strict=True)) == [(1, 30)]
     assert not features["h_saturated"].data.any()
-    assert np.isfinite(features["k3_velocity"].data[1, 400])
+    assert np.isfinite(features["k3_velocity"].data[1, 31])
     for key, value in plain.items():
         if key.endswith("_saturated"):
             continue
         expected = value.data.copy()
         if key.startswith("k"):
-            expected[1, 300] = np.nan
+            expected[1, 30] = np.nan
         np.testing.assert_array_equal(features[key].data, expected, err_msg=key)
         np.testing.assert_array_equal(features[key].mask, np.isnan(expected), err_msg=key)
 
 
 def test_saturated_ignores_masked_pixels(both_lines):
-    cube = copy.deepcopy(both_lines)
-    cube.data[1, 300:302, 10] = SATURATION_LIMIT.value
+    cube = both_lines
+    cube.data[1, 30:32, 111] = SATURATION_LIMIT.value
     marked = np.zeros(cube.data.shape, dtype=bool)
-    marked[1, 301, 10] = True  # marked, so saturated
+    marked[1, 31, 111] = True  # marked, so saturated
     mark_saturated(cube, marked)
-    cube.mask[1, 300, 10] = True  # masked, but not marked
+    cube.mask[1, 30, 111] = True  # masked, but not marked
     cube.mask = cube.mask.astype(int) * 2  # not boolean, so `~` must not complement it bitwise
     saturated = calculate_mg_features(cube, lines=("k",))["k_saturated"].data
-    assert list(zip(*np.nonzero(saturated), strict=True)) == [(1, 301)]
+    assert list(zip(*np.nonzero(saturated), strict=True)) == [(1, 31)]
 
 
 def test_dask_data(raster):

@@ -14,7 +14,7 @@ from astropy.wcs import WCS
 from irispy.meta import SGMeta
 from irispy.spectrograph import SpectrogramCube
 
-__all__ = ["make_test_spectrogram_cube", "mark_saturated"]
+__all__ = ["assert_frame_matches", "make_test_spectrogram_cube", "mark_saturated"]
 
 
 def get_hash_library_name():
@@ -64,31 +64,17 @@ def figure_test(test_function):
     return test_wrapper
 
 
+def assert_frame_matches(displayed, expected):
+    # Array equality alone ignores masked pixels, so even a blank frame can pass.
+    np.testing.assert_array_equal(np.ma.getmaskarray(displayed), expected.mask)
+    np.testing.assert_array_equal(np.ma.compressed(displayed), expected.data[~expected.mask])
+
+
 def make_test_spectrogram_cube(data, wavelengths, *, uncertainty=None, unit=u.DN, mask=None):
     """
-    Build a minimal 3-D SpectrogramCube for unit tests.
+    Build an analytic spectrum on a linear wavelength grid for numerical tests.
 
-    FITS stores axes in reverse order relative to numpy arrays:
-    NAXIS1 corresponds to the last numpy axis, NAXIS2 to the penultimate,
-    and NAXIS3 to the first. This helper assumes the wavelength axis is
-    the **last** numpy axis.
-
-    Parameters
-    ----------
-    data : array-like
-        3-D array with shape ``(ny, nx, n_wavelengths)``.
-    wavelengths : `astropy.units.Quantity`
-        1-D wavelength grid.
-    uncertainty : `astropy.nddata.NDUncertainty`, optional
-        Uncertainty of ``data``.
-    unit : `astropy.units.Unit`, optional
-        Unit of ``data``. Defaults to DN.
-    mask : array-like, optional
-        Mask of ``data``.
-
-    Returns
-    -------
-    `irispy.spectrograph.SpectrogramCube`
+    Use a reader fixture for pointing, detector metadata or exposure times.
     """
     data = np.asarray(data)
     header = fits.Header()

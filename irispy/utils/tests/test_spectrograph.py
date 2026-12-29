@@ -15,7 +15,7 @@ from irispy.io import read_raster, read_sji
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube, SpectrogramCubeSequence
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
-from irispy.utils.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
+from irispy.utils.constants import RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
 from irispy.utils.response import get_latest_response
 from irispy.utils.spectrograph import (
     calculate_dn_to_radiance_factor,
@@ -480,6 +480,17 @@ def test_subtract_background_rounds_the_float64_fit_to_float32(sns_sg_file):
     assert np.all(np.abs(result.data - expected.data)[fitted] <= rounding)
 
 
+def test_subtract_background_across_scans(si_iv_scans):
+    windows = si_iv_scans.spectral_axis[[0, 4, -5, -1]].reshape(2, 2)
+    corrected = subtract_background(si_iv_scans, windows)
+    assert (corrected.time == si_iv_scans.time).all()
+    for i, scan in enumerate(si_iv_scans):
+        expected = subtract_background(scan, windows)
+        np.testing.assert_allclose(corrected.data[i], expected.data, rtol=1e-6)
+        np.testing.assert_array_equal(corrected.mask[i], expected.mask)
+        np.testing.assert_array_equal(corrected.uncertainty.array[i], expected.uncertainty.array)
+
+
 def test_subtract_background_integer_mask():
     # An integer mask, which the Mg II feature finder accepts, raised in the background fit
     wavelengths = np.linspace(1333, 1337, 5) * u.AA
@@ -509,12 +520,9 @@ def test_subtract_background_rejects_bad_windows(windows, match):
         subtract_background(cube, windows)
 
 
-def test_subtract_background_rejects_unscaled_data():
-    cube = make_test_spectrogram_cube(
-        np.ones((1, 1, 5)), np.linspace(1333, 1337, 5) * u.AA, unit=DN_UNIT["FUV_UNSCALED"]
-    )
+def test_subtract_background_rejects_unscaled_data(unscaled_si_iv):
     with pytest.raises(ValueError, match="unscaled"):
-        subtract_background(cube, [1333, 1334] * u.AA)
+        subtract_background(unscaled_si_iv, [1402, 1402.5] * u.AA)
 
 
 def test_subtract_background_keeps_inf():
