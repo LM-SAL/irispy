@@ -5,16 +5,14 @@ import pytest
 import astropy.units as u
 from astropy import constants
 from astropy.coordinates import SpectralCoord
-from astropy.io import fits
 from astropy.nddata import StdDevUncertainty, VarianceUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 
 import irispy.utils.red_blue as red_blue_module
 from irispy.io import read_raster
-from irispy.meta import SGMeta
 from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
-from irispy.utils.constants import DN_UNIT, SATURATION_LIMIT
+from irispy.utils.constants import SATURATION_LIMIT
 from irispy.utils.red_blue import RBAQualityFlag, calculate_red_blue_asymmetry
 from irispy.utils.spectrograph import subtract_background
 
@@ -86,19 +84,15 @@ def test_calculate_red_blue_asymmetry_output_does_not_inherit_first_wavelength_m
     assert RBAQualityFlag(result["quality"].data[0, 1]) is RBAQualityFlag.NO_FINITE_DATA
 
 
-def test_calculate_red_blue_asymmetry_requires_wavelength_axis():
-    cube = make_test_spectrogram_cube(np.ones((1, 1, 5)), np.arange(5) * u.nm)
-    cube.wcs.wcs.ctype[0] = "TIME"
-    cube.wcs.wcs.cunit[0] = "s"
-    cube.wcs.wcs.set()
+def test_calculate_red_blue_asymmetry_requires_wavelength_axis(bursts_si_iv_raster):
+    cube = bursts_si_iv_raster[..., 3]
     with pytest.raises(ValueError, match="Could not identify a spectral wavelength axis"):
         calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH)
 
 
-def test_calculate_red_blue_asymmetry_rejects_unscaled_data():
-    cube = make_test_spectrogram_cube(np.ones((1, 1, 5)), np.arange(5) * u.nm, unit=DN_UNIT["FUV_UNSCALED"])
+def test_calculate_red_blue_asymmetry_rejects_unscaled_data(unscaled_si_iv):
     with pytest.raises(ValueError, match="unscaled"):
-        calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH)
+        calculate_red_blue_asymmetry(unscaled_si_iv, rest_wavelength=REST_WAVELENGTH)
 
 
 def test_calculate_red_blue_asymmetry_with_uncertainty():
@@ -226,35 +220,19 @@ def test_calculate_red_blue_asymmetry_symmetric_line_between_pixels(velocity_ran
     assert np.abs(result["red_blue_asymmetry"].data).max() < 0.002
 
 
-def test_calculate_red_blue_asymmetry_return_profiles():
-    velocity = np.arange(-200, 201, 10) * u.km / u.s
-    wavelengths = _wavelengths_from_velocity(velocity)
-    profile = _flat_wing_profile(velocity, red_excess=2)
-    data = np.stack([profile, profile + 1]).reshape(1, 2, -1)
-    cube = make_test_spectrogram_cube(data, wavelengths, uncertainty=StdDevUncertainty(np.full(data.shape, 0.1)))
-
-    result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH, spline_degree=1)
-    interp_cube = result["interpolated_profile"]
-    assert isinstance(interp_cube, SpectrogramCube)
-    assert interp_cube.data.shape == (1, 2, 33)
-    assert "spect.dopplerVeloc" in interp_cube.wcs.world_axis_physical_types
-    assert interp_cube.uncertainty.array.shape == interp_cube.shape
-    assert np.isfinite(interp_cube[0, 1].data).all()
-
-
-def test_calculate_red_blue_asymmetry_return_profiles_on_sliced_cube():
-    velocity = np.arange(-200, 201, 10) * u.km / u.s
-    wavelengths = _wavelengths_from_velocity(velocity)
-    profile = _flat_wing_profile(velocity, red_excess=2)
-    data = np.tile(profile, (2, 3, 1))
-    cube = make_test_spectrogram_cube(data, wavelengths)[:, :1, :]
-
-    result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH, spline_degree=1)
-    assert result["interpolated_profile"].shape == (2, 1, 33)
-    assert_quantity_allclose(
-        result["interpolated_profile"][0, 0].axis_world_coords(0)[0],
-        np.arange(-160, 161, 10) * u.km / u.s,
-    )
+def test_calculate_red_blue_asymmetry_sliced_profiles(bursts_si_iv_file):
+    cube = read_raster(bursts_si_iv_file, uncertainty=True)["Si IV 1403"][0, :2, 100:101]
+    result = calculate_red_blue_asymmetry(cube)
+    profile = result["interpolated_profile"]
+    assert isinstance(profile, SpectrogramCube)
+    assert profile.shape == profile.uncertainty.array.shape == (2, 1, 33)
+    assert "spect.dopplerVeloc" in profile.wcs.world_axis_physical_types
+    assert_quantity_allclose(profile[0, 0].axis_world_coords(0)[0], np.arange(-160, 161, 10) * u.km / u.s)
+    assert np.isfinite(profile.data).any()
+    without = calculate_red_blue_asymmetry(cube, return_profiles=False)
+    assert set(without) == {"red_blue_asymmetry", "quality"}
+    for name in without:
+        np.testing.assert_array_equal(without[name].data, result[name].data)
 
 
 def test_raster_gwcs_red_blue_profile_times(sns_sg_file):
@@ -270,6 +248,9 @@ def test_raster_gwcs_red_blue_profile_times(sns_sg_file):
 def test_red_blue_profile_times_follow_raster_and_step(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, 20:23]
     result = calculate_red_blue_asymmetry(cube, velocity_range=(10, 30) * u.km / u.s)
+    asymmetry = result["red_blue_asymmetry"]
+    assert np.isfinite(asymmetry.data).any()
+    assert_quantity_allclose(asymmetry.meta["rba_rest_wavelength"] * u.nm, REST_WAVELENGTH)
     profile = result["interpolated_profile"]
     with pytest.raises(ValueError, match="separate raster scans"):
         profile.rebin((-1, 1, 1, 1))
@@ -345,22 +326,6 @@ def test_red_blue_profile_slider_labels(raster_sg_files):
         assert animator.axes.coords["slit row"].get_ticklabel_visible()
     finally:
         plt.close(fig)
-
-
-def test_calculate_red_blue_asymmetry_can_skip_profile_outputs():
-    velocity = np.arange(-200, 201, 10) * u.km / u.s
-    wavelengths = _wavelengths_from_velocity(velocity)
-    profile = _flat_wing_profile(velocity, red_excess=2)
-    cube = make_test_spectrogram_cube(profile.reshape(1, 1, -1), wavelengths)
-
-    result = calculate_red_blue_asymmetry(
-        cube,
-        rest_wavelength=REST_WAVELENGTH,
-        spline_degree=1,
-        return_profiles=False,
-    )
-    assert set(result) == {"red_blue_asymmetry", "quality"}
-    assert np.isfinite(result["red_blue_asymmetry"].data[0, 0])
 
 
 def test_calculate_red_blue_asymmetry_continuum_subtraction():
@@ -754,14 +719,9 @@ def test_calculate_red_blue_asymmetry_peak_at_edge_of_velocity_range(v34_sg_file
     ],
     ids=["rest-vector", "rest-nan", "rest-negative", "range-one", "range-negative", "range-decreasing", "dv", "degree"],
 )
-def test_calculate_red_blue_asymmetry_rejects_bad_arguments(kwargs, message):
-    velocity = np.arange(-200, 201, 10) * u.km / u.s
-    cube = make_test_spectrogram_cube(
-        _flat_wing_profile(velocity).reshape(1, 1, -1), _wavelengths_from_velocity(velocity)
-    )
-
+def test_calculate_red_blue_asymmetry_rejects_bad_arguments(bursts_si_iv_raster, kwargs, message):
     with pytest.raises(ValueError, match=message):
-        calculate_red_blue_asymmetry(cube, **{"rest_wavelength": REST_WAVELENGTH, **kwargs})
+        calculate_red_blue_asymmetry(bursts_si_iv_raster[0], **kwargs)
 
 
 @pytest.mark.parametrize(
@@ -770,6 +730,7 @@ def test_calculate_red_blue_asymmetry_rejects_bad_arguments(kwargs, message):
         ("rising", RBAQualityFlag.PEAK_AT_EDGE),
         ("two-pixels", RBAQualityFlag.TOO_FEW_POINTS),
         ("zero", RBAQualityFlag.PEAK_IS_ZERO),
+        ("near-zero", RBAQualityFlag.PEAK_IS_ZERO),
     ],
 )
 def test_calculate_red_blue_asymmetry_flags_unusable_profiles(kind, flag):
@@ -780,51 +741,15 @@ def test_calculate_red_blue_asymmetry_flags_unusable_profiles(kind, flag):
     elif kind == "two-pixels":
         profile = np.full(velocity.size, np.nan)
         profile[center], profile[center + 1] = 10, 1  # fewer than the cubic spline's four points
+    elif kind == "zero":
+        profile = np.zeros(velocity.size)
+        profile[4:center] = -1  # Exclude the blue side of the peak search but retain both wings.
     else:
         profile = np.zeros(velocity.size)
-        profile[center] = 1e-9  # a peak within np.isclose of zero
+        profile[center] = 1e-9
     cube = make_test_spectrogram_cube(profile.reshape(1, 1, -1), _wavelengths_from_velocity(velocity))
 
     result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH)
 
     assert RBAQualityFlag(result["quality"].data[0, 0]) is flag
     assert np.isnan(result["red_blue_asymmetry"].data[0, 0])
-
-
-def test_calculate_red_blue_asymmetry_auto_detect_rest_wavelength():
-    velocity = np.arange(-200, 201, 10) * u.km / u.s
-    wavelengths = _wavelengths_from_velocity(velocity)
-    profile = _flat_wing_profile(velocity, red_excess=2)
-    data = profile.reshape(1, 1, -1)
-    cube = make_test_spectrogram_cube(data, wavelengths)
-
-    header = fits.Header(cube.wcs.to_header())
-    header["INSTRUME"] = "IRIS"
-    header["TELESCOP"] = "IRIS"
-    header["DATA_LEV"] = 2
-    header["OBSID"] = 1
-    header["OBS_DESC"] = "Test obs"
-    header["NWIN"] = 1
-    header["TDESC1"] = "Si IV 1403"
-    header["TWAVE1"] = REST_WAVELENGTH.to(u.AA).value
-    header["TWMIN1"] = (wavelengths[0] - 0.5 * u.nm).to(u.AA).value
-    header["TWMAX1"] = (wavelengths[-1] + 0.5 * u.nm).to(u.AA).value
-    header["TDET1"] = "FUV2"
-    meta = SGMeta(header, "Si IV 1403", data_shape=data.shape)
-    cube.meta = meta
-
-    result = calculate_red_blue_asymmetry(cube, spline_degree=1)
-    assert np.isfinite(result["red_blue_asymmetry"].data[0, 0])
-    assert u.isclose(
-        result["red_blue_asymmetry"].meta["rba_rest_wavelength"] * u.nm,
-        REST_WAVELENGTH,
-        rtol=1e-4,
-    )
-
-
-def test_calculate_red_blue_asymmetry_auto_detect_on_real_data(sns_sg_file):
-    raster = read_raster(sns_sg_file)
-    cube = raster["C II 1336"][0]
-    result = calculate_red_blue_asymmetry(cube, spline_degree=1)
-    assert "red_blue_asymmetry" in result
-    assert result["red_blue_asymmetry"].shape == cube.shape[:-1]

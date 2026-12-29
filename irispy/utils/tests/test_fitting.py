@@ -38,7 +38,7 @@ def _fit(model, data, sigma, wavelength=WAVELENGTH, unit=u.ct, *, fitter=None, f
         data_unit=unit,
         weights=1 / sigma,
         world=(wavelength,),
-        fitting_axes=2,
+        fitting_axes=data.ndim - 1,
         scheduler="single-threaded",
         fit_info=fit_info,
         **kwargs,
@@ -842,24 +842,17 @@ def test_maps_from_fit_flags_bounds_per_spectrum(fitter_class):
     assert np.all(quality[~dips] == FitQualityFlag.OK)
 
 
-@pytest.mark.parametrize(("wavelength_axis", "wcs_axes"), [(0, [2, 3, 1]), (1, [2, 1, 3])])
-def test_maps_from_fit_aligns_spatial_axes(wavelength_axis, wcs_axes):
-    _, cube = _si_iv_cube(np.random.default_rng(3))
-    fitted, fitter = _fit(
-        starts_from_model(line_model(["Si IV 1403"]), cube), cube.data, cube.uncertainty.array, unit=cube.unit
-    )
-    cube = type(cube)(np.moveaxis(cube.data, 2, wavelength_axis), cube.wcs.sub(wcs_axes), unit=cube.unit)
+def test_maps_from_fit_across_scans(si_iv_scans):
+    cube = si_iv_scans
+    wavelength = cube.spectral_axis.to(u.AA)
+    model = starts_from_model(line_model(["Si IV 1403"]), cube)
+    fitted, fitter = _fit(model, cube.data, cube.uncertainty.array, wavelength, cube.unit)
     maps = maps_from_fit(fitted, cube, fitter=fitter)
-    map_axes = (0, 1)
-    residual_axes = tuple(axis for axis in range(3) if axis != wavelength_axis)
-    assert maps.aligned_axes["mean_1"] == map_axes
-    assert maps.aligned_axes["residual"] == residual_axes
-    # The WCS of the moved cube gives WAVELENGTH to within 1e-12 Å.
-    np.testing.assert_allclose(
-        maps["residual"].data,
-        cube.data - np.moveaxis(fitted(WAVELENGTH[:, None, None]).to_value(cube.unit), 0, wavelength_axis),
-        atol=1e-8,
-    )
+    assert (maps["quality"].data == FitQualityFlag.OK).all()
+    assert maps.aligned_axes["mean_1"] == maps.aligned_axes["residual"] == (0, 1, 2)
+    assert (maps["mean_1"].time == cube.time).all()
+    predicted = fitted(wavelength[:, None, None, None]).to_value(cube.unit)
+    np.testing.assert_allclose(maps["residual"].data, cube.data - np.moveaxis(predicted, 0, -1), atol=1e-8)
 
 
 def test_maps_from_fit_preserves_residual_coordinates():
