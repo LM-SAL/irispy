@@ -60,6 +60,14 @@ _, positions, times = series.wcs.pixel_to_world(0, 200, np.arange(series.shape[0
 print(positions.Tx, positions.Ty, times)
 
 ###############################################################################
+# We compare the Mg II k spectra of that slit row in the five scans.
+# No exposure lies between two scans, so the axis counts them.
+
+spectra = series[:, 200].crop([SpectralCoord(279.4 * u.nm), None, None], [SpectralCoord(279.9 * u.nm), None, None])
+plt.figure()
+spectra.plot(aspect="auto")
+
+###############################################################################
 # We select the first scan and keep all its steps.
 
 mg_ii = mg_ii[0]
@@ -154,4 +162,4 @@ print(mg_ii.meta)
 
 print(mg_ii.time)
 
-# sphinx_gallery_thumbnail_number = 4
+# sphinx_gallery_thumbnail_number = 5

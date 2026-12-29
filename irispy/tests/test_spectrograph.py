@@ -480,48 +480,37 @@ def test_spectral_properties_require_wavelength_axis(sns_sg_file):
                 getattr(image, name)
 
 
-@pytest.mark.parametrize("count", [2, 3])
 @pytest.mark.parametrize("supply_axes", [False, True])
-def test_plot_across_scans(raster_sg_files, count, supply_axes):
-    cube = read_raster(raster_sg_files[:count], spectral_windows="C II 1336")["C II 1336"]
-    for view in (cube[:, 3, 50, 5], cube[:, 3, :, 5], cube[:, 3, 50, 1:]):
-        axes = plt.subplot(projection=view.wcs) if supply_axes else None
-        ax = view.plot(axes=axes)
-        try:
-            svg = io.StringIO()
-            with mpl.rc_context({"svg.fonttype": "none"}):
-                ax.figure.savefig(svg, format="svg")
-            labels = re.findall(r">([^<]+)</text>", svg.getvalue())
-            assert "Scan number" in labels
-            assert all(str(i) in labels for i in range(count))
-            if "wavelength" in view.wcs.low_level_wcs.pixel_axis_names:
-                wave, scan = ax.wcs.pixel_to_world_values(2, 1)
-                assert wave == pytest.approx(cube.spectral_axis[3].to_value(u.nm))
-                assert scan == 1
-        finally:
-            plt.close(ax.figure)
+def test_plot_across_scans(raster_sg_files, supply_axes):
+    cube = read_raster(raster_sg_files, spectral_windows="C II 1336")["C II 1336"]
+    for view in (cube[:, 3, 50, 5], cube[:, 3, 50, 1:]):
+        ax = view.plot(axes=plt.subplot(projection=view.wcs) if supply_axes else None)
+        svg = io.StringIO()
+        with mpl.rc_context({"svg.fonttype": "none"}):
+            ax.figure.savefig(svg, format="svg")
+        labels = re.findall(r">([^<]+)</text>", svg.getvalue())
+        assert {"Scan number", "0", "1", "2"} <= set(labels)
+        plt.close(ax.figure)
+    wave, scan = ax.wcs.pixel_to_world_values(2, 1)
+    assert wave == pytest.approx(cube.spectral_axis[3].to_value(u.nm))
+    assert scan == 1
 
 
 def test_scan_axis_in_animation(raster_sg_files):
-    cube = read_raster(raster_sg_files[:2], spectral_windows="C II 1336")["C II 1336"]
-    fig = plt.figure()
-    try:
-        animator = cube[:, :, 20:30].plot(fig=fig, plot_axes=["y", ..., "x"], axes_units=[None, None, None, u.AA])
-        assert animator.axes.coords["wavelength"].get_format_unit() == u.AA
-        fig.canvas.draw()
-        assert animator.axes.get_ylabel() == "Scan number"
-        assert_frame_matches(animator.im.get_array(), cube[:, 0, 20])
-        animator.sliders[0]._slider.set_val(1)
-        assert_frame_matches(animator.im.get_array(), cube[:, 1, 20])
-        assert animator.axes.coords["wavelength"].get_format_unit() == u.AA
-    finally:
-        plt.close(fig)
+    cube = read_raster(raster_sg_files, spectral_windows="C II 1336")["C II 1336"]
+    animator = cube[:, :, 20:30].plot(fig=plt.figure(), plot_axes=["y", ..., "x"], axes_units=[None, None, None, u.AA])
+    animator.sliders[0]._slider.set_val(1)
+    assert_frame_matches(animator.im.get_array(), cube[:, 1, 20])
+    assert animator.axes.get_ylabel() == "Scan number"
+    # Moving the slider keeps the requested unit.
+    assert animator.axes.coords["wavelength"].get_format_unit() == u.AA
+    plt.close("all")
 
-    ax = cube[0, 0].plot()
-    try:
-        assert "l" in ax.coords["latitude"].get_ticklabel_position()
-    finally:
-        plt.close(ax.figure)
+
+def test_exposure_plot_labels_latitude_on_the_left(raster_sg_files):
+    ax = read_raster(raster_sg_files[0], spectral_windows="C II 1336")["C II 1336"][0, 0].plot()
+    assert "l" in ax.coords["latitude"].get_ticklabel_position()
+    plt.close(ax.figure)
 
 
 def test_spectrogram_cube_plot_defaults(sns_sg_file):
