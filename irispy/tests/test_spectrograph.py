@@ -183,8 +183,14 @@ def test_sky_crop_does_not_add_a_closed_exposure(raster_sg_files, first, last, s
         assert cutout.time == cube.time[step]
         with pytest.raises(ValueError, match="Leave out wcs"):
             cube.crop(a, b, wcs=cube[:].wcs)
+
+
+def test_raster_crop_with_extra_coordinates(raster_sg_files):
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][0]
     cube.extra_coords.add("focus", 0, np.arange(8) * u.um)
     np.testing.assert_array_equal(cube.crop([2 * u.um], [4 * u.um], wcs=cube.extra_coords).data, cube.data[2:5])
+    with pytest.raises(ValueError, match="Leave out wcs"):
+        cube.crop([2 * u.um], [4 * u.um], wcs=cube[:].extra_coords)
 
 
 def test_wavelength_limit_uses_shutter_interval(raster_sg_files):

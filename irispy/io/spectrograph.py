@@ -243,7 +243,7 @@ def read_raster(
         Compute uncertainties for each pixel. Defaults to `False`.
     memmap : `bool`, optional
         If `True`, read the pixels from the file when they are used, in blocks of
-        neighboring exposures of up to 4 MB. The data, mask, uncertainties and saturation
+        neighboring exposures of about 4 MB. The data, mask, uncertainties and saturation
         flags are Dask arrays with the values of a normal read.
         Keep the files in place and unchanged while you use the cube. Gzip files are loaded
         into memory. Defaults to `False`. See :ref:`irispy-known-issues-memory`.

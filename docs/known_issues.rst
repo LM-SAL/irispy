@@ -94,7 +94,7 @@ For a slit-jaw frame at its exposure time, use `sji_cube[i].to_maps() <irispy.sj
 Memory use when reading data
 ============================
 
-Level 2 files store 16-bit integers with a scale and offset (``BSCALE`` and ``BZERO``).
+IRIS Level 2 files store 16-bit integers with a scale and offset (``BSCALE`` and ``BZERO``).
 `irispy.io.read_observation` loads the scaled values into memory as 32-bit floats, so the data take twice the size of the file and the mask of fill values another half of it.
 For example, reading every spectral window of a 630 MB raster file holds about 1.6 GB of memory, and briefly about 1.9 GB while reading.
 If any pixel saturates, the saturation mask takes one more byte per pixel across the whole spectral window.
@@ -105,12 +105,12 @@ To use less memory:
 * If you need one scan, read just its file.
   After a normal read, ``cube[i]`` is a view that keeps the full window in memory.
 * Leave ``uncertainty=False`` (the default); ``uncertainty=True`` adds an array of the data's type and size.
-* Pass ``memmap=True`` to read the pixels when you use them, in blocks of neighboring exposures of up to 4 MB.
+* Pass ``memmap=True`` to read the pixels when you use them, in blocks of neighboring exposures of about 4 MB.
   The data, mask, uncertainties and saturation flags are then Dask arrays with the values of a normal read.
   Slice the cube before an analysis: most analysis functions load the data they are given.
-  Loading a whole window this way takes up to about half as much memory again as a normal read.
+  Loading a whole window this way briefly takes about twice the memory of a normal read.
   To plot one scan, use ``cube[i].plot()``.
-  Reprojecting several slit-jaw frames needs a normal read.
+  Reprojecting more than one block of slit-jaw frames needs a normal read.
 
 With ``memmap=True``, irispy opens an uncompressed file again each time it reads exposures from it.
 Keep the files in place and unchanged while you use the cube.
@@ -124,8 +124,7 @@ Disk use of extracted archives
 
 `irispy.io.read_observation` and `irispy.io.read_raster` extract each tarball into a separate folder in the ``irispy`` cache.
 The default location is ``~/.cache/irispy`` unless ``XDG_CACHE_HOME`` is set.
-Allow up to three times the size of the archive for the extracted files.
-For example, a 913 MB raster tarball expands to 2.0 GB.
+The files can take several times the size of the archive: a 913 MB raster tarball expands to 2.0 GB.
 Moving or renaming an archive creates a new cache folder the next time you read it.
 
 Use a cache that only you can write to.
