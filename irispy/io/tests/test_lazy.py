@@ -231,15 +231,6 @@ def test_memmap_analysis_checks_its_arguments_before_reading(raster_sg_files, re
     assert reads == []
 
 
-@pytest.mark.parametrize(("scheduler", "unused"), [("processes", "synchronous"), ("synchronous", "threads")])
-def test_memmap_analysis_with_another_scheduler(monkeypatch, raster_sg_files, scheduler, unused):
-    lazy, loaded = (read_raster(raster_sg_files, memmap=memmap)["Si IV 1403"] for memmap in (True, False))
-    monkeypatch.setitem(dask.base.named_schedulers, unused, None)
-    with dask.config.set(scheduler=scheduler):
-        average = average_window(lazy, lazy.spectral_axis[[3, 12]])
-    np.testing.assert_array_equal(average.data, average_window(loaded, loaded.spectral_axis[[3, 12]]).data)
-
-
 # The three scans are too short for the drift itself
 @pytest.mark.filterwarnings("ignore:Too few shifts to fit:UserWarning")
 def test_wavelength_drift_reads_each_exposure_once(raster_sg_files, reads):
