@@ -2,6 +2,7 @@
 Find the fiducial marks on the IRIS slit.
 """
 
+import dask
 import numpy as np
 from scipy import ndimage, signal
 
@@ -72,7 +73,8 @@ def _candidates(cube, min_depth):
         scans = [(cube.data, mask)]
         axes = tuple(axis for axis in range(cube.data.ndim) if axis != cube.wavelength_axis - 1)
     sums = counts = 0
-    for pixels, bad in scans:
+    for scan in scans:
+        pixels, bad = dask.compute(*scan)  # together, so that a lazy cube reads each exposure once
         data = np.ma.masked_array(pixels, mask=np.asarray(bad, dtype=bool) | ~np.isfinite(pixels))
         sums = sums + data.sum(axis=axes, dtype=float).filled(0)
         counts = counts + data.count(axis=axes)

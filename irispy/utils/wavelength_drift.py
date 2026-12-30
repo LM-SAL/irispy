@@ -4,7 +4,6 @@ Utilities for measuring the orbital drift of the IRIS spectrograph wavelength sc
 
 import warnings
 
-import dask.array as da
 import numpy as np
 from scipy.optimize import least_squares
 
@@ -12,6 +11,8 @@ import astropy.units as u
 from astropy.convolution import Box1DKernel, convolve
 from astropy.table import QTable, vstack
 from astropy.utils.exceptions import AstropyUserWarning
+
+from irispy.utils.utils import _boolean_mask, _in_memory
 
 __all__ = ["calculate_wavelength_drift"]
 
@@ -103,7 +104,8 @@ def calculate_wavelength_drift(raster):
         msg = f"The raster has no window with any of the reference lines {list(_LINES)}"
         raise ValueError(msg)
     # Iterating over the window keeps each scan's coordinates and exposure metadata.
-    cubes = {key: [(cube, _wavelengths(cube)) for cube in raster[key]] for key in used}
+    names = {key: [name for name, window in windows.items() if window == key] for key in used}
+    cubes = {key: [_near_lines(cube, names[key]) for cube in raster[key]] for key in used}
     table = vstack(
         [
             QTable(
@@ -125,6 +127,18 @@ def calculate_wavelength_drift(raster):
         fitted = _fit_drift(seconds, table[name].to_value(u.AA), outlier, drift) if windows[name] else np.nan
         table[drift] = fitted * u.AA
     return table
+
+
+def _near_lines(cube, names):
+    """
+    The pixels of ``cube`` that the fits of the lines ``names`` use, in memory, and
+    their wavelengths.
+    """
+    wavelength = _wavelengths(cube)
+    low, high = np.transpose([_LINES[name][1] for name in names])
+    # A fit range of few pixels is extended to 5
+    kept = slice(np.searchsorted(wavelength, low.min()), np.searchsorted(wavelength, high.max()) + 5)
+    return _in_memory(cube[..., kept]), wavelength[kept]
 
 
 def _wavelengths(cube):
@@ -156,10 +170,8 @@ def _line_shifts(cube, wavelength, rest, fit_range, min_intensity, sign):
     if bins.size < 4:  # fewer bins than Gaussian parameters
         return shifts
     # The fit bins, averaged along the slit with bad, masked, +Inf and negative pixels as zero, as in IDL
-    mask = np.broadcast_to(False if cube.mask is None else cube.mask, cube.data.shape)
-    # Together, so that a lazy cube reads each exposure once
-    data, mask = da.compute(cube.data[..., bins], mask[..., bins])
-    data[np.asarray(mask, dtype=bool)] = 0
+    data = cube.data[..., bins]
+    data[_boolean_mask(cube)[..., bins]] = 0
     profiles = np.clip(np.nan_to_num(data, copy=False, posinf=0), 0, None, out=data).mean(axis=1, dtype=float)
     offset = wavelength[bins] - rest
     for step in np.flatnonzero(profiles.mean(axis=1) > min_intensity):

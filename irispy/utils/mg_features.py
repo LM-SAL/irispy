@@ -99,13 +99,18 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     if not np.all(np.diff(wavelength) > 0):
         msg = "The wavelengths must increase along the cube, as in Level 2 data"
         raise ValueError(msg)
+    velocities = {
+        line: u.Quantity(wavelength).to_value(u.km / u.s, equivalencies=u.doppler_optical(_REST_WAVELENGTH[line]))
+        for line in lines
+    }
+    covered = {line: velocity for line, velocity in velocities.items() if velocity[0] <= low < high <= velocity[-1]}
+    if not covered:
+        msg = f"The spectral window does not cover Mg II {' or '.join(lines)} from {low} to {high} km/s"
+        raise ValueError(msg)
     cube = _in_memory(cube)
     template = make_spatial_template(cube, cube.wavelength_axis)
     maps = []
-    for line in lines:
-        velocity = u.Quantity(wavelength).to_value(u.km / u.s, equivalencies=u.doppler_optical(_REST_WAVELENGTH[line]))
-        if not velocity[0] <= low < high <= velocity[-1]:
-            continue
+    for line, velocity in covered.items():
         inside = (velocity >= low - 3) & (velocity <= high + 3)
         if np.count_nonzero(inside) < 3:
             msg = f"Too few wavelength points of Mg II {line} between {low} and {high} km/s"
@@ -128,9 +133,6 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
             for part, (kind, unit) in enumerate([("velocity", u.km / u.s), ("intensity", cube.unit)])
         ]
         maps.append((f"{line}_saturated", make_map_cube(template, saturated, u.dimensionless_unscaled)))
-    if not maps:
-        msg = f"The spectral window does not cover Mg II {' or '.join(lines)} from {low} to {high} km/s"
-        raise ValueError(msg)
     return RasterCollection(maps, aligned_axes=(0, 1))
 
 

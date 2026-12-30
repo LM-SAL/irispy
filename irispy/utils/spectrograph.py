@@ -12,7 +12,7 @@ from astropy.time import Time
 from irispy._wcs import _celestial_frame_from_cube, _raster_epoch
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube
-from irispy.utils._spectral import _fit_background, check_positive_scalar, make_map_cube, standard_deviation
+from irispy.utils._spectral import _fit_background, check_positive_scalar, in_windows, make_map_cube, standard_deviation
 from irispy.utils.constants import RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
 from irispy.utils.response import get_interpolated_effective_area, get_latest_response
 from irispy.utils.utils import _in_memory, _saturated_pixels
@@ -358,8 +358,10 @@ def subtract_background(cube, windows, *, degree=1):
 
     Saturated pixels (see :ref:`irispy-tutorial-saturated-data`) are left out of the fit and stay marked.
     """
+    wavelengths = cube.axis_world_coords(cube.wavelength_axis)[0]
+    index = np.flatnonzero(in_windows(wavelengths, windows))
     cube = _in_memory(cube)
-    background = _fit_background(cube, windows, degree)
+    background = _fit_background(cube, wavelengths, index, degree)
     # Their value minus NaN would be NaN
     background[np.isnan(background) & _saturated_pixels(cube)] = 0
     values = np.subtract(cube.data, background, out=background)

@@ -87,16 +87,14 @@ def in_windows(wavelengths, windows):
     return inside
 
 
-def _fit_background(cube, windows, degree):
+def _fit_background(cube, wavelengths, index, degree):
     """
-    The background `~irispy.utils.spectrograph.subtract_background` fits to ``cube``, an
-    array of its shape.
+    The background `~irispy.utils.spectrograph.subtract_background` fits to the pixels
+    ``index`` of the ``wavelengths`` of ``cube``, an array of its shape.
 
     Spectra with no more than ``degree`` pixels to fit are NaN.
     """
     wavelength_axis = cube.wavelength_axis
-    wavelengths = cube.axis_world_coords(wavelength_axis)[0]
-    index = np.flatnonzero(in_windows(wavelengths, windows))
     # Centered wavelengths keep the fit well conditioned
     vander = np.polynomial.polynomial.polyvander((wavelengths - wavelengths.mean()).to_value(u.AA), degree)
     values = np.moveaxis(cube.data, wavelength_axis, -1)[..., index].astype(float)

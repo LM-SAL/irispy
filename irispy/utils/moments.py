@@ -95,24 +95,20 @@ def calculate_moments(
     rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength, required=velocity_range is not None)
     wavelength_axis = cube.wavelength_axis
     wavelengths = cube.axis_world_coords(wavelength_axis)[0].to(u.nm)
-    cube = _in_memory(cube)
-    data = np.asarray(cube.data)
-    mask = _boolean_mask(cube)
-    clipped = _saturated_pixels(cube)
-    sigma = standard_deviation(cube)
+    used = [slice(None)] * cube.data.ndim
     if velocity_range is not None:
         check_velocity_range(velocity_range)
         limits = rest_wavelength * (1 + (velocity_range / constants.c).to_value(u.one))
-        crop_indices = _wavelength_indices(wavelengths, limits)
-        slicer = [slice(None)] * data.ndim
-        slicer[wavelength_axis] = crop_indices
-        data = data[tuple(slicer)]
-        clipped = clipped[tuple(slicer)]
-        mask = mask[tuple(slicer)]
-        if sigma is not None:
-            sigma = sigma[tuple(slicer)]
-        wavelengths = wavelengths[crop_indices]
-    data = np.array(data, dtype=float, copy=True)
+        used[wavelength_axis] = _wavelength_indices(wavelengths, limits)
+        wavelengths = wavelengths[used[wavelength_axis]]
+    used = tuple(used)
+    cube = _in_memory(cube)
+    data = np.array(cube.data[used], dtype=float)
+    mask = _boolean_mask(cube)[used]
+    clipped = _saturated_pixels(cube)[used]
+    sigma = standard_deviation(cube)
+    if sigma is not None:
+        sigma = sigma[used]
     saturated = np.any(clipped, axis=wavelength_axis)
     # The template is masked where all of cube is, the maps also where no pixel is used or saturated
     used_mask = ~np.any((~np.isnan(data) & ~mask) | clipped, axis=wavelength_axis)

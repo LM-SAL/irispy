@@ -16,7 +16,7 @@ import astropy.units as u
 
 from irispy.spectrograph import _wavelength_indices
 from irispy.utils._spectral import _to_unit, check_velocity_range, resolve_rest_wavelength
-from irispy.utils.utils import _boolean_mask, _import_optional
+from irispy.utils.utils import _boolean_mask, _import_optional, _in_memory
 from irispy.visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
 
 __all__ = ["calculate_rgb", "plot_rgb"]
@@ -119,13 +119,14 @@ def calculate_rgb(
     """
     colorsynth = _import_optional("colorsynth", "rgb")
     axis_wavelength = cube.wavelength_axis
-    data = np.ma.filled(np.ma.MaskedArray(cube.data, mask=_boolean_mask(cube), dtype=float), np.nan)
-    data[np.isinf(data)] = np.nan  # blank like a masked pixel
     wavelength = u.Quantity(cube.spectral_axis).to(u.AA)
     if rest_wavelength is not None or velocity_range is not None or velocity_norm is not None:
         rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength)
     wavelength_min, wavelength_max = _wavelength_limits(wavelength, rest_wavelength, velocity_range)
     mapped = _wavelength_indices(wavelength, (wavelength_min, wavelength_max))
+    cube = _in_memory(cube)
+    data = np.ma.filled(np.ma.MaskedArray(cube.data, mask=_boolean_mask(cube), dtype=float), np.nan)
+    data[np.isinf(data)] = np.nan  # blank like a masked pixel
     mapped_slice = [slice(None)] * data.ndim
     mapped_slice[axis_wavelength] = slice(mapped[0], mapped[-1] + 1)
     no_data = ~np.isfinite(data[tuple(mapped_slice)]).any(axis=axis_wavelength)

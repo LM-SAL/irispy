@@ -1,13 +1,16 @@
 import os
 import gzip
 from pathlib import Path
+from importlib.util import find_spec
 
+import dask
 import dask.array as da
 import numpy as np
 import pytest
 
 import astropy.units as u
 from astropy.io import fits
+from astropy.modeling.fitting import TRFLSQFitter, parallel_fit_dask
 from astropy.table import Table
 
 from ndcube import NDCollection
@@ -16,11 +19,21 @@ from irispy.data.test import get_test_filepath
 from irispy.io import read_raster, read_sji
 from irispy.io._lazy import _StoredImage
 from irispy.utils.bursts import find_bright_image_events, find_bright_spectral_events
+from irispy.utils.cosmic_rays import remove_cosmic_rays
 from irispy.utils.dust import remove_dust
+from irispy.utils.fiducials import find_fiducials
+from irispy.utils.fitting import line_model, maps_from_fit, starts_from_model
 from irispy.utils.mg_features import calculate_mg_features
 from irispy.utils.moments import average_window, calculate_moments
 from irispy.utils.red_blue import calculate_red_blue_asymmetry
+from irispy.utils.rgb import calculate_rgb
 from irispy.utils.spectrograph import radiometric_calibration, subtract_background
+from irispy.utils.wavelength_drift import calculate_wavelength_drift
+
+
+def needs(package):
+    return pytest.mark.skipif(find_spec(package) is None, reason=f"needs {package}")
+
 
 SI_IV = {"rest_wavelength": 1402.77 * u.AA}
 
@@ -31,7 +44,7 @@ def reads(monkeypatch):
     getitem = _StoredImage.__getitem__
 
     def record_read(self, step):
-        reads.append((self.filename.name, step))
+        reads.append((self.filename.name, self.offset, step))
         return getitem(self, step)
 
     monkeypatch.setattr(_StoredImage, "__getitem__", record_read)
@@ -64,7 +77,7 @@ def test_memmap_images_have_the_values_of_a_normal_read(request, reads, file_fix
     lazy, loaded = (read_sji(filename, memmap=memmap, uncertainty=uncertainty) for memmap in (True, False))
     assert reads == []
     assert_same_cube(lazy[1:2], loaded[1:2])
-    assert {step for _, step in reads} == {1}
+    assert {step for *_, step in reads} == {1}
     assert_same_cube(lazy, loaded)
 
 
@@ -91,7 +104,7 @@ def test_memmap_reads_only_the_selected_step_of_each_scan(raster_sg_files, reads
     window = "Si IV 1403"
     series = read_raster(files, memmap=True, spectral_windows=window)[window][:, 3]
     da.compute(series.data, series.mask)
-    assert sorted(reads) == [(file.name, 3) for file in files]
+    assert sorted((name, step) for name, _, step in reads) == [(file.name, 3) for file in files]
     assert_same_cube(series, read_raster(files, spectral_windows=window)[window][:, 3])
 
 
@@ -101,7 +114,7 @@ def test_memmap_rebin_reads_only_the_pixels_used(raster_sg_files, reads):
     assert reads == []
     np.testing.assert_array_equal(lazy.data, loaded.data)
     np.testing.assert_array_equal(lazy.meta["saturated"], loaded.meta.get("saturated", np.zeros(loaded.shape)))
-    assert {step for _, step in reads} == {3}
+    assert {step for *_, step in reads} == {3}
 
 
 def test_memmap_cubes_of_one_shape_read_their_own_files(raster_sg_files):
@@ -144,6 +157,8 @@ def arrays(result):
         return [array for part in result for array in arrays(part)]
     if isinstance(result, NDCollection):
         return arrays(tuple(result.values()))
+    if isinstance(result, np.ndarray):
+        return [result]
     if isinstance(result, Table):
         return [result[name].value for name in result.colnames if isinstance(result[name], u.Quantity)]
     return [result.data, result.mask]
@@ -160,17 +175,77 @@ def arrays(result):
         lambda cube: cube.apply_exposure_time_correction(),
         radiometric_calibration,
         lambda cube: cube.rebin((1, 1, -1)),
+        find_fiducials,
+        pytest.param(remove_cosmic_rays, marks=needs("rsliding")),
+        pytest.param(calculate_rgb, marks=needs("colorsynth")),
     ],
-    ids=["average", "moments", "red-blue", "bursts", "background", "exposure", "calibration", "rebin"],
+    ids=[
+        "average",
+        "moments",
+        "red-blue",
+        "bursts",
+        "background",
+        "exposure",
+        "calibration",
+        "rebin",
+        "fiducials",
+        "cosmic-rays",
+        "rgb",
+    ],
 )
 def test_raster_analysis_accepts_memmap(bursts_si_iv_file, reads, analyze):
     lazy, loaded = (
         read_raster(bursts_si_iv_file, memmap=memmap, uncertainty=True)["Si IV 1403"][0] for memmap in (True, False)
     )
-    result = analyze(lazy)
-    assert len(reads) == len(set(reads))
-    for actual, expected in zip(arrays(result), arrays(analyze(loaded)), strict=True):
+    result = dask.compute(*arrays(analyze(lazy)))
+    assert len(reads) == len(set(reads)) == lazy.shape[0]
+    for actual, expected in zip(result, arrays(analyze(loaded)), strict=True):
         np.testing.assert_array_equal(actual, expected)
+
+
+@pytest.mark.parametrize(
+    "analyze",
+    [
+        lambda raster: calculate_moments(raster["Si IV 1403"], velocity_range=(50, -50) * u.km / u.s),
+        lambda raster: find_bright_spectral_events(raster["C II 1336"]),
+        lambda raster: calculate_mg_features(raster["Si IV 1403"][0]),
+        lambda raster: subtract_background(raster["Si IV 1403"], [500, 501] * u.AA),
+    ],
+    ids=["moments", "bursts", "mg-features", "background"],
+)
+def test_memmap_analysis_checks_its_arguments_before_reading(raster_sg_files, reads, analyze):
+    raster = read_raster(raster_sg_files, memmap=True)
+    with pytest.raises(ValueError, match=r"increasing velocities|Pass a threshold|does not cover|No wavelengths"):
+        analyze(raster)
+    assert reads == []
+
+
+# The three scans are too short for the drift itself
+@pytest.mark.filterwarnings("ignore:Too few shifts to fit:UserWarning")
+def test_wavelength_drift_reads_each_exposure_once(raster_sg_files, reads):
+    # Three of the lines share the Mg II window
+    calculate_wavelength_drift(read_raster(raster_sg_files, memmap=True))
+    assert len(reads) == len(set(reads)) > 0
+
+
+def test_fit_maps_read_each_exposure_once(bursts_si_iv_file, reads):
+    lazy, loaded = (
+        read_raster(bursts_si_iv_file, memmap=memmap)["Si IV 1403"][0, :2, 40:43] for memmap in (True, False)
+    )
+    fitter = TRFLSQFitter()
+    fitted = parallel_fit_dask(
+        model=starts_from_model(line_model(["Si IV 1403"]), loaded),
+        fitter=fitter,
+        data=loaded.data,
+        data_unit=loaded.unit,
+        world=(loaded.spectral_axis.to(u.AA),),
+        fitting_axes=2,
+        scheduler="single-threaded",
+        fit_info=True,
+    )
+    maps, expected = (maps_from_fit(fitted, cube, fitter=fitter) for cube in (lazy, loaded))
+    assert [step for *_, step in sorted(reads)] == [0, 1]
+    np.testing.assert_array_equal(maps["residual"].data, expected["residual"].data)
 
 
 def test_mg_features_accept_memmap():
@@ -185,9 +260,9 @@ def test_mg_features_accept_memmap():
 @pytest.mark.parametrize("analyze", [find_bright_image_events, remove_dust, radiometric_calibration])
 def test_slit_jaw_analysis_accepts_memmap(bursts_sji_1400_file, reads, analyze):
     lazy, loaded = (read_sji(bursts_sji_1400_file, memmap=memmap) for memmap in (True, False))
-    result = analyze(lazy)
-    assert len(reads) == len(set(reads))
-    for actual, expected in zip(arrays(result), arrays(analyze(loaded)), strict=True):
+    result = dask.compute(*arrays(analyze(lazy)))
+    assert len(reads) == len(set(reads)) == lazy.shape[0]
+    for actual, expected in zip(result, arrays(analyze(loaded)), strict=True):
         np.testing.assert_array_equal(actual, expected)
 
 
@@ -196,7 +271,7 @@ def test_memmap_frames_give_the_same_maps(request, reads, file_fixture):
     filename = request.getfixturevalue(file_fixture)
     uncertainty = file_fixture == "bursts_sji_1400_file"
     lazy, loaded = (read_sji(filename, memmap=memmap, uncertainty=uncertainty)[1].to_maps() for memmap in (True, False))
-    assert {step for _, step in reads} == {1}
+    assert {step for *_, step in reads} == {1}
     assert type(lazy) is type(loaded)
     assert isinstance(lazy.data, np.ndarray)
     assert lazy.meta == loaded.meta
