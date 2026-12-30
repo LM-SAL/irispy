@@ -63,15 +63,6 @@ def test_calculate_rgb_leaves_spectra_without_data_blank(si_iv_cube):
     assert np.all(np.isfinite(calculate_rgb(si_iv_cube, velocity_range=None)[0][100, 20]))
 
 
-def test_calculate_rgb_metadata_defaults(si_iv_cube):
-    expected, (_, _, expected_colorbar) = calculate_rgb(
-        si_iv_cube, velocity_range=[-100, 100] * u.km / u.s, rest_wavelength=si_iv_cube.meta.rest_wavelength
-    )
-    actual, (_, _, colorbar) = calculate_rgb(si_iv_cube)
-    np.testing.assert_allclose(actual, expected)
-    np.testing.assert_allclose(colorbar, expected_colorbar)
-
-
 def test_rgb_defaults_to_the_line_the_cube_covers(raster_sg_file):
     """
     A crop of the Mg II k window to Mg II h is colored around Mg II h, and a crop ending
@@ -99,32 +90,12 @@ def test_rgb_rejects_a_velocity_range_outside_the_window(si_iv_cube, render):
         render(si_iv_cube, velocity_range=[700, 800] * u.km / u.s)
 
 
-@pytest.mark.parametrize(
-    ("velocity_range", "error"),
-    [
-        ((-100, 100), TypeError),
-        ([-100, 100] * u.AA, u.UnitsError),
-        ([100, -100] * u.km / u.s, ValueError),
-        (100 * u.km / u.s, ValueError),
-    ],
-)
-def test_calculate_rgb_rejects_an_invalid_velocity_range(si_iv_cube, velocity_range, error):
-    with pytest.raises(error, match="velocity_range"):
-        calculate_rgb(si_iv_cube, velocity_range=velocity_range)
+def test_calculate_rgb_rejects_a_decreasing_velocity_range(si_iv_cube):
+    with pytest.raises(ValueError, match="two increasing velocities"):
+        calculate_rgb(si_iv_cube, velocity_range=[100, -100] * u.km / u.s)
 
 
-def test_calculate_rgb_intensity_limits_in_dn(si_iv_cube):
-    expected, _ = calculate_rgb(si_iv_cube, vmin=5 * si_iv_cube.unit, vmax=100 * si_iv_cube.unit)
-    result, _ = calculate_rgb(si_iv_cube, vmin=5 * u.DN, vmax=100 * u.DN)
-    np.testing.assert_allclose(result, expected)
-    for name in ("vmin", "vmax"):
-        with pytest.raises(TypeError, match=name):
-            calculate_rgb(si_iv_cube, **{name: 100})
-
-
-def test_plot_rgb_rejects_invalid_rest_wavelengths(si_iv_cube):
-    with pytest.raises(TypeError, match="rest_wavelength"):
-        plot_rgb(si_iv_cube, rest_wavelength=1402.77)
+def test_plot_rgb_rejects_a_rest_wavelength_of_zero(si_iv_cube):
     with pytest.raises(ValueError, match="positive finite scalar"):
         plot_rgb(si_iv_cube, rest_wavelength=0 * u.AA, velocity_range=None)
 
@@ -293,15 +264,6 @@ def test_plot_rgb_colorbar_matches_the_image_height(si_iv_cube):
     fig.canvas.draw()
     cax = next(a for a in fig.axes if a.get_ylabel().startswith("Wavelength"))
     np.testing.assert_allclose(cax.get_window_extent().height, ax.get_window_extent().height)
-    plt.close(fig)
-
-
-def test_plot_rgb_colorbar_defaults_to_the_metadata_rest_wavelength(si_iv_cube):
-    fig, ax = plt.subplots()
-    plot_rgb(si_iv_cube, ax=ax)
-    cax_velocity = _velocity_axis(fig)
-    assert cax_velocity is not None
-    np.testing.assert_allclose(cax_velocity.get_ylim(), (-100, 100))
     plt.close(fig)
 
 

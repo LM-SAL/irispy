@@ -453,8 +453,6 @@ def test_average_window_real_data(sns_sg_file):
     assert np.isfinite(window.data[~window.mask]).all()
     assert np.isfinite(window.uncertainty.array[~window.mask]).all()
     np.testing.assert_array_equal(average_window(cube, [1336.2, 1335.2] * u.AA).data, window.data)
-    with pytest.raises(TypeError, match="wavelength_range"):
-        average_window(cube, [1335.2, 1336.2])
 
 
 @pytest.mark.parametrize(

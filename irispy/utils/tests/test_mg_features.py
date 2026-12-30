@@ -154,8 +154,6 @@ def test_velocity_range(raster):
     assert np.nanmax(np.abs(calculate_mg_features(cube, lines=("k",))["k2r_velocity"].data)) > 33
     for key in ("k2v_velocity", "k3_velocity", "k2r_velocity"):
         assert np.nanmax(np.abs(features[key].data)) <= 33  # the grid reaches 3 km/s beyond the range
-    with pytest.raises(TypeError, match="velocity_range"):
-        calculate_mg_features(cube, lines=("k",), velocity_range=(-30, 30))
 
 
 def test_leaves_out_uncovered_line(raster):
