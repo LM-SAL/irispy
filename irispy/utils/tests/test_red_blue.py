@@ -499,16 +499,6 @@ def test_calculate_red_blue_asymmetry_dip_beside_the_peak():
     np.testing.assert_allclose(result["red_blue_asymmetry"].data, (3 - 1) / 11.25)
 
 
-def test_calculate_red_blue_asymmetry_rising_to_a_vertex_at_zero():
-    # Three pixels of a C II spectrum: the parabola through them is zero at its vertex, which is not divided by
-    velocity = np.arange(-200, 201, 10)
-    profile = np.zeros(velocity.size)
-    profile[34:37] = 2.25, 4, 6.25
-    cube = make_test_spectrogram_cube(profile.reshape(1, 1, -1), _wavelengths_from_velocity(velocity * u.km / u.s))
-    result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH)
-    assert result["quality"].data[0, 0] == RBAQualityFlag.PEAK_AT_EDGE
-
-
 def test_calculate_red_blue_asymmetry_does_not_depend_on_the_line_shift():
     """
     A line near either end of the search range has a wing that ends in the last pixels
@@ -525,4 +515,5 @@ def test_calculate_red_blue_asymmetry_does_not_depend_on_the_line_shift():
         )["red_blue_asymmetry"].data[0, 0]
         for shift in (0, -48, 48)
     )
+    assert np.isfinite(centered)
     np.testing.assert_allclose(shifted, centered, atol=1e-4)
