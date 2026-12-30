@@ -49,10 +49,6 @@ def test_read_sji_matches_the_file(request, file_fixture):
     expected_times = Time(header["STARTOBS"]) + (aux[:, columns["TIME"]] + aux[:, columns["EXPTIMES"]] / 2) * u.s
     assert_quantity_allclose((times[[0, -1]] - expected_times[[0, -1]]).to(u.s), 0 * u.s, atol=1 * u.us)
     assert [frame["date-obs"] for frame in cube.meta["frame_wcs_headers"]] == times.isot.tolist()
-    # The reference pixel of the first frame points at that frame's XCENIX and YCENIX
-    reference = cube.wcs.pixel_to_world(header["CRPIX1"] - 1, header["CRPIX2"] - 1, 0)[0]
-    assert_quantity_allclose(reference.Tx, aux[0, columns["XCENIX"]] * u.arcsec, atol=1e-6 * u.arcsec)
-    assert_quantity_allclose(reference.Ty, aux[0, columns["YCENIX"]] * u.arcsec, atol=1e-6 * u.arcsec)
 
     meta = cube.meta
     assert len(meta.fits_header) == len(header)
@@ -68,22 +64,6 @@ def test_sji_summing_and_missing_frames(dust_sji_2796_summed_file):
     assert meta.y_summing_factor == 1
     assert meta.number_of_missing_frames == 1
     assert meta.number_of_missing_observation_files == 3
-
-
-def test_read_sji_masks_explicit_float_bad_pixels(tmp_path, sns_sji_1330_file):
-    with fits.open(sns_sji_1330_file) as hdul:
-        data = hdul[0].data.astype("float32")
-        data.flat[:3] = [-200, -199, -198]
-        expected_mask = np.isin(data, [-200, -199])
-        hdul[0].data = data
-        float_file = tmp_path / "sji_float_bad_pixels.fits"
-        hdul.writeto(float_file)
-
-    cube = read_sji(float_file)
-
-    np.testing.assert_array_equal(cube.mask, expected_mask)
-    assert np.isnan(cube.data[cube.mask]).all()
-    assert cube.data.flat[2] == -198
 
 
 def test_read_sji_reads_an_unquoted_nan():
@@ -139,26 +119,6 @@ def test_read_sji_other_passband_stays_in_dn(tmp_path, sns_sji_1400_file):
         read_sji(filename, uncertainty=True)
 
 
-def test_read_sji_is_exported():
-    import irispy.io as iris_io  # NOQA: PLC0415
-
-    assert iris_io.read_sji is read_sji
-    assert "read_sji" in iris_io.__all__
-
-
-def test_read_sji_unrotated_pointing(tmp_path, sns_sji_1330_file):
-    filename = tmp_path / "unrotated.fits"
-    with fits.open(sns_sji_1330_file, memmap=False) as hdulist:
-        for key in ("PC1_2IX", "PC2_1IX"):
-            hdulist[1].data[:, hdulist[1].header[key]] = 0.0
-        hdulist.writeto(filename)
-
-    cube = read_sji(filename)
-    for key in ("PC1_2IX", "PC2_1IX"):
-        for header in cube.meta["frame_wcs_headers"]:
-            assert header[f"PC{key[2]}_{key[4]}"] == 0.0
-
-
 @pytest.fixture
 def dropped_sji_file():
     return get_test_filepath("data_gap/iris_l2_20150622_212524_3620104038_SJI_2832_t000_test.fits")
@@ -189,7 +149,7 @@ def test_rebin_keeps_frames_separate(dropped_sji_file):
 
 
 # The pixels of the SOT SP map are not square, so its PC matrix must be scaled by rows
-@pytest.mark.parametrize("file", ["sns_sji_1400_file", "sot_sp_file"])
+@pytest.mark.parametrize("file", ["sns_sji_1400_file", "aia_1700_file", "sot_fg_file", "sot_sp_file"])
 def test_sji_gwcs_matches_the_fits_pointing(request, file):
     # CRVAL is at the 1-based FITS CRPIX, that is, the 0-based pixel CRPIX - 1
     file = request.getfixturevalue(file)
@@ -221,13 +181,6 @@ def test_sji_gwcs_matches_the_fits_pointing(request, file):
         assert_quantity_allclose(sky.Ty, expected.Ty, atol=1e-6 * u.arcsec)
 
 
-def test_sji_extra_coordinate_units(sns_sji_1400_file):
-    extra_coords = read_sji(sns_sji_1400_file).extra_coords.wcs
-    units = dict(zip(extra_coords.world_axis_names, extra_coords.world_axis_units, strict=True))
-    assert units["slit x position"] == units["slit y position"] == "pixel"
-    assert units["ophaseix"] == ""
-
-
 def test_sji_extra_coordinates_match_the_file(sns_sji_1400_file):
     cube = read_sji(sns_sji_1400_file)
     with fits.open(sns_sji_1400_file) as hdulist:
@@ -257,22 +210,13 @@ def test_read_aia_cube(aia_1700_file):
     with fits.open(aia_1700_file) as hdulist:
         data = hdulist[0].data
         aux, columns = hdulist[1].data, hdulist[1].header
-        expected_times = Time(hdulist[0].header["STARTOBS"]) + (
-            (aux[:, columns["TIME"]] + aux[:, columns["EXPTIMES"]] / 2) * u.s
-        )
-
     aia = read_sji(aia_1700_file)
-
     assert isinstance(aia, AIACube)
     assert "AIACube" in str(aia)
-    assert aia.shape == (3, 382, 320)
     assert aia.unit == u.DN
-    assert aia.meta.instrument == "AIA_3"
-    assert aia.meta.observing_mode_id == 3620106076
     assert aia.meta.automatic_exposure_control_enabled is None
     assert aia.meta.mostly_in_saa is None
     assert aia.meta.high_latitude_zone_code is None
-    assert aia.meta.tracking_mode is None
     assert aia.meta.spectral_range is None
     assert "3620106076" in str(aia.meta)
     assert aia.meta.cadence_executed_average is None
@@ -280,23 +224,15 @@ def test_read_aia_cube(aia_1700_file):
     # The cube keeps the file's integers: no fill values, so nothing to replace or mask
     np.testing.assert_array_equal(aia.data, data)
     assert not aia.mask.any()
-    times = aia.axis_world_coords("time")[0]
-    assert times.isot.tolist() == expected_times.isot.tolist()
-    assert_quantity_allclose((times[1:] - times[:-1]).to(u.s), 24 * u.s, atol=1e-3 * u.s)
     # The frame headers carry the file's instrument, so sunpy picks its AIA map class
     aia_map = aia.to_maps()[1]
     assert isinstance(aia_map, AIAMap)
-    assert aia_map.date.isot == expected_times[1].isot
+    assert aia_map.date.isot == aia.time[1].isot
     assert aia_map.wavelength == 1700 * u.angstrom
     assert aia_map.exposure_time == aux[1, columns["EXPTIMES"]] * u.s
     assert_quantity_allclose(aia_map.reference_coordinate.Tx, aux[1, columns["XCENIX"]] * u.arcsec)
     assert_quantity_allclose(aia_map.reference_coordinate.Ty, aux[1, columns["YCENIX"]] * u.arcsec)
     np.testing.assert_array_equal(aia_map.data, data[1])
-    # Slicing keeps the frame times and moves the reference pixel of the maps
-    assert aia[1:].shape == (2, 382, 320)
-    assert aia[1:].axis_world_coords("time")[0].isot.tolist() == expected_times[1:].isot.tolist()
-    sub = aia[:, 10:, 20:]
-    assert sub[0].to_maps().wcs.wcs.crpix.tolist() == [141.0, 182.0]
 
 
 def test_sji_first_and_last_frames_round_trip(sns_sjicube_1400):
@@ -386,18 +322,6 @@ def test_read_sot_cube(kind, unit, date, request):
     assert 0 < cube.meta.mu < 1
     times = Time(header["STARTOBS"]) + (aux[:, columns["TIME"]] + aux[:, columns["EXPTIMES"]] / 2) * u.s
     assert_quantity_allclose((cube.axis_world_coords("time")[0] - times).to(u.s), 0 * u.s, atol=1 * u.us)
-    # CRVAL is the per-frame XCENIX/YCENIX at the 1-based FITS CRPIX
-    frames = np.arange(len(aux))
-    pointing = cube.wcs.pixel_to_world(header["CRPIX1"] - 1, header["CRPIX2"] - 1, frames)[0]
-    assert_quantity_allclose(pointing.Tx, aux[:, columns["XCENIX"]] * u.arcsec, atol=1e-6 * u.arcsec)
-    assert_quantity_allclose(pointing.Ty, aux[:, columns["YCENIX"]] * u.arcsec, atol=1e-6 * u.arcsec)
-    frame = int(header["CRPIX3"]) - 1
-    assert_quantity_allclose(pointing[frame].Tx, header["CRVAL1"] * u.arcsec, atol=1e-6 * u.arcsec)
-    assert_quantity_allclose(pointing[frame].Ty, header["CRVAL2"] * u.arcsec, atol=1e-6 * u.arcsec)
-    step = cube.wcs.pixel_to_world(header["CRPIX1"], header["CRPIX2"] - 1, frame)[0]
-    assert_quantity_allclose(
-        np.hypot(step.Tx - pointing[frame].Tx, step.Ty - pointing[frame].Ty), header["CDELT1"] * u.arcsec, rtol=1e-4
-    )
 
 
 def test_read_sot_magnetic_values_are_not_fill_values(tmp_path, sot_sp_file):

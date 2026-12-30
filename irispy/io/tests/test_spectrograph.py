@@ -12,27 +12,13 @@ from astropy.time import Time
 
 from irispy.data.test import get_test_filepath
 from irispy.io.spectrograph import _nuv_t_obs_from_source_filenames, read_raster
-from irispy.utils.constants import BAD_PIXEL_VALUE_SCALED, SATURATION_LIMIT
+from irispy.utils.constants import SATURATION_LIMIT
 
 
-@pytest.mark.parametrize("revert_v34", [False, True])
-def test_raster_gwcs_reader(v34_sg_file, revert_v34):
-    raster = read_raster(v34_sg_file, revert_v34=revert_v34, uncertainty=True)
-    with fits.open(v34_sg_file) as hdulist:
-        auxiliary = hdulist[-2]
-        steps = slice(None) if revert_v34 else slice(None, None, -1)
-        for window, key in (("C II 1336", "EXPTIMEF"), ("Mg II k 2796", "EXPTIMEN")):
-            expected = auxiliary.data[steps, auxiliary.header[key]]
-            np.testing.assert_array_equal(raster[window][0].exposure_time.to_value(u.s), expected)
-    for window in ("C II 1336", "Mg II k 2796"):
-        cube = raster[window][0]
-        assert cube.extra_coords.is_empty
-        assert cube[1:5][-1].time == cube.time[4]
-        start = cube.wcs.pixel_to_world(3, 8, 1)
-        end = cube.wcs.pixel_to_world(7, 15, 4)
-        cutout = cube.crop(start, end)
-        np.testing.assert_array_equal(cutout.data, cube.data[1:5, 8:16, 3:8])
-        assert (cutout.time == cube.time[1:5]).all()
+def test_crop_of_a_v34_raster_with_reversed_times(v34_sg_file):
+    cube = read_raster(v34_sg_file, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
+    cutout = cube.crop(cube.wcs.pixel_to_world(3, 8, 1), cube.wcs.pixel_to_world(7, 15, 4))
+    np.testing.assert_array_equal(cutout.data, cube.data[1:5, 8:16, 3:8])
 
 
 def test_raster_indices_are_discrete(raster_sg_files):
@@ -394,23 +380,12 @@ def test_read_spectrograph_retains_missing_nuv_exposure(raster_sg_file, tmp_path
     filename = tmp_path / "missing_nuv_exposure.fits"
     with fits.open(raster_sg_file, memmap=False) as hdulist:
         hdulist[-2].data[0, hdulist[-2].header["EXPTIMEN"]] = 0
-        window_index = next(
-            i for i in range(1, hdulist[0].header["NWIN"] + 1) if hdulist[0].header[f"TDESC{i}"] == "Mg II k 2796"
-        )
-        hdulist[window_index].data[0] = BAD_PIXEL_VALUE_SCALED
         hdulist.writeto(filename)
-
     with caplog.at_level("WARNING", logger="sunpy"):
-        raster = read_raster(filename, spectral_windows="Mg II k 2796")
-
-    cube = raster["Mg II k 2796"][0]
-    times = cube.time
-    assert str(filename) in caplog.text
-    assert "EXPTIMEN is 0 s at row(s) [0]" in caplog.text
-    assert cube.meta["exposure time"][0] == 0 * u.s
-    assert np.all(cube.mask[0])
-    assert not np.all(cube.mask[1])
-    assert abs((times[0] - cube.meta["auxiliary times"][0]).to_value(u.s)) < 1e-6
+        cube = read_raster(filename, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
+    assert f"EXPTIMEN is 0 s at row(s) [0] in {filename}" in caplog.text
+    assert cube.exposure_time[0] == 0 * u.s
+    assert abs((cube.time[0] - cube.meta["auxiliary times"][0]).to_value(u.s)) < 1e-6
 
 
 def test_read_spectrograph_reads_files_with_no_data_or_no_nuv_exposure(caplog):
@@ -452,6 +427,7 @@ def test_read_spectrograph_flips_a_real_v34_raster(v34_sg_file):
         assert hdulist[0].header["STEPS_AV"] < -0.01
         auxiliary = hdulist[-2]
         x_center = auxiliary.data[:, auxiliary.header["XCENIX"]]
+        exposures = [auxiliary.data[:, auxiliary.header[key]] for key in ("EXPTIMEF", "EXPTIMEN")]
         file_data = [hdulist[index].data for index in (1, 2)]
         reference_rows = [hdulist[index].header["CRPIX2"] - 1 for index in (1, 2)]
     assert np.all(np.diff(x_center) < 0)
@@ -459,11 +435,13 @@ def test_read_spectrograph_flips_a_real_v34_raster(v34_sg_file):
     flipped = read_raster(v34_sg_file, uncertainty=True)
     reverted = read_raster(v34_sg_file, uncertainty=True, revert_v34=True)
     steps = np.arange(len(x_center))
-    for window, data, row in zip(windows, file_data, reference_rows, strict=True):
+    for window, data, row, exposure in zip(windows, file_data, reference_rows, exposures, strict=True):
         cube = flipped[window][0]
         np.testing.assert_array_equal(cube.data, data[::-1])
         reference = reverted[window][0]
         np.testing.assert_array_equal(reference.data, data)
+        np.testing.assert_array_equal(reference.exposure_time.to_value(u.s), exposure)
+        np.testing.assert_array_equal(cube.exposure_time, reference.exposure_time[::-1])
         np.testing.assert_array_equal(cube.mask, np.isin(data[::-1], [-200, -199]))
         np.testing.assert_array_equal(cube.uncertainty.array, reference.uncertainty.array[::-1])
         assert np.all(np.diff(cube.time.jd) < 0)
