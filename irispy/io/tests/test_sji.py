@@ -208,9 +208,12 @@ def test_sji_extra_coordinates_match_the_file(sns_sji_1400_file):
 def test_read_aia_cube(aia_1700_file):
     # Three frames of the AIA 1700 Å cube the IRIS team co-aligned with OBS 3620106076
     with fits.open(aia_1700_file) as hdulist:
-        data = hdulist[0].data
+        data, start = hdulist[0].data, Time(hdulist[0].header["STARTOBS"])
         aux, columns = hdulist[1].data, hdulist[1].header
     aia = read_sji(aia_1700_file)
+    middle = aux[:, columns["TIME"]] + aux[:, columns["EXPTIMES"]] / 2
+    np.testing.assert_allclose((aia.time - start).to_value(u.s), middle, atol=1e-3)
+    assert aia.meta.instrument == "AIA_3"
     assert isinstance(aia, AIACube)
     assert "AIACube" in str(aia)
     assert aia.unit == u.DN

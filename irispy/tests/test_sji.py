@@ -241,6 +241,7 @@ def test_to_maps_match_the_frames(request, file_fixture):
     _, ny, nx = frames.shape
     x, y = [0, nx - 1, 0, nx - 1], [0, 0, ny - 1, ny - 1]
     maps = frames.to_maps()
+    assert isinstance(maps, sunpy.map.MapSequence)
     assert len(maps) == 2
     for frame, sji_map in zip(frames, maps, strict=True):
         np.testing.assert_array_equal(sji_map.data, frame.data)

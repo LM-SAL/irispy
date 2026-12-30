@@ -269,7 +269,7 @@ def test_starts_from_model_keeps_constraints():
     _, cube = _line_cube(np.random.default_rng(7))
     bounds = {"amplitude": (0, 200), "mean": (1402.76, 1402.78), "stddev": (0.08, None)}
     model = (
-        models.Linear1D(1, 5, bounds={"slope": (-0.1, 0.1)})
+        models.Linear1D(1, 5, bounds={"slope": (None, 0.1)})
         + models.Gaussian1D(150, 1402.77, 0.06, bounds=bounds)
         + models.Gaussian1D(
             20, 1403.2, 0.2, fixed={"stddev": True}, bounds={"mean": (1403.3, None), "stddev": (0, 0.1)}
@@ -297,6 +297,7 @@ def test_starts_from_model_keeps_constraints():
     [
         (models.Const1D(0, fixed={"amplitude": True}), 0),
         (models.Linear1D(0.001, 0, fixed={"intercept": True}), 0.001 * WAVELENGTH.value),
+        (models.Polynomial1D(1, c0=0, c1=0.001, fixed={"c0": True}), 0.001 * WAVELENGTH.value),
         (models.Const1D(0, bounds={"amplitude": (None, 1)}), 1),
         (
             models.Linear1D(0.001, 0, tied={"intercept": lambda model: -1402.77 * model.slope_0}),

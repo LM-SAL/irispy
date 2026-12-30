@@ -89,6 +89,7 @@ def test_read_mosaic(mosaic_file):
     # The uncovered position, the fill value and the clipped pixel are masked, the covered zeros are not.
     assert cube.mask.sum() == 7
     assert cube.mask[0, 0].all()
+    assert cube.time.mask.sum() == 1
     assert cube.mask[1, 2, 1]
     np.testing.assert_array_equal(cube.data[2, 3], 0)
     # The clipped pixel keeps its value, as in Level 2 cubes, and is marked saturated; the others are NaN

@@ -162,6 +162,7 @@ def test_drift_fit_polynomial_order_uses_measured_coverage():
     ("steps", "cadence", "measured", "fits"),
     [
         pytest.param(200, 30.0, 1, False, id="constant-one-shift"),
+        pytest.param(130, 60.0, 4, False, id="polynomial-four-shifts"),
         pytest.param(8, 210.0, 3, False, id="orbital-three-shifts"),
         pytest.param(8, 210.0, 4, True, id="orbital-four-shifts"),
     ],

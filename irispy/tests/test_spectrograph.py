@@ -610,6 +610,8 @@ def test_raster_plot_handles_ndcube_high_level_wcs(cube):
     animator = cube[:, :1].explode_along_axis(0).plot(fig=plt.figure())
     animator.sliders[0]._slider.set_val(1)
     assert_frame_matches(animator.im.get_array(), cube[1, 0])
+    shown, expected = (wcs.pixel_to_world_values(3, 54) for wcs in (animator.axes.wcs, cube[1, 0].wcs.low_level_wcs))
+    np.testing.assert_allclose(shown, expected)
     plt.close("all")
 
 

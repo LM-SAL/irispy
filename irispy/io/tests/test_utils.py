@@ -6,6 +6,7 @@ import time
 import shutil
 import tarfile
 from pathlib import Path
+from functools import partial
 from concurrent.futures import ThreadPoolExecutor
 
 import dask.array as da
@@ -14,6 +15,8 @@ import pytest
 
 from astropy.config.paths import get_cache_dir_path
 from astropy.io import fits
+
+from ndcube import NDCollection
 
 from irispy.io._archive import _extract_tarfile
 from irispy.io.sji import read_sji
@@ -34,7 +37,11 @@ def _write_archive(path, members):
 
 @pytest.mark.parametrize(
     ("reader", "file_fixture"),
-    [(read_sji, "bursts_sji_1400_file"), (read_observation, "bursts_sji_1400_file"), (read_raster, "v34_sg_file")],
+    [
+        (partial(read_sji, memmap=True), "bursts_sji_1400_file"),
+        (read_observation, "bursts_sji_1400_file"),
+        (read_raster, "v34_sg_file"),
+    ],
 )
 def test_gzip_files_are_decompressed_once(request, tmp_path, monkeypatch, reader, file_fixture):
     data = Path(request.getfixturevalue(file_fixture)).read_bytes()
@@ -84,6 +91,7 @@ def test_read_observation_passes_its_options_on(sns_sg_file, sns_sji_1400_file):
     # The names of the windows can come from an iterator, which gives them once.
     options = {"spectral_windows": iter(["Si IV 1403"]), "memmap": True, "uncertainty": True}
     obs = read_observation([sns_sg_file, sns_sji_1400_file], **options)
+    assert isinstance(obs, NDCollection)
     assert list(obs["raster"]) == ["Si IV 1403"]
     for cube in (obs["raster"]["Si IV 1403"], obs["SJI_1400"]):
         assert isinstance(cube.data, da.Array)
@@ -215,15 +223,17 @@ def test_read_observation_names_a_folder_with_no_iris_files(tmp_path):
         read_observation(tmp_path)
 
 
-def test_read_observation_rejects_mixed_observations(raster_sg_file, sns_sji_1400_file):
+@pytest.mark.parametrize("file_fixture", ["raster_sg_file", "bursts_sji_1400_file"])
+def test_read_observation_rejects_mixed_observations(request, sns_sji_1400_file, file_fixture):
     with pytest.raises(ValueError, match="Read each observation separately"):
-        read_observation([raster_sg_file, sns_sji_1400_file])
+        read_observation([request.getfixturevalue(file_fixture), sns_sji_1400_file])
 
 
 def test_read_observation_names_damaged_scan_in_archive(tmp_path, raster_sg_file):
     name = Path(raster_sg_file).name
     header = fits.getheader(raster_sg_file).tostring().encode()
-    archive = _write_archive(tmp_path / "obs_raster.tar.gz", {name: header})
+    members = {"r00000.fits": Path(raster_sg_file).read_bytes(), name: header}
+    archive = _write_archive(tmp_path / "obs_raster.tar.gz", members)
     with pytest.raises(ValueError, match=rf"{re.escape(name)}.*missing.*Download {archive.name}.*IRIS team"):
         read_observation(archive)
 
@@ -256,7 +266,7 @@ def test_read_observation_sot(tmp_path, sot_mg_file, sot_sp_file):
     maps = {"6302A B_LOS", "6302A B_LOS (sotsp)", "6302A B_LOS (sotsp, 2)", "6302A B_LOS (sotsp, 3)"}
     assert set(obs) == {"TF Na I 5896", *maps}
     assert all(isinstance(cube, SOTCube) for cube in obs.values())
-    assert list((tmp_path / "extracted").rglob("sotsp.fits"))
+    assert set(read_observation(sorted((tmp_path / "extracted").rglob("sotsp.fits")))) == maps
 
 
 def test_raster_archive_matches_the_loose_files(raster_sg_files, raster_archive):
@@ -264,6 +274,7 @@ def test_raster_archive_matches_the_loose_files(raster_sg_files, raster_archive)
     for raster in (read_raster(raster_archive), read_observation(raster_archive)["raster"]):
         assert list(raster) == list(expected)
         np.testing.assert_array_equal(raster["Si IV 1403"].data, expected["Si IV 1403"].data)
+        np.testing.assert_array_equal(raster["Si IV 1403"].mask, expected["Si IV 1403"].mask)
 
 
 @pytest.mark.remote_data

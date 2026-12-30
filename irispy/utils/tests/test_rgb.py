@@ -104,7 +104,7 @@ def test_calculate_rgb_stretch_survives_data_below_vmin(si_iv_cube):
     """
     `numpy.sqrt` would return NaN for the pixels that ``vmin`` maps below zero.
     """
-    rgb, _ = calculate_rgb(si_iv_cube, vmin=np.nanmedian(si_iv_cube.data) * si_iv_cube.unit, stretch=np.sqrt)
+    rgb, _ = calculate_rgb(si_iv_cube, vmin=np.nanmedian(si_iv_cube.data) * u.DN, stretch=np.sqrt)
     np.testing.assert_array_equal(np.isnan(rgb), np.isnan(calculate_rgb(si_iv_cube)[0]))
 
 

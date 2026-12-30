@@ -45,7 +45,9 @@ def test_sgmeta_detector_bands_and_solar_radius(sns_sg_file):
 
 
 def test_meta_fov_center_transforms(sns_sji_1400_file):
-    center = read_sji(sns_sji_1400_file).meta.fov_center
+    meta = read_sji(sns_sji_1400_file).meta
+    center = meta.fov_center
+    assert center.obstime == meta.date_reference
     # XCEN, YCEN = -32.3", -400.0" on 2021-09-05
     assert u.allclose([center.Tx, center.Ty], [-32.3, -400] * u.arcsec, atol=0.1 * u.arcsec)
     assert u.isclose(get_heliocentric_angle(center), 24.94 * u.deg, atol=0.01 * u.deg)
@@ -116,7 +118,7 @@ def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
         ("RSUN_OBS", 975.0, "sun_angular_radius", 975.0 * u.arcsec),
         ("CADEX_AV", 9.264, "cadence_executed_average", 9.264 * u.s),
         ("OBS_VR", 3500.0, "observer_radial_velocity", 3500.0 * u.m / u.s),
-        ("NWIN", 1, "number_of_spectral_windows", 1),
+        ("NWIN", 8, "number_of_spectral_windows", 8),
         ("RASRPT", 3, "raster_repetition", 3),
         ("EXPTIME", 12.5, "exposure_time", 12.5 * u.s),
         ("EXPMIN", 10.0, "exposure_time_min", 10.0 * u.s),

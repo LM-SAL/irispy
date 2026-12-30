@@ -134,6 +134,7 @@ def test_saturated(both_lines):
     saturated[1, 31, 100] = True  # Outside the velocity range.
     cube.data[saturated] = SATURATION_LIMIT.value
     mark_saturated(cube, saturated)
+    cube.data[1, 32, 111], cube.mask[1, 32, 111] = SATURATION_LIMIT.value, True  # Masked, but not marked.
     features = calculate_mg_features(cube)
     assert list(zip(*np.nonzero(features["k_saturated"].data), strict=True)) == [(1, 30)]
     assert not features["h_saturated"].data.any()
@@ -143,7 +144,7 @@ def test_saturated(both_lines):
             continue
         expected = value.data.copy()
         if key.startswith("k"):
-            expected[1, 30] = np.nan
+            expected[1, [30, 32]] = np.nan
         np.testing.assert_array_equal(features[key].data, expected, err_msg=key)
         np.testing.assert_array_equal(features[key].mask, np.isnan(expected), err_msg=key)
 

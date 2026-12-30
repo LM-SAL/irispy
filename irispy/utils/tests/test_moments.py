@@ -263,6 +263,9 @@ def test_calculate_moments_saturated():
     # Only the pixels within velocity_range count: 700 km/s is 1.17 nm, short of the clipped pixel at 500 nm
     inside = calculate_moments(cube, rest_wavelength=502 * u.nm, velocity_range=(-700, 700) * u.km / u.s)
     np.testing.assert_array_equal(inside["saturated"].data, [[False, True, False, False]])
+    # A user can unmask a clipped pixel to use its value
+    cube.mask[0, 1, 2] = False
+    assert not calculate_moments(cube, rest_wavelength=502 * u.nm, velocity_range=None)["saturated"].data[0, 1]
 
 
 def test_calculate_moments_saturation_after_exposure_correction_and_rebinning(clipped_raster):
@@ -381,6 +384,7 @@ def test_calculate_moments_uncertainty_nan_where_undefined():
     moments = calculate_moments(cube, rest_wavelength=501 * u.nm, velocity_range=None)
     np.testing.assert_array_equal(moments["intensity"].data[0], [33.9, 0, 33.9])
     assert np.isnan(moments["centroid"].data[0, 1])
+    assert np.isnan(moments["width"].data[0, 1])
     centroid_error = np.sqrt(0.02) / 33.9
     expected = {
         "intensity": [0.1, np.nan, np.sqrt(0.03)],
