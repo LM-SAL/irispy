@@ -37,7 +37,8 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
         (``cube[0]``) or one step across scans (``cube[:, 3]``). Select individual slit
         rows after fitting so the fit can use neighboring rows.
     velocity_range : `~astropy.units.Quantity`, optional
-        ``(lower, upper)`` Doppler velocities from each line's rest wavelength within which to search.
+        ``(lower, upper)`` Doppler velocities from each line's rest wavelength within which to search,
+        widened by up to 3 km/s.
         As in IDL, a peak within about 10 km/s of the ends does not count for the line center. For bright lines
         with a peak beyond 30 km/s use ``(-50, 50) * u.km / u.s``; in faint spectra that finds more noise.
     lines : `tuple` of `str`, optional
@@ -60,7 +61,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
 
     The line centers match IDL's for almost every spectrum. Deliberate differences from IDL:
 
-    * The peaks are the highest maxima on either side of the line center. IDL has a rule for each number
+    * The peaks are the highest maxima within 50 km/s on either side of the line center. IDL has a rule for each number
       of maxima: it keeps only the middle four of more, and can take both peaks on one side of the center.
       Noise adds maxima, so in faint spectra these rules often miss the line's peaks. On simulated lines
       of 10 DN at rest they found 34 to 61% of the peaks within 5 km/s, and the highest maxima 82 to 95%.

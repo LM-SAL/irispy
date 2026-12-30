@@ -137,7 +137,7 @@ def find_fiducials(cube, *, min_depth=0.5):
     noise of the profile around it, and the rows on either side are darker too, since the PSF
     spreads a mark over more than one row.
     Only a dip within 2 rows of where the Level 2 pipeline puts a mark counts. A mosaic, or a cube
-    rebinned along the slit or read from a cutout, does not say which rows these are, so every such dip is
+    rebinned along the slit or read from a file cut along it, does not say which rows these are, so every such dip is
     returned, also a dark row that is not a mark.
 
     The marks are often not visible in the FUV windows, and a window that covers less than about

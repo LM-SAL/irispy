@@ -51,7 +51,7 @@ def assert_shifts_match_idl(table, idl, lines=LINES):
         if name == "Fe II":
             # Fits to the weak Fe II line can land on spikes, and are kept or rejected near the range limit.
             # IDL skips more exposures as too faint, as it counts bad pixels as zero.
-            assert np.mean(np.isnan(ours) & np.isfinite(theirs)) <= 0.05
+            assert np.mean(np.isnan(ours) == np.isnan(theirs)) >= 0.9
             assert np.mean(difference < 1e-3) >= 0.75
         else:
             np.testing.assert_array_equal(np.isnan(ours), np.isnan(theirs))
