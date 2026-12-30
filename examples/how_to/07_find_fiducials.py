@@ -28,7 +28,7 @@ raster = read_raster(raster_filename)
 ###############################################################################
 # The fiducial marks are two short gaps in the slit that let no light into the spectrograph,
 # so they cross every spectrum as dark rows.
-# The Level 2 pipeline puts them at rows 238.0 and 777.1 of a window that covers the whole slit
+# The Level 2 pipeline puts them near rows 238 and 777 of a window that covers the whole slit
 # without summing. We look for the darkest row of the slit profile, the mean of the data over raster
 # steps and wavelengths. In a whole window, look only at the rows around each mark.
 #

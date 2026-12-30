@@ -207,7 +207,7 @@ def starts_from_model(model, cube):
     width is the standard deviation for a Gaussian and the full width at half maximum for
     any other profile. The amplitude gives it the peak intensity minus the background at that
     wavelength, and the other parameters, such as the widths, keep their model values.
-    For absorption, the search finds the deepest dip. If the bounds allow both emission
+    An absorption line starts at the lowest pixel. If the bounds allow both emission
     and absorption, a negative amplitude selects absorption.
 
     In a blend, each line searches the pixels closest to its own center. Lines on
