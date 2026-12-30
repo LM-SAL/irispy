@@ -109,6 +109,7 @@ To use less memory:
   The data, mask, uncertainties and saturation flags are then Dask arrays with the values of a normal read.
   Slice the cube before an analysis: most analysis functions load the data they are given.
   To plot one scan, use ``cube[i].plot()``.
+  Reprojecting several slit-jaw frames needs a normal read.
 
 With ``memmap=True``, irispy opens an uncompressed file again for each exposure.
 Keep the files in place and unchanged while you use the cube.
