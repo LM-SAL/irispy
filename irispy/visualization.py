@@ -57,7 +57,7 @@ def set_axis_properties(ax, units=()):
         ax = ax.axes
     for i, axis in enumerate(ax.coords):
         # Slit spectra can be too narrow to label every tick.
-        if axis.default_label.lower() in (*WAVELENGTH_LABELS, "velocity"):
+        if axis.default_label.lower() in WAVELENGTH_LABELS:
             axis.set_ticklabel(exclude_overlapping=True)
         # WCSAxes labels an explicit unit. Keep its label and tick formatting together.
         if i < len(units) and units[i] is not None:
@@ -162,11 +162,11 @@ def _prepare_slider_labels(cube, plot_axes, kwargs):
     sizes = [cube.shape[i] for i in sliders]
     labels = kwargs.pop("slider_labels", None)
     if labels is None:
-        # FITS WCS can omit the names of the step and slit axes.
+        # The FITS WCS of a mosaic has no names.
         wcs = cube.wcs.low_level_wcs
         unnamed_spectrum = "em.wl" in wcs.world_axis_physical_types and not any(wcs.pixel_axis_names)
         if cube.data.ndim == 3 and unnamed_spectrum:
-            names = ["Raster step", "Slit row", "Wavelength"]
+            names = ["Solar X", "Solar Y", "Wavelength"]
             labels = [names[i] for i in sliders]
         else:
             return
@@ -315,9 +315,7 @@ class IRISPlotter(MatplotlibPlotter):
                 # Keep both sky coordinates on a scan map. Time also varies with the step.
                 projection = kwargs.get("wcs") or self._ndcube.wcs
                 wcs = projection.low_level_wcs
-                if "spect.dopplerVeloc" in wcs.world_axis_physical_types:
-                    kwargs["axes_coordinates"] = list(wcs.world_axis_names)
-                elif {"step", "slit row"}.issubset(wcs.pixel_axis_names) and self._ndcube.meta.get("NRASTERP") != 1:
+                if {"step", "slit row"}.issubset(wcs.pixel_axis_names) and self._ndcube.meta.get("NRASTERP") != 1:
                     kwargs["axes_coordinates"] = [name for name in wcs.world_axis_physical_types if name != "time"]
                 if kwargs.get("axes_coordinates") is not None:
                     # ndcube otherwise adds extra coordinates when given explicit axis names.
@@ -332,7 +330,7 @@ class IRISPlotter(MatplotlibPlotter):
         return ax
 
     def _not_visible_coords(self, axes, axes_coordinates):
-        # WCSAxes normalizes aliases such as Velocity to lowercase.
+        # WCSAxes normalizes names such as Longitude to lowercase.
         names = [name.lower() if name else name for name in axes_coordinates]
         return super()._not_visible_coords(axes, names)
 

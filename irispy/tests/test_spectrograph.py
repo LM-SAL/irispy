@@ -9,6 +9,7 @@ import pytest
 import astropy.units as u
 from astropy.coordinates import SkyCoord
 from astropy.io import fits
+from astropy.nddata import StdDevUncertainty, VarianceUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 from astropy.time import Time
 from astropy.wcs import WCS
@@ -32,7 +33,7 @@ def cube(raster_sg_files):
 
 @pytest.mark.parametrize("cube_class", [SpectrogramCube, SJICube])
 def test_cube_requires_unit_as_a_keyword(si_iv_scans, cube_class):
-    # SunRaster takes the unit third, where irispy used to take the uncertainty.
+    # ndcube takes the uncertainty third, so a unit given by position would land there.
     with pytest.raises(TypeError, match="positional"):
         cube_class(si_iv_scans.data, si_iv_scans.wcs, si_iv_scans.unit)
 
@@ -427,6 +428,24 @@ def test_raster_time_uses_exposure_midpoints(cube):
     cube.extra_coords.add("time", 0, cube.meta["auxiliary times"][:, 0], physical_types="time")
     np.testing.assert_array_equal(cube[1].time, midpoints)
     assert cube[1, 3].time == midpoints[3]
+
+
+@pytest.mark.parametrize("item", [np.s_[:], np.s_[1], np.s_[:, 3], np.s_[1, 3], np.s_[..., 5]])
+def test_exposure_time_correction_of_a_raster(raster_sg_files, item):
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403", uncertainty=True)["Si IV 1403"]
+    seconds = np.broadcast_to(cube.exposure_time.to_value(u.s)[..., None, None], cube.shape)[item]
+    view = cube[item]
+    variance = view[...]
+    variance.uncertainty = view.uncertainty.represent_as(VarianceUncertainty)
+    for source in (view, variance):
+        rate = source.apply_exposure_time_correction()
+        assert rate.unit == cube.unit / u.s
+        np.testing.assert_allclose(rate.data, view.data / seconds)
+        sigma = rate.uncertainty.represent_as(StdDevUncertainty)
+        np.testing.assert_allclose(sigma.array, view.uncertainty.array / seconds, rtol=1e-6)
+    np.testing.assert_allclose(rate.apply_exposure_time_correction(undo=True).data, view.data)
+    with pytest.raises(ValueError, match="force=True"):
+        rate.apply_exposure_time_correction()
 
 
 def test_time_from_extra_coordinates_after_slicing():

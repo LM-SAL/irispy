@@ -244,7 +244,7 @@ def plot_rgb(
         stretch=stretch,
     )
     wavelength_min, wavelength_max = _wavelength_limits(cube.spectral_axis, mapping_rest, velocity_range)
-    coords = cube.celestial
+    coords = cube.axis_world_coords("custom:pos.helioprojective.lon")[0]
     latitude = coords.Ty.to_value(u.arcsec)
     sit_and_stare = (cube.meta or {}).get("NRASTERP") == 1
     if sit_and_stare:

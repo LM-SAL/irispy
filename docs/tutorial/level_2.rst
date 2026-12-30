@@ -242,8 +242,6 @@ On raster maps the two axes have swapped order. Refer to them by name with ``ax.
 
 Use ``cube[:, 3]`` for the fourth step of each scan or ``cube[:, 3:4]`` to keep the step axis for burst detection.
 Keep all four axes when measuring wavelength drift. Use ``raster[:1]`` for one scan.
-For exposure correction with SunRaster, select a scan or a fixed step first.
-Radiometric calibration accepts the full cube.
 
 Selecting a region on the Sun
 ------------------------------
@@ -506,13 +504,13 @@ For μ at each pixel, take the cosine of `~sunpy.coordinates.utils.get_heliocent
     >>> mu.shape, f"{mu.min():.2f} to {mu.max():.2f}"  # doctest: +REMOTE_DATA
     ((548, 555), '0.75 to 0.92')
 
-The cube stores coordinates from the auxiliary data in ``extra_coords``.
+``iris_sji.exposure_time`` gives the exposure time of each frame, and ``extra_coords`` holds the other coordinates from the auxiliary data.
 Slit positions use zero-based pixels of the original Level 2 image, even after cropping or binning. FITS pixels start at one.
 
 .. code-block:: python
 
     >>> iris_sji.extra_coords.keys()  # doctest: +REMOTE_DATA
-    ('exposure time', 'obs_vrix', 'ophaseix', 'pofffsji', 'poffxsji', 'poffysji', 'pztx', 'pzty', 'slit x position', 'slit y position', 'xcenix', 'ycenix')
+    ('obs_vrix', 'ophaseix', 'pofffsji', 'poffxsji', 'poffysji', 'pztx', 'pzty', 'slit x position', 'slit y position', 'xcenix', 'ycenix')
     >>> slit_x = iris_sji.axis_world_coords(wcs=iris_sji.extra_coords["slit x position"])[0]  # doctest: +REMOTE_DATA
     >>> slit_x[:2]  # doctest: +REMOTE_DATA
     <Quantity [257.75      , 269.74543085] pix>

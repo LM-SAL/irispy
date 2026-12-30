@@ -52,7 +52,7 @@ def test_sji_frame_plot_clip_interval(sns_sjicube_1400):
 
 def test_to_maps_are_sji_maps_with_the_frame_metadata(sns_sjicube_1330):
     # Maps were built from the WCS alone: GenericMap, no unit, the file-level EXPTIME in every frame
-    exposure_times = sns_sjicube_1330.axis_world_coords(wcs=sns_sjicube_1330.extra_coords["exposure time"])[0]
+    exposure_times = sns_sjicube_1330.exposure_time
     sji_map = sns_sjicube_1330[np.int64(2)].to_maps()
     assert isinstance(sji_map, sunpy.map.sources.SJIMap)
     assert sji_map.unit == u.DN
@@ -165,7 +165,6 @@ def test_sji_plot_falls_back_to_viridis_without_an_iris_colormap(sns_sjicube_133
 
 
 def test_apply_exposure_time_correction(sns_sjicube_1330):
-    # The exposure time of a slit-jaw cube is an extra coordinate, which raised in sunraster
     corrected = sns_sjicube_1330.apply_exposure_time_correction()
     exposure_time = sns_sjicube_1330.exposure_time.to_value(u.s)[:, np.newaxis, np.newaxis]
     assert corrected.unit == sns_sjicube_1330.unit / u.s

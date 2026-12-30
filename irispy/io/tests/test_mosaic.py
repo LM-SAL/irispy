@@ -1,3 +1,4 @@
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
@@ -249,3 +250,9 @@ def test_mosaic_mg_features():
 def test_mosaic_rejected_by_burst_finders(mosaic_file):
     with pytest.raises(TypeError, match="exposure time"):
         find_bright_spectral_events(read_mosaic(mosaic_file))
+
+
+def test_mosaic_slider_names_the_sky_axis(mosaic_file):
+    animator = read_mosaic(mosaic_file).plot()
+    assert animator.slider_labels == ["Solar X"]
+    plt.close(animator.fig)

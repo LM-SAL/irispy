@@ -169,7 +169,9 @@ def test_plot_rgb_needs_continuous_pointing(tmp_path, raster_sg_file):
     window = read_raster(files, spectral_windows="Si IV 1403")["Si IV 1403"]
     # The middle scan is empty. In the last scan only step 2 has pointing.
     visits = window[:, 2]
-    np.testing.assert_array_equal(np.isfinite(visits.celestial.Ty).all(axis=1), [True, False, True])
+    np.testing.assert_array_equal(
+        np.isfinite(visits.axis_world_coords("custom:pos.helioprojective.lon")[0].Ty).all(axis=1), [True, False, True]
+    )
     for cube in (visits, window[2], window[0, :1], window[0, :, 20:21]):
         rgb, _ = calculate_rgb(cube)
         assert rgb.shape == (*cube.shape[:-1], 3)

@@ -95,6 +95,7 @@ def test_mask_raster_region(raster_sg_files):
     np.testing.assert_array_equal(window.data, cube.data[:, 3:4, 23:27, 3:6])
     exposure = cube[1, 3]
     np.testing.assert_array_equal(mask_raster_region(exposure, lower, upper).mask, expected[1, 3])
+    np.testing.assert_array_equal(mask_raster_region(exposure[24], lower, upper).mask, expected[1, 3, 24])
     np.testing.assert_array_equal(exposure.crop([None, lower], [None, upper]).data, exposure.data[23:27])
     gap = cube.wcs.pixel_to_world(0, 26, 2.55, 1)[1]
     with pytest.raises(ValueError, match="No exposure"):
