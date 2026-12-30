@@ -57,12 +57,12 @@ def calculate_wavelength_drift(raster):
     -------
     `~astropy.table.QTable`
         One row per step, sorted by its auxiliary ``time``, the start of the FUV exposure if there is one (the
-        NUV one can start some seconds earlier), with its ``raster`` and ``step`` indices. Each line's column
+        NUV one can start some seconds earlier or later), with its ``raster`` and ``step`` indices. Each line's column
         (``"Ni I"`` ... ``"Fe II"``) holds its unsmoothed shift in Å, NaN if the line is in no window,
         too faint, has too few pixels, or its fit is rejected.
         ``"NUV"`` and ``"FUV"`` hold the drifts in Å, NaN if their line is in no window or, with a
-        warning, if no more shifts remain than the fit has parameters, or their median distance from
-        the median is over 0.04 Å (NUV) or 0.025 Å (FUV), as when noise hides the line. A drift holds
+        warning, if no more shifts remain than the fit has parameters, or the median distance of all
+        shifts from their median is over 0.04 Å (NUV) or 0.025 Å (FUV), as when noise hides the line. A drift holds
         both the offset of the wavelength scale and its variation over the orbit; adding it to its
         detector's wavelengths corrects them. The drift of a window ``cube`` is the column
         ``cube.meta.detector_band``, at the ``raster`` and ``step`` of each row.
@@ -92,7 +92,8 @@ def calculate_wavelength_drift(raster):
       the window IDL repeats the edge pixel; here the line is fitted to the pixels there are, or
       is NaN if they are fewer than the Gaussian's 4 parameters.
     * Masked pixels are left out of the slit average. IDL counts bad pixels as zero, which moves the O I
-      line by 4 to 8 mÅ in windows that end near 1355.85 Å, where the edge is slanted along the slit.
+      line by up to 8 mÅ in windows that end near 1355.85 Å, where the edge is slanted along the slit,
+      and makes exposures with many of them count as too faint to measure.
     * On rasters rolled by 90° or 270°, IDL divides the slit sum by the number of raster steps
       instead of the number of slit pixels.
     * irispy flips rasters that step backward together with their times; IDL pairs flipped
@@ -167,11 +168,11 @@ def _line_shifts(cube, wavelength, rest, fit_range, min_intensity, sign):
         bins = np.arange(bins[0], min(bins[0] + 5, wavelength.size))
     if bins.size < 4:  # fewer bins than Gaussian parameters
         return shifts
-    # Negative pixels count as zero, and for the minimum intensity masked ones too, as in IDL
+    # Negative pixels count as zero, as in IDL
     data = np.ma.masked_invalid(cube.data[..., bins]).clip(0)
     data[_boolean_mask(cube)[..., bins]] = np.ma.masked
     profiles = data.mean(axis=1, dtype=float)
-    bright = data.filled(0).mean(axis=(1, 2), dtype=float) > min_intensity
+    bright = profiles.mean(axis=1).filled(0) > min_intensity
     offset = wavelength[bins] - rest
     for step in np.flatnonzero(bright & (profiles.count(axis=1) >= 4)):
         x = offset[~np.ma.getmaskarray(profiles)[step]]

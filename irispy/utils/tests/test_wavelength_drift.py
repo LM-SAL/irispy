@@ -50,7 +50,8 @@ def assert_shifts_match_idl(table, idl, lines=LINES):
         difference = np.abs(ours - theirs)[np.isfinite(ours) & np.isfinite(theirs)]
         if name == "Fe II":
             # Fits to the weak Fe II line can land on spikes, and are kept or rejected near the range limit.
-            assert np.mean(np.isnan(ours) == np.isnan(theirs)) >= 0.95
+            # IDL skips more exposures as too faint, as it counts bad pixels as zero.
+            assert np.mean(np.isnan(ours) & np.isfinite(theirs)) <= 0.05
             assert np.mean(difference < 1e-3) >= 0.75
         else:
             np.testing.assert_array_equal(np.isnan(ours), np.isnan(theirs))
@@ -239,6 +240,10 @@ def test_masked_pixels_are_left_out():
         data[slanted] = bad
         cube = make_test_spectrogram_cube(data, wavelengths * u.AA, mask=mask)
         np.testing.assert_allclose(_line_shifts(cube, wavelengths, *_LINES["O I"]), -0.02, atol=1e-6)
+    # Masked rows do not make the exposure too faint to measure either
+    unwanted = slanted | (np.arange(11) != 10)[:, np.newaxis]
+    cube = make_test_spectrogram_cube(data, wavelengths * u.AA, mask=unwanted)
+    np.testing.assert_allclose(_line_shifts(cube, wavelengths, *_LINES["O I"]), -0.02, atol=1e-6)
 
 
 def test_window_chosen_by_its_wavelengths():
