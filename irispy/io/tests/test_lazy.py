@@ -231,9 +231,11 @@ def test_memmap_analysis_checks_its_arguments_before_reading(raster_sg_files, re
     assert reads == []
 
 
-def test_memmap_analysis_with_the_process_scheduler(raster_sg_files):
+@pytest.mark.parametrize(("scheduler", "unused"), [("processes", "synchronous"), ("synchronous", "threads")])
+def test_memmap_analysis_with_another_scheduler(monkeypatch, raster_sg_files, scheduler, unused):
     lazy, loaded = (read_raster(raster_sg_files, memmap=memmap)["Si IV 1403"] for memmap in (True, False))
-    with dask.config.set(scheduler="processes"):
+    monkeypatch.setitem(dask.base.named_schedulers, unused, None)
+    with dask.config.set(scheduler=scheduler):
         average = average_window(lazy, lazy.spectral_axis[[3, 12]])
     np.testing.assert_array_equal(average.data, average_window(loaded, loaded.spectral_axis[[3, 12]]).data)
 
