@@ -41,6 +41,14 @@ def test_remove_cosmic_rays_keeps_a_brightening_of_one_step(raster_sg_files):
         np.testing.assert_allclose(remove_cosmic_rays(cube[item]).data, expected[item], rtol=0.01)
 
 
+@pytest.mark.parametrize("method", ["rsliding", "astroscrappy"])
+@pytest.mark.parametrize("cut", [np.s_[:, :, 10], np.s_[..., 10], np.s_[0, :, 10, 10]])
+def test_remove_cosmic_rays_needs_the_slit_and_wavelengths(raster_sg_files, cut, method):
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][cut]
+    with pytest.raises(ValueError, match="slit and wavelength axes"):
+        remove_cosmic_rays(cube, method=method)
+
+
 def test_remove_cosmic_rays_keeps_scans_separate(raster_sg_files):
     pytest.importorskip("rsliding")
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]

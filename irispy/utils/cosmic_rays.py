@@ -38,7 +38,7 @@ def remove_cosmic_rays(cube, *, method="rsliding", method_kwargs=None):
     method : ``{"rsliding", "astroscrappy"}``, optional
         By default, ``rsliding`` compares each pixel of a raster with those up to two slit rows and two
         wavelengths away in the same exposure, and each slit-jaw pixel with its neighbors in the same, the
-        previous and the next image. Filter rasters before selecting a row or a wavelength with either method.
+        previous and the next image.
     method_kwargs : `dict`, optional
         Options for the selected method, such as ``sigma`` for ``rsliding`` or ``sigclip`` for ``astroscrappy``.
         A scalar ``rsliding`` kernel spans all axes, including scans, without aligning the images.
@@ -51,13 +51,22 @@ def remove_cosmic_rays(cube, *, method="rsliding", method_kwargs=None):
         A new cube with cleaned data and copied metadata/coordinates. Masked and
         non-finite pixels keep their value. The cleaned data are in memory. The mask and uncertainty are those of ``cube``,
         so a replaced spike is not masked and keeps the uncertainty it had as a spike.
+
+    Raises
+    ------
+    ValueError
+        If a raster has lost its slit or wavelength axis and no ``kernel`` is given.
     """
     # Avoid circular imports
     from irispy.utils._spectral import make_map_cube  # NOQA: PLC0415
 
     kwargs = dict(method_kwargs or {})
+    names = cube.wcs.low_level_wcs.pixel_axis_names[::-1]
+    # One row or wavelength of an exposure has too few neighbors to find a spike by
+    if "kernel" not in kwargs and _KERNEL.keys() & set(names) and not {"slit row", "wavelength"} <= set(names):
+        msg = "Removing cosmic rays requires the slit and wavelength axes. Do it before selecting a row or wavelength."
+        raise ValueError(msg)
     if method == "rsliding":
-        names = cube.wcs.low_level_wcs.pixel_axis_names[::-1]
         kwargs.setdefault("kernel", tuple(_KERNEL.get(name, 3) for name in names))
     backends = {"rsliding": _remove_cosmic_rays_rsliding, "astroscrappy": _remove_cosmic_rays_astroscrappy}
     if method not in backends:
