@@ -56,13 +56,13 @@ def calculate_wavelength_drift(raster):
     Returns
     -------
     `~astropy.table.QTable`
-        One row per exposure, sorted by the start ``time`` of its FUV exposure (the NUV one can start
-        some seconds earlier), with its ``raster`` and ``step`` indices. Each line's column
+        One row per step, sorted by its auxiliary ``time``, the start of the FUV exposure if there is one (the
+        NUV one can start some seconds earlier), with its ``raster`` and ``step`` indices. Each line's column
         (``"Ni I"`` ... ``"Fe II"``) holds its unsmoothed shift in Å, NaN if the line is in no window,
         too faint, has too few pixels, or its fit is rejected.
         ``"NUV"`` and ``"FUV"`` hold the drifts in Å, NaN if their line is in no window or, with a
-        warning, if no more shifts remain than the fit has parameters, or half of them are more than
-        0.04 Å (NUV) or 0.025 Å (FUV) from the median, as when noise hides the line. A drift holds
+        warning, if no more shifts remain than the fit has parameters, or their median distance from
+        the median is over 0.04 Å (NUV) or 0.025 Å (FUV), as when noise hides the line. A drift holds
         both the offset of the wavelength scale and its variation over the orbit; adding it to its
         detector's wavelengths corrects them. The drift of a window ``cube`` is the column
         ``cube.meta.detector_band``, at the ``raster`` and ``step`` of each row.

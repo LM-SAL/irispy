@@ -8,6 +8,7 @@ import pytest
 from matplotlib import animation
 
 import astropy.units as u
+from astropy.visualization.wcsaxes import WCSAxes
 
 from irispy.data.test import get_test_filepath
 from irispy.io import read_sji
@@ -56,6 +57,7 @@ def test_generate_wobble_movie(sns_sjicube_2832, tmp_path, figures, trim, spatia
     assert ax.texts[0].get_text() == sns_sjicube_2832.time[frames[-1]].isot
     np.testing.assert_array_equal(ax.images[0].get_array(), sns_sjicube_2832[(frames[-1], *spatial)].data)
     # Solar coordinates would be wrong in all images but one, as each has its own pointing
+    assert not isinstance(ax, WCSAxes)
     assert (ax.get_xlabel(), ax.get_ylabel()) == ("X (pixels)", "Y (pixels)")
 
 

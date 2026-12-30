@@ -38,7 +38,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
         rows after fitting so the fit can use neighboring rows.
     velocity_range : `~astropy.units.Quantity`, optional
         ``(lower, upper)`` Doppler velocities from each line's rest wavelength within which to search.
-        As in IDL, a peak within 10 km/s of the ends does not count for the line center. For bright lines
+        As in IDL, a peak within about 10 km/s of the ends does not count for the line center. For bright lines
         with a peak beyond 30 km/s use ``(-50, 50) * u.km / u.s``; in faint spectra that finds more noise.
     lines : `tuple` of `str`, optional
         The lines to measure, ``"k"`` (279.635 nm) and/or ``"h"`` (280.353 nm, both in vacuum).
@@ -279,11 +279,9 @@ def _peaks(grid, spectra, maxima, center):
     line center (0 km/s when it is unknown).
     """
     # Not the rules of IDL's mg_peaks_single, which take noise for peaks in faint spectra
-    center = np.nan_to_num(center)
-    near = maxima & (np.abs(grid - center[:, np.newaxis]) < 50)
-    # Two maxima are the two peaks, also where the center is not between them
-    middle = np.where(np.count_nonzero(near, axis=-1) == 2, near @ grid / 2, center)[:, np.newaxis]
-    return [_peak_vertex(grid, spectra, near & side) for side in (grid < middle, grid > middle)]
+    center = np.nan_to_num(center)[:, np.newaxis]
+    near = maxima & (np.abs(grid - center) < 50)
+    return [_peak_vertex(grid, spectra, near & side) for side in (grid < center, grid > center)]
 
 
 def _peak_vertex(grid, spectra, maxima):

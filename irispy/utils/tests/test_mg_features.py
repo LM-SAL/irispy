@@ -255,8 +255,8 @@ def test_peaks():
     grid = np.linspace(-40, 40, 161)
     spectra = np.zeros((4, grid.size))
     maxima = np.zeros(spectra.shape, dtype=bool)
-    # Five maxima, as in a faint spectrum, where IDL takes -15 and -10 km/s; two maxima with the center, -25
-    # km/s, outside them; one maximum redward of the center, 0 km/s; and none.
+    # Five maxima, as in a faint spectrum, where IDL takes -15 and -10 km/s; two maxima redward of the center,
+    # -25 km/s; one maximum redward of the center, 0 km/s; and none.
     for row, velocities, heights in [
         (0, [-38, -15, -10, 2, 15], [1, 5, 4, 2, 3]),
         (1, [-20, 10], [2, 1]),
@@ -265,8 +265,8 @@ def test_peaks():
         index = np.searchsorted(grid, velocities)
         spectra[row, index], maxima[row, index] = heights, True
     blue, red = _peaks(grid, spectra, maxima, np.array([4.5, -25.0, 0.0, 0.0]))
-    np.testing.assert_array_equal(blue, [[-15, 5], [-20, 2], [np.nan, np.nan], [np.nan, np.nan]])
-    np.testing.assert_array_equal(red, [[15, 3], [10, 1], [10, 1], [np.nan, np.nan]])
+    np.testing.assert_array_equal(blue, [[-15, 5], [np.nan, np.nan], [np.nan, np.nan], [np.nan, np.nan]])
+    np.testing.assert_array_equal(red, [[15, 3], [-20, 2], [10, 1], [np.nan, np.nan]])
 
 
 @pytest.fixture(scope="module")

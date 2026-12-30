@@ -46,7 +46,7 @@ raster = raster["Si IV 1403"][0][4]
 # spikes but sometimes replaces real features; this dataset is binned to ~0.051 Å per pixel.
 # ``threads`` sets how many CPU cores are used.
 
-# These settings smooth more around each spike (thanks to Juraj).
+# For one exposure these settings (thanks to Juraj) are the defaults, written out to show what can be changed.
 method_kwargs = {"kernel": 5, "center_choice": "median", "borders": "reflect"}
 raster_rsliding = remove_cosmic_rays(raster, method="rsliding", method_kwargs=method_kwargs)
 

@@ -146,7 +146,7 @@ def calculate_rgb(
             msg = "Every pixel is masked or non-finite, so there is no intensity range to map"
             raise ValueError(msg)
         vmax = np.nanpercentile(data, 99.9)
-    # From 0 at vmin, as colorsynth labels its colorbar
+    # From 0 at vmin, as colorsynth's colorbar labels start at 0 (sun-data/colorsynth#27)
     rgb, (intensity, *colorbar) = colorsynth.rgb_and_colorbar(
         spd=data - vmin,
         wavelength=wavelength,

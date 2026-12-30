@@ -265,7 +265,7 @@ Things to know
   `~irispy.utils.fitting.line_model` gives each line other than Mg II k and h one Gaussian.
   Several components per line depend on what is observed:
   a narrow and a broad Gaussian with one centroid in active-region loops :cite:p:`dudik2017`, a static and a redshifted component in flare ribbons :cite:p:`yu2020`, and components tens of km/s from the line center in UV bursts :cite:p:`peter2014,young2018`.
-  Build such a model with astropy, as for the mean spectrum above, and start it with `~irispy.utils.fitting.starts_from_model`.
+  Build such a model with astropy and start it with `~irispy.utils.fitting.starts_from_model`.
 * **Other line profiles**
   `~irispy.utils.fitting.starts_from_model` starts any profile with its peak at a parameter called ``mean`` or ``x_0`` and one height, ``amplitude`` or ``amplitude_L``.
   `~irispy.utils.fitting.maps_from_fit` maps the parameters and the velocity of every profile, and the width and integrated intensity of Gaussian, Lorentzian and Moffat lines.

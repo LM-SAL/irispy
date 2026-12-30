@@ -37,8 +37,8 @@ def remove_cosmic_rays(cube, *, method="rsliding", method_kwargs=None):
         Cube object to clean.
     method : ``{"rsliding", "astroscrappy"}``, optional
         By default, ``rsliding`` compares each pixel of a raster with those up to two slit rows and two
-        wavelengths away in the same exposure, so filter before selecting a row or a wavelength, and each
-        slit-jaw pixel with its neighbors in the same, the previous and the next image.
+        wavelengths away in the same exposure, and each slit-jaw pixel with its neighbors in the same, the
+        previous and the next image. Filter rasters before selecting a row or a wavelength with either method.
     method_kwargs : `dict`, optional
         Options for the selected method, such as ``sigma`` for ``rsliding`` or ``sigclip`` for ``astroscrappy``.
         A scalar ``rsliding`` kernel spans all axes, including scans, without aligning the images.
