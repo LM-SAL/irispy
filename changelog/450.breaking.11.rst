@@ -1,1 +1,1 @@
-``crop_by_values`` now raises ``TypeError`` for rasters. Use ``crop`` with a ``SpectralCoord``, ``SkyCoord`` and ``Time``, and ``cube.time.min()`` or ``cube.time.max()`` in place of an infinite time.
+``crop_by_values`` now raises ``TypeError`` for rasters. Use ``crop`` with a ``SpectralCoord``, ``SkyCoord`` and ``Time``, and a time before or after the observation, such as ``Time.now()``, in place of an infinite time.

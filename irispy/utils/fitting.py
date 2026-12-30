@@ -374,8 +374,7 @@ def _fit_property(fit_info, name, fill):
     zeros for the `None` of a fit that raised.
     """
     # fit_info[index] raises a KeyError for the entries of a fit_info naming its keys.
-    found = list(fit_info._fit_info_array.flat)
-    found = [info.get(name) if isinstance(info, dict) else None for info in found]
+    found = [info.get(name) if isinstance(info, dict) else None for info in fit_info._fit_info_array.flat]
     template = next((np.asarray(value) for value in found if value is not None), None)
     if template is None:
         return None

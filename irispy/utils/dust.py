@@ -200,7 +200,7 @@ def remove_dust(cube, *, temporal_window=2, spatial_box=5):
             # Dust in every neighbor, and an image, which has no neighbor
             warnings.filterwarnings("ignore", "All-NaN slice|Mean of empty slice", RuntimeWarning)
             fill = np.nanmedian(candidates / exposure_times[neighbors] * exposure_times[index], axis=0)
-        left = np.isnan(fill)
+        left = ~np.isfinite(fill)
         fill[left] = _local_median(frame, invalid[index], rows[left], cols[left], spatial_box)
         found = np.isfinite(fill)
         frame[rows[found], cols[found]] = fill[found]

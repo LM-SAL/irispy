@@ -140,14 +140,11 @@ def _create_headers_wcs(hdulist, t_obs):
         "pc2_2": pc[3],
         "rsun_obs": np.arcsin(pointing.rsun / earth.radius).to_value(u.arcsec),
     }
-    wcses = []
-    for i in range(hdulist[0].header["NAXIS3"]):
-        header = template.copy()
-        header.update({key: values[i] for key, values in per_frame.items()})
-        wcses.append(header)
     # Object array, so SJICube.to_maps can take the frames of any slice.
-    headers = np.empty(len(wcses), dtype=object)
-    headers[:] = wcses
+    headers = np.empty(hdulist[0].header["NAXIS3"], dtype=object)
+    for i in range(len(headers)):
+        headers[i] = template.copy()
+        headers[i].update({key: values[i] for key, values in per_frame.items()})
     return headers
 
 

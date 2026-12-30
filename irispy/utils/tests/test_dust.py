@@ -175,6 +175,12 @@ def test_remove_dust_uses_the_first_box_with_valid_pixels(bursts_sji_1400_file):
         assert cleaned.data[row, 294] == np.median(image.data[box][valid[box]])
         assert not cleaned.mask[row, 294]
 
+    # So does a dust pixel whose only neighboring frame is infinite there.
+    frames = read_sji(bursts_sji_1400_file)[1:3]
+    assert calculate_dust_mask(frames)[1, 333, 284]
+    frames.data[0, 333, 284] = np.inf
+    assert not remove_dust(frames).mask[1, 333, 284]
+
 
 @pytest.mark.remote_data
 def test_calculate_dust_mask_follows_slicing():

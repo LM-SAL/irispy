@@ -104,8 +104,6 @@ def calculate_wavelength_drift(raster):
         msg = f"The raster has no window with any of the reference lines {list(_LINES)}"
         raise ValueError(msg)
     # Iterating over the window keeps each scan's coordinates and exposure metadata.
-    names = {key: [name for name, window in windows.items() if window == key] for key in used}
-    cubes = {key: [_near_lines(cube, names[key]) for cube in raster[key]] for key in used}
     table = vstack(
         [
             QTable(
@@ -115,12 +113,18 @@ def calculate_wavelength_drift(raster):
                     "step": np.arange(len(cube.data)),
                 }
             )
-            for index, (cube, _) in enumerate(cubes[used[0]])
+            for index, cube in enumerate(raster[used[0]])
         ]
     )
-    for name, key in windows.items():
-        shifts = np.concatenate([_line_shifts(*pair, *_LINES[name]) for pair in cubes[key]]) if key in cubes else np.nan
-        table[name] = shifts * u.AA
+    shifts = {name: [] for name in windows}
+    for key in used:
+        names = [name for name, window in windows.items() if window == key]
+        for cube in raster[key]:
+            near = _near_lines(cube, names)
+            for name in names:
+                shifts[name].append(_line_shifts(*near, *_LINES[name]))
+    for name, found in shifts.items():
+        table[name] = (np.concatenate(found) if found else np.nan) * u.AA
     table.sort("time")
     seconds = (table["time"] - table["time"][0]).to_value(u.s)
     for drift, (name, outlier) in _DRIFTS.items():
