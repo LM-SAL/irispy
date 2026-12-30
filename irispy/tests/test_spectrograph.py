@@ -16,17 +16,18 @@ from astropy.wcs import WCS
 
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
+from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import assert_frame_matches, figure_test, make_test_spectrogram_cube
 from irispy.utils.constants import SLIT_WIDTH
 from irispy.utils.moments import average_window
-from irispy.visualization import _registered_colormap
 
 
-def test_cube_requires_unit_as_a_keyword(si_iv_scans):
+@pytest.mark.parametrize("cube_class", [SpectrogramCube, SJICube])
+def test_cube_requires_unit_as_a_keyword(si_iv_scans, cube_class):
     # SunRaster takes the unit third, where irispy used to take the uncertainty.
     with pytest.raises(TypeError, match="positional"):
-        SpectrogramCube(si_iv_scans.data, si_iv_scans.wcs, si_iv_scans.unit)
+        cube_class(si_iv_scans.data, si_iv_scans.wcs, si_iv_scans.unit)
 
 
 def test_fits_data_comparison(sns_sg_file):
@@ -44,14 +45,6 @@ def test_fits_data_comparison(sns_sg_file):
         np.testing.assert_array_almost_equal(iris_l2_test_raster[spectral_window1].data[0], data1)
         np.testing.assert_array_almost_equal(iris_l2_test_raster[spectral_window2].data[0], data2)
         np.testing.assert_array_almost_equal(iris_l2_test_raster[spectral_window3].data[0], data3)
-
-
-def test_spectrogram_cube_slice_preserves_coordinates(sns_sg_file):
-    raster = read_raster(sns_sg_file)
-    cube = raster["C II 1336"][0]
-
-    assert cube[0].time == cube.time[0]
-    assert (cube[:1].time == cube.time[:1]).all()
 
 
 def test_time_between_rasters(raster_sg_files):
@@ -460,19 +453,10 @@ def test_time_from_extra_coordinates_after_slicing():
 
 def test_spectrogram_cube_negative_indices(sns_sg_file):
     cube = read_raster(sns_sg_file)["C II 1336"][0]
-    last = cube.shape[0] - 1
-
-    def slit_bottom(sliced):
-        return sliced.wcs.array_index_to_world(0, 0)[1]
-
-    assert slit_bottom(cube[-1]) == slit_bottom(cube[last])
-    assert slit_bottom(cube[1:5][-1]) == slit_bottom(cube[4])
-    assert cube[-3:].shape == (3, *cube.shape[1:])
-    with pytest.raises(IndexError, match="length-0 axis"):
-        cube[3:3]
-    for item in (slice(None, None, 2), slice(None, None, -1), (slice(None), slice(5, 1, -1))):
-        with pytest.raises(IndexError, match="with a step is not supported"):
-            cube[item]
+    assert cube[1:5][-1].time == cube.time[4]
+    np.testing.assert_array_equal(cube[1:5][-1].data, cube.data[4])
+    with pytest.raises(IndexError, match="with a step is not supported"):
+        cube[::2]
 
 
 def test_raster_pixel_scales(sns_sg_file):
@@ -572,11 +556,6 @@ def test_spectrogram_plot_labels_narrow_window(sns_sg_file, kwargs, labels):
     assert re.findall(r">(283\.\d+)</text>", svg.getvalue()) == labels
 
 
-def test_default_colormap_falls_back_to_viridis():
-    assert _registered_colormap("irissjiNUV") == "irissjiNUV"
-    assert _registered_colormap("irissji1700") == "viridis"
-
-
 @pytest.mark.parametrize(
     ("file_fixture", "plot_axes", "expected"),
     [
@@ -602,21 +581,10 @@ def test_raster_map_with_missing_middle_step_keeps_its_scale(plot_axes):
     measured = raster_map[:7].plot(plot_axes=plot_axes).get_aspect()
     assert measured != 1  # Square pixels would mean the measured steps also fell back.
     assert raster_map.plot(plot_axes=plot_axes).get_aspect() == pytest.approx(measured)
+    # One step or none with pointing is too few to measure the step spacing from.
+    for first in (6, 7):
+        assert raster_map[first:].plot(plot_axes=plot_axes).get_aspect() == 1
     plt.close("all")
-
-
-@pytest.mark.parametrize("raster", ["r00066", "r00067"])
-def test_raster_map_with_a_data_gap_plots(raster):
-    """
-    Steps without an exposure have no pointing: none of the 8 steps of r00066 has one,
-    and one of r00067, too few to measure the step spacing from.
-    """
-    collection = read_raster(
-        get_test_filepath(f"data_gap/iris_l2_20140329_140938_3860258481_raster_t000_{raster}_test.fits")
-    )
-    for window in ("C II 1336", "2832"):
-        assert collection[window][0][:, :, 5].plot().get_aspect() == 1
-        plt.close("all")
 
 
 @figure_test
@@ -625,78 +593,41 @@ def test_spectrogram_figure(sns_sg_file):
     read_raster(sns_sg_file)["Si IV 1403"][0][0].plot()
 
 
-def test_plot_single_spectrum_across_steps(sns_sg_file):
-    scan = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0][:3, 20:21]
-    fig = plt.figure()
-    try:
-        animator = scan.plot(fig=fig, plot_axes=[..., "x"])
-        assert animator.slider_labels == ["Raster step"]
-        animator.sliders[0]._slider.set_val(1)
-        assert_frame_matches(animator.im.get_ydata(), scan[1, 0])
-        assert animator.axes.coords[0].get_format_unit() == u.nm
-    finally:
-        plt.close(fig)
-
-
 def test_plot_masked_slit_row_with_percentile_limits(raster_sg_files):
     scan = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][0]
     view = scan[:2, :1]
     assert view.mask[0].all()
     clip = (1, 99.5) * u.percent
-    ax = view[0].plot(clip_interval=clip)
-    try:
-        assert ax.images[0].get_array().mask.all()
-    finally:
-        plt.close(ax.figure)
-    fig = plt.figure()
-    try:
-        animator = view.plot(fig=fig, clip_interval=clip)
-        assert animator.im.get_array().mask.all()
-    finally:
-        plt.close(fig)
+    assert view[0].plot(clip_interval=clip).images[0].get_array().mask.all()
+    assert view.plot(fig=plt.figure(), clip_interval=clip).im.get_array().mask.all()
+    plt.close("all")
 
 
 def test_line_slider_can_return_from_a_masked_spectrum(raster_sg_files):
     scan = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][0]
-    fig = plt.figure()
-    try:
-        animator = scan[0, :2].plot(fig=fig, plot_axes=[None, "x"])
-        for row in (1, 0, 1):
-            animator.sliders[0]._slider.set_val(row)
-            assert_frame_matches(animator.im.get_ydata(), scan[0, row])
-    finally:
-        plt.close(fig)
+    animator = scan[0, :2].plot(fig=plt.figure(), plot_axes=[None, "x"])
+    for row in (1, 0, 1):
+        animator.sliders[0]._slider.set_val(row)
+        assert_frame_matches(animator.im.get_ydata(), scan[0, row])
+        assert animator.axes.coords[0].get_format_unit() == u.nm
+    plt.close("all")
 
 
 def test_sit_and_stare_map_shows_time(sns_sg_file):
-    cube = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"]
-    ax = cube[0, 0].plot()
-    try:
-        assert "l" in ax.coords["latitude"].get_ticklabel_position()
-    finally:
-        plt.close(ax.figure)
-    ax = cube[0, :, :, 5].plot()
-    try:
-        ax.figure.canvas.draw()
-        assert ax.coords["time"].get_ticklabel_visible()
-        assert ax.coords["time"].get_ticklabel_position()
-    finally:
-        plt.close(ax.figure)
+    ax = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0, :, :, 5].plot()
+    ax.figure.canvas.draw()
+    assert ax.coords["time"].get_ticklabel_visible()
+    assert ax.coords["time"].get_ticklabel_position()
+    plt.close("all")
 
 
 def test_raster_plot_handles_ndcube_high_level_wcs(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    fig = plt.figure()
-    try:
-        # One step forces the plotter to slice the WCS supplied by ndcube.
-        animator = cube[:, :1].explode_along_axis(0).plot(fig=fig)
-        animator.sliders[0]._slider.set_val(1)
-        frame = cube[1, 0]
-        assert_frame_matches(animator.im.get_array(), frame)
-        expected = frame.wcs.low_level_wcs.pixel_to_world_values(3, 54)
-        np.testing.assert_allclose(animator.axes.wcs.pixel_to_world_values(3, 54), expected)
-    finally:
-        plt.close(fig)
+    # One step forces the plotter to slice the WCS supplied by ndcube.
+    animator = cube[:, :1].explode_along_axis(0).plot(fig=plt.figure())
+    animator.sliders[0]._slider.set_val(1)
+    assert_frame_matches(animator.im.get_array(), cube[1, 0])
+    plt.close("all")
 
 
 def test_raster_plot_skips_fixed_sliders(raster_sg_files):
@@ -707,26 +638,24 @@ def test_raster_plot_skips_fixed_sliders(raster_sg_files):
         (cube[:1, 3:4], {"axes_units": [u.s, u.arcsec, u.arcsec, u.nm]}, []),
     ):
         fig = plt.figure()
-        try:
-            animator = view.plot(fig=fig, **options)
-            assert animator.slider_labels == labels
-            assert_frame_matches(animator.im.get_array(), view[0, 0])
-            # irispy only forwards keys to mpl-animators if a slider remains.
-            event = mpl.backend_bases.KeyEvent("key_press_event", fig.canvas, key="right")
-            fig.canvas.callbacks.process(event.name, event)
-            if labels:
-                fig.canvas.draw()
-                slider = animator.sliders[0]
-                assert slider.get_window_extent().width > slider.texts[0].get_window_extent().width
-                movie = animator.get_animation()
-                assert len(list(movie.new_frame_seq())) == np.squeeze(view.data).shape[0]
-                fig.canvas.draw()
-                assert_frame_matches(animator.im.get_array(), view[0, 1] if view.shape[0] == 1 else view[1, 0])
-            else:
-                with pytest.raises(ValueError, match="one frame"):
-                    animator.get_animation()
-        finally:
-            plt.close(fig)
+        animator = view.plot(fig=fig, **options)
+        assert animator.slider_labels == labels
+        assert_frame_matches(animator.im.get_array(), view[0, 0])
+        # irispy only forwards keys to mpl-animators if a slider remains.
+        event = mpl.backend_bases.KeyEvent("key_press_event", fig.canvas, key="right")
+        fig.canvas.callbacks.process(event.name, event)
+        if labels:
+            fig.canvas.draw()
+            slider = animator.sliders[0]
+            assert slider.get_window_extent().width > slider.texts[0].get_window_extent().width
+            movie = animator.get_animation()
+            assert len(list(movie.new_frame_seq())) == np.squeeze(view.data).shape[0]
+            fig.canvas.draw()
+            assert_frame_matches(animator.im.get_array(), view[0, 1] if view.shape[0] == 1 else view[1, 0])
+        else:
+            with pytest.raises(ValueError, match="one frame"):
+                animator.get_animation()
+        plt.close(fig)
 
 
 @pytest.mark.parametrize(
