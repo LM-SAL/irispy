@@ -128,6 +128,8 @@ def test_radiance_factor_requires_one_positive_pixel_size(si_iv_scans, name):
     for invalid in (0 * size, -size, np.inf * size, np.nan * size, size[None]):
         with pytest.raises(ValueError, match=name):
             calculate_dn_to_radiance_factor(**(inputs | {name: invalid}))
+    with pytest.raises(u.UnitsError, match=name):
+        calculate_dn_to_radiance_factor(**(inputs | {name: 1 * u.arcsec}))
 
 
 def test_radiance_factor_against_solarsoft():
