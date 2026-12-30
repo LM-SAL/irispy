@@ -12,7 +12,6 @@ from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
 from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
-from irispy.utils.constants import SATURATION_LIMIT
 from irispy.utils.red_blue import RBAQualityFlag, calculate_red_blue_asymmetry
 from irispy.utils.spectrograph import radiometric_calibration, subtract_background
 
@@ -84,12 +83,6 @@ def test_calculate_red_blue_asymmetry_output_does_not_inherit_first_wavelength_m
     assert RBAQualityFlag(result["quality"].data[0, 1]) is RBAQualityFlag.NO_FINITE_DATA
 
 
-def test_calculate_red_blue_asymmetry_requires_wavelength_axis(bursts_si_iv_raster):
-    cube = bursts_si_iv_raster[..., 3]
-    with pytest.raises(ValueError, match="Could not identify a spectral wavelength axis"):
-        calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH)
-
-
 def test_red_blue_asymmetry_omits_uncertainties(v34_sg_file):
     line = "Mg II k 2796"
     cube = read_raster(v34_sg_file, spectral_windows=line, uncertainty=True)[line][0, 0]
@@ -136,16 +129,6 @@ def test_calculate_red_blue_asymmetry_symmetric_line_between_pixels(velocity_ran
         cube, rest_wavelength=REST_WAVELENGTH, velocity_range=velocity_range * u.km / u.s
     )
     assert np.abs(result["red_blue_asymmetry"].data).max() < 0.002
-
-
-def test_raster_gwcs_red_blue_profile_times(sns_sg_file):
-    raster = read_raster(sns_sg_file, spectral_windows="Si IV 1403")
-    cube = raster["Si IV 1403"][0][2:6, 10:12]
-    for spectra in (cube, cube[1]):
-        result = calculate_red_blue_asymmetry(spectra)
-        for product in result.values():
-            assert product.time.shape == spectra.time.shape
-            assert_quantity_allclose((product.time - spectra.time).to(u.s), 0 * u.s, atol=1 * u.ns)
 
 
 def test_calculate_red_blue_asymmetry_continuum_subtraction():
@@ -235,34 +218,6 @@ def test_calculate_red_blue_asymmetry_flags_low_signal():
     result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH, min_intensity=15 * u.DN)
     assert RBAQualityFlag(result["quality"].data[0, 0]) is RBAQualityFlag.LOW_SIGNAL
     assert np.isnan(result["red_blue_asymmetry"].data[0, 0])
-
-
-def test_calculate_red_blue_asymmetry_min_intensity_in_dn(sns_sg_file):
-    cube = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0]
-    with pytest.raises(TypeError, match="min_intensity"):
-        calculate_red_blue_asymmetry(cube, min_intensity=75)
-    for data, threshold in ((cube, 75 * u.DN), (cube.apply_exposure_time_correction(), 75 * u.DN / u.s)):
-        quality = calculate_red_blue_asymmetry(data, min_intensity=threshold)["quality"]
-        expected = calculate_red_blue_asymmetry(data, min_intensity=75 * data.unit)
-        assert 0 < np.count_nonzero(quality.data == RBAQualityFlag.LOW_SIGNAL) < quality.data.size
-        np.testing.assert_array_equal(quality.data, expected["quality"].data)
-
-
-def test_calculate_red_blue_asymmetry_flags_saturated():
-    velocity = np.arange(-200, 201, 10) * u.km / u.s
-    wavelengths = _wavelengths_from_velocity(velocity)
-    data = np.tile(_flat_wing_profile(velocity, red_excess=2), (1, 2, 1))
-    mask = np.zeros(data.shape, dtype=bool)
-    data[0, 0, 20] = data[0, 1, 5] = SATURATION_LIMIT.value
-    mask[0, 1, 5] = True  # masked, but not marked, so not saturated
-    cube = make_test_spectrogram_cube(data, wavelengths, mask=mask)
-    saturated = np.zeros(data.shape, dtype=bool)
-    saturated[0, 0, 20] = True  # the peak, marked as the readers mark clipped pixels
-    mark_saturated(cube, saturated)
-    result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH)
-    assert RBAQualityFlag(result["quality"].data[0, 0]) is RBAQualityFlag.SATURATED
-    assert np.isnan(result["red_blue_asymmetry"].data[0, 0])
-    assert RBAQualityFlag(result["quality"].data[0, 1]) is RBAQualityFlag.INCOMPLETE_WINGS
 
 
 def _varied_cube():

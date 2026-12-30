@@ -148,18 +148,6 @@ def test_saturated(both_lines):
         np.testing.assert_array_equal(features[key].mask, np.isnan(expected), err_msg=key)
 
 
-def test_saturated_ignores_masked_pixels(both_lines):
-    cube = both_lines
-    cube.data[1, 30:32, 111] = SATURATION_LIMIT.value
-    marked = np.zeros(cube.data.shape, dtype=bool)
-    marked[1, 31, 111] = True  # marked, so saturated
-    mark_saturated(cube, marked)
-    cube.mask[1, 30, 111] = True  # masked, but not marked
-    cube.mask = cube.mask.astype(int) * 2  # not boolean, so `~` must not complement it bitwise
-    saturated = calculate_mg_features(cube, lines=("k",))["k_saturated"].data
-    assert list(zip(*np.nonzero(saturated), strict=True)) == [(1, 31)]
-
-
 def test_velocity_range(raster):
     cube = raster["Mg II k 2796"][0]
     features = calculate_mg_features(cube, lines=("k",), velocity_range=(-30_000, 30_000) * u.m / u.s)

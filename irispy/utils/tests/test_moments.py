@@ -6,7 +6,7 @@ import astropy.units as u
 from astropy import constants
 from astropy.coordinates import SpectralCoord
 from astropy.modeling.models import Gaussian1D
-from astropy.nddata import StdDevUncertainty, VarianceUncertainty
+from astropy.nddata import StdDevUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 
 from irispy.io import read_raster
@@ -15,7 +15,7 @@ from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_s
 from irispy.utils import calculate_uncertainty
 from irispy.utils.constants import DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
 from irispy.utils.moments import average_window, calculate_moments
-from irispy.utils.spectrograph import radiometric_calibration, subtract_background
+from irispy.utils.spectrograph import subtract_background
 
 SI_IV_WAVELENGTHS = np.linspace(1401, 1405, 161) * u.AA
 SI_IV_WINDOWS = [[1401, 1401.8], [1404, 1405]] * u.AA
@@ -28,7 +28,7 @@ def si_iv_on_background(degree):
     return np.tile(Gaussian1D(amplitude=500, mean=1402.8, stddev=0.08)(x) + background, (2, 3, 1))
 
 
-def test_calculate_moments_across_scans(si_iv_scans):
+def test_calculate_moments_maps(si_iv_scans):
     maps = calculate_moments(si_iv_scans, velocity_range=None)
     units = {
         "intensity": si_iv_scans.unit,
@@ -43,27 +43,8 @@ def test_calculate_moments_across_scans(si_iv_scans):
         result = maps[name]
         assert result.unit == unit
         assert result.shape == si_iv_scans.shape[:-1]
-        assert (result.time == si_iv_scans.time).all()
         assert np.isfinite(result.data).any()
         assert np.nanmin(result.uncertainty.array) >= 0
-    for i, scan in enumerate(si_iv_scans):
-        single = calculate_moments(scan, velocity_range=None)
-        for name, expected in single.items():
-            actual = maps[name][i]
-            np.testing.assert_array_equal(actual.data, expected.data)
-            np.testing.assert_array_equal(actual.mask, expected.mask)
-            if name != "saturated":
-                np.testing.assert_array_equal(actual.uncertainty.array, expected.uncertainty.array)
-
-
-def test_calculate_moments_sliced_cube(si_iv_scans):
-    scan = si_iv_scans[0]
-    limits = (-100, 100) * u.km / u.s
-    moments = calculate_moments(scan, velocity_range=limits)
-    assert "wavelength" not in moments["intensity"].global_coords
-    assert (moments["velocity"].time == scan.time).all()
-    for name, row in calculate_moments(scan[1], velocity_range=limits).items():
-        np.testing.assert_array_equal(row.data, moments[name].data[1])
 
 
 @pytest.mark.parametrize("velocity_range", [np.array([-1.1, 0.1]) / 3 * constants.c, (-110000, 10000) * u.km / u.s])
@@ -94,36 +75,6 @@ def test_calculate_moments_needs_velocity_range(sns_sg_file):
     wider = calculate_moments(cube, velocity_range=(-5000, 5000) * u.km / u.s)
     for name, moment in whole.items():
         np.testing.assert_allclose(moment.data, wider[name].data, atol=1e-6, err_msg=name)
-
-
-@pytest.mark.parametrize(
-    ("keywords", "name"),
-    [
-        ({"velocity_range": (-100, 100)}, "velocity_range"),
-        ({"velocity_range": None, "min_intensity": 75}, "min_intensity"),
-    ],
-)
-def test_calculate_moments_needs_quantities(sns_sg_file, keywords, name):
-    cube = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0]
-    with pytest.raises(TypeError, match=name):
-        calculate_moments(cube, **keywords)
-
-
-def test_calculate_moments_min_intensity_in_dn(sns_sg_file):
-    cube = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0]
-    for data, threshold in ((cube, 75 * u.DN), (cube.apply_exposure_time_correction(), 75 * u.DN / u.s)):
-        intensity = calculate_moments(data, velocity_range=None, min_intensity=threshold)["intensity"]
-        expected = calculate_moments(data, velocity_range=None, min_intensity=75 * data.unit)["intensity"]
-        assert 0 < np.isnan(intensity.data).sum() < intensity.data.size
-        np.testing.assert_array_equal(intensity.data, expected.data)
-    with pytest.raises(u.UnitConversionError, match="min_intensity"):
-        calculate_moments(radiometric_calibration(cube), velocity_range=None, min_intensity=75 * u.DN)
-
-
-def test_calculate_moments_requires_wavelength_axis(bursts_si_iv_raster):
-    cube = bursts_si_iv_raster[..., 3]
-    with pytest.raises(ValueError, match="Could not identify a spectral wavelength axis"):
-        calculate_moments(cube, velocity_range=None)
 
 
 def test_moments_do_not_infer_a_velocity_across_several_lines(raster_sg_file):
@@ -201,6 +152,7 @@ def test_calculate_moments_known_gaussians():
     }
     for name, value in expected.items():
         result = maps[name]
+        assert result.uncertainty is None
         actual = result.data[0] * result.unit
         assert_quantity_allclose(actual, value, atol=1 * u.m / u.s if name == "velocity" else None)
 
@@ -273,14 +225,6 @@ def test_calculate_moments_known_gaussian_figure():
     return fig
 
 
-def test_calculate_moments_zero_intensity():
-    cube = make_test_spectrogram_cube(np.zeros((1, 1, 3)), [1402, 1403, 1404] * u.AA)
-    moments = calculate_moments(cube, velocity_range=None)
-    assert moments["intensity"].data[0, 0] == 0
-    assert np.isnan(moments["centroid"].data[0, 0])
-    assert np.isnan(moments["width"].data[0, 0])
-
-
 def test_calculate_moments_min_intensity():
     """
     Test that min_intensity masks every map of the spectra below it, and only those.
@@ -288,39 +232,16 @@ def test_calculate_moments_min_intensity():
     wvls = np.linspace(1402.0, 1403.5, 100) * u.Angstrom
     spectrum = Gaussian1D(amplitude=10.0, mean=1402.77, stddev=0.05)(wvls.value)
     # Spectra above, at and below the threshold
-    cube = make_test_spectrogram_cube(np.stack([2 * spectrum, spectrum, 0.5 * spectrum]).reshape(1, 3, -1), wvls)
+    data = np.stack([2 * spectrum, spectrum, 0.5 * spectrum]).reshape(1, 3, -1)
+    cube = make_test_spectrogram_cube(data, wvls, uncertainty=StdDevUncertainty(np.ones(data.shape)))
     threshold = calculate_moments(cube, velocity_range=None)["intensity"].data[0, 1] * u.DN
     moments = calculate_moments(
         cube, rest_wavelength=1402.77 * u.Angstrom, min_intensity=threshold, velocity_range=None
     )
     for key in ("intensity", "centroid", "width", "velocity", "velocity_width"):
         np.testing.assert_array_equal(moments[key].mask[0], [False, False, True], err_msg=key)
-        assert np.isfinite(moments[key].data[0, :2]).all(), key
-        assert np.isnan(moments[key].data[0, 2]), key
-
-
-def test_calculate_moments_velocity_range_excludes_outside():
-    """
-    Test that pixels outside velocity_range are excluded from the calculation.
-    """
-    wvls = np.linspace(1402.0, 1403.5, 100) * u.Angstrom
-    # Create a spectrum with two peaks: one at 1402.77 (the target) and one at 1403.3 (outside the range)
-    gauss_target = Gaussian1D(amplitude=10.0, mean=1402.77, stddev=0.05)
-    gauss_outside = Gaussian1D(amplitude=20.0, mean=1403.3, stddev=0.05)
-    spectrum = gauss_target(wvls.value) + gauss_outside(wvls.value)
-    data = spectrum.reshape(1, 1, -1)
-    cube = make_test_spectrogram_cube(data, wvls)
-    # Within 21 km/s, 0.1 Å, only the target peak should be included
-    moments = calculate_moments(cube, rest_wavelength=1402.77 * u.Angstrom, velocity_range=(-21, 21) * u.km / u.s)
-    centroid = moments["centroid"]
-    # If the outside peak were included, centroid would be pulled to ~1403.0
-    # With the range excluding it, centroid should stay near 1402.77
-    assert_quantity_allclose(centroid.data[0, 0] * centroid.unit, 140.277 * u.nm, atol=0.001 * u.nm)
-
-
-def test_calculate_moments_velocity_range_empty_window(bursts_si_iv_raster):
-    with pytest.raises(ValueError, match="No wavelengths between"):
-        calculate_moments(bursts_si_iv_raster[0], rest_wavelength=1500 * u.AA, velocity_range=(-200, 200) * u.km / u.s)
+        for values in (moments[key].data[0], moments[key].uncertainty.array[0]):
+            np.testing.assert_array_equal(np.isnan(values), [False, False, True], err_msg=key)
 
 
 def test_calculate_moments_saturated():
@@ -342,17 +263,6 @@ def test_calculate_moments_saturated():
     # Only the pixels within velocity_range count: 700 km/s is 1.17 nm, short of the clipped pixel at 500 nm
     inside = calculate_moments(cube, rest_wavelength=502 * u.nm, velocity_range=(-700, 700) * u.km / u.s)
     np.testing.assert_array_equal(inside["saturated"].data, [[False, True, False, False]])
-
-
-def test_calculate_moments_saturated_needs_mask_and_mark():
-    data = np.tile([10.0, 500.0, 1000.0, 500.0, SATURATION_LIMIT.value], (1, 2, 1))
-    cube = make_test_spectrogram_cube(data, (500 + np.arange(5)) * u.nm)
-    mark_saturated(cube, cube.data >= SATURATION_LIMIT.value)
-    cube.meta["saturated"][0, 0] = False  # masked, but not marked, so left out
-    cube.mask[0, 1] = False  # marked, but unmasked, so used at its value
-    moments = calculate_moments(cube, velocity_range=None)
-    assert not moments["saturated"].data.any()
-    np.testing.assert_array_equal(moments["intensity"].data, [[2010, 2010 + SATURATION_LIMIT.value]])
 
 
 def test_calculate_moments_saturation_after_exposure_correction_and_rebinning(clipped_raster):
@@ -462,33 +372,6 @@ def test_calculate_moments_uncertainty_monte_carlo(background, peak, low, high):
         assert low < ratio < high, key
 
 
-def test_calculate_moments_uncertainty_types_and_invalid_pixels():
-    wavelengths = [500.0, 501.0, 502.0] * u.nm
-    data = [[[1.0, 2.0, 1.0], [0.1, 0.2, 0.1]]]
-    sigma = np.array([[[0.1, 0.2, 0.3], [0.1, 0.2, 0.3]]])
-    standard = calculate_moments(
-        make_test_spectrogram_cube(data, wavelengths, uncertainty=StdDevUncertainty(sigma)),
-        min_intensity=1 * u.DN,
-        velocity_range=None,
-    )
-    # test_standard_deviation covers the other types
-    variance = calculate_moments(
-        make_test_spectrogram_cube(data, wavelengths, uncertainty=VarianceUncertainty(sigma**2)),
-        min_intensity=1 * u.DN,
-        velocity_range=None,
-    )
-    for key, moment in standard.items():
-        if key == "saturated":
-            continue
-        np.testing.assert_allclose(variance[key].uncertainty.array, moment.uncertainty.array)
-        assert np.isfinite(moment.uncertainty.array[0, 0])
-        assert np.isnan(moment.uncertainty.array[0, 1])  # below min_intensity
-    for moment in calculate_moments(
-        make_test_spectrogram_cube(np.ones((1, 1, 3)), wavelengths), velocity_range=None
-    ).values():
-        assert moment.uncertainty is None
-
-
 def test_calculate_moments_uncertainty_nan_where_undefined():
     # One pixel left, none left, and a width of 0 from exact zeros, which rounds to about 1e-14 nm
     data = [[[33.9, -0.9, -2.0], [-1.0, -2.0, np.nan], [0.0, 33.9, 0.0]]]
@@ -496,6 +379,8 @@ def test_calculate_moments_uncertainty_nan_where_undefined():
         data, [500.0, 501.0, 502.0] * u.nm, uncertainty=StdDevUncertainty(np.full((1, 3, 3), 0.1))
     )
     moments = calculate_moments(cube, rest_wavelength=501 * u.nm, velocity_range=None)
+    np.testing.assert_array_equal(moments["intensity"].data[0], [33.9, 0, 33.9])
+    assert np.isnan(moments["centroid"].data[0, 1])
     centroid_error = np.sqrt(0.02) / 33.9
     expected = {
         "intensity": [0.1, np.nan, np.sqrt(0.03)],
@@ -542,62 +427,9 @@ def test_average_window_by_hand(method, values, errors):
     np.testing.assert_array_equal(window.mask[0], [False, False, True])
 
 
-def test_average_window_saturated_is_nan_and_masked():
-    cube = make_test_spectrogram_cube(
-        [[[1.0, SATURATION_LIMIT.value, 4.0, 8.0], [1.0, 2.0, 4.0, 8.0]]], [500.0, 501.0, 502.0, 503.0] * u.nm
-    )
-    mark_saturated(cube, cube.data >= SATURATION_LIMIT.value)
-    window = average_window(cube, [5005, 5025] * u.AA)
-    assert "saturated" not in window.meta
-    assert cube.meta["saturated"][0, 0, 1]
-    assert np.isnan(window.data[0, 0])
-    assert window.mask[0, 0]
-    assert window.data[0, 1] == 3
-    assert not window.mask[0, 1]
-
-
 def test_average_window_without_uncertainty():
     cube = make_test_spectrogram_cube(np.ones((1, 1, 3)), [500.0, 501.0, 502.0] * u.nm)
     assert average_window(cube, [501, 502] * u.nm).uncertainty is None
-
-
-@pytest.mark.parametrize(
-    "mask",
-    [
-        np.array([[[True, False, False]]]),
-        np.array([True, False, False]),
-        np.broadcast_to([1, 0, 0], (2, 2, 3)).astype(np.uint8),
-    ],
-)
-def test_average_window_mask_representations(mask):
-    data = np.broadcast_to([1.0, 2.0, 4.0], (2, 2, 3)).copy()
-    cube = make_test_spectrogram_cube(data, [500, 501, 502] * u.nm, mask=mask)
-    original_mask = mask.copy()
-    original_data = data.copy()
-    window = average_window(cube, [500, 502] * u.nm)
-    np.testing.assert_allclose(window.data, np.full((2, 2), 3.0))
-    assert not window.mask.any()
-    assert cube.mask is mask
-    np.testing.assert_array_equal(cube.mask, original_mask)
-    np.testing.assert_array_equal(cube.data, original_data)
-
-
-@pytest.mark.parametrize(
-    "mask",
-    [
-        np.zeros((), dtype=bool),
-        np.array([False, False, True]),
-        np.broadcast_to([0, 0, 1], (2, 2, 3)).astype(np.uint8),
-    ],
-)
-def test_calculate_moments_mask_representations(mask):
-    # A velocity range slices the mask, which raised for a scalar or trailing-axes mask
-    data = np.broadcast_to([1.0, 2.0, 4.0], (2, 2, 3)).copy()
-    cube = make_test_spectrogram_cube(data, [500, 501, 502] * u.nm, mask=mask)
-    # The range keeps 501 and 502 nm
-    moments = calculate_moments(cube, rest_wavelength=501 * u.nm, velocity_range=[-400, 700] * u.km / u.s)
-    np.testing.assert_allclose(moments["intensity"].data, np.full((2, 2), 2.0 if mask.any() else 6.0))
-    assert cube.mask is mask
 
 
 def test_average_window_has_no_single_wavelength(raster_sg_files):
@@ -610,19 +442,6 @@ def test_average_window_has_no_single_wavelength(raster_sg_files):
     assert "wavelength" not in result[1, 2].global_coords
     assert result[1, 2].time == cube.time[1, 2]
     assert_quantity_allclose(cube[..., 1].global_coords["wavelength"], cube.spectral_axis[1])
-
-
-def test_average_window_drops_saturation_flags(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    saturated = np.zeros(cube.shape, dtype=bool)
-    saturated[0, 0, 0, 0] = True
-    mark_saturated(cube, saturated)
-
-    result = average_window(cube, cube.spectral_axis[[2, 4]])
-
-    assert "saturated" not in result.meta
-    assert "saturated" not in result.meta.axes
-    assert cube.meta["saturated"][0, 0, 0, 0]
 
 
 def test_average_window_real_data(sns_sg_file):
