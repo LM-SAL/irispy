@@ -106,6 +106,7 @@ Default rest wavelength
 -----------------------
 
 For Doppler velocities, irispy uses ``cube.meta.rest_wavelength`` if the spectrum covers it.
+`~irispy.utils.fitting.maps_from_fit` does not use this default: it takes the wavelength of the line that a component is named after, or ``rest_wavelength``.
 If a crop excludes this wavelength, the default depends on which :ref:`documented lines <documented-lines>` remain.
 
 * With one line, irispy uses its rest wavelength.

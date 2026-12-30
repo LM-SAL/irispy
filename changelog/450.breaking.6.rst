@@ -1,0 +1,1 @@
+Remove ``file_dict``, ``file_list`` and the ``force_download`` option of ``download_all`` from ``irispy.data.sample``. To download a sample file again, delete it first.

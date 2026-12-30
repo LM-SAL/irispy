@@ -1,1 +1,1 @@
-``plot_rgb`` now uses time by default for sit-and-stare observations. Pass ``coordinates="helioprojective"`` to plot against longitude.
+``plot_rgb`` now uses time in place of longitude for sit-and-stare observations.

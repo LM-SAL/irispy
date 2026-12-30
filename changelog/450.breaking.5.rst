@@ -1,0 +1,1 @@
+Replace ``ObsID(...).obsid`` with ``ObsID(...)["obsid"]``. ``ObsID.options``, which listed the other choices of each option, is removed.

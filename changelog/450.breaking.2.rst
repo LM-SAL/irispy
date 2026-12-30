@@ -1,0 +1,1 @@
+Remove ``dust_mask`` and ``fallback`` from ``remove_dust``, which now always repairs the pixels of ``calculate_dust_mask``. To mask dust without repairing it, use ``cube.mask = cube.mask | calculate_dust_mask(cube)``.

@@ -1,0 +1,1 @@
+``calculate_rgb`` now colors spectra of any shape, such as one exposure or several scans.
