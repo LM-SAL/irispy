@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 import astropy.units as u
-from astropy.nddata import NDData, StdDevUncertainty
+from astropy.nddata import NDData, StdDevUncertainty, VarianceUncertainty
 from astropy.wcs import WCS
 
 from ndcube import NDCube
@@ -54,9 +54,10 @@ def test_density_diagnostic_rejects_an_unordered_density_grid():
 
 
 @pytest.mark.parametrize("shape", [(), (2,), (1, 2)])
-def test_density_diagnostic(shape):
+@pytest.mark.parametrize(("uncertainty", "error"), [(StdDevUncertainty, 0.1), (VarianceUncertainty, 0.01)])
+def test_density_diagnostic(shape, uncertainty, error):
     result = density_diagnostic(
-        NDData(np.resize([1.2, 1.5], shape) * u.ct, uncertainty=StdDevUncertainty(np.full(shape, 0.1))),
+        NDData(np.resize([1.2, 1.5], shape) * u.ct, uncertainty=uncertainty(np.full(shape, error))),
         NDData(np.full(shape, 2.0) * u.ct, uncertainty=StdDevUncertainty(np.full(shape, 0.2))),
         [1e10, 1e11] * u.cm**-3,
         [0.5, 1.0],
