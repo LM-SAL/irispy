@@ -1,1 +1,1 @@
-With ``return_profiles=True``, ``calculate_red_blue_asymmetry`` now returns only ``"interpolated_profile"`` alongside the maps. To replace ``"observed_profile"``, plot the original spectrum against Doppler velocity, excluding masked and negative values.
+``calculate_red_blue_asymmetry`` now returns only maps. Remove ``return_profiles`` and plot the original spectrum against Doppler velocity instead, excluding masked pixels.

@@ -14,7 +14,6 @@ from irispy.spectrograph import MosaicCube
 from irispy.utils.bursts import find_bright_spectral_events
 from irispy.utils.constants import DN_UNIT
 from irispy.utils.mg_features import calculate_mg_features
-from irispy.utils.red_blue import calculate_red_blue_asymmetry
 
 # The primary header of IRISMosaic_20150222_MgIIk.fits.gz, with the axes shrunk to 5 x 4 x 3.
 HEADER = {
@@ -245,10 +244,7 @@ def test_mosaic_rebin_keeps_times_only_for_wavelength_bins():
     sky = cube.wcs.pixel_to_world(0, 0, 1)[1]
     for view in (spectrum, binned_spectrum):
         assert view.global_coords["helioprojective"].separation(sky) < 1e-6 * u.arcsec
-    profile = calculate_red_blue_asymmetry(cube, velocity_range=(5, 10) * u.km / u.s, dv=2 * u.km / u.s)[
-        "interpolated_profile"
-    ]
-    for view, bins in ((cube, (1, 2, 1)), (cube[1:, :, 0], (2, 1)), (profile[1], (2, 1))):
+    for view, bins in ((cube, (1, 2, 1)), (cube[1:, :, 0], (2, 1))):
         with pytest.raises(ValueError, match="exposures"):
             view.rebin(bins)
 

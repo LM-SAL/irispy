@@ -1,1 +1,1 @@
-Red-blue asymmetry now varies less with velocity grid spacing. ``calculate_red_blue_asymmetry`` uses matching wing intervals, weights partial bins by overlap and normalizes by the interpolated intensity at the line peak.
+``calculate_red_blue_asymmetry`` now averages the measured pixels in matching wing intervals, weights each by its overlap with the wing and normalizes by the height of the line peak.
