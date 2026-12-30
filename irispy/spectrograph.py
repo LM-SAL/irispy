@@ -11,7 +11,7 @@ from astropy.wcs import WCS
 from astropy.wcs.wcsapi import HighLevelWCSWrapper, SlicedLowLevelWCS
 
 from ndcube import NDCollection
-from ndcube.utils.cube import get_crop_item_from_points
+from ndcube.utils.cube import get_crop_item_from_points, sanitize_crop_inputs
 from ndcube.visualization import PlotterDescriptor
 from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 from sunraster import SpectrogramCube as SpecCube
@@ -201,8 +201,8 @@ class SpectrogramCube(SpecCube):
 
     @override
     def _get_crop_item(self, *points, wcs=None, keepdims=False):
-        # ndcube also accepts a bare coordinate when it is the only world object.
-        corners = [list(p) if isinstance(p, (list, tuple)) else [p] for p in points]
+        # As ndcube does, accept a bare coordinate for a spectrum and arrays of one coordinate
+        corners = sanitize_crop_inputs(points, wcs)[1]
         item = None
         if self._has_raster_corners(corners, wcs, self.wcs.world_n_dim - 1):
             axes = self.wcs.world_axis_physical_types
@@ -222,15 +222,20 @@ class SpectrogramCube(SpecCube):
 
     @override
     def _get_crop_by_values_item(self, *points, units=None, wcs=None, keepdims=False):
+        corners = sanitize_crop_inputs(points, wcs)[1]
         item = None
-        if self._has_raster_corners(points, wcs, self.wcs.world_n_dim):
+        if self._has_raster_corners(corners, wcs, self.wcs.world_n_dim):
             targets = self.wcs.world_axis_units
+            units = [None] * len(targets) if units is None else units
+            # Quantity drops the mask of a missing table entry
             corners = [
                 [
-                    None if value is None else u.Quantity(value, unit).to_value(target)
-                    for value, unit, target in zip(point, units or [None] * len(targets), targets, strict=True)
+                    value
+                    if value is None or np.any(getattr(value, "mask", False))
+                    else u.Quantity(value, unit).to_value(target)
+                    for value, unit, target in zip(point, units, targets, strict=True)
                 ]
-                for point in points
+                for point in corners
             ]
             item = self._raster_crop(corners, keepdims)
         if item is None:
