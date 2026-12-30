@@ -10,10 +10,14 @@ from astropy.io import fits
 
 __all__ = []
 
+# Dask takes longer to handle a small exposure than to read it, so one chunk holds several
+_CHUNK_BYTES = 2**22
+
 
 class _StoredImage:
     """
-    Read one exposure of an uncompressed FITS image in DN, opening the file each time.
+    Read a slice of the exposures of an uncompressed FITS image in DN, opening the file
+    each time.
     """
 
     def __init__(self, filename, hdu, steps):
@@ -34,16 +38,18 @@ class _StoredImage:
         stat = self.filename.stat()
         return stat.st_size, stat.st_mtime_ns
 
-    def __getitem__(self, step):
+    def __getitem__(self, steps):
+        steps = self.steps[steps]
         size = self.shape[1] * self.shape[2]
-        offset = self.offset + self.steps[step] * size * self.stored.itemsize
-        pixels = np.fromfile(self.filename, self.stored, size, offset=offset)
+        offset = self.offset + min(steps) * size * self.stored.itemsize
+        pixels = np.fromfile(self.filename, self.stored, len(steps) * size, offset=offset)
         # Checked after reading, as the file can also change meanwhile
         if self._version() != self.version:
             msg = f"{self.filename} has changed since it was read with memmap=True. Read it again."
             raise OSError(msg)
         scale, zero = self.scaling
-        return pixels.reshape(self.shape[1:]).astype(self.dtype) * scale + zero
+        # The steps of a V34 scan can run backward
+        return pixels.reshape(-1, *self.shape[1:])[:: steps.step].astype(self.dtype) * scale + zero
 
 
 def _stored_image(filename, hdu, steps=slice(None)):
@@ -57,18 +63,19 @@ def _stored_image(filename, hdu, steps=slice(None)):
 
 def _lazy_images(images):
     """
-    A Dask array of ``(image, exposure, *pixels)`` that reads one exposure per chunk.
+    A Dask array of ``(image, exposure, *pixels)`` that reads a few exposures per chunk.
     """
     import dask.array as da  # NOQA: PLC0415
 
     dtype = images[0].dtype.newbyteorder("=")
 
     def read(block_id=None):
-        image, step = block_id[:2]
-        return np.asarray(images[image][step], dtype)[None, None]
+        image, chunk = block_id[:2]
+        return np.asarray(images[image][chunk * size : (chunk + 1) * size], dtype)[None]
 
-    steps, *pixels = images[0].shape
-    chunks = ((1,) * len(images), (1,) * steps, *((size,) for size in pixels))
+    shape = (len(images), *images[0].shape)
+    chunks = da.core.normalize_chunks((1, "auto", -1, -1), shape, limit=_CHUNK_BYTES, dtype=dtype)
+    size = chunks[1][0]
     # A unique name avoids hashing the pixels of compressed files
     return da.map_blocks(
         read, chunks=chunks, dtype=dtype, meta=np.empty((0,) * 4, dtype=dtype), name=f"level2-{uuid4().hex}"

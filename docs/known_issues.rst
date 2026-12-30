@@ -111,7 +111,7 @@ To use less memory:
   To plot one scan, use ``cube[i].plot()``.
   Reprojecting several slit-jaw frames needs a normal read.
 
-With ``memmap=True``, irispy opens an uncompressed file again for each exposure.
+With ``memmap=True``, irispy opens an uncompressed file again each time it reads exposures from it.
 Keep the files in place and unchanged while you use the cube.
 If a file has a new size or modification time, using its pixels raises an `OSError`: read the file again.
 The reader decompresses gzip files into memory, so decompress them first to use less memory.

@@ -40,14 +40,18 @@ SI_IV = {"rest_wavelength": 1402.77 * u.AA}
 
 @pytest.fixture
 def reads(monkeypatch):
+    """
+    The exposures read, with one exposure per chunk.
+    """
     reads = []
     getitem = _StoredImage.__getitem__
 
-    def record_read(self, step):
-        reads.append((self.filename.name, self.offset, step))
-        return getitem(self, step)
+    def record_read(self, steps):
+        reads.extend((self.filename.name, self.offset, step) for step in self.steps[steps])
+        return getitem(self, steps)
 
     monkeypatch.setattr(_StoredImage, "__getitem__", record_read)
+    monkeypatch.setattr("irispy.io._lazy._CHUNK_BYTES", 1)
     return reads
 
 
@@ -82,8 +86,12 @@ def test_memmap_images_have_the_values_of_a_normal_read(request, reads, file_fix
 
 
 @pytest.mark.parametrize("compressed", [False, True])
-def test_memmap_rasters_have_the_values_of_a_normal_read(tmp_path, v34_sg_file, reads, compressed):
+@pytest.mark.parametrize("chunk_bytes", [1, 400_000])  # one exposure or a few of the 8
+def test_memmap_rasters_have_the_values_of_a_normal_read(
+    tmp_path, monkeypatch, v34_sg_file, reads, compressed, chunk_bytes
+):
     # Scaled integers, and the reader reverses the steps
+    monkeypatch.setattr("irispy.io._lazy._CHUNK_BYTES", chunk_bytes)
     filename = Path(v34_sg_file)
     if compressed:
         filename = tmp_path / f"{filename.name}.gz"
