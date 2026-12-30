@@ -4,6 +4,7 @@ from copy import copy
 from types import MappingProxyType
 from typing import override
 
+import dask.array as da
 import numpy as np
 
 import astropy.units as u
@@ -30,7 +31,11 @@ def _drop_binned_samples(meta, binned):
     if "saturated" in meta.axes and "saturated" not in binned.axes:
         axes = meta.axes["saturated"]
         factors = meta.data_shape[axes] // binned.data_shape[axes]
-        flags = block_reduce(meta["saturated"], factors, func=np.any)
+        flags = meta["saturated"]
+        if isinstance(flags, da.Array):  # block_reduce would read every exposure
+            flags = da.coarsen(np.any, flags, dict(enumerate(factors)))
+        else:
+            flags = block_reduce(flags, factors, func=np.any)
         binned.add("saturated", flags, axes=axes, overwrite=True)
     return binned
 
@@ -741,7 +746,7 @@ class SGMeta(_SpectralMeta):
       `window_percent_present`, `window_mean`, `window_rms`, `window_median`, `window_min`,
       `window_max`, `window_saturated_pixels`, `window_spikes`.
 
-    Slices of a 4D raster share the original FITS headers and saturation flags.
+    The windows and slices of a raster share the original FITS headers, and slices share the saturation flags.
     Use ``copy.deepcopy(cube)`` to edit them independently.
 
     Parameters

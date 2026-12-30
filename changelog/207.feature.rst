@@ -1,1 +1,0 @@
-With ``memmap=True``, the readers compute the mask only for the slices you use. Compressed slit-jaw files still load into memory.

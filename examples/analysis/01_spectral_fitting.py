@@ -5,7 +5,7 @@ Fit Spectral Models to Spectra
 
 We use `~irispy.utils.fitting.line_model` to build a Gaussian model for Si IV 1403.
 We fit each spectrum and map the integrated intensity, Doppler velocity, width and non-thermal velocity.
-We then compare Gaussian and Moffat fits to one spectrum with broad wings.
+We then compare Gaussian, Moffat and Voigt fits to one spectrum with broad wings.
 
 :ref:`irispy-tutorial-fitting` explains the fitting call and what to watch out for.
 For a model-independent alternative, the spectral moments, see
@@ -177,34 +177,40 @@ ax.set_title("Si IV non-thermal velocity")
 label_axes(ax)
 
 ###############################################################################
-# Compare Gaussian and Moffat fits
-# --------------------------------
+# Compare line profiles
+# ---------------------
 #
 # We select a bright spectrum where the Gaussian underestimates the intensity in both wings.
-# We fit a `~astropy.modeling.functional_models.Moffat1D` with the same weights and a free constant background.
-# At ``alpha=1``, the full width at half maximum (FWHM) is twice ``gamma``,
-# so we start ``gamma`` at half the fitted Gaussian FWHM.
+# `~irispy.utils.fitting.starts_from_model` also starts other profiles, so we fit a
+# `~astropy.modeling.functional_models.Moffat1D` and a `~astropy.modeling.functional_models.Voigt1D`
+# with the same weights and a free constant background.
+# We start their widths from the full width at half maximum (FWHM) of the fitted Gaussian.
+# A Voigt fit can fail at a width of zero, so we bound both of its widths above it.
 
 pixel = (92, 36)
 spectrum = si_iv_1403[pixel]
 sigma = spectrum.uncertainty.array
-gamma = maps["fwhm_1"].data[pixel] / 2
-profile = models.Const1D() + models.Moffat1D(x_0=si_iv_core.to_value(u.AA), gamma=gamma, alpha=1)
-start = starts_from_model(profile, spectrum)
-moffat = fitter(start, wavelength, spectrum.data * spectrum.unit, weights=1 / sigma)
+center = si_iv_core.to_value(u.AA)
+fwhm = maps["fwhm_1"].data[pixel]
+bounds = {"fwhm_L": (1e-4, None), "fwhm_G": (1e-4, None)}
+# We recover the Gaussian fit by subtracting its residuals from the data.
+predictions = {"Gaussian": spectrum.data - maps["residual"].data[pixel]}
+for name, profile in {
+    "Moffat": models.Moffat1D(x_0=center, gamma=fwhm / 2, alpha=1),
+    "Voigt": models.Voigt1D(x_0=center, fwhm_L=fwhm / 2, fwhm_G=fwhm / 2, bounds=bounds),
+}.items():
+    start = starts_from_model(models.Const1D() + profile, spectrum)
+    fit = fitter(start, wavelength, spectrum.data * spectrum.unit, weights=1 / sigma)
+    predictions[name] = fit(wavelength).to_value(spectrum.unit)
 
 ###############################################################################
-# We recover the Gaussian fit by subtracting its residuals from the data.
 # We calculate reduced chi-square using all 73 valid wavelength pixels.
-# Including the background, the Gaussian has four free parameters and the Moffat has five.
+# Including the background, the Gaussian has four free parameters and the others have five.
 
-gaussian = spectrum.data - maps["residual"].data[pixel]
 fig, ax = plt.subplots(figsize=(8, 5), layout="constrained")
 ax.errorbar(wavelength.value, spectrum.data, yerr=sigma, fmt=".", color="black", label="Si IV 1403")
-for name, prediction, n_params in [
-    ("Gaussian", gaussian, 4),
-    ("Moffat", moffat(wavelength).to_value(spectrum.unit), 5),
-]:
+for name, prediction in predictions.items():
+    n_params = 4 if name == "Gaussian" else 5
     residual = (spectrum.data - prediction) / sigma
     reduced_chi2 = np.sum(residual**2) / (residual.size - n_params)
     ax.plot(wavelength.value, prediction, label=rf"{name} ($\chi^2_\nu = {reduced_chi2:.2f}$)")
@@ -214,7 +220,7 @@ ax.legend()
 plt.show()
 
 ###############################################################################
-# The Moffat profile fits both wings better, though it still underestimates
+# The Moffat and Voigt profiles fit both wings better, though they still underestimate
 # the intensity in part of the blue wing.
 
 # sphinx_gallery_thumbnail_number = 2

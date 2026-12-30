@@ -75,52 +75,38 @@ def get_lines(
     Strengths are optically thin estimates from fixed reference atmospheres; see
     :doc:`/line_database` for what they assume.
     """
-    if region is not None and region not in _REGIONS:
-        msg = f"region must be one of {_REGIONS}."
+    ranked = region is not None or abundance is not None
+    if ranked and (region not in _REGIONS or abundance not in _ABUNDANCES):
+        msg = f"To rank lines, pass both region, one of {_REGIONS}, and abundance, one of {_ABUNDANCES}."
         raise ValueError(msg)
-    if abundance is not None and abundance not in _ABUNDANCES:
-        msg = f"abundance must be one of {_ABUNDANCES}."
-        raise ValueError(msg)
-    if (region is None) != (abundance is None):
-        msg = "Supply region and abundance together to rank lines."
-        raise ValueError(msg)
-    if minimum_strength is not None and region is None:
+    if minimum_strength is None:
+        minimum_strength = _MINIMUM_STRENGTH
+    elif not ranked:
         msg = "minimum_strength needs region and abundance."
         raise ValueError(msg)
-    if region is not None and minimum_strength is None:
-        minimum_strength = _MINIMUM_STRENGTH
     table = _load_lines()
     selected = np.ones(len(table), dtype=bool)
     if wavelength_range is not None:
-        endpoints = u.Quantity(wavelength_range)
-        if not endpoints.unit.is_equivalent(u.AA, equivalencies=u.spectral()):
-            msg = f"wavelength_range must be in a spectral unit, such as [1400, 1405] * u.AA, not {endpoints}"
-            raise u.UnitConversionError(msg)
-        if endpoints.shape != (2,) or not np.all(np.isfinite(endpoints.value)) or np.any(endpoints.value <= 0):
-            msg = "wavelength_range must contain two finite, positive spectral endpoints."
+        endpoints = u.Quantity(wavelength_range).to_value(u.angstrom, equivalencies=u.spectral())
+        if endpoints.shape != (2,) or np.isnan(endpoints).any():
+            msg = f"wavelength_range must be two wavelengths, such as [1400, 1405] * u.AA, not {wavelength_range}."
             raise ValueError(msg)
         # Widen by a few ulps so endpoints survive spectral-unit round trips.
-        low, high = np.sort(endpoints.to_value(u.angstrom, equivalencies=u.spectral())) * (
-            1 + 4 * np.finfo(float).eps * np.array([-1, 1])
-        )
+        low, high = np.sort(endpoints) * (1 + 4 * np.finfo(float).eps * np.array([-1, 1]))
         wavelength = table["wavelength"].to_value(u.angstrom)
         selected &= (wavelength >= low) & (wavelength <= high)
     if main_only:
         selected &= table["main"]
 
-    intensity_column = f"intensity_{region}_{abundance}" if region is not None else None
-    if intensity_column and minimum_strength > 0:
+    if not ranked:
+        return table[selected].copy()
+    strength = table[f"intensity_{region}_{abundance}"]
+    if minimum_strength > 0:
         # The cool ions' strengths are far outside the model's range (Mg II k at 1e5 times the strongest NUV
         # coronal line), so only the documented ones make the short list
-        strength = table[intensity_column]
         hot = (table["ion_stage"] >= 3) & np.isfinite(strength) & (strength >= minimum_strength)
         selected &= table["main"] | hot
 
-    # Isolate cached metadata.
-    result = table[selected].copy()
-    if intensity_column:
-        intensity = result[intensity_column]
-        passband = np.array([_PASSBANDS.index(band) for band in result["passband"]])
-        order = np.lexsort((result["wavelength"].value, -intensity, passband))  # NaN sorts last
-        return result[order]
-    return result
+    passband = np.array([_PASSBANDS.index(band) for band in table["passband"]])
+    order = np.lexsort((table["wavelength"].value, -strength, passband))  # NaN sorts last
+    return table[order[selected[order]]].copy()

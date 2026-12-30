@@ -1,1 +1,0 @@
-With ``memmap=True``, raw raster integers now use ``DN_IRIS_FUV_UNSCALED`` or ``DN_IRIS_NUV_UNSCALED`` and cannot convert to photons. Floating-point and fully loaded raster data retain their DN units.

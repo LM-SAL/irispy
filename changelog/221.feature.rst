@@ -1,1 +1,1 @@
-``irispy.utils.fitting.maps_from_fit`` maps fitted parameters, Doppler velocities, widths and integrated intensities for Gaussian, Lorentzian and Moffat lines. It also returns uncertainties, fit quality flags and, by default, a residual cube.
+``irispy.utils.fitting.maps_from_fit`` maps fitted parameters, Doppler velocities, widths and integrated intensities for Gaussian, Lorentzian and Moffat lines, and the parameters and Doppler velocities of any other line profile. It also returns uncertainties, fit quality flags and, by default, a residual cube.

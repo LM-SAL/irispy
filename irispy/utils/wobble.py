@@ -11,7 +11,7 @@ from astropy.visualization import AsinhStretch, AsymmetricPercentileInterval, Im
 
 from sunpy.visualization.colormaps.color_tables import iris_sji_color_table
 
-from .utils import _boolean_mask, _missing_pixels
+from .utils import _boolean_mask, _in_memory, _missing_pixels
 
 __all__ = ["generate_wobble_movie"]
 
@@ -73,6 +73,7 @@ def generate_wobble_movie(
     `iris_check_wobble.pro <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/ucar/iris_check_wobble.pro>`__
     recommends the 2832 passband for wobble movies.
     """
+    cube = _in_memory(cube)
     mask = _boolean_mask(cube)
     no_data = _missing_pixels(cube)
     empty = no_data.all(axis=(1, 2))

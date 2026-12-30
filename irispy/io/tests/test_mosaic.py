@@ -260,4 +260,4 @@ def test_mosaic_mg_features():
 
 def test_mosaic_rejected_by_burst_finders(mosaic_file):
     with pytest.raises(TypeError, match="exposure time"):
-        find_bright_spectral_events(read_mosaic(mosaic_file), 100)
+        find_bright_spectral_events(read_mosaic(mosaic_file))

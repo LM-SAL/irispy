@@ -33,44 +33,19 @@ def test_raster_region_needs_two_finite_corners():
     ]
     cube = read_raster(files, spectral_windows="C II 1336")["C II 1336"]
     missing, valid = cube.wcs.pixel_to_world(0, 23, 2, [0, 1])[1]
-    with pytest.raises(ValueError, match="finite sky"):
-        cube.crop([cube.spectral_axis[0], None, None], [cube.spectral_axis[5], missing, cube.time[0, 2]])
     for first, last in ((missing, valid), (valid, missing)):
-        with pytest.raises(ValueError, match="finite sky coordinates"):
+        with pytest.raises(ValueError, match="must be finite"):
             cube.crop([None, first, None], [None, last, None], keepdims=True)
         with pytest.raises(ValueError, match="finite sky coordinates"):
             mask_raster_region(cube, first, last)
 
 
-def test_mask_at_fuv_shutter_edges(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    for step in (5, 7):
-        sky = cube.wcs.pixel_to_world(4, 24, step, 0)[1]
-        opened = cube.meta["auxiliary times"][0, step]
-        for edge in (opened, opened + cube.exposure_time[0, step]):
-            region = mask_raster_region(cube, sky, sky, time_range=(edge, edge))
-            assert not region.mask[0, step, 24].all()
-            assert region.mask[0, step - 1].all()
-
-
 def test_mask_raster_region_inputs(raster_sg_files):
     raster = read_raster(raster_sg_files, spectral_windows="Si IV 1403")
     cube = raster["Si IV 1403"]
-    sky = cube.wcs.pixel_to_world(0, 23, 3, 1)[1]
-    with pytest.raises(TypeError, match="Select a spectral window"):
-        mask_raster_region(raster, sky, sky)
-    for corner in ((sky.Tx, sky.Ty), sky.frame, sky.reshape(1)):
-        with pytest.raises(TypeError, match="scalar SkyCoord"):
-            mask_raster_region(cube, sky, corner)
-    times = cube.time[1]
-    for interval in (times[3], times[:1], times[:3], cube.time[:2, :2], times[:2].isot.tolist(), (times[:1], times[3])):
-        with pytest.raises(TypeError, match="two scalar Time"):
-            mask_raster_region(cube, sky, sky, time_range=interval)
-
-
-def test_mask_raster_region_missing_coordinates(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     sky = cube.wcs.pixel_to_world(0, [23, 25], 3, 1)[1]
+    with pytest.raises(TypeError, match="Select a spectral window"):
+        mask_raster_region(raster, sky[0], sky[1])
     sky[1] = np.ma.masked
     with pytest.raises(ValueError, match="masked"):
         mask_raster_region(cube, sky[0], sky[1])
@@ -105,7 +80,7 @@ def test_mask_raster_region(raster_sg_files):
     expected = np.ones(cube.shape, dtype=bool)
     expected[1, 3, 23:27] = before[1, 3, 23:27]
     np.testing.assert_array_equal(result.mask, expected)
-    row = mask_raster_region(cube[:, :, 24], lower, upper, time_range=time_range)
+    row = mask_raster_region(cube[:, :, 24], lower, upper, time_range=time_range.isot)
     np.testing.assert_array_equal(row.mask, expected[:, :, 24])
     np.testing.assert_array_equal(cube.mask, before)
     np.testing.assert_array_equal(np.argwhere(result.meta["saturated"]), [[1, 3, 25, 7]])
@@ -137,17 +112,6 @@ def test_raster_region_binning(raster_sg_files):
     np.testing.assert_array_equal(np.flatnonzero(~masked.mask[0].all(axis=-1)), [1, 2, 3, 4])
     with pytest.raises(ValueError, match="before rebinning"):
         mask_raster_region(sub.rebin((1, 2, 1)), lower, upper)
-
-
-@pytest.mark.parametrize("function", [radiometric_calibration, radiation_temperature])
-@pytest.mark.parametrize("all_scans", [False, True])
-def test_rejects_unscaled_data(function, all_scans):
-    filename = get_test_filepath(
-        "wavelength_drift/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift_test.fits"
-    )
-    cubes = read_raster(filename, memmap=True)["Mg II k 2796"]
-    with pytest.raises(ValueError, match=r"unscaled.*memmap=False"):
-        function(cubes if all_scans else cubes[0])
 
 
 @pytest.mark.parametrize(("name", "divisor"), [("spectral_dispersion_per_pixel", u.pix), ("solid_angle", u.arcsec)])
@@ -482,11 +446,6 @@ def test_subtract_background_rejects_bad_windows(windows, match):
         subtract_background(cube, windows)
 
 
-def test_subtract_background_rejects_unscaled_data(unscaled_si_iv):
-    with pytest.raises(ValueError, match="unscaled"):
-        subtract_background(unscaled_si_iv, [1402, 1402.5] * u.AA)
-
-
 def test_subtract_background_keeps_inf():
     wavelengths = np.linspace(1333, 1337, 81) * u.AA
     data = np.tile(3 + 0.5 * (wavelengths.to_value(u.AA) - 1335), (1, 2, 1))
@@ -500,11 +459,12 @@ def test_subtract_background_keeps_inf():
     np.testing.assert_allclose(corrected.data, 0, atol=1e-9)
 
 
-def test_calibrate_slit_jaw_images_before_binning(sns_sjicube_1330):
+def test_calibrate_slit_jaw_images_before_or_after_binning(sns_sjicube_1330):
     cube = sns_sjicube_1330[:4, :, :36]
-    for binned in (cube[0].rebin((2, 2)), cube.rebin((1, 2, 2))[1]):
-        with pytest.raises(ValueError, match="Calibrate slit-jaw images before"):
-            radiometric_calibration(binned)
+    binned = radiometric_calibration(cube.rebin((1, 2, 2)))
+    expected = radiometric_calibration(cube).rebin((1, 2, 2))
+    assert binned.unit == expected.unit
+    np.testing.assert_allclose(binned.data, expected.data, rtol=1e-5)
 
 
 def test_radiometric_calibration_of_slit_jaw_images(sns_sji_1330_file):

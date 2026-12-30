@@ -113,6 +113,8 @@ If a crop excludes this wavelength, the default depends on which :ref:`documente
 * With no documented lines, irispy keeps the window reference.
 * If the lines span more than 0.1 Å, functions that need a velocity raise `ValueError` unless you specify the reference.
 
+`~irispy.utils.fitting.maps_from_fit` does not use this default: it takes the wavelength of the line that a component is named after, or ``rest_wavelength``.
+
 Pass a positive, finite scalar ``rest_wavelength`` to select a line explicitly.
 For example, a crop from 1393.1 to 1393.5 Å contains Ni II at 1393.33 Å.
 To measure the blue wing of Si IV instead, pass ``rest_wavelength=1393.76 * u.AA``.

@@ -63,26 +63,15 @@ def test_results_are_independent():
 
 
 @pytest.mark.parametrize(
-    "kwargs",
+    ("kwargs", "message"),
     [
-        {"region": "sunspot", "abundance": "coronal"},
-        {"region": "quiet_sun"},
-        {"abundance": "coronal"},
-        {"abundance": "feldman"},
-        {"minimum_strength": 0.1},
-        {"wavelength_range": [1, 2, 3] * u.angstrom},
-        {"wavelength_range": [0, 1] * u.angstrom},
-        {"wavelength_range": [np.nan, 1] * u.angstrom},
-        {"wavelength_range": [np.inf, 1] * u.eV},
-        {"wavelength_range": 1400 * u.angstrom},
+        ({"region": "sunspot", "abundance": "coronal"}, "quiet_sun.*coronal"),
+        ({"region": "flare"}, "pass both region"),
+        ({"minimum_strength": 0.1}, "minimum_strength needs"),
+        ({"wavelength_range": 1400 * u.angstrom}, "two wavelengths"),
+        ({"wavelength_range": [np.nan, 1400] * u.angstrom}, "two wavelengths"),
     ],
 )
-def test_invalid_arguments(kwargs):
-    with pytest.raises(ValueError, match=r"region|abundance|minimum_strength|wavelength_range"):
+def test_invalid_arguments(kwargs, message):
+    with pytest.raises(ValueError, match=message):
         get_lines(**kwargs)
-
-
-@pytest.mark.parametrize("wavelength_range", [[1, 2] * u.s, [1402, 1404]])
-def test_non_spectral_units(wavelength_range):
-    with pytest.raises(u.UnitConversionError, match="wavelength_range must be in a spectral unit"):
-        get_lines(wavelength_range)

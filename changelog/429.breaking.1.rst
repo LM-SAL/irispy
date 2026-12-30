@@ -1,1 +1,0 @@
-Level 2 readers now raise ``ValueError`` if you set both ``memmap=True`` and ``uncertainty=True``. Use ``memmap=False`` to compute uncertainties.

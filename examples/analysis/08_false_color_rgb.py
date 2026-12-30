@@ -25,7 +25,7 @@ import pooch
 import astropy.units as u
 
 from irispy.io import read_raster
-from irispy.utils.rgb import plot_rgb
+from irispy.utils.rgb import calculate_rgb, plot_rgb
 
 ###############################################################################
 # We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20130902_182935_4000005156_2013-09-02T18%3A29%3A352013-09-02T18%3A29%3A35.xml>`__
@@ -37,8 +37,9 @@ raster_filename = pooch.retrieve(
     known_hash="caec6a9d7e4d8fac70163f5f11ef992f3efd5a05b9b5fa6f67b79418bc183e1a",
 )
 
-# We read only the Si IV 1403 window.
-si_iv = read_raster(raster_filename, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+# We read the first scan of the C II 1336 and Si IV 1403 windows.
+raster = read_raster(raster_filename, spectral_windows=["C II 1336", "Si IV 1403"])
+si_iv = raster["Si IV 1403"][0]
 
 ###############################################################################
 # By default, ``plot_rgb`` uses the metadata stored in the cube: the rest
@@ -63,8 +64,36 @@ plot_rgb(
 )
 
 ###############################################################################
+# A raster with only a few steps is a thin strip at its true proportions, here the
+# middle four steps. ``aspect="auto"`` stretches it to fill the figure.
+
+plot_rgb(si_iv[30:34], aspect="auto")
+
+###############################################################################
+# Each image is scaled to its own brightness. To compare two, plot them side by side
+# with ``ax`` and give both the same ``vmax``.
+
+fig, axes = plt.subplots(ncols=2, figsize=(13, 5), layout="constrained")
+for ax, window in zip(axes, raster, strict=True):
+    plot_rgb(raster[window][0], ax=ax, vmax=100 * u.DN)
+    ax.set_title(window)
+
+###############################################################################
+# To make our own figure, we use `~irispy.utils.rgb.calculate_rgb`, which returns the colors of spectra of any shape.
+# Here we color one exposure and put it beside its spectra.
+
+exposure = si_iv[32]
+colors, _ = calculate_rgb(exposure)
+
+fig, axes = plt.subplots(ncols=2, width_ratios=[6, 1], sharey=True, layout="constrained")
+axes[0].pcolormesh(exposure.spectral_axis.to_value(u.AA), np.arange(len(colors)), exposure.data, vmin=0, vmax=100)
+axes[0].set(xlabel="Wavelength [Å]", ylabel="Pixel along the slit", title="Spectra")
+axes[1].imshow(colors[:, np.newaxis], origin="lower", aspect="auto")
+axes[1].set(xticks=[], title="Color")
+
+###############################################################################
 # A sit-and-stare is plotted with time along the horizontal axis, as the slit
-# stays in place; ``coordinates="helioprojective"`` would plot its longitude.
+# stays in place.
 #
 # This sit-and-stare is a cutout of the observation used in
 # :ref:`sphx_glr_generated_gallery_analysis_05_red_blue_asymmetry.py`

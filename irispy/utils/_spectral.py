@@ -9,7 +9,7 @@ from numbers import Integral
 import numpy as np
 
 import astropy.units as u
-from astropy.nddata import StdDevUncertainty, UnknownUncertainty
+from astropy.nddata import StdDevUncertainty
 
 from ndcube import ExtraCoords
 
@@ -28,17 +28,6 @@ class _QualityFlag(IntEnum):
         obj._value_ = value
         obj.description = description
         return obj
-
-
-def check_scaled(cube):
-    """
-    Raise a `ValueError` if ``cube`` holds unscaled data read with ``memmap=True``.
-    """
-    # The readers give raw FITS integers the DN_IRIS_*_UNSCALED units, which outlast arithmetic such as an exposure
-    # time correction
-    if any(base.name.endswith("_UNSCALED") for base in cube.unit.bases):
-        msg = "The data are unscaled; read them with memmap=False"
-        raise ValueError(msg)
 
 
 def _to_unit(value, unit, name):
@@ -98,16 +87,14 @@ def in_windows(wavelengths, windows):
     return inside
 
 
-def _fit_background(cube, windows, degree):
+def _fit_background(cube, wavelengths, index, degree):
     """
-    The background `~irispy.utils.spectrograph.subtract_background` fits to ``cube``, an
-    array of its shape.
+    The background `~irispy.utils.spectrograph.subtract_background` fits to the pixels
+    ``index`` of the ``wavelengths`` of ``cube``, an array of its shape.
 
     Spectra with no more than ``degree`` pixels to fit are NaN.
     """
     wavelength_axis = cube.wavelength_axis
-    wavelengths = cube.axis_world_coords(wavelength_axis)[0]
-    index = np.flatnonzero(in_windows(wavelengths, windows))
     # Centered wavelengths keep the fit well conditioned
     vander = np.polynomial.polynomial.polyvander((wavelengths - wavelengths.mean()).to_value(u.AA), degree)
     values = np.moveaxis(cube.data, wavelength_axis, -1)[..., index].astype(float)
@@ -184,13 +171,11 @@ def _default_rest_wavelength(cube):
 def standard_deviation(cube, *, dtype=float):
     """
     The standard deviation of each pixel of ``cube``, in its unit, or `None`.
-
-    An `~astropy.nddata.UnknownUncertainty` is taken to be a standard deviation.
     """
     uncertainty = cube.uncertainty
     if uncertainty is None:
         return None
-    if not isinstance(uncertainty, StdDevUncertainty | UnknownUncertainty):
+    if not isinstance(uncertainty, StdDevUncertainty):
         uncertainty = uncertainty.represent_as(StdDevUncertainty)
     sigma = np.asarray(uncertainty.array, dtype=dtype)
     if uncertainty.unit is not None and cube.unit is not None and uncertainty.unit != cube.unit:

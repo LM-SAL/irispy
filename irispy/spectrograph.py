@@ -8,15 +8,15 @@ import numpy as np
 import astropy.units as u
 from astropy.coordinates import SkyCoord
 from astropy.wcs import WCS
-from astropy.wcs.wcsapi import HighLevelWCSWrapper, SlicedLowLevelWCS, high_level_objects_to_values
+from astropy.wcs.wcsapi import HighLevelWCSWrapper, SlicedLowLevelWCS
 
 from ndcube import NDCollection
-from ndcube.utils.cube import get_crop_item_from_points
+from ndcube.utils.cube import get_crop_item_from_points, sanitize_crop_inputs
 from ndcube.visualization import PlotterDescriptor
 from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 from sunraster import SpectrogramCube as SpecCube
 
-from irispy._gwcs import _slit_coverage
+from irispy._gwcs import _PIXEL_TOLERANCE, _TIME_TOLERANCE, _slit_coverage
 from irispy._wcs import _celestial_frame_from_cube, _raster_epoch, _rebin, _root_wcs, _wcs_array_axis_physical_types
 from irispy.meta import SGMeta
 from irispy.utils.constants import SLIT_WIDTH
@@ -32,7 +32,6 @@ class _RasterSlice(SlicedLowLevelWCS):
 
     def __init__(self, cube, item):
         super().__init__(cube.wcs.low_level_wcs, item)
-        self._epoch = _raster_epoch(cube)
         self._spectral_reduction = getattr(cube.wcs.low_level_wcs, "_spectral_reduction", False)
 
     @property
@@ -55,36 +54,29 @@ class _RasterSlice(SlicedLowLevelWCS):
         return dimensions
 
     @cached_property
-    def _midpoints(self):
-        # A fixed step accepts only its exact detector times, including UTC round trips.
-        raster = np.arange(self._wcs.array_shape[0])
-        step = self._slices_array[1]
-        # ndcube's rebinned WCS needs pixel arrays of the same shape.
-        pixels = np.broadcast_arrays(*([0] * (self._wcs.pixel_n_dim - 2)), step, raster)
-        seconds = self._wcs.pixel_to_world_values(*pixels)[-1]
-        return seconds, (self._epoch + seconds * u.s - self._epoch).sec
-
-    @cached_property
-    def _with_scan_axis(self):
-        # Keep the scan pixel to check its identity even outside the first and last bin centers.
-        return SlicedLowLevelWCS(self._wcs, (slice(None), *self._slices_array[1:]))
+    def _all_exposures(self):
+        # Keep the scan and step pixels to check that a time belongs to the selected one.
+        kept = (index if isinstance(index, slice) else slice(None) for index in self._slices_array[:2])
+        return SlicedLowLevelWCS(self._wcs, (*kept, *self._slices_array[2:]))
 
     @override
     def world_to_pixel_values(self, *world_arrays):
-        # After slicing then rebinning, the inner slice already checks the fixed exposure.
-        if tuple(self._wcs.pixel_axis_names[-2:]) != ("step", "raster"):
-            return super().world_to_pixel_values(*world_arrays)
         raster, step = self._slices_array[:2]
-        if isinstance(step, slice) and not isinstance(raster, slice):
-            *pixels, scan = self._with_scan_axis.world_to_pixel_values(*world_arrays)
-            for i, name in enumerate(self.pixel_axis_names):
-                if name != "wavelength":
-                    pixels[i] = np.where(scan == raster, pixels[i], np.nan)
-            return pixels[0] if self.pixel_n_dim == 1 else tuple(pixels)
-        if isinstance(raster, slice) and not isinstance(step, slice):
-            time = world_arrays[-1]
-            world_arrays = (*world_arrays[:-1], np.where(np.isin(time, self._midpoints), time, np.nan))
-        return super().world_to_pixel_values(*world_arrays)
+        # After slicing then rebinning, the inner slice already checks the fixed exposure.
+        nested = tuple(self._wcs.pixel_axis_names[-2:]) != ("step", "raster")
+        if nested or isinstance(raster, slice) == isinstance(step, slice):
+            return super().world_to_pixel_values(*world_arrays)
+        *pixels, at_step, at_raster = self._all_exposures.world_to_pixel_values(*world_arrays)
+        if isinstance(step, slice):
+            pixels.append(at_step)
+            selected = at_raster == raster
+        else:
+            pixels.append(at_raster)
+            selected = np.abs(at_step - step) <= _PIXEL_TOLERANCE
+        for i, name in enumerate(self.pixel_axis_names):
+            if name != "wavelength":
+                pixels[i] = np.where(selected, pixels[i], np.nan)
+        return pixels[0] if self.pixel_n_dim == 1 else tuple(pixels)
 
 
 class SpectrogramCube(SpecCube):
@@ -176,14 +168,14 @@ class SpectrogramCube(SpecCube):
                     return self.global_coords[name]
         return super().time
 
+    @property
+    def _has_raster_wcs(self):
+        return tuple(_root_wcs(self).pixel_axis_names[-2:]) == ("step", "raster")
+
     @override
     def _slice_mask(self, item):
         # Astropy indexes the mask with all data axes, even when scans share a mask.
-        if (
-            self.mask is not None
-            and np.shape(self.mask) != self.shape
-            and tuple(_root_wcs(self).pixel_axis_names[-2:]) == ("step", "raster")
-        ):
+        if self.mask is not None and np.shape(self.mask) != self.shape and self._has_raster_wcs:
             return np.broadcast_to(self.mask, self.shape)[item]
         return super()._slice_mask(item)
 
@@ -195,7 +187,7 @@ class SpectrogramCube(SpecCube):
     def _slice_wcs(self, item):
         if self.wcs is None:
             return None
-        if tuple(_root_wcs(self).pixel_axis_names[-2:]) != ("step", "raster"):
+        if not self._has_raster_wcs:
             return super()._slice_wcs(item)
         try:
             # A plain Astropy slice would flatten nested slices and bypass the time check.
@@ -203,86 +195,43 @@ class SpectrogramCube(SpecCube):
         except (IndexError, TypeError, ValueError) as err:
             self._handle_wcs_slicing_error(err, item)
 
-    def _raster_box(self, points, wcs, ncoords):
-        """
-        Return the raster corners, or None for a crop handled by ndcube.
-        """
-        if not self._raster_binning or (wcs is not None and wcs is not self.wcs) or self.wcs.world_n_dim < 2:
-            return None
-        if ncoords == 1:
-            # ndcube also accepts a bare SkyCoord when it is the only world object.
-            points = tuple([p] if isinstance(p, SkyCoord) else p for p in points)
-        if len(points) not in (1, 2) or not all(isinstance(p, (tuple, list)) and len(p) == ncoords for p in points):
-            return None
-        axes = self.wcs.world_axis_physical_types
-        if "em.wl" in axes:
-            if any(p[0] is not None and not np.all(np.isfinite(p[0])) for p in points):
-                msg = "Give a finite wavelength at each corner of the raster crop."
-                raise ValueError(msg)
-            # A wavelength limit paired with a point selects that spectrum over a range.
-            for limit, point in ((points[0], points[-1]), (points[-1], points[0])):
-                if limit[0] is None or any(v is not None for v in limit[1:]) or any(v is None for v in point[1:]):
-                    continue
-                if "time" in axes and not np.isfinite(getattr(point[-1], "jd", point[-1])):
-                    msg = "Give a finite time for the selected point."
-                    raise ValueError(msg)
-                return point, (limit[0], *point[1:])
-            spatial = [p[1:] for p in points]
-        else:
-            spatial = points
-        timed = "time" in axes
-        if timed and (points[0][-1] is None) != (points[-1][-1] is None):
-            msg = "Give a time at both corners or omit it at both."
+    def _has_raster_corners(self, points, wcs):
+        if not self._has_raster_wcs or wcs is self.extra_coords:
+            return False
+        if wcs is not None and wcs is not self.wcs:
+            # ndcube would round to the nearest step, whether or not its shutter was open
+            msg = "A raster can only be cropped by its own coordinates. Leave out wcs."
             raise ValueError(msg)
-        sky = [v is not None for p in spatial for v in (p[:-1] if timed else p)]
-        if any(sky) and not all(sky):
-            msg = "Give a complete sky position at each corner or omit it at both."
-            raise ValueError(msg)
-        return points if any(sky) or (timed and points[0][-1] is not None) else None
+        return points and self.wcs.world_n_dim > 1 and all(len(p) == self.wcs.world_n_dim - 1 for p in points)
 
     @override
     def _get_crop_item(self, *points, wcs=None, keepdims=False):
-        corners = self._raster_box(points, wcs, self.wcs.world_n_dim - 1)
-        if corners is None:
-            return super()._get_crop_item(*points, wcs=wcs, keepdims=keepdims)
-        # Astropy converts a complete coordinate. Restore the unconstrained axes afterwards.
-        reference = self.wcs.pixel_to_world(*([0] * self.data.ndim))
-        if self.wcs.world_n_dim == 2:
-            reference = [reference]
-        values = []
-        for point in corners:
-            full = [ref if v is None else v for v, ref in zip(point, reference, strict=True)]
-            converted = high_level_objects_to_values(*full, low_level_wcs=self.wcs.low_level_wcs)
-            if "time" in self.wcs.world_axis_physical_types:
-                if point[-1] is None:
-                    converted[-1] = None
-                if point[-2] is None:
-                    converted[-3:-1] = [None, None]
-            if "em.wl" in self.wcs.world_axis_physical_types and point[0] is None:
-                converted[0] = None
-            values.append(converted)
-        return self._raster_crop(values, keepdims)
+        # As ndcube does, accept a bare coordinate for a spectrum and arrays of one coordinate
+        corners = sanitize_crop_inputs(points, wcs)[1]
+        item = None
+        if self._has_raster_corners(corners, wcs):
+            axes = self.wcs.world_axis_physical_types
+            sky = axes.index("custom:pos.helioprojective.lon")
+            for corner in corners:
+                if sky == 1 and corner[0] is not None:
+                    corner[0] = corner[0].to_value(u.nm)
+                if "time" in axes and corner[-1] is not None:
+                    corner[-1] = (corner[-1] - _raster_epoch(self)).sec
+                if corner[sky] is None:
+                    corner[sky : sky + 1] = None, None
+                else:
+                    position = corner[sky].transform_to(_celestial_frame_from_cube(self))
+                    corner[sky : sky + 1] = position.Tx.arcsec, position.Ty.arcsec
+            item = self._raster_crop(corners, keepdims)
+        return super()._get_crop_item(*points, wcs=wcs, keepdims=keepdims) if item is None else item
 
     @override
-    def _get_crop_by_values_item(self, *points, units=None, wcs=None, keepdims=False):
-        corners = self._raster_box(points, wcs, self.wcs.world_n_dim)
-        if corners is None:
-            return super()._get_crop_by_values_item(*points, units=units, wcs=wcs, keepdims=keepdims)
-        targets = self.wcs.world_axis_units
-        units = (None,) * len(targets) if units is None else tuple(units)
-        if len(units) != len(targets):
-            msg = f"Give one unit per world coordinate ({len(targets)} in total)."
-            raise ValueError(msg)
-        values = []
-        for point in corners:
-            converted = []
-            for value, unit, target in zip(point, units, targets, strict=True):
-                if value is not None and unit is None and not isinstance(value, u.Quantity):
-                    msg = "Pass Astropy quantities or specify units= for numeric crop coordinates."
-                    raise TypeError(msg)
-                converted.append(None if value is None else u.Quantity(value, unit).to_value(target))
-            values.append(converted)
-        return self._raster_crop(values, keepdims)
+    def _get_crop_by_values_item(self, *points, wcs=None, **kwargs):
+        if self._has_raster_wcs and wcs is not self.extra_coords:
+            # ndcube would round to the nearest step, whether or not its shutter was open
+            msg = "crop_by_values does not work on a raster. Use crop, with a SpectralCoord, SkyCoord and Time."
+            raise TypeError(msg)
+        return super()._get_crop_by_values_item(*points, wcs=wcs, **kwargs)
 
     def _exposure_overlap(self, start, stop, *, sky):
         """
@@ -294,86 +243,69 @@ class SpectrogramCube(SpecCube):
         if start is None and stop is None:
             return np.ones(self.exposure_time.shape, dtype=bool)
         lower, upper = sorted((start, stop))
-        epoch = _raster_epoch(self)
-        middle, half = self.time, self.exposure_time / 2
-        # Match the TimeDelta.sec conversion used by gWCS, including at shutter edges.
-        opened = (middle - half - epoch).sec
-        closed = (middle + half - epoch).sec
-        starts_in_time = opened <= upper
-        ends_in_time = closed >= lower
-        if self.meta.detector_band == "FUV":
-            # Reconstructing an edge from the midpoint can shift the FITS time by picoseconds.
-            first = self.meta["auxiliary times"]
-            starts_in_time |= upper == (first - epoch).sec
-            ends_in_time |= lower == (first + self.exposure_time - epoch).sec
-        return (half > 0 * u.s) & starts_in_time & ends_in_time
+        middle = (self.time - _raster_epoch(self)).sec
+        half = (self.exposure_time / 2 + _TIME_TOLERANCE).to_value(u.s)
+        return (self.exposure_time > 0 * u.s) & (middle - half <= upper) & (middle + half >= lower)
 
     def _raster_crop(self, points, keepdims):
         """
-        Return a rectangular slice spanning the selected pixels.
+        Return a rectangular slice spanning the selected pixels, or None if the corners
+        only limit the wavelength, which ndcube handles.
 
         Time selects exposures by shutter overlap. Without a time limit, the sky box
         selects the exposures. Use ``mask_raster_region`` to exclude pixels outside the
         box that the rectangular slice retains.
         """
-        axes = self.wcs.world_axis_physical_types
-        for point in points:
-            sky = point[-3:-1] if "time" in axes else point[-2:]
-            if any(v is not None and not np.isfinite(v) for v in sky):
-                msg = "A region requires finite sky coordinates at every corner."
-                raise ValueError(msg)
-            if "time" in axes and point[-1] is not None and np.isnan(point[-1]):
-                msg = "A time limit cannot be NaN. Use infinity for an open end."
-                raise ValueError(msg)
-        low = self.wcs.low_level_wcs
-        names = low.pixel_axis_names
-        if "time" not in low.world_axis_physical_types:
-            points = [[*point, None] for point in points]
-        lower, upper = points[0], points[-1]
-        sky = any(x is not None for point in (lower, upper) for x in point[-3:-1])
-        timed = lower[-1] is not None
-        selected = self._exposure_overlap(lower[-1], upper[-1], sky=sky)
+        wcs = self.wcs.low_level_wcs
+        names, axes = wcs.pixel_axis_names, wcs.world_axis_physical_types
+        if any(getattr(v, "mask", False) or not np.isfinite(v) for point in points for v in point if v is not None):
+            msg = "Crop coordinates must be finite and not masked. Use None to omit one."
+            raise ValueError(msg)
+        corners = np.array(points, dtype=float)  # NaN marks an omitted coordinate.
+        sky = slice(first := axes.index("custom:pos.helioprojective.lon"), first + 2)
+        given = ~np.isnan(corners)
+        if first and (full := given.all(axis=1)).any():
+            # As in ndcube, a corner can give only a wavelength limit for the spectrum at a complete point.
+            corners[~given[:, first:].any(axis=1), first:] = corners[full, first:][0]
+            given = ~np.isnan(corners)
+        if (given != given[0]).any():
+            msg = "Give the wavelength, the sky position and the time at every corner or at none."
+            raise ValueError(msg)
+        if not given[0, first:].any():
+            return None
+        if not self._raster_binning:
+            # ndcube would crop between the corner pixels and miss other exposures of the region
+            msg = "A sky or time crop needs the metadata of the raster. Pass meta=cube.meta when you build the cube."
+            raise ValueError(msg)
+        lower, upper = corners.min(axis=0), corners.max(axis=0)
+        spatial, timed = given[0, first], "time" in axes and given[0, -1]
+        selected = self._exposure_overlap(*((lower[-1], upper[-1]) if timed else (None, None)), sky=spatial)
         if not selected.any():
             msg = "No exposure overlaps the requested time interval."
             raise ValueError(msg)
 
+        pixels = dict(zip(names, np.reshape(wcs.world_to_pixel_values(*corners.T), (len(names), -1)), strict=True))
         # Keep bounds by axis name because an integer slice can remove any axis.
-        bounds = {name: [None, None] for name in names}
-        rows = [np.nan, np.nan]
-        for i, point in enumerate((lower, upper)):
-            spectral = len(point) == 4 and point[0] is not None
-            if spectral or (sky and timed):
-                world = [0 if v is None else v for v in point[: low.world_n_dim]]
-                # An open time limit selects exposures but has no inverse pixel.
-                if "time" in axes and np.isinf(world[-1]):
-                    world[-1] = np.nan
-                values = low.world_to_pixel_values(*world)
-                pixel = dict(zip(names, values if low.pixel_n_dim > 1 else [values], strict=True))
-                if spectral:
-                    bounds["wavelength"][i] = pixel["wavelength"]
-                if sky and timed:
-                    rows[i] = pixel.get("slit row", np.nan)
-
-        if sky:
-            covered = self._slit_coverage(lower[-3:-1], upper[-3:-1], selected)
+        bounds = {}
+        if first == 1 and given[0, 0]:
+            bounds["wavelength"] = pixels["wavelength"]
+        if spatial:
+            covered = self._slit_coverage(lower[sky], upper[sky], selected)
             if not timed:
                 selected = covered.any(axis=1).reshape(selected.shape)
-            if "slit row" in names:
-                # A box edge on a row boundary touches both pixels, even with two finite inverses.
-                inside = np.flatnonzero(covered.any(axis=0))
-                bounds["slit row"] = [np.fmin.reduce([inside[0], *rows]), np.fmax.reduce([inside[-1], *rows])]
-
+            # A box edge on a row boundary touches both pixels, even with two finite inverses.
+            rows = [*np.flatnonzero(covered.any(axis=0)), *pixels.get("slit row", [])]
+            bounds["slit row"] = np.nanmin(rows), np.nanmax(rows)
         # Only shutter overlap sets the step limits. A time in a gap can round to a closed exposure.
         exposure_axes = [name for name in ("raster", "step") if name in names]
-        for name, indices in zip(exposure_axes, np.nonzero(np.atleast_1d(selected)), strict=False):
-            bounds[name] = [indices.min(), indices.max()]
+        bounds |= zip(exposure_axes, np.nonzero(np.atleast_1d(selected)), strict=False)
 
         # Let ndcube round and clip the already transformed pixel coordinates.
-        pixels = [[bounds[name][i] for name in names] for i in (0, 1)]
+        ends = [[end(bounds[name]) if name in bounds else None for name in names] for end in (min, max)]
         identity = WCS(naxis=self.data.ndim)
         identity.wcs.crpix = [1] * self.data.ndim
         return get_crop_item_from_points(
-            pixels, identity, crop_by_values=True, keepdims=keepdims, original_shape=self.shape
+            ends, identity, crop_by_values=True, keepdims=keepdims, original_shape=self.shape
         )
 
     def _slit_coverage(self, lower, upper, steps):
@@ -391,28 +323,19 @@ class SpectrogramCube(SpecCube):
         return covered
 
     @property
-    def _fits_wcs(self):
-        """
-        Underlying FITS WCS object, unwrapped if necessary.
-        """
-        return unwrap_wcs_to_fitswcs(self.wcs)[0].wcs
-
-    @property
     def spectral_dispersion(self):
         """
         Wavelength interval per pixel.
 
         Raises `ValueError` if the cube has no wavelength axis.
         """
-        # A sliced WCS can retain the original wavelength scale after the axis is gone.
-        if "em.wl" not in self.wcs.world_axis_physical_types:
-            msg = "Spectral dispersion requires a wavelength axis."
-            raise ValueError(msg)
-        if self._raster_binning:
-            return self.meta["spectral dispersion"] * self._raster_binning["wavelength"]
-        wcs = self._fits_wcs
-        idx = list(wcs.ctype).index("WAVE")
-        return wcs.cdelt[idx] * u.Unit(wcs.cunit[idx])
+        # From the coordinates, which every cube has, including one built by hand without metadata
+        pixels = np.zeros((self.data.ndim, 2))
+        pixels[-1 - self.wavelength_axis] = 0, 1
+        low = self.wcs.low_level_wcs
+        axis = list(low.world_axis_physical_types).index("em.wl")
+        world = np.atleast_2d(low.pixel_to_world_values(*pixels))
+        return (np.diff(world[axis])[0] * u.Unit(low.world_axis_units[axis])).to(u.AA)
 
     @property
     def solid_angle(self):
@@ -421,7 +344,10 @@ class SpectrogramCube(SpecCube):
         """
         if self._raster_binning:
             return self.meta["slit pixel scale"] * self._raster_binning["slit row"] * SLIT_WIDTH
-        wcs = self._fits_wcs
+        if self._has_raster_wcs:
+            msg = "The solid angle needs the metadata of the raster. Pass meta=cube.meta when you build the cube."
+            raise ValueError(msg)
+        wcs = unwrap_wcs_to_fitswcs(self.wcs)[0].wcs
         mask = np.array(["HPLT" in ctype for ctype in wcs.ctype])
         if not mask.any():
             msg = "Cannot determine latitude axis (no HPLT ctype in WCS) for solid_angle computation"

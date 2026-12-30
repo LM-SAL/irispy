@@ -7,17 +7,7 @@ import numpy as np
 import astropy.units as u
 from astropy.nddata import NDDataRef, StdDevUncertainty
 
-from irispy.utils._spectral import standard_deviation
-
 __all__ = ["density_diagnostic"]
-
-
-def _with_standard_deviation(intensity):
-    # An UnknownUncertainty, which astropy cannot propagate, is taken to be a standard deviation
-    intensity = NDDataRef(intensity)
-    if (sigma := standard_deviation(intensity)) is None:
-        return intensity
-    return NDDataRef(intensity.data, uncertainty=StdDevUncertainty(sigma), mask=intensity.mask, unit=intensity.unit)
 
 
 def density_diagnostic(intensity_numerator, intensity_denominator, density_grid, theoretical_ratio):
@@ -79,8 +69,13 @@ def density_diagnostic(intensity_numerator, intensity_denominator, density_grid,
             msg = f"{name} must increase or decrease strictly over the selected interval."
             raise ValueError(msg)
 
+    numerator, denominator = NDDataRef(intensity_numerator), NDDataRef(intensity_denominator)
+    # Astropy divides only two uncertainties of the same type
+    for intensity in (numerator, denominator):
+        if intensity.uncertainty is not None:
+            intensity.uncertainty = intensity.uncertainty.represent_as(StdDevUncertainty)
     with np.errstate(divide="ignore", invalid="ignore"):
-        quotient = _with_standard_deviation(intensity_numerator).divide(_with_standard_deviation(intensity_denominator))
+        quotient = numerator.divide(denominator)
     ratio = np.where(np.isfinite(quotient.data), quotient.data, np.nan)
     if quotient.mask is not None:
         ratio = np.where(quotient.mask, np.nan, ratio)
@@ -92,7 +87,7 @@ def density_diagnostic(intensity_numerator, intensity_denominator, density_grid,
         x, y = x[::-1], y[::-1]
     ratio_uncertainty = density_lower = density_upper = None
     if quotient.uncertainty is not None:
-        sigma = u.Quantity(quotient.uncertainty.represent_as(StdDevUncertainty).array, quotient.unit)
+        sigma = u.Quantity(quotient.uncertainty.array, quotient.unit)
         ratio_uncertainty = np.where(np.isnan(ratio), np.nan, sigma.to(u.one))
         # Clamp only the error bars to the curve endpoints, as in iris_ne_oiv.pro.
         minus = np.interp((ratio - ratio_uncertainty).value, x, y)

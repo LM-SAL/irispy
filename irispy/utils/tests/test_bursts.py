@@ -14,7 +14,7 @@ from irispy.io.sji import read_sji
 from irispy.io.spectrograph import read_raster
 from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import mark_saturated
-from irispy.utils.bursts import find_bright_image_events, find_bright_spectral_events, find_si_iv_bursts
+from irispy.utils.bursts import find_bright_image_events, find_bright_spectral_events
 from irispy.utils.constants import DN_UNIT, SATURATION_LIMIT
 
 IRISPY_DATA = "https://github.com/LM-SAL/irispy-data/releases/download/v1"
@@ -51,10 +51,9 @@ def assert_si_iv_matches_idl(labels, events, idl, y_offset):
         assert np.isclose(event["intensity"].value, group["intensity"].max(), rtol=1e-6)
 
 
-@pytest.mark.parametrize("threshold", [80 * u.DN / u.s, 4800 * DN_UNIT["FUV"] / u.min])
+@pytest.mark.parametrize("threshold", [40 * u.DN / u.s, 2400 * DN_UNIT["FUV"] / u.min])
 def test_si_iv_matches_idl(bursts_si_iv_raster, idl_si_iv, threshold):
-    # IDL ran with 40 DN/s on data not summed in wavelength, which is 80 DN/s here
-    labels, events = find_si_iv_bursts(bursts_si_iv_raster, threshold=threshold)
+    labels, events = find_bright_spectral_events(bursts_si_iv_raster, threshold=threshold)
     assert isinstance(labels, SpectrogramCube)
     assert events.meta["threshold"].value == 40
     assert_si_iv_matches_idl(labels.data[0], events, idl_si_iv, idl_si_iv.meta["y_offset"])
@@ -68,7 +67,7 @@ def test_si_iv_matches_idl(bursts_si_iv_raster, idl_si_iv, threshold):
 
 def test_raster_gwcs_burst_coordinates(bursts_si_iv_file, idl_si_iv):
     cube = read_raster(bursts_si_iv_file)["Si IV 1403"][0]
-    labels, events = find_si_iv_bursts(cube, threshold=80 * u.DN / u.s)
+    labels, events = find_bright_spectral_events(cube, threshold=40 * u.DN / u.s)
     assert_si_iv_matches_idl(labels.data, events, idl_si_iv, idl_si_iv.meta["y_offset"])
     step = events["step"]
     assert all(events["time"] == cube.time[step])
@@ -79,16 +78,14 @@ def test_bursts_require_step_and_slit_axes(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     for cut in (cube[:, 5], cube[:, :, 50]):
         with pytest.raises(ValueError, match="slice with a range"):
-            find_si_iv_bursts(cut, threshold=80 * u.DN / u.s)
-        with pytest.raises(ValueError, match="slice with a range"):
-            find_bright_spectral_events(cut, 80 * u.DN / u.s)
+            find_bright_spectral_events(cut, threshold=80 * u.DN / u.s)
 
 
 def test_bursts_at_one_step_stay_separate_between_rasters(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     # Row 50 is bright at step 5 on each visit. Index the cutout relative to its own origin.
     cut = cube[:, 5:6, 40:60]
-    labels, events = find_si_iv_bursts(cut, threshold=80 * u.DN / u.s)
+    labels, events = find_bright_spectral_events(cut, threshold=80 * u.DN / u.s)
     assert isinstance(labels, SpectrogramCube)
     assert labels.shape == (3, 1, 20)
     assert len(events) == 3
@@ -105,7 +102,7 @@ def test_bursts_at_one_step_stay_separate_between_rasters(raster_sg_files):
 
 def test_bursts_number_events_across_scans(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    labels, events = find_si_iv_bursts(cube, threshold=80 * u.DN / u.s)
+    labels, events = find_bright_spectral_events(cube, threshold=80 * u.DN / u.s)
     np.testing.assert_array_equal(np.bincount(events["raster"]), [2, 5, 2])
     np.testing.assert_array_equal(events["label"], np.arange(1, 10))
     peaks = labels.data[events["raster"], events["step"], events["y"]]
@@ -115,8 +112,8 @@ def test_bursts_number_events_across_scans(raster_sg_files):
 
 def test_burst_window_uses_first_selected_scan(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    labels, events = find_si_iv_bursts(cube[1:])
-    _, first = find_si_iv_bursts(cube[1])
+    labels, events = find_bright_spectral_events(cube[1:])
+    _, first = find_bright_spectral_events(cube[1])
     assert events.meta["threshold"] == first.meta["threshold"]
     assert labels.shape == (2, 8, 109)
     np.testing.assert_array_equal(labels.mask, cube.mask[1:].all(axis=-1))
@@ -125,16 +122,9 @@ def test_burst_window_uses_first_selected_scan(raster_sg_files):
     assert events["time"][0] == first["time"][0]
 
 
-def test_spectral_events_keep_a_single_raster_axis(bursts_si_iv_file, idl_si_iv):
-    cube = read_raster(bursts_si_iv_file)["Si IV 1403"]
-    labels, events = find_bright_spectral_events(cube, 40 * u.DN / u.s)
-    assert labels.shape == cube.shape[:-1]
-    assert_si_iv_matches_idl(labels.data[0], events, idl_si_iv, idl_si_iv.meta["y_offset"])
-
-
 def test_bursts_without_events(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    labels, events = find_bright_spectral_events(cube, 1e6 * u.DN / u.s)
+    labels, events = find_bright_spectral_events(cube, threshold=1e6 * u.DN / u.s)
     assert not labels.data.any()
     assert labels.shape == cube.shape[:-1]
     assert len(events) == 0
@@ -142,26 +132,30 @@ def test_bursts_without_events(raster_sg_files):
     assert events.meta["threshold"] == 1e6 * cube.unit / u.s
 
 
+def test_default_threshold_is_for_si_iv_only(si_iv_cube):
+    # Pt V is the closest other line of the catalog, and headers hold Si IV as float32
+    with pytest.raises(ValueError, match=r"Pass a threshold for the line at 1402\.769"):
+        find_bright_spectral_events(si_iv_cube, rest_wavelength=1402.769 * u.AA)
+    find_bright_spectral_events(si_iv_cube, rest_wavelength=np.float32(1402.77) * u.AA)
+
+
 def test_si_iv_default_threshold(si_iv_cube, idl_si_iv):
-    labels, events = find_si_iv_bursts(si_iv_cube)
+    labels, events = find_bright_spectral_events(si_iv_cube)
     # IDL's threshold, halved because the data are not summed in wavelength
     assert np.isclose(events.meta["threshold"].value, idl_si_iv.meta["default_threshold"] / 2, rtol=1e-6)
     assert len(events) == 0
     assert not labels.data.any()
-
-
-def test_si_iv_threshold_scales_with_summing(si_iv_cube):
     si_iv_cube.meta["SUMSPAT"] = 2
     si_iv_cube.meta["SUMSPTRF"] = 4
-    _, events = find_si_iv_bursts(si_iv_cube, threshold=80 * u.DN / u.s)
-    assert events.meta["threshold"] == 80 * 2 * 4 / 2 * DN_UNIT["FUV"] / u.s
+    _, summed = find_bright_spectral_events(si_iv_cube)
+    assert u.isclose(summed.meta["threshold"], 8 * events.meta["threshold"])
 
 
 def test_si_iv_median_test_rejects_spikes(si_iv_cube):
     si_iv_cube.data[5, 100, 20] = 10_000  # a one-bin spike, like a particle hit
-    _, events = find_si_iv_bursts(si_iv_cube, threshold=80 * u.DN / u.s)
+    _, events = find_bright_spectral_events(si_iv_cube, threshold=40 * u.DN / u.s)
     assert 5 not in events["step"]
-    _, events = find_si_iv_bursts(si_iv_cube, threshold=80 * u.DN / u.s, median_factor=None)
+    _, events = find_bright_spectral_events(si_iv_cube, threshold=40 * u.DN / u.s, median_factor=None)
     assert list(events[events["step"] == 5]["y"]) == [100]
 
 
@@ -169,7 +163,7 @@ def test_si_iv_ignores_missing_data():
     path = get_test_filepath("data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r00067_test.fits")
     cube = read_raster(path, spectral_windows="Si IV 1403")["Si IV 1403"][0]
     threshold = 1 * cube.unit / u.s
-    labels, _ = find_si_iv_bursts(cube, threshold=threshold)
+    labels, _ = find_bright_spectral_events(cube, threshold=threshold)
     # Only step 2 has data. The two bins within ±50 km/s have equal mean and median.
     expected = np.zeros(cube.shape[:2], dtype=bool)
     expected[2] = cube.data[2, :, 16:18].mean(axis=-1) * cube.unit >= threshold * cube.exposure_time[2]
@@ -179,36 +173,25 @@ def test_si_iv_ignores_missing_data():
 def test_si_iv_excludes_low_and_masked_samples(si_iv_cube):
     cube = si_iv_cube[34:35, 160:161]
     # Including the -10.25 DN sample drops the mean below threshold. The other 36 bins sum to 63 DN.
-    _, events = find_si_iv_bursts(cube, threshold=1.5 * u.DN / u.s)
+    _, events = find_bright_spectral_events(cube, threshold=0.75 * u.DN / u.s)
     assert len(events) == 1
     assert u.isclose(events["intensity"][0], 63 * cube.unit / (36 * cube.exposure_time[0]))
     cube.mask[0, 0, 22] = True  # Excluding the 11.25 DN bin takes it below threshold.
-    _, events = find_si_iv_bursts(cube, threshold=1.5 * u.DN / u.s)
+    _, events = find_bright_spectral_events(cube, threshold=0.75 * u.DN / u.s)
     assert len(events) == 0
 
 
-def test_si_iv_errors(bursts_si_iv_raster, bursts_si_iv_file):
+def test_si_iv_errors(bursts_si_iv_raster):
     with pytest.raises(ValueError, match=r"no wavelength bins between -50\.0 km / s and 50\.0 km / s"):
-        find_si_iv_bursts(bursts_si_iv_raster[0][:, :, :3])
+        find_bright_spectral_events(bursts_si_iv_raster[0][:, :, :3])
     with pytest.raises(ValueError, match="two increasing velocities"):
-        find_si_iv_bursts(bursts_si_iv_raster[0], velocity_range=50 * u.km / u.s)
+        find_bright_spectral_events(bursts_si_iv_raster[0], velocity_range=50 * u.km / u.s)
     with pytest.raises(TypeError, match="threshold"):
-        find_si_iv_bursts(bursts_si_iv_raster[0], threshold=80)
-    with pytest.raises(ValueError, match="unscaled"):
-        find_si_iv_bursts(read_raster(bursts_si_iv_file, memmap=True)["Si IV 1403"])
+        find_bright_spectral_events(bursts_si_iv_raster[0], threshold=80)
     with pytest.raises(ValueError, match="slice with a range"):
-        find_si_iv_bursts(bursts_si_iv_raster[0][3])
+        find_bright_spectral_events(bursts_si_iv_raster[0][3])
     with pytest.raises(ValueError, match="must be in DN"):
-        find_si_iv_bursts(bursts_si_iv_raster[0].apply_exposure_time_correction())
-
-
-def test_bright_spectral_events_match_si_iv_bursts(si_iv_cube):
-    # The rest wavelength is that of the window, and the threshold is applied as given
-    labels, events = find_bright_spectral_events(si_iv_cube, 40 * u.DN / u.s)
-    burst_labels, bursts = find_si_iv_bursts(si_iv_cube, threshold=80 * u.DN / u.s)
-    assert events.meta["threshold"] == 40 * DN_UNIT["FUV"] / u.s
-    np.testing.assert_array_equal(labels.data, burst_labels.data)
-    assert events.pformat(max_lines=-1, max_width=-1) == bursts.pformat(max_lines=-1, max_width=-1)
+        find_bright_spectral_events(bursts_si_iv_raster[0].apply_exposure_time_correction())
 
 
 def test_bright_spectral_events_average_saturated_pixels(si_iv_cube):
@@ -217,8 +200,8 @@ def test_bright_spectral_events_average_saturated_pixels(si_iv_cube):
     si_iv_cube.data[saturated] = SATURATION_LIMIT.value
     unmasked = copy.deepcopy(si_iv_cube)
     mark_saturated(si_iv_cube, saturated)  # as the readers mark clipped pixels: masked, but averaged at their value
-    _, events = find_bright_spectral_events(si_iv_cube, 40 * u.DN / u.s, median_factor=None)
-    _, expected = find_bright_spectral_events(unmasked, 40 * u.DN / u.s, median_factor=None)
+    _, events = find_bright_spectral_events(si_iv_cube, threshold=40 * u.DN / u.s, median_factor=None)
+    _, expected = find_bright_spectral_events(unmasked, threshold=40 * u.DN / u.s, median_factor=None)
     assert list(events[events["step"] == 5]["y"]) == [100]
     assert events.pformat(max_lines=-1, max_width=-1) == expected.pformat(max_lines=-1, max_width=-1)
 
@@ -226,8 +209,8 @@ def test_bright_spectral_events_average_saturated_pixels(si_iv_cube):
 def test_bright_spectral_events_on_mg_ii_h(raster_sg_files):
     mg = read_raster(raster_sg_files[:3], spectral_windows="Mg II k 2796")["Mg II k 2796"]
     h = mg.crop(*([SpectralCoord(w * u.AA), None, None] for w in (2802, 2805)))
-    labels, events = find_bright_spectral_events(h, 100 * u.DN / u.s)
-    expected, _ = find_bright_spectral_events(h, 100 * u.DN / u.s, rest_wavelength=2803.53 * u.AA)
+    labels, events = find_bright_spectral_events(h, threshold=100 * u.DN / u.s)
+    expected, _ = find_bright_spectral_events(h, threshold=100 * u.DN / u.s, rest_wavelength=2803.53 * u.AA)
     assert len(events) > 0
     assert events.meta["rest_wavelength"].unit == u.nm
     assert u.allclose(events.meta["rest_wavelength"], 280.353 * u.nm)
@@ -239,11 +222,13 @@ def test_bright_spectral_events_nuv():
         get_test_filepath("sns/iris_l2_20210905_001833_3620258102_raster_t000_r00000_test.fits"),
         spectral_windows="Mg II k 2796",
     )["Mg II k 2796"][0]
-    labels, events = find_bright_spectral_events(mg_ii, 100 * u.DN / u.s)
+    labels, events = find_bright_spectral_events(mg_ii, threshold=100 * u.DN / u.s)
     assert events.meta["threshold"] == 100 * DN_UNIT["NUV"] / u.s
     assert labels.data.shape == mg_ii.data.shape[:2]
+    with pytest.raises(ValueError, match=r"only Si IV 1402\.77 Å has a default"):
+        find_bright_spectral_events(mg_ii)
     with pytest.raises(ValueError, match="no wavelength bins"):
-        find_bright_spectral_events(mg_ii, 100 * u.DN / u.s, rest_wavelength=1402.77 * u.AA)
+        find_bright_spectral_events(mg_ii, threshold=100 * u.DN / u.s, rest_wavelength=1402.77 * u.AA)
 
 
 def test_sji_matches_idl_with_updated_fill_mask(bursts_sjicube_1400):
@@ -308,9 +293,7 @@ def test_sji_frames_without_valid_pixels(bursts_sjicube_1400):
     assert labels.data[0, 100, 100] == labels.data[0, 100, 101] > 0
 
 
-def test_sji_errors(bursts_sjicube_1400, bursts_sji_1400_file):
-    with pytest.raises(ValueError, match="unscaled"):
-        find_bright_image_events(read_sji(bursts_sji_1400_file, memmap=True))
+def test_sji_errors(bursts_sjicube_1400):
     with pytest.raises(ValueError, match="slice with a range"):
         find_bright_image_events(bursts_sjicube_1400[0])
 
@@ -330,7 +313,7 @@ def test_si_iv_whole_file_matches_idl(idl_si_iv):
         f"{IRISPY_DATA}/iris_l2_20130902_182935_4000005156_raster_t000_r00000_si_iv.fits.gz",
         known_hash="ac50a0255b73af1610702653e17d3b3b9c8fc37bc487a313e1c9fb3a2983428a",
     )
-    labels, events = find_si_iv_bursts(read_raster(filename)["Si IV 1403"], threshold=80 * u.DN / u.s)
+    labels, events = find_bright_spectral_events(read_raster(filename)["Si IV 1403"], threshold=40 * u.DN / u.s)
     assert_si_iv_matches_idl(labels.data[0], events, idl_si_iv, 0)
 
 

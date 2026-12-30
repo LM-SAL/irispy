@@ -1,6 +1,5 @@
 import copy
 
-import dask.array as da
 import numpy as np
 import pytest
 from scipy.interpolate import CubicSpline
@@ -10,7 +9,6 @@ import astropy.units as u
 
 from irispy.data.test import get_test_filepath
 from irispy.io.spectrograph import read_raster
-from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
 from irispy.utils.constants import SATURATION_LIMIT
 from irispy.utils.mg_features import _center_vertex, _maxima, _peak_vertex, _peaks, _spline, calculate_mg_features
@@ -162,14 +160,6 @@ def test_saturated_ignores_masked_pixels(both_lines):
     assert list(zip(*np.nonzero(saturated), strict=True)) == [(1, 31)]
 
 
-def test_dask_data(raster):
-    cube = raster["Mg II k 2796"][0]
-    lazy = SpectrogramCube(da.from_array(cube.data, chunks=(1, 771, 34)), cube.wcs, unit=cube.unit, mask=cube.mask)
-    expected = calculate_mg_features(cube, lines=("k",))
-    for key, value in calculate_mg_features(lazy, lines=("k",)).items():
-        np.testing.assert_array_equal(value.data, expected[key].data)
-
-
 def test_velocity_range(raster):
     cube = raster["Mg II k 2796"][0]
     features = calculate_mg_features(cube, lines=("k",), velocity_range=(-30_000, 30_000) * u.m / u.s)
@@ -180,9 +170,8 @@ def test_velocity_range(raster):
         calculate_mg_features(cube, lines=("k",), velocity_range=(-30, 30))
 
 
-def test_skips_uncovered_line(raster):
-    with pytest.warns(UserWarning, match="does not cover Mg II h"):
-        features = calculate_mg_features(raster["Mg II k 2796"][0])
+def test_leaves_out_uncovered_line(raster):
+    features = calculate_mg_features(raster["Mg II k 2796"][0])
     assert {key[0] for key in features} == {"k"}
     with pytest.raises(ValueError, match="does not cover Mg II h"):
         calculate_mg_features(raster["Mg II k 2796"][0], lines=("h",))
@@ -218,12 +207,6 @@ def test_short_slit(raster):
     np.testing.assert_array_equal(velocity[:, 8:9], alone)
 
 
-def test_rejects_unscaled_data():
-    raster = read_raster(get_test_filepath(TEST_FILE), memmap=True)
-    with pytest.raises(ValueError, match="unscaled"):
-        calculate_mg_features(raster["Mg II k 2796"][0], lines=("k",))
-
-
 def test_rejects_other_input(raster):
     cube = raster["Mg II k 2796"]
     with pytest.raises(ValueError, match="step, slit, wavelength"):
@@ -237,19 +220,21 @@ def test_rejects_other_input(raster):
 
 
 @pytest.mark.parametrize(
-    ("keywords", "match"),
+    ("velocity_range", "match"),
     [
-        ({"velocity_range": (40, -40) * u.km / u.s}, "two increasing velocities"),
-        ({"velocity_range": 40 * u.km / u.s}, "two increasing velocities"),
-        ({"velocity_range": (-0.1, 0.1) * u.km / u.s}, "Too few wavelength points of Mg II k"),
-        ({"lines": ()}, "lines must be"),
-        ({"lines": ("K",)}, "lines must be"),
-        ({"lines": ("k", "k")}, "lines must be"),
+        ((40, -40), "two increasing velocities"),
+        (40, "two increasing velocities"),
+        ((-0.1, 0.1), "Too few wavelength points of Mg II k"),
     ],
 )
-def test_rejects_bad_arguments(raster, keywords, match):
+def test_rejects_bad_velocity_ranges(raster, velocity_range, match):
     with pytest.raises(ValueError, match=match):
-        calculate_mg_features(raster["Mg II k 2796"][0], **{"lines": ("k",), **keywords})
+        calculate_mg_features(raster["Mg II k 2796"][0], velocity_range=velocity_range * u.km / u.s)
+
+
+def test_rejects_other_line_names(raster):
+    with pytest.raises(ValueError, match="lines must be 'k', 'h' or both, not 'Mg II k'"):
+        calculate_mg_features(raster["Mg II k 2796"][0], lines="Mg II k")
 
 
 def test_maxima():

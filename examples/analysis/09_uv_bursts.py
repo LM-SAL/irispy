@@ -21,7 +21,7 @@ from astropy.coordinates import SpectralCoord
 from astropy.time import Time
 
 from irispy.io import read_raster, read_sji
-from irispy.utils.bursts import find_bright_image_events, find_si_iv_bursts
+from irispy.utils.bursts import find_bright_image_events, find_bright_spectral_events
 
 ###############################################################################
 # We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20130902_182935_4000005156_2013-09-02T18%3A29%3A352013-09-02T18%3A29%3A35.xml>`__
@@ -32,17 +32,24 @@ raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20130902_182935_4000005156_cutout_raster.tar.gz",
     known_hash="caec6a9d7e4d8fac70163f5f11ef992f3efd5a05b9b5fa6f67b79418bc183e1a",
 )
-si_iv = read_raster(raster_filename, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+raster = read_raster(raster_filename, spectral_windows=["Si IV 1403", "C II 1336"])
+si_iv = raster["Si IV 1403"][0]
 
 ###############################################################################
 # A pixel is part of a burst when its mean Si IV intensity within 50 km/s of the line core
 # reaches a threshold. Nothing in this raster reaches the default, 500 DN/s scaled with the
-# IRIS sensitivity, so we lower it to 80 DN/s. Like the default, it is for data summed by 2
-# in wavelength, so it is halved for this raster. Each row of the table is one event and its
-# brightest pixel.
+# IRIS sensitivity and the summing of the data, so we lower it to 40 DN/s. Each row of the
+# table is one event and its brightest pixel.
 
-labels, events = find_si_iv_bursts(si_iv, threshold=80 * u.DN / u.s)
+labels, events = find_bright_spectral_events(si_iv, threshold=40 * u.DN / u.s)
 events
+
+###############################################################################
+# Other lines have no default threshold. In C II 1335.71 Å, 40 DN/s finds the two larger
+# bursts, one of them as two events, and one pixel that is not a burst in Si IV.
+
+_, c_ii_events = find_bright_spectral_events(raster["C II 1336"][0], threshold=40 * u.DN / u.s)
+c_ii_events
 
 ###############################################################################
 # ``labels`` holds the event of each pixel, with the spatial WCS of the raster. We outline

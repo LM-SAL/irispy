@@ -2,8 +2,6 @@
 Mg II h and k line feature utilities for IRIS spectrogram cubes.
 """
 
-import warnings
-
 import numpy as np
 from scipy.linalg import solve_banded
 from scipy.ndimage import gaussian_filter1d
@@ -11,9 +9,9 @@ from scipy.ndimage import gaussian_filter1d
 import astropy.units as u
 
 from irispy.spectrograph import RasterCollection, SpectrogramCube
-from irispy.utils._spectral import check_scaled, check_velocity_range, make_map_cube, make_spatial_template
+from irispy.utils._spectral import check_velocity_range, make_map_cube, make_spatial_template
 from irispy.utils.constants import BAD_PIXEL_VALUES_SCALED
-from irispy.utils.utils import _boolean_mask, _saturated_pixels
+from irispy.utils.utils import _boolean_mask, _in_memory, _saturated_pixels
 
 __all__ = ["calculate_mg_features"]
 
@@ -35,7 +33,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     Parameters
     ----------
     cube : `~irispy.spectrograph.SpectrogramCube`
-        One Mg II raster read with ``memmap=False``. For a 4D window, pass one scan
+        One Mg II raster. For a 4D window, pass one scan
         (``cube[0]``) or one step across scans (``cube[:, 3]``). Select individual slit
         rows after fitting so the fit can use neighboring rows.
     velocity_range : `~astropy.units.Quantity`, optional
@@ -55,8 +53,8 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
 
     Notes
     -----
-    As in IDL, a line that the window does not cover over ``velocity_range`` is skipped with a
-    warning; `ValueError` is raised if the window covers none of ``lines``.
+    As in IDL, a line that the window does not cover over ``velocity_range`` is left out;
+    `ValueError` is raised if the window covers none of ``lines``.
 
     The line centers match IDL's for almost every spectrum. Deliberate differences from IDL:
 
@@ -92,9 +90,8 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     if cube.data.ndim != 3 or cube.wavelength_axis != 2:
         msg = "Expected (step, slit, wavelength) or (raster, slit, wavelength). Keep the slit axis when slicing."
         raise ValueError(msg)
-    check_scaled(cube)
     check_velocity_range(velocity_range)
-    if not lines or not set(lines) <= set(_REST_WAVELENGTH) or len(set(lines)) < len(lines):
+    if not lines or not set(lines) <= set(_REST_WAVELENGTH):
         msg = f"lines must be 'k', 'h' or both, not {lines!r}"
         raise ValueError(msg)
     low, high = velocity_range.to_value(u.km / u.s)
@@ -102,17 +99,24 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     if not np.all(np.diff(wavelength) > 0):
         msg = "The wavelengths must increase along the cube, as in Level 2 data"
         raise ValueError(msg)
-    template = make_spatial_template(cube, cube.wavelength_axis)
-    maps, skipped = [], []
-    for line in lines:
-        velocity = u.Quantity(wavelength).to_value(u.km / u.s, equivalencies=u.doppler_optical(_REST_WAVELENGTH[line]))
-        if not velocity[0] <= low < high <= velocity[-1]:
-            skipped.append(line)
-            continue
-        inside = (velocity >= low - 3) & (velocity <= high + 3)
+    velocities = {
+        line: u.Quantity(wavelength).to_value(u.km / u.s, equivalencies=u.doppler_optical(_REST_WAVELENGTH[line]))
+        for line in lines
+    }
+    covered = {line: velocity for line, velocity in velocities.items() if velocity[0] <= low < high <= velocity[-1]}
+    if not covered:
+        msg = f"The spectral window does not cover Mg II {' or '.join(lines)} from {low} to {high} km/s"
+        raise ValueError(msg)
+    selected = {line: (velocity >= low - 3) & (velocity <= high + 3) for line, velocity in covered.items()}
+    for line, inside in selected.items():
         if np.count_nonzero(inside) < 3:
             msg = f"Too few wavelength points of Mg II {line} between {low} and {high} km/s"
             raise ValueError(msg)
+    cube = _in_memory(cube)
+    template = make_spatial_template(cube, cube.wavelength_axis)
+    maps = []
+    for line, inside in selected.items():
+        velocity = covered[line]
         window = np.asarray(cube.data[..., inside])
         masked = _boolean_mask(cube)[..., inside]
         missing = ~np.isfinite(window) | np.isin(window, BAD_PIXEL_VALUES_SCALED) | masked
@@ -131,11 +135,6 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
             for part, (kind, unit) in enumerate([("velocity", u.km / u.s), ("intensity", cube.unit)])
         ]
         maps.append((f"{line}_saturated", make_map_cube(template, saturated, u.dimensionless_unscaled)))
-    msg = f"The spectral window does not cover Mg II {' or '.join(skipped)} from {low} to {high} km/s"
-    if not maps:
-        raise ValueError(msg)
-    if skipped:
-        warnings.warn(f"{msg}; skipping it", UserWarning, stacklevel=2)
     return RasterCollection(maps, aligned_axes=(0, 1))
 
 

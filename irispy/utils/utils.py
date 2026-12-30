@@ -2,8 +2,10 @@
 This module provides general utility functions.
 """
 
+from copy import copy
 from importlib import import_module
 
+import dask
 import numpy as np
 
 import astropy.units as u
@@ -11,21 +13,36 @@ import astropy.units as u
 __all__ = ["calculate_uncertainty"]
 
 
-def _import_optional(module_name: str, *, reason: str, extra: str):
+def _import_optional(module_name, extra):
     """
-    Import an optional dependency, raising a helpful error when it is missing.
+    Import a package of an optional extra, naming the extra when it is missing.
     """
     try:
         return import_module(module_name)
     except ModuleNotFoundError as exc:
-        if exc.name != module_name:
-            raise
-        msg = (
-            f"{module_name} is an optional dependency required for {reason}. "
-            f"Install it with `pip install {module_name}` or "
-            f"`pip install 'irispy-lmsal[{extra}]'`."
-        )
-        raise ImportError(msg) from exc
+        exc.add_note(f"Install it with `pip install 'irispy-lmsal[{extra}]'`.")
+        raise
+
+
+def _in_memory(cube):
+    """
+    ``cube`` with its pixels in memory, loaded together so that a lazy cube reads each
+    exposure once.
+
+    Its coordinates are those of ``cube``, so do not change them.
+    """
+    if not dask.is_dask_collection(cube.data):
+        return cube
+    sigma = None if cube.uncertainty is None else cube.uncertainty.array
+    data, mask, sigma, saturated = dask.compute(cube.data, cube.mask, sigma, cube.meta.get("saturated"))
+    cube = copy(cube)
+    cube._data, cube.mask = data, mask
+    if sigma is not None:
+        cube.uncertainty = type(cube.uncertainty)(sigma, unit=cube.uncertainty.unit, copy=False)
+    if saturated is not None:
+        cube._meta = copy(cube.meta)
+        cube.meta["saturated"] = saturated
+    return cube
 
 
 def _boolean_mask(cube):
@@ -85,7 +102,7 @@ def calculate_uncertainty(data: np.ndarray, readout_noise: u.photon, unit: u.Uni
         but with the unit removed.
     """
     # Negative DN (dark-subtracted noise or the -200 fill) have no photon noise, only readout noise
-    photons = np.clip((data * unit).to(u.photon).value, 0, None)
+    photons = np.clip(data * unit.to(u.photon), 0, None)
     # A Python float keeps the data's dtype; a numpy scalar would promote float32 data to float64
     readout_photons = float(readout_noise.to_value(u.photon))
-    return u.Quantity(np.sqrt(photons + readout_photons**2), unit=u.photon).to(unit).value
+    return np.sqrt(photons + readout_photons**2) * u.photon.to(unit)

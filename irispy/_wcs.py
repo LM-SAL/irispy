@@ -1,6 +1,6 @@
 """
-What the cubes need of their WCS, whatever its kind: the WCS that a slice came from, the
-FITS WCS, the celestial frame.
+What the cubes need of their WCS, whatever its kind: the WCS that a slice came from and
+the celestial frame.
 
 ``irispy._gwcs`` builds the gWCS of each cube.
 """
@@ -13,7 +13,6 @@ import astropy.units as u
 import gwcs
 import gwcs.coordinate_frames as cf
 from astropy.nddata import StdDevUncertainty
-from astropy.wcs import WCS
 from astropy.wcs.utils import wcs_to_celestial_frame
 from astropy.wcs.wcsapi import SlicedLowLevelWCS
 
@@ -114,32 +113,6 @@ def _root_and_item(cube):
     if isinstance(wcs, SlicedLowLevelWCS):
         return wcs._wcs, list(wcs._slices_array)
     return wcs, [slice(None)] * wcs.pixel_n_dim
-
-
-def _sliced(wcs, item):
-    return wcs if all(index == slice(None) for index in item) else wcs.slice(tuple(item), numpy_order=True)
-
-
-def _fits_wcs_from_cube(cube):
-    """
-    The FITS WCS of the cube, sliced as the cube is.
-
-    For a slit-jaw cube, a list with one per frame, with the pointing and time of that
-    frame, and for one frame, ``cube[k]``, its FITS WCS. For a cube built on a FITS WCS,
-    that WCS. `None` when the cube has none, such as after rebinning, or when it is one
-    pixel of each frame.
-    """
-    root, item = _root_and_item(cube)
-    if isinstance(root, WCS):
-        return _sliced(root, item)
-    # A rebinned cube has no FITS WCS; a gWCS cube has one for each raster or frame
-    roots = cube._fits_wcs_roots(item[0]) if isinstance(root, gwcs.WCS) else None
-    if all(isinstance(index, (int, np.integer)) for index in item[1:]):
-        # One pixel of each raster or frame, such as a light curve, leaves that WCS no pixel axis
-        return None
-    if isinstance(roots, list):
-        return [_sliced(wcs, item[1:]) for wcs in roots]
-    return None if roots is None else _sliced(roots, item[1:])
 
 
 def _wcs_array_axis_physical_types(cube):

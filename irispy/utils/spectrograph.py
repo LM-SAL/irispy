@@ -6,23 +6,16 @@ import numpy as np
 
 import astropy.units as u
 from astropy import constants
-from astropy.coordinates import SkyCoord
 from astropy.nddata import StdDevUncertainty
 from astropy.time import Time
 
 from irispy._wcs import _celestial_frame_from_cube, _raster_epoch
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube
-from irispy.utils._spectral import (
-    _fit_background,
-    check_positive_scalar,
-    check_scaled,
-    make_map_cube,
-    standard_deviation,
-)
+from irispy.utils._spectral import _fit_background, check_positive_scalar, in_windows, make_map_cube, standard_deviation
 from irispy.utils.constants import RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
 from irispy.utils.response import get_interpolated_effective_area, get_latest_response
-from irispy.utils.utils import _saturated_pixels
+from irispy.utils.utils import _in_memory, _saturated_pixels
 
 __all__ = [
     "calculate_dn_to_radiance_factor",
@@ -47,7 +40,8 @@ def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     bottom_left, top_right : `astropy.coordinates.SkyCoord`
         Two scalar coordinates at opposite corners of the sky region. Pixels that touch the boundary are included.
     time_range : pair of `astropy.time.Time`, optional
-        Two scalar times or a two-element time array. Keep exposures that overlap this interval, including its endpoints.
+        Keep exposures that overlap this interval, including its endpoints. Anything `astropy.time.Time` reads
+        as two times works, such as two ISO strings.
 
     Returns
     -------
@@ -58,40 +52,23 @@ def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     Raises
     ------
     TypeError
-        If the input is not a spectral cube, a corner is not a scalar SkyCoord or the interval lacks two Time values.
+        If the input is not one spectral window of a raster.
     ValueError
-        If a coordinate is masked, a corner has no pointing or no exposure covers the region.
+        If a corner or time is masked, a corner has no pointing or no exposure covers the region.
     """
-    if not isinstance(cube, SpectrogramCube):
-        msg = "Select a spectral window first, for example raster['Si IV 1403']."
+    # A raster collection, a mosaic or a slit-jaw cube
+    if not getattr(cube, "_raster_binning", None):
+        msg = "Select a spectral window of a raster first, for example raster['Si IV 1403']."
         raise TypeError(msg)
-    if not cube._raster_binning:
-        msg = "Masking a sky region requires a raster with measured slit positions."
-        raise ValueError(msg)
-    if not all(isinstance(point, SkyCoord) and point.isscalar for point in (bottom_left, top_right)):
-        msg = "Give each corner as a scalar SkyCoord."
-        raise TypeError(msg)
-    if bottom_left.mask or top_right.mask:
-        msg = "Sky corners cannot be masked."
+    time_range = None if time_range is None else Time(time_range)
+    # Astropy would use the value under the mask
+    if any(limit is not None and np.any(limit.mask) for limit in (bottom_left, top_right, time_range)):
+        msg = "The corners and times of the region cannot be masked."
         raise ValueError(msg)
     frame = _celestial_frame_from_cube(cube)
     corners = [point.transform_to(frame) for point in (bottom_left, top_right)]
-    interval = (None, None)
-    if time_range is not None:
-        if (
-            isinstance(time_range, (tuple, list))
-            and len(time_range) == 2
-            and all(isinstance(t, Time) and t.isscalar for t in time_range)
-        ):
-            time_range = Time(time_range)
-        if not isinstance(time_range, Time) or time_range.shape != (2,):
-            msg = "Give time_range as two scalar Time values or a two-element Time array."
-            raise TypeError(msg)
-        if time_range.mask.any():
-            msg = "Exposure interval endpoints cannot be masked."
-            raise ValueError(msg)
-        interval = (time_range - _raster_epoch(cube)).sec
-    selected = cube._exposure_overlap(*interval, sky=True)
+    start, stop = (None, None) if time_range is None else (time_range - _raster_epoch(cube)).sec
+    selected = cube._exposure_overlap(start, stop, sky=True)
     covered = cube._slit_coverage(*[(p.Tx.arcsec, p.Ty.arcsec) for p in corners], selected)
     inside = np.zeros((*selected.shape, covered.shape[1]), dtype=bool)
     inside[selected] = covered
@@ -119,8 +96,8 @@ def radiometric_calibration(
 
     The data are divided by their exposure times and converted with the effective areas at the
     observation time (`~irispy.utils.response.get_latest_response`).
-    Calibrate slit-jaw images before binning pixels and spectra before binning wavelengths.
-    You can average slit rows before or after calibration.
+    Calibrate spectra before binning wavelengths. You can average slit rows, or the pixels of
+    slit-jaw images, before or after calibration.
 
     Parameters
     ----------
@@ -159,7 +136,6 @@ def radiometric_calibration(
     gives the intensity of a whole line, in :math:`erg s^{-1} sr^{-1} cm^{-2}`: to compare with it, sum the
     calibrated spectra over the line and multiply by ``abs(cube.spectral_dispersion)``.
     """
-    check_scaled(cube)
     # As sunraster's apply_exposure_time_correction tells corrected data apart
     if u.s in cube.unit.decompose().bases:
         msg = f"The cube must be in DN, not {cube.unit}; do not correct or calibrate it first"
@@ -207,6 +183,7 @@ def _calibrate(cube, factor, unit):
     exposure_time = exposure_time.reshape(exposure_time.shape + (1,) * (cube.data.ndim - exposure_time.ndim))
     exposure_time = np.where(exposure_time == 0, np.nan, exposure_time)
     factor = ((cube.unit / u.s * factor).to_value(unit) / exposure_time).astype(cube.data.dtype)
+    cube = _in_memory(cube)
     sigma = standard_deviation(cube, dtype=None)
     uncertainty = None if sigma is None else StdDevUncertainty(sigma * factor)
     # NDCube arithmetic would deep-copy the meta and, through the coordinates, the whole cube
@@ -219,9 +196,6 @@ def _calibrate_sji(cube, line):
     names = [name.decode() for name in response["NAME_SJI"]]
     if cube.meta.spectral_window[:3] not in names:
         msg = f"There is no IRIS slit-jaw response for {cube.meta.spectral_window}"
-        raise ValueError(msg)
-    if cube.meta.get("sji binning"):
-        msg = "Calibrate slit-jaw images before binning pixels. Use radiometric_calibration(cube).rebin(...)."
         raise ValueError(msg)
     band = names.index(cube.meta.spectral_window[:3])
     area, wavelength = response["AREA_SJI"][band], response["LAMBDA"]
@@ -282,7 +256,6 @@ def radiation_temperature(cube: SpectrogramCube) -> SpectrogramCube:
       Noise just above zero still gives several thousand kelvin.
     * The uncertainty is propagated to first order, so it is unreliable where it is comparable to the radiance.
     """
-    check_scaled(cube)
     wavelength = cube.axis_world_coords(cube.wavelength_axis)[0]
     try:
         to_radiance = cube.unit.to(RADIANCE_UNIT_PER_HZ, equivalencies=u.spectral_density(wavelength))
@@ -385,8 +358,10 @@ def subtract_background(cube, windows, *, degree=1):
 
     Saturated pixels (see :ref:`irispy-tutorial-saturated-data`) are left out of the fit and stay marked.
     """
-    check_scaled(cube)
-    background = _fit_background(cube, windows, degree)
+    wavelengths = cube.axis_world_coords(cube.wavelength_axis)[0]
+    index = np.flatnonzero(in_windows(wavelengths, windows))
+    cube = _in_memory(cube)
+    background = _fit_background(cube, wavelengths, index, degree)
     # Their value minus NaN would be NaN
     background[np.isnan(background) & _saturated_pixels(cube)] = 0
     values = np.subtract(cube.data, background, out=background)

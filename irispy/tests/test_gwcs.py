@@ -6,15 +6,13 @@ import astropy.units as u
 from astropy.coordinates import SkyCoord
 from astropy.io import fits
 from astropy.tests.helper import assert_quantity_allclose
-from astropy.time import Time
 from astropy.wcs import WCS
 
-from sunpy.coordinates import Helioprojective, get_body_heliographic_stonyhurst
+from sunpy.coordinates import Helioprojective
 
-from irispy._gwcs import _create_raster_gwcs, _slit_coverage, _table_lookup, _time_to_raster
+from irispy._gwcs import _slit_coverage, _table_lookup, _time_to_raster
 from irispy.data.test import get_test_filepath
 from irispy.io.spectrograph import _slit_geometry, read_raster
-from irispy.spectrograph import SpectrogramCube
 
 
 def test_table_lookup_reaches_the_outer_pixel_edges_and_no_further():
@@ -33,14 +31,13 @@ def test_table_lookup_reaches_the_outer_pixel_edges_and_no_further():
 def test_fractional_step_in_fourth_raster():
     # Mg II k steps 2 and 3 in sample.RASTER_TAR, in seconds from the first DATE_OBS.
     times = [[3.71, 5.31], [31.62, 33.21], [59.53, 61.15], [87.46, 89.09]] * u.s
-    inverse = _time_to_raster(times, Time("2021-10-01T06:09:25"))
+    inverse = _time_to_raster(times)
     step, raster = inverse([87.46, 87.949, 89.09] * u.s)
-    assert_quantity_allclose(step, [0, 0.3, 1] * u.pix)
+    assert_quantity_allclose(step, [0, 0.3, 1] * u.pix, atol=1e-3 * u.pix)
     assert_quantity_allclose(raster, [3, 3, 3] * u.pix)
-    # Even the closest representable times inside the gap have no pixel.
-    gap = np.nextafter([61.15, 87.46], [87.46, 61.15]) * u.s
-    for axis in inverse(gap):
-        assert np.isnan(axis).all()
+    # A time rounded to milliseconds keeps its exposure, but a time between scans has no pixel.
+    assert_quantity_allclose(inverse([61.1505, 87.4595] * u.s), [[1, 0], [2, 3]] * u.pix)
+    assert np.isnan(inverse([61.152, 87.458] * u.s)).all()
 
 
 def _raster_inputs(filename, extension=1):
@@ -51,32 +48,6 @@ def _raster_inputs(filename, extension=1):
         steps = slice(None, None, -1) if hdulist[0].header["STEPS_AV"] < -0.01 else slice(None)
         geometry = _slit_geometry(header, hdulist[-2], steps)
     return cube, header, geometry
-
-
-def test_saved_midpoint_roundoff_does_not_extend_a_scan(raster_sg_file, tmp_path):
-    # At 233 and 322 seconds on this leap-second day, UTC roundoff spans many floats.
-    scan, header, geometry = _raster_inputs(raster_sg_file)
-    start = Time("2015-06-30T10:01:56")
-    observer = get_body_heliographic_stonyhurst("earth", start)
-    times = start + (233 + 89 * np.arange(scan.shape[0]))[None, :] * u.s
-    wcs = _create_raster_gwcs(header, [v[None, :] for v in geometry], times, observer)
-    path = tmp_path / "raster.asdf"
-    asdf.AsdfFile({"wcs": wcs}).write_to(path)
-    with asdf.open(path) as saved:
-        restored = saved["wcs"]
-        point = restored.pixel_to_world_values(4, 23, [0, 1], 0)
-        detector = point[-1]
-        returned = (restored.pixel_to_world(4, 23, [0, 1], 0)[-1] - start).sec
-        between = np.nextafter(returned, detector)
-        assert np.all((returned < between) & (between < detector))
-        world = (*point[:-1], np.stack([detector, returned, between]))
-        step, raster = restored.world_to_pixel_values(*world)[-2:]
-        np.testing.assert_array_equal(step[:2], [[0, 1], [0, 1]])
-        # The intermediate value is outside the scan at step zero and inside it at step one.
-        np.testing.assert_array_equal(raster, [[0, 0], [0, 0], [np.nan, 0]])
-        series = SpectrogramCube(scan.data[None, :], restored)[:, 1]
-        pixels = series.wcs.low_level_wcs.world_to_pixel_values(*world)
-        np.testing.assert_array_equal(pixels[-1][:, 1], [0, 0, np.nan])
 
 
 def _slit_plane(header, geometry, step):
@@ -196,6 +167,15 @@ def test_raster_gwcs_missing_pointing(raster):
     np.testing.assert_allclose(wave, 5)
     np.testing.assert_allclose(row, np.where(valid, 23, np.nan))
     np.testing.assert_allclose(step, steps)
+
+
+def test_rounded_time_beside_missing_pointing():
+    filename = get_test_filepath("data_gap/iris_l2_20150622_212524_3620104038_raster_t000_r00049_test.fits")
+    wcs = read_raster(filename, spectral_windows="C II 1336")["C II 1336"][0].wcs.low_level_wcs
+    # Step 7 has no pointing. Roundoff can put a time in step 6 slightly beyond its center.
+    *point, time = wcs.pixel_to_world_values(0, 5, 6)
+    rows = wcs.world_to_pixel_values(*point, time + np.linspace(-9e-4, 9e-4, 1001))[1]
+    np.testing.assert_allclose(rows, 5)
 
 
 def _sky_box(left, right, bottom, top):

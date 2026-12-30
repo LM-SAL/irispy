@@ -142,14 +142,10 @@ This section uses sample files from `an observation of active region NOAA 12880
     >>> raster = read_raster(sample_data.RASTER_TAR)  # doctest: +REMOTE_DATA
 
 .. note::
-    By default (``memmap=False``), the readers load scaled data into memory.
-    In this mode, set ``uncertainty=True`` to compute uncertainties for IRIS pixels.
+    The readers load the data into memory in DN.
+    Set ``uncertainty=True`` to compute uncertainties for IRIS pixels.
 
-    With ``memmap=True``, the readers keep the raw, unscaled pixel values.
-    The raster reader memory-maps a single uncompressed file.
-    For multiple files, Dask reads only the requested raster steps.
-    Keep the files in place and unchanged while using the cube.
-    Gzip files are decompressed into memory.
+    With ``memmap=True``, they read each exposure when you use its pixels.
     See :ref:`irispy-known-issues-memory` for ways to reduce memory use.
 
 The raster collection lists the spectral windows and their shared dimensions.
@@ -255,7 +251,7 @@ Selecting a region on the Sun
 The pointing of a fixed step can move between scans.
 Use the sky coordinates to select the same region on each visit.
 The WCS gives wavelength, sky position and exposure midpoint, in that order.
-Give ``crop`` one point or two opposite corners. Use ``None`` at both corners to leave a coordinate unconstrained.
+Give ``crop`` one point or the corners of a box. Give the same coordinates at every corner, and ``None`` for the others.
 Use finite wavelengths and sky positions. Skip exposures with missing pointing when choosing corners.
 A wavelength limit paired with a complete point selects that point's spectrum over the wavelength range.
 For example, take a sky box around two measured positions across all five scans.
@@ -275,13 +271,23 @@ Use ``region.mask`` to exclude those spectra and previously masked pixels from a
 Pixels that touch the boundary count. A box that misses every slit raises ``ValueError``.
 
 A time interval selects exposures whose shutters were open during any part of the interval, including its endpoints.
+Times match to within 1 ms, as printed times are rounded.
 The crop can still include steps outside the sky box.
 Pass the same interval as ``time_range=(start, stop)`` to `~irispy.utils.spectrograph.mask_raster_region` to enforce both limits.
 
 Use `astropy.time.Time` with ``crop`` to specify absolute times.
-For ``crop_by_values``, pass quantities or use ``units=`` for numeric coordinates.
-Time is relative to the original WCS reference time, even after slicing.
-Use ``-np.inf * u.s`` or ``np.inf * u.s`` for an open time limit.
+For no upper time limit, use ``Time.now()``, and for no lower limit any time before the observation.
+To crop with numbers, make a `~astropy.coordinates.SkyCoord` in the frame of another corner.
+``crop_by_values`` does not work on rasters.
+
+.. code-block:: python
+
+    >>> import astropy.units as u
+    >>> from astropy.coordinates import SkyCoord
+    >>> corners = SkyCoord([-325, -315] * u.arcsec, [390, 410] * u.arcsec, frame=lower.frame)  # doctest: +REMOTE_DATA
+    >>> cube.crop([None, corners[0], None], [None, corners[1], None]).shape  # doctest: +REMOTE_DATA
+    (5, 11, 62, 1018)
+
 Select the region before binning slit rows. Binning in wavelength preserves the slit footprints.
 
 .. warning::
@@ -512,7 +518,7 @@ Slit positions use zero-based pixels of the original Level 2 image, even after c
     <Quantity [257.75      , 269.74543085] pix>
 
 Use ``rebin`` to average spatial pixels within each frame. Keep the frame bin size at 1.
-For calibrated images, apply radiometric calibration before binning.
+You can apply radiometric calibration before or after binning.
 
 Visualizing Level 2 Data
 ========================

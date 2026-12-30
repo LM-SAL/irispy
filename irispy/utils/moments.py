@@ -11,14 +11,13 @@ from astropy.nddata import NDDataArray, StdDevUncertainty
 from irispy.spectrograph import RasterCollection, _wavelength_indices
 from irispy.utils._spectral import (
     _to_unit,
-    check_scaled,
     check_velocity_range,
     make_map_cube,
     make_spatial_template,
     resolve_rest_wavelength,
     standard_deviation,
 )
-from irispy.utils.utils import _boolean_mask, _saturated_pixels
+from irispy.utils.utils import _boolean_mask, _in_memory, _saturated_pixels
 
 __all__ = ["average_window", "calculate_moments"]
 
@@ -74,8 +73,7 @@ def calculate_moments(
       ``velocity_range`` are NaN in every moment map and `True` in ``"saturated"``.
     * Every map is masked where no pixel within ``velocity_range`` is unmasked and not NaN, or
       saturated.
-    * Uncertainties are propagated to first order, treating an `~astropy.nddata.UnknownUncertainty`
-      as a standard deviation. They are NaN where undefined: for the intensity where no pixel is left,
+    * Uncertainties are propagated to first order. They are NaN where undefined: for the intensity where no pixel is left,
       for the centroid and velocity where fewer than two are left, and for the width and velocity width
       where the width is 0.
     * The uncertainties are statistical only and unreliable below a signal-to-noise ratio of about 5.
@@ -92,29 +90,25 @@ def calculate_moments(
     * :cite:t:`yu2020`, Section 3.1
     * :cite:t:`cheung2022`, Appendix C
     """
-    check_scaled(cube)
     if min_intensity is not None:
         min_intensity = _to_unit(min_intensity, cube.unit, "min_intensity")
     rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength, required=velocity_range is not None)
     wavelength_axis = cube.wavelength_axis
     wavelengths = cube.axis_world_coords(wavelength_axis)[0].to(u.nm)
-    data = np.asarray(cube.data)
-    mask = _boolean_mask(cube)
-    clipped = _saturated_pixels(cube)
-    sigma = standard_deviation(cube)
+    used = [slice(None)] * cube.data.ndim
     if velocity_range is not None:
         check_velocity_range(velocity_range)
         limits = rest_wavelength * (1 + (velocity_range / constants.c).to_value(u.one))
-        crop_indices = _wavelength_indices(wavelengths, limits)
-        slicer = [slice(None)] * data.ndim
-        slicer[wavelength_axis] = crop_indices
-        data = data[tuple(slicer)]
-        clipped = clipped[tuple(slicer)]
-        mask = mask[tuple(slicer)]
-        if sigma is not None:
-            sigma = sigma[tuple(slicer)]
-        wavelengths = wavelengths[crop_indices]
-    data = np.array(data, dtype=float, copy=True)
+        used[wavelength_axis] = _wavelength_indices(wavelengths, limits)
+        wavelengths = wavelengths[used[wavelength_axis]]
+    used = tuple(used)
+    cube = _in_memory(cube)
+    data = np.array(cube.data[used], dtype=float)
+    mask = _boolean_mask(cube)[used]
+    clipped = _saturated_pixels(cube)[used]
+    sigma = standard_deviation(cube)
+    if sigma is not None:
+        sigma = sigma[used]
     saturated = np.any(clipped, axis=wavelength_axis)
     # The template is masked where all of cube is, the maps also where no pixel is used or saturated
     used_mask = ~np.any((~np.isnan(data) & ~mask) | clipped, axis=wavelength_axis)
@@ -215,17 +209,16 @@ def average_window(cube, wavelength_range: u.AA, *, method="mean"):
     * Masked and NaN pixels are left out, so a sum over a partly masked window is low. Spectra with
       no pixel left are NaN and masked, as are spectra with a saturated pixel (see
       :ref:`irispy-tutorial-saturated-data`).
-    * Uncertainties are propagated taking the pixels as independent, treating an
-      `~astropy.nddata.UnknownUncertainty` as a standard deviation, as in `calculate_moments`.
+    * Uncertainties are propagated taking the pixels as independent, as in `calculate_moments`.
     * For :math:`\int I(\lambda) \, d\lambda`, multiply a sum by the wavelength step:
       ``(average_window(cube, wavelength_range, method="sum") * abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``.
     """
-    check_scaled(cube)
     if method not in {"mean", "sum"}:
         msg = f'method must be "mean" or "sum", not {method!r}'
         raise ValueError(msg)
     wavelength_axis = cube.wavelength_axis
     window = _wavelength_indices(cube.axis_world_coords(wavelength_axis)[0], wavelength_range)
+    cube = _in_memory(cube)
     data = np.take(cube.data, window, axis=wavelength_axis).astype(float)
     dropped = np.isnan(data)
     saturated = np.any(np.take(_saturated_pixels(cube), window, axis=wavelength_axis), axis=wavelength_axis)

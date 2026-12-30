@@ -1,0 +1,1 @@
+Remove ``cax``, ``coordinates``, ``cbar_fraction``, ``cbar_pad`` and the extra ``pcolormesh`` keywords from ``plot_rgb``. For another layout, draw the colors from ``calculate_rgb``.

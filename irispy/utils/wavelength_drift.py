@@ -4,16 +4,15 @@ Utilities for measuring the orbital drift of the IRIS spectrograph wavelength sc
 
 import warnings
 
-import dask.array as da
 import numpy as np
 from scipy.optimize import least_squares
 
 import astropy.units as u
 from astropy.convolution import Box1DKernel, convolve
-from astropy.table import QTable, vstack
+from astropy.table import QTable
 from astropy.utils.exceptions import AstropyUserWarning
 
-from irispy.utils.utils import _boolean_mask
+from irispy.utils.utils import _boolean_mask, _in_memory
 
 __all__ = ["calculate_wavelength_drift"]
 
@@ -51,8 +50,6 @@ def calculate_wavelength_drift(raster):
     raster : `~irispy.spectrograph.RasterCollection`
         The full Level 2 raster collection returned by `irispy.io.read_raster`.
         Keep all four axes. For one scan, use ``raster[:1]``.
-        With ``memmap=True``, the mask is read in chunks of one exposure.
-        Only the fitted wavelength ranges are converted to DN.
         To exclude rows with strong flows from the slit average, slice the collection
         first, for example ``raster[:, :, 300:700]``.
 
@@ -106,29 +103,36 @@ def calculate_wavelength_drift(raster):
     if not used:
         msg = f"The raster has no window with any of the reference lines {list(_LINES)}"
         raise ValueError(msg)
-    # Iterating over the window keeps each scan's coordinates and exposure metadata.
-    cubes = {key: [(cube, _wavelengths(cube)) for cube in raster[key]] for key in used}
-    table = vstack(
-        [
-            QTable(
-                {
-                    "time": cube.meta["auxiliary times"],
-                    "raster": np.full(len(cube.data), index),
-                    "step": np.arange(len(cube.data)),
-                }
-            )
-            for index, (cube, _) in enumerate(cubes[used[0]])
-        ]
-    )
-    for name, key in windows.items():
-        shifts = np.concatenate([_line_shifts(*pair, *_LINES[name]) for pair in cubes[key]]) if key in cubes else np.nan
-        table[name] = shifts * u.AA
+    times = raster[used[0]].meta["auxiliary times"]
+    scan, step = np.indices(times.shape)
+    table = QTable({"time": times.ravel(), "raster": scan.ravel(), "step": step.ravel()})
+    shifts = {name: [] for name in windows}
+    for key in used:
+        names = [name for name, window in windows.items() if window == key]
+        for cube in raster[key]:
+            near = _near_lines(cube, names)
+            for name in names:
+                shifts[name].append(_line_shifts(*near, *_LINES[name]))
+    for name, found in shifts.items():
+        table[name] = (np.concatenate(found) if found else np.nan) * u.AA
     table.sort("time")
     seconds = (table["time"] - table["time"][0]).to_value(u.s)
     for drift, (name, outlier) in _DRIFTS.items():
         fitted = _fit_drift(seconds, table[name].to_value(u.AA), outlier, drift) if windows[name] else np.nan
         table[drift] = fitted * u.AA
     return table
+
+
+def _near_lines(cube, names):
+    """
+    The pixels of ``cube`` that the fits of the lines ``names`` use, in memory, and
+    their wavelengths.
+    """
+    wavelength = _wavelengths(cube)
+    low, high = np.transpose([_LINES[name][1] for name in names])
+    # A fit range of few pixels is extended to 5
+    kept = slice(np.searchsorted(wavelength, low.min()), np.searchsorted(wavelength, high.max()) + 5)
+    return _in_memory(cube[..., kept]), wavelength[kept]
 
 
 def _wavelengths(cube):
@@ -159,18 +163,9 @@ def _line_shifts(cube, wavelength, rest, fit_range, min_intensity, sign):
         bins = np.arange(bins[0], min(bins[0] + 5, wavelength.size))
     if bins.size < 4:  # fewer bins than Gaussian parameters
         return shifts
-    # The fit bins in DN, which memmap=True leaves as the FITS integers, averaged along the slit
-    # with bad, masked, +Inf and negative pixels as zero, as in IDL
+    # The fit bins, averaged along the slit with bad, masked, +Inf and negative pixels as zero, as in IDL
     data = cube.data[..., bins]
-    if isinstance(cube.mask, da.Array):
-        # Compute both slices together so Dask reads each exposure only once.
-        data, mask = da.compute(data, da.broadcast_to(cube.mask, cube.data.shape)[..., bins])
-    else:
-        data = np.asarray(data)
-        mask = _boolean_mask(cube)[..., bins]
-    if np.issubdtype(data.dtype, np.integer):
-        data = data.astype(np.float32) * cube.meta["BSCALE"] + cube.meta["BZERO"]
-    data[np.asarray(mask, dtype=bool)] = 0
+    data[_boolean_mask(cube)[..., bins]] = 0
     profiles = np.clip(np.nan_to_num(data, copy=False, posinf=0), 0, None, out=data).mean(axis=1, dtype=float)
     offset = wavelength[bins] - rest
     for step in np.flatnonzero(profiles.mean(axis=1) > min_intensity):

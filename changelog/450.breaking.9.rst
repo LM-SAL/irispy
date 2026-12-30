@@ -1,0 +1,1 @@
+Remove ``BAD_PIXEL_VALUE_UNSCALED``, ``DN_UNIT["SJI_UNSCALED"]`` and the ``"scaled"``, ``"BSCALE"`` and ``"BZERO"`` metadata of slit-jaw cubes. Find missing pixels with ``cube.mask``, and read the raw integers with ``astropy.io.fits.open`` and ``do_not_scale_image_data=True``.

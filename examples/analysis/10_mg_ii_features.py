@@ -37,6 +37,7 @@ mg_ii = read_raster(raster_filename)["Mg II k 2796"][0]
 # `~irispy.utils.mg_features.calculate_mg_features` finds the velocity and
 # intensity of the blue peak, line center and red peak of both lines, within
 # 40 km/s of their rest wavelengths. Each is a map with the spatial WCS of the raster.
+# To measure k alone, in half the time, pass ``lines=("k",)``.
 
 features = calculate_mg_features(mg_ii)
 features.keys()

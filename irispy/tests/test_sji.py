@@ -7,7 +7,6 @@ import pytest
 import astropy.units as u
 from astropy.nddata import StdDevUncertainty
 from astropy.tests.helper import assert_quantity_allclose
-from astropy.wcs import WCS
 
 import sunpy.map
 from sunpy.coordinates import Helioprojective
@@ -19,13 +18,6 @@ from irispy.utils.bursts import find_bright_image_events
 from irispy.utils.constants import RADIANCE_UNIT
 from irispy.utils.spectrograph import radiometric_calibration
 from irispy.visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
-
-
-def test_to_maps_rejects_unscaled_data(bursts_sji_1400_file):
-    # The maps give the IRIS DN units as DN, which the raw integers of a memmap read are not
-    with pytest.raises(ValueError, match=r"unscaled.*memmap=False"):
-        read_sji(bursts_sji_1400_file, memmap=True)[0].to_maps()
-
 
 AXIS = [
     (
@@ -73,6 +65,8 @@ def test_sjicube_str(sns_sjicube_1330, sot_fg_file):
     assert "Total Frames" not in summary
     assert f"Axis Types:            {[AXIS[0][:3], AXIS[2]]}\n" in summary
     assert "Bandpass:              G band 4305\n" in str(read_sji(sot_fg_file))
+    frame = sns_sjicube_1330[0]
+    assert "Bandpass:              None\n" in str(SJICube(frame.data, frame.wcs))
 
 
 def test_sji_frame_plot_clip_interval(sns_sjicube_1400):
@@ -278,7 +272,7 @@ def test_spatial_bins_preserve_saturation(bursts_sjicube_1400):
     assert cube.meta["saturated"].sum() == 2
 
 
-def test_spatial_bins_keep_exposures_but_have_no_fits_wcs(sns_sjicube_1330):
+def test_spatial_bins_and_rows_have_no_maps(sns_sjicube_1330):
     # The spatial axes and frame axis have the same length after binning.
     cube = sns_sjicube_1330[:4, 16:24, 12:20]
     rebinned = cube.rebin((1, 2, 2))
@@ -287,37 +281,15 @@ def test_spatial_bins_keep_exposures_but_have_no_fits_wcs(sns_sjicube_1330):
     corrected = rebinned.apply_exposure_time_correction()
     np.testing.assert_allclose(corrected.data, rebinned.data / cube.exposure_time.to_value(u.s)[:, None, None])
     assert corrected.unit == rebinned.unit / u.s
-    assert rebinned.fits_wcs is None
     assert rebinned.celestial_frame == cube.celestial_frame
-    with pytest.raises(ValueError, match="no FITS WCS"):
-        rebinned.to_maps()
+    for view in (rebinned, cube[:, 0]):
+        with pytest.raises(ValueError, match="no FITS WCS"):
+            view.to_maps()
 
 
 @pytest.mark.parametrize("item", [np.s_[5], np.s_[:, 0], np.s_[:, 0, 0]])
 def test_celestial_frame_does_not_depend_on_slicing(sns_sjicube_1330, item):
     assert sns_sjicube_1330[item].celestial_frame == sns_sjicube_1330.celestial_frame
-
-
-def test_light_curve_has_no_fits_wcs(sns_sjicube_1330):
-    # One pixel of each frame leaves no pixel axis for the FITS WCS of a frame, whose slice raised
-    assert sns_sjicube_1330[:, 3, 4].fits_wcs is None
-
-
-def test_spatial_slice_fits_wcs_describes_sliced_pixels(sns_sjicube_1330):
-    sliced = sns_sjicube_1330[:, 10:, 20:].fits_wcs[0].pixel_to_world(0, 0)
-    full = sns_sjicube_1330.fits_wcs[0].pixel_to_world(20, 10)
-    assert sliced.separation(full) < 1e-6 * u.arcsec
-
-
-def test_integer_spatial_index_gives_the_sliced_fits_wcs(sns_sjicube_1330):
-    # No header describes a 1-D image: fits_wcs raised AttributeError, with no map to build
-    row = sns_sjicube_1330[:, 0, :]
-    assert len(row.fits_wcs) == sns_sjicube_1330.shape[0]
-    from_frame, from_cube = row.fits_wcs[3].pixel_to_world(5), row.wcs.pixel_to_world(5, 3)[0]
-    assert u.allclose((from_frame.Tx, from_frame.Ty), (from_cube.Tx, from_cube.Ty), atol=1e-6 * u.arcsec)
-    assert sns_sjicube_1330[3, 0, :].fits_wcs.pixel_n_dim == 1
-    with pytest.raises(ValueError, match="no FITS WCS"):
-        row.to_maps()
 
 
 def test_sliced_frame_headers_keep_the_file_units(sns_sjicube_1330):
@@ -378,26 +350,6 @@ def test_sji_celestial_frame_is_slicing_invariant_and_keeps_sg_points_in_place(s
 def test_sjicube_takes_only_data_and_wcs_positionally(sns_sjicube_1330):
     with pytest.raises(TypeError, match="positional"):
         SJICube(sns_sjicube_1330.data, sns_sjicube_1330.wcs, sns_sjicube_1330.unit)
-
-
-@pytest.mark.parametrize(
-    ("item", "expected_len"),
-    [(-1, None), ((slice(0, 3), slice(0, 10)), 3), ((Ellipsis, slice(0, 10)), 52), ((0, Ellipsis), None)],
-    ids=["frame", "ranges", "ellipsis_first", "ellipsis_last"],
-)
-def test_sjicube_slice_keeps_the_fits_wcs_of_its_frames(sns_sjicube_1330, item, expected_len):
-    subset = sns_sjicube_1330[item]
-
-    if expected_len is None:
-        assert isinstance(subset.fits_wcs, WCS)
-        # The pointing of that frame, which is not the one of the frame at the other end
-        frames = sns_sjicube_1330.fits_wcs
-        frame = item if isinstance(item, int) else item[0]
-        np.testing.assert_array_equal(subset.fits_wcs.wcs.crval, frames[frame].wcs.crval)
-        assert not np.array_equal(frames[0].wcs.crval, frames[-1].wcs.crval)
-    else:
-        assert len(subset.fits_wcs) == expected_len
-        assert isinstance(subset.fits_wcs[0], WCS)
 
 
 def test_sjicube_slice_rejects_multiple_ellipsis(sns_sjicube_1330):

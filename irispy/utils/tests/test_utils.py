@@ -6,21 +6,6 @@ from irispy import utils
 from irispy.utils.constants import DN_UNIT, READOUT_NOISE
 
 
-def test_import_optional_missing_module_names_the_extra():
-    with pytest.raises(ImportError, match=r"pip install 'irispy-lmsal\[rgb\]'"):
-        utils.utils._import_optional("definitely_not_a_module", reason="testing", extra="rgb")
-
-
-def test_import_optional_preserves_transitive_import_error(monkeypatch):
-    def import_module(_):
-        msg = "No module named 'transitive_dependency'"
-        raise ModuleNotFoundError(msg, name="transitive_dependency")
-
-    monkeypatch.setattr(utils.utils, "import_module", import_module)
-    with pytest.raises(ModuleNotFoundError, match="transitive_dependency"):
-        utils.utils._import_optional("optional_module", reason="testing", extra="tests")
-
-
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_calculate_uncertainty_keeps_the_data_dtype(dtype):
     # Level 2 data are float32; the readout noise scalar used to promote the uncertainty to float64

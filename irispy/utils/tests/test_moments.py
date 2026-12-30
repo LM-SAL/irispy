@@ -120,11 +120,6 @@ def test_calculate_moments_min_intensity_in_dn(sns_sg_file):
         calculate_moments(radiometric_calibration(cube), velocity_range=None, min_intensity=75 * u.DN)
 
 
-def test_calculate_moments_rejects_unscaled_data(unscaled_si_iv):
-    with pytest.raises(ValueError, match="unscaled"):
-        calculate_moments(unscaled_si_iv, velocity_range=None)
-
-
 def test_calculate_moments_requires_wavelength_axis(bursts_si_iv_raster):
     cube = bursts_si_iv_raster[..., 3]
     with pytest.raises(ValueError, match="Could not identify a spectral wavelength axis"):

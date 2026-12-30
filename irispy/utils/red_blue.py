@@ -11,13 +11,12 @@ from irispy.spectrograph import RasterCollection
 from irispy.utils._spectral import (
     _QualityFlag,
     _to_unit,
-    check_scaled,
     check_velocity_range,
     make_map_cube,
     make_spatial_template,
     resolve_rest_wavelength,
 )
-from irispy.utils.utils import _boolean_mask, _saturated_pixels
+from irispy.utils.utils import _boolean_mask, _in_memory, _saturated_pixels
 
 __all__ = ["RBAQualityFlag", "calculate_red_blue_asymmetry"]
 
@@ -142,7 +141,6 @@ def calculate_red_blue_asymmetry(
     To compare several bands using the same peak for each profile, see
     :ref:`irispy-red-blue-velocity-bands`.
     """
-    check_scaled(cube)
     if min_intensity is not None:
         min_intensity = _to_unit(min_intensity, cube.unit, "min_intensity")
     rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength).to(u.nm)
@@ -175,6 +173,7 @@ def calculate_red_blue_asymmetry(
     first, last = searched[0], searched[-1]
     in_range = slice(first, last + 1)
 
+    cube = _in_memory(cube)
     # One row per spatial pixel, NaN where a pixel is missing
     data, mask, saturated = (
         np.moveaxis(values, wavelength_axis, -1)[..., reach]

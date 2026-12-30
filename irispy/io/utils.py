@@ -8,7 +8,7 @@ from astropy.table import Table
 from ndcube import NDCollection
 
 from irispy.io._archive import _extract_tarfile
-from irispy.io._level2 import _check_level2, _check_uncertainty, _file_paths, _fits_errors, _window_names
+from irispy.io._level2 import _check_level2, _file_paths, _fits_errors, _window_names
 from irispy.io.sji import read_sji
 from irispy.io.spectrograph import read_raster
 from irispy.meta import _observing_mode_id
@@ -46,39 +46,26 @@ def fits_info(filename: str) -> None:
       9 ... Auxiliary data
      10 ... Auxiliary data
     """
-
-    def get_description(window):
-        # Windows 1 to NWIN of the primary header are the data HDUs; the HDUs after them hold auxiliary data.
-        if window == 0:
-            return "Primary Header (no data)"
-        if window > header["NWIN"]:
-            return "Auxiliary data"
-        description = header[f"TDESC{window}"].replace("_", " ")
-        # AIA and SOT files give no wavelength range.
-        if f"TWMIN{window}" in header:
-            description += f" ({header[f'TWMIN{window}']:.0f} - {header[f'TWMAX{window}']:.0f} AA)"
-        return description
-
-    table = Table(
-        names=("No.", "Name", "Ver", "Type", "Cards", "Dimensions", "Format", "Description"),
-        dtype=("S8", "S32", "S8", "S16", "S8", "S40", "S16", "U200"),
-    )
     with fits.open(filename) as hdulist:
-        hdu_info = hdulist.info(output=False)
         header = hdulist[0].header
-        results = [
-            f"Filename: {Path(filename).absolute()}",
-            f"Observation: {header['OBS_DESC']}",
-            f"OBS ID: {header['OBSID']}",
-        ]
-        for idx in range(len(hdulist)):
-            description = get_description(idx if "SPEC" in header["INSTRUME"] else idx + 1)
-            hdu_info[idx] = (*hdu_info[idx][:-1], description)
-            table.add_row(list(map(str, hdu_info[idx])))
-
-    sys.stdout.write("\n".join(results) + "\n")
+        rows = [list(map(str, row[:-1])) for row in hdulist.info(output=False)]
+    # Windows 1 to NWIN are the first HDUs with data. A raster has none in its primary HDU.
+    descriptions = ["Primary Header (no data)"] if header["INSTRUME"] == "SPEC" else []
+    for i in range(1, header["NWIN"] + 1):
+        description = header[f"TDESC{i}"].replace("_", " ")
+        # AIA and SOT files give no wavelength range.
+        if f"TWMIN{i}" in header:
+            description += f" ({header[f'TWMIN{i}']:.0f} - {header[f'TWMAX{i}']:.0f} AA)"
+        descriptions.append(description)
+    descriptions += ["Auxiliary data"] * (len(rows) - len(descriptions))
+    table = Table(
+        rows=[(*row, description) for row, description in zip(rows, descriptions, strict=True)],
+        names=("No.", "Name", "Ver", "Type", "Cards", "Dimensions", "Format", "Description"),
+    )
+    sys.stdout.write(
+        f"Filename: {Path(filename).absolute()}\nObservation: {header['OBS_DESC']}\nOBS ID: {header['OBSID']}\n"
+    )
     table.pprint(max_width=-1)
-    sys.stdout.flush()
 
 
 def _is_level2_file(path):
@@ -167,13 +154,10 @@ def read_observation(
         One or more raster window names. The default (``None``) reads all windows.
         Images are unaffected.
     uncertainty : `bool`, optional
-        Compute uncertainties for IRIS pixels. Requires ``memmap=False``.
-        Defaults to `False`.
+        Compute uncertainties for IRIS pixels. Defaults to `False`.
     memmap : `bool`, optional
-        Read pixels on demand without applying FITS scaling. IRIS data retain their
-        raw values. AIA and Hinode/SOT data keep their original units. Keep the files
-        in place while using the cubes. Gzip files are decompressed into memory.
-        Defaults to `False`.
+        If `True`, read the pixels from the file when they are used, as in
+        `irispy.io.read_raster`. Defaults to `False`.
     revert_v34 : `bool`, optional
         Keep V34 raster steps in acquisition order. By default, `irispy.io.read_raster`
         reverses them.
@@ -192,7 +176,7 @@ def read_observation(
     Raises
     ------
     ValueError
-        If the options are incompatible, a requested window or required FITS
+        If the window selection is empty, a requested window or required FITS
         table is missing, or the files do not describe one Level 2 observation.
     EOFError
         If a file ends before all the data can be read.
@@ -219,7 +203,6 @@ def read_observation(
     >>> obs["SJI_1400"].shape
     (62, 40, 37)
     """
-    _check_uncertainty(memmap=memmap, uncertainty=uncertainty)
     spectral_windows = _window_names(spectral_windows)
     given = _file_paths(filenames)
     images, scans = [], []

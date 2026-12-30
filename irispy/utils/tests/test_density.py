@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 import astropy.units as u
-from astropy.nddata import NDData, StdDevUncertainty, UnknownUncertainty
+from astropy.nddata import NDData, StdDevUncertainty, VarianceUncertainty
 from astropy.wcs import WCS
 
 from ndcube import NDCube
@@ -48,25 +48,16 @@ def test_density_diagnostic_rejects_bad_curves(theoretical_ratio, message):
         density_diagnostic(0.35, 1.0, [1e8, 1e9, 1e10] * u.cm**-3, theoretical_ratio)
 
 
-def test_density_diagnostic_takes_an_unknown_uncertainty_as_a_standard_deviation():
-    curve = ([1e9, 1e10, 1e11] * u.cm**-3, [0.2, 0.5, 0.8])
-    known, unknown = (
-        density_diagnostic(NDData([0.5, 0.6], uncertainty=kind([0.1, 0.1])), 1.0, *curve)
-        for kind in (StdDevUncertainty, UnknownUncertainty)
-    )
-    for key in ("ratio_uncertainty", "density_lower", "density_upper"):
-        assert u.allclose(unknown[key], known[key])
-
-
 def test_density_diagnostic_rejects_an_unordered_density_grid():
     with pytest.raises(ValueError, match="density_grid must"):
         density_diagnostic(0.25, 1.0, [1, 3, 2, 4] * u.cm**-3, [0.1, 0.2, 0.3, 0.4])
 
 
 @pytest.mark.parametrize("shape", [(), (2,), (1, 2)])
-def test_density_diagnostic(shape):
+@pytest.mark.parametrize(("uncertainty", "error"), [(StdDevUncertainty, 0.1), (VarianceUncertainty, 0.01)])
+def test_density_diagnostic(shape, uncertainty, error):
     result = density_diagnostic(
-        NDData(np.resize([1.2, 1.5], shape) * u.ct, uncertainty=StdDevUncertainty(np.full(shape, 0.1))),
+        NDData(np.resize([1.2, 1.5], shape) * u.ct, uncertainty=uncertainty(np.full(shape, error))),
         NDData(np.full(shape, 2.0) * u.ct, uncertainty=StdDevUncertainty(np.full(shape, 0.2))),
         [1e10, 1e11] * u.cm**-3,
         [0.5, 1.0],

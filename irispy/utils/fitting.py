@@ -11,7 +11,6 @@ import astropy.units as u
 from astropy import constants
 from astropy.modeling import models
 from astropy.modeling.fitting import FitInfoArrayContainer
-from astropy.modeling.utils import poly_map_domain
 from astropy.nddata import StdDevUncertainty
 
 from irispy.spectrograph import RasterCollection
@@ -19,15 +18,13 @@ from irispy.utils._spectral import (
     _QualityFlag,
     _to_unit,
     check_positive_scalar,
-    check_scaled,
     make_map_cube,
     make_spatial_template,
-    resolve_rest_wavelength,
     standard_deviation,
 )
 from irispy.utils.constants import ATOMIC_MASS, INSTRUMENTAL_FWHM, PASSBAND_LIMITS
 from irispy.utils.lines import _BLEND_WIDTH, _load_lines, get_lines
-from irispy.utils.utils import _boolean_mask
+from irispy.utils.utils import _boolean_mask, _in_memory
 
 __all__ = [
     "FitQualityFlag",
@@ -39,8 +36,11 @@ __all__ = [
 
 _SPEED_OF_LIGHT = constants.c.to(u.km / u.s)
 _LINE_PROFILES = (models.Gaussian1D, models.Lorentz1D, models.Moffat1D)
+# The backgrounds and the name of the constant term of each.
+_BACKGROUNDS = {models.Const1D: "amplitude", models.Linear1D: "intercept", models.Polynomial1D: "c0"}
 # The lines fitted as their blue and red emission peaks, k2v and k2r or h2v and h2r.
 _MG_II_PEAKS = {"Mg II k": "Mg II 2796", "Mg II h": "Mg II 2803"}
+_NAMED_LINES = _MG_II_PEAKS | {f"{line[-1]}2{side}": name for line, name in _MG_II_PEAKS.items() for side in "vr"}
 
 
 def _wavelength(cube):
@@ -55,33 +55,18 @@ def _rest_wavelength(line):
     The catalog rest wavelength in Å of the documented line named by its ion and a
     wavelength in Å within 1 Å of it, such as ``"Si IV 1403"``.
     """
-    ion, _, near = line.rpartition(" ")
+    ion, _, near = str(line).rpartition(" ")
     lines = get_lines(main_only=True)
     wavelength = lines["wavelength"][lines["ion"] == ion].to_value(u.AA)
     distance = np.abs(wavelength - float(near)) if near.replace(".", "", 1).isdigit() else np.inf
     close = wavelength[distance <= 1]
     if not close.size or np.ptp(close) > _BLEND_WIDTH.to_value(u.AA):
         msg = (
-            f"No single documented line {line!r}; name one by its ion and wavelength in Å, "
-            "such as 'Si IV 1403' or 'C II 1335.71'."
+            f"No single documented line {line!r}; name one by its ion and wavelength in Å, such as "
+            "'Si IV 1403' or 'C II 1335.71', or pass rest_wavelength to maps_from_fit."
         )
         raise ValueError(msg)
     return wavelength[np.argmin(distance)]
-
-
-def _named_rest_wavelength(name):
-    """
-    The rest wavelength of the documented line that a component is named after, as
-    `line_model` names them, or `None`.
-    """
-    if name is None:
-        return None
-    # line_model names the Mg II peaks k2v and k2r, or h2v and h2r.
-    line = next((line for line in _MG_II_PEAKS if name in {line[-1] + "2v", line[-1] + "2r"}), name)
-    try:
-        return _rest_wavelength(_MG_II_PEAKS.get(line, line)) * u.AA
-    except ValueError:
-        return None
 
 
 def _spectra(cube):
@@ -89,6 +74,7 @@ def _spectra(cube):
     The data of ``cube`` with masked and non-finite pixels set to NaN, its spectra along
     the last axis.
     """
+    cube = _in_memory(cube)
     data = np.asarray(cube.data, dtype=float)
     kept = np.isfinite(data) & ~_boolean_mask(cube)
     return np.moveaxis(np.where(kept, data, np.nan), cube.wavelength_axis, -1)
@@ -156,28 +142,6 @@ def line_model(lines):
     return model
 
 
-def _start_bounds(model, fit_units):
-    """
-    Return the bounds on free parameters in each parameter's original unit.
-    """
-    bounds = {}
-    for name, limits in model.bounds.items():
-        if model.fixed[name] or model.tied[name] or limits == (None, None):
-            continue
-        lower = -np.inf if limits[0] is None else limits[0]
-        upper = np.inf if limits[1] is None else limits[1]
-        unit = getattr(model, name).unit
-        if unit is not None:
-            # Astropy converts parameter values to the fitting units but leaves numeric bounds unchanged.
-            scale = unit.to(getattr(fit_units, name).unit or u.one)
-            lo, hi = lower / scale, upper / scale
-            # Round inward if conversion back to the fitting unit would put the start outside the bound.
-            lower = np.nextafter(lo, np.inf) if lo * scale < lower else lo
-            upper = np.nextafter(hi, -np.inf) if hi * scale > upper else hi
-        bounds[name] = (lower, upper)
-    return bounds
-
-
 def _components(model):
     """
     Pair each component with its parameter names in the full model.
@@ -187,14 +151,26 @@ def _components(model):
     return [(leaf, tuple(f"{name}_{i}" for name in leaf.param_names)) for i, leaf in enumerate(model)]
 
 
+def _height_and_center(leaf, names):
+    """
+    The names in the full model of the parameters for the height and center of a line.
+    """
+    height = [name for own, name in zip(leaf.param_names, names, strict=True) if own.startswith("amplitude")]
+    center = [name for own, name in zip(leaf.param_names, names, strict=True) if own in ("mean", "x_0")]
+    if len(height) != 1 or len(center) != 1:
+        msg = (
+            f"{type(leaf).__name__} is not a Const1D, Linear1D or Polynomial1D background, nor a line: a line has one "
+            "parameter for its height, whose name starts with 'amplitude', and one for its center, 'mean' or 'x_0'."
+        )
+        raise TypeError(msg)
+    return height[0], center[0]
+
+
 def _moffat_fwhm(alpha):
     """
     Full width at half maximum in units of the absolute value of gamma.
     """
-    # Factor the square root to avoid overflow for broad wings and cancellation near a Gaussian.
-    with np.errstate(over="ignore"):
-        x = np.log(2) / alpha
-        return 2 * np.exp(x / 2) * np.sqrt(-np.expm1(-x))
+    return 2 * np.sqrt(np.expm1(np.log(2) / alpha))
 
 
 def starts_from_model(model, cube):
@@ -204,18 +180,21 @@ def starts_from_model(model, cube):
     Parameters
     ----------
     model : `~astropy.modeling.Model`
-        A single component or a sum of components with one value per parameter.
-        Use `line_model` or a model fitted to one spectrum. For models without
-        units, use Å for wavelength and the cube's unit for intensity.
+        A line, or a sum of lines and constant, linear or polynomial backgrounds, with one
+        value per parameter. A line can be any profile with its peak at a parameter called
+        ``mean`` or ``x_0`` and one height, called ``amplitude`` or, as in
+        `~astropy.modeling.functional_models.Voigt1D`, ``amplitude_L``.
+        Use `line_model` or a model fitted to one spectrum. Give parameters without
+        units, and all bounds, in Å and the cube's unit.
     cube : `~irispy.spectrograph.SpectrogramCube`
-        The cube to fit, read with ``memmap=False`` and cropped to the wavelengths to fit.
+        The cube to fit, cropped to the wavelengths to fit.
 
     Returns
     -------
     `~astropy.modeling.Model`
         A copy of ``model`` for `astropy.modeling.fitting.parallel_fit_dask`.
-        Each parameter has the spatial shape of ``cube``. The copy retains
-        the model's fixed parameters, ties and bounds.
+        Each parameter has the spatial shape of ``cube``, in Å and the unit of ``cube``
+        if ``model`` has units. The copy retains the model's fixed parameters, ties and bounds.
 
     Notes
     -----
@@ -224,12 +203,12 @@ def starts_from_model(model, cube):
     estimating the constant term. Line heights are measured relative to the
     background after applying the model's constraints.
 
-    Each line starts at the strongest peak within two widths of its model center.
-    The width is the standard deviation for a Gaussian and the full width at half
-    maximum for a Lorentzian or Moffat profile. The amplitude is the peak intensity
-    minus the background at that wavelength. For absorption, the search finds the
-    deepest dip. If the bounds allow both emission and absorption, a negative
-    amplitude selects absorption.
+    Each line starts at the strongest peak within two widths of its model center. The
+    width is the standard deviation for a Gaussian and the full width at half maximum for
+    any other profile. The amplitude gives it the peak intensity minus the background at that
+    wavelength, and the other parameters, such as the widths, keep their model values.
+    For absorption, the search finds the deepest dip. If the bounds allow both emission
+    and absorption, a negative amplitude selects absorption.
 
     In a blend, each line searches the pixels closest to its own center. Lines on
     the same side of the background with centers less than a pixel apart share a
@@ -239,17 +218,16 @@ def starts_from_model(model, cube):
 
     All free starting values are clipped to their bounds. The background estimate
     and peak search use the clipped slopes and widths. Fixed and tied parameters
-    keep their model values. Specify bounds in the units used by the fitter.
-    For wavelengths, use the model's input unit if set. Otherwise, use Å for
-    both the bounds and the wavelengths passed to the fitter.
+    keep their model values.
 
     The search excludes masked and non-finite pixels. If no peak or dip is found,
     the line keeps its model center and amplitude within their bounds. A spectrum
     with no usable pixels gets a NaN background estimate. A line centered outside
-    the wavelength range of ``cube`` raises a `ValueError`. A Moffat profile raises
-    the same error if ``gamma`` is zero or ``alpha`` is nonpositive after clipping.
+    the wavelength range of ``cube``, or a parameter with bounds and a unit other than
+    the one its bounds are read in, raises a `ValueError`. So does a profile with no peak
+    at its center, such as one with a width of zero. A component that is neither a line
+    nor one of these backgrounds raises a `TypeError`.
     """
-    check_scaled(cube)
     if any(np.ndim(getattr(model, name).value) for name in model.param_names):
         msg = "model has array parameters; pass one with a value per parameter, such as one fitted to one spectrum."
         raise ValueError(msg)
@@ -257,86 +235,79 @@ def starts_from_model(model, cube):
     if operators := sorted({node for node in nodes if isinstance(node, str)} - {"+"}):
         msg = f"model joins its components with {', '.join(map(repr, operators))}; pass a sum of backgrounds and lines."
         raise ValueError(msg)
-    components = _components(model)
-    line_names = [names for leaf, names in components if isinstance(leaf, _LINE_PROFILES)]
-    # parallel_fit_dask uses the model's input unit when specified, otherwise the supplied wavelengths.
-    wavelength_unit = (model.input_units or {}).get(model.inputs[0], u.AA)
-    wavelength = _wavelength(cube).to_value(wavelength_unit)
-    spectra = _spectra(cube)
+    # The fitter works in these units, so the bounds and ties are in them too.
+    units = {"x": 1 * u.AA, "y": 1 * cube.unit}
     has_units = any(getattr(model, name).unit is not None for name in model.param_names)
-    units = {"x": 1 * wavelength_unit, "y": 1 * cube.unit}
-    bounds = _start_bounds(model, model.with_units_from_data(**units) if has_units else model)
-    seeded = model.copy()
+    # A model without units may not know them, such as one made with astropy's custom_model.
+    seeded = model.without_units_for_data(**units) if has_units else model.copy()
+    in_fit_units = seeded.with_units_from_data(**units) if has_units else model
+    for name, limits in model.bounds.items():
+        unit, fit_unit = getattr(model, name).unit, getattr(in_fit_units, name).unit
+        # Gaussian widths have a lower bound just above zero by default, which holds in any unit.
+        if unit not in (None, fit_unit) and limits not in ((None, None), models.Gaussian1D.stddev.bounds):
+            msg = f"{name} is in {unit}, but its bounds {limits} are read in {fit_unit}; give both in {fit_unit}."
+            raise ValueError(msg)
+    components = _components(seeded)
+    lines = [(leaf, names) for leaf, names in components if type(leaf) not in _BACKGROUNDS]
+    line_names = [_height_and_center(leaf, names) for leaf, names in lines]
+    wavelength = _wavelength(cube).value
+    values = dict(zip(seeded.param_names, seeded.parameters, strict=True))
+    adjustable = [name for name in values if not (seeded.fixed[name] or seeded.tied[name])]
     # Keep the original centers and amplitudes for locating peaks and splitting blends.
-    peaks = {name for line in line_names for name in line[:2]}
-    for name, limits in bounds.items():
+    peaks = {name for line in line_names for name in line}
+    for name in adjustable:
         if name not in peaks:
-            parameter = getattr(seeded, name)
-            parameter.value = np.clip(parameter.value, *limits)
-    # Evaluate ties in the same units as the fitter, after bounding widths and slopes.
-    untied = seeded.without_units_for_data(**units) if has_units else seeded.copy()
-    for name in model.param_names:
-        if model.tied[name]:
-            setattr(untied, name, model.tied[name](untied))
-    fitted = dict(zip(model.param_names, untied.parameters, strict=True))
+            setattr(seeded, name, np.clip(values[name], *seeded.bounds[name]))
+    # Evaluate ties after bounding widths and slopes.
+    for name in values:
+        if seeded.tied[name]:
+            setattr(seeded, name, seeded.tied[name](seeded))
+    fitted = dict(zip(seeded.param_names, seeded.parameters, strict=True))
 
-    starts = {}
     centers = [fitted[line[1]] for line in line_names]
     if outside := [center for center in centers if not wavelength.min() <= center <= wavelength.max()]:
         msg = (
-            f"model has lines at {', '.join(f'{center:.2f}' for center in outside)} {wavelength_unit:unicode}, "
-            f"outside the cube's {wavelength.min():.2f}-{wavelength.max():.2f} {wavelength_unit:unicode}; "
-            "leave them out of the model or crop the cube to them."
+            f"model has lines at {', '.join(f'{center:.2f}' for center in outside)} Å, outside the cube's "
+            f"{wavelength.min():.2f}-{wavelength.max():.2f} Å; leave them out of the model or crop the cube to them."
         )
         raise ValueError(msg)
-    shape = np.zeros_like(wavelength)  # The started background less its value at the middle of the wavelengths.
-    constants = {}  # The constant term of each background, and the rest of it at the middle of the wavelengths.
-    for leaf, leaf_names in components:
-        if isinstance(leaf, models.Const1D):
-            constants[leaf_names[0]] = 0
-        elif isinstance(leaf, (models.Linear1D, models.Polynomial1D)):
-            # The background less its constant term, at each wavelength and, last, at their middle.
-            x = np.append(wavelength, wavelength.mean())
-            if isinstance(leaf, models.Linear1D):
-                slope, constant = leaf_names
-                terms = fitted[slope] * x
-            else:
-                constant, *powers = leaf_names
-                # In the polynomial's own variable, for one with a domain.
-                x = poly_map_domain(x, leaf.domain, leaf.window)
-                terms = sum(
-                    (fitted[term] * x**power for power, term in enumerate(powers, 1)),
-                    np.zeros_like(x),
-                )
-            constants[constant] = terms[-1]
-            shape += terms[:-1] - terms[-1]
-    free_constants = [name for name in constants if not (model.fixed[name] or model.tied[name])]
-    # Subtract fixed and tied contributions before estimating the remaining background.
-    level = shape + sum(fitted[name] + offset for name, offset in constants.items() if name not in free_constants)
-    if not constants:
+    spectra = _spectra(cube)
+    # The background without its first adjustable constant term, which starts at the level left in each spectrum.
+    level, constant = np.zeros_like(wavelength), None
+    for leaf, names in components:
+        if term := _BACKGROUNDS.get(type(leaf)):
+            name = names[leaf.param_names.index(term)]
+            level += leaf(wavelength)
+            if constant is None and name in adjustable:
+                constant = name
+                level -= fitted[name]
+    starts = {}
+    if not any(type(leaf) in _BACKGROUNDS for leaf, _ in components):
         level = _background_level(spectra)[..., np.newaxis]
-    elif free_constants:
-        background = _background_level(spectra - level)
-        for name in free_constants:
-            value = background - constants[name]
-            if name in bounds:
-                value = np.clip(value, *model.bounds[name])  # Already in the fitter's intensity unit.
-            starts[name] = value * cube.unit
-            level = level + (value + constants[name])[..., np.newaxis]
-    amplitudes, widths, signs = [], [], []
-    for name, _, scale, *exponent in line_names:
+    elif constant is not None:
+        starts[constant] = np.clip(_background_level(spectra - level), *seeded.bounds[constant])
+        level = level + starts[constant][..., np.newaxis]
+    amplitudes, gains, reaches, signs = [], [], [], []
+    for (leaf, names), (name, center) in zip(lines, line_names, strict=True):
         amplitude = fitted[name]
-        width = abs(fitted[scale])
-        if exponent:  # Only Moffat profiles have a fourth parameter, alpha.
-            alpha = fitted[exponent[0]]
-            if not (width > 0 and alpha > 0):
-                msg = f"A Moffat peak requires nonzero gamma and positive alpha. Got gamma={fitted[scale]:g}, alpha={alpha:g}."
-                raise ValueError(msg)
-            width *= _moffat_fwhm(alpha)
-        lower, upper = bounds.get(name, (-np.inf, np.inf))
+        # The height of a Voigt, for one, is not its amplitude but in proportion to it.
+        parameters = fitted | {name: 1}
+        # The search radius in half widths at half maximum: two standard deviations of a Gaussian, as a wider search
+        # confuses the two peaks of Mg II k, and two full widths of the profiles with broader wings.
+        radius = 2 / np.sqrt(2 * np.log(2)) if isinstance(leaf, models.Gaussian1D) else 4
+        scaled = fitted[center] + (wavelength - fitted[center]) / radius
+        with np.errstate(divide="ignore", invalid="ignore"):
+            gain, *profile = leaf.evaluate(np.append(fitted[center], scaled), *(parameters[n] for n in names))
+            profile = np.array(profile) / gain
+        if not (gain > 0 and profile.min() < 1 and profile.max() < 1 + 1e-9):
+            msg = f"{type(leaf).__name__} has no peak at its center; check its widths and, for a Moffat, alpha."
+            raise ValueError(msg)
+        lower, upper = seeded.bounds[name] if name in adjustable else (None, None)
         amplitudes.append(amplitude)
-        widths.append(width)
-        signs.append(-1 if upper <= 0 or (lower < 0 and amplitude < 0) else 1)
+        gains.append(gain)
+        reaches.append(profile >= 0.5)
+        absorption = amplitude < 0 and (lower is None or lower < 0)
+        signs.append(-1 if absorption or (upper is not None and upper <= 0) else 1)
     # Lines on the same side of the background with centers within a pixel of each other, such as a narrow core
     # and a broad component of one line, share one peak rather than split the pixels at the midpoint of their centers.
     spacing = np.min(np.abs(np.diff(wavelength)), initial=np.inf)
@@ -350,11 +321,9 @@ def starts_from_model(model, cube):
             groups.append([index])
     for group in groups:
         sign = signs[group[0]]
-        distances = [np.abs(wavelength - centers[index]) for index in group]
-        within = [d <= 2 * widths[index] for index, d in zip(group, distances, strict=True)]
         # In a blend, each line searches only the pixels nearer its own center than any other line's.
-        distance = np.min(distances, axis=0)
-        near = np.any(within, axis=0) & np.all(
+        distance = np.min([np.abs(wavelength - centers[index]) for index in group], axis=0)
+        near = np.any([reaches[index] for index in group], axis=0) & np.all(
             [distance <= np.abs(wavelength - other) for index, other in enumerate(centers) if index not in group],
             axis=0,
         )
@@ -364,27 +333,19 @@ def starts_from_model(model, cube):
         found = height > 0  # Otherwise no pixel lies beyond the background on the side of the line.
         # Fixed amplitudes stay, and the others share what they leave of the peak, so that the starts add up to it.
         free = [index for index in group if not model.fixed[line_names[index][0]]]
-        left = height - sum(abs(amplitudes[index]) for index in group if index not in free)
-        total = sum(abs(amplitudes[index]) for index in free)
+        left = height - sum(gains[index] * abs(amplitudes[index]) for index in group if index not in free)
+        total = sum(gains[index] * abs(amplitudes[index]) for index in free)
         for index in group:
-            amplitude, center = line_names[index][:2]
-            starts[center] = np.where(found, wavelength[peak], centers[index]) * wavelength_unit
+            amplitude, center = line_names[index]
+            starts[center] = np.where(found, wavelength[peak], centers[index])
             if index in free:
-                share = abs(amplitudes[index]) / total if total else 1 / len(free)
-                starts[amplitude] = np.where(found & (left > 0), sign * left * share, amplitudes[index]) * cube.unit
-    values = {}
-    for name in model.param_names:
-        parameter = getattr(seeded, name)
-        value = parameter.value
-        if name in starts and not (model.fixed[name] or model.tied[name]):
-            value = starts[name].value if parameter.unit is None else starts[name].to_value(parameter.unit)
-            if name in bounds:
-                value = np.clip(value, *bounds[name])
-        value = np.broadcast_to(value, spectra.shape[:-1])
-        values[name] = value if parameter.unit is None else value * parameter.unit
+                share = abs(amplitudes[index]) / total if total else 1 / (len(free) * gains[index])
+                starts[amplitude] = np.where(found & (left > 0), sign * left * share, amplitudes[index])
+    for name in adjustable:
+        values[name] = np.clip(starts.get(name, values[name]), *seeded.bounds[name])
     # As parallel_fit_dask itself gives a model one spectrum's parameters, keeping its constraints.
-    seeded._reset_parameters(**values)
-    return seeded
+    seeded._reset_parameters(**{name: np.broadcast_to(value, spectra.shape[:-1]) for name, value in values.items()})
+    return seeded.with_units_from_data(**units) if has_units else seeded
 
 
 class FitQualityFlag(_QualityFlag):
@@ -413,8 +374,7 @@ def _fit_property(fit_info, name, fill):
     zeros for the `None` of a fit that raised.
     """
     # fit_info[index] raises a KeyError for the entries of a fit_info naming its keys.
-    found = list(fit_info._fit_info_array.flat)
-    found = [info.get(name) if isinstance(info, dict) else None for info in found]
+    found = [info.get(name) if isinstance(info, dict) else None for info in fit_info._fit_info_array.flat]
     template = next((np.asarray(value) for value in found if value is not None), None)
     if template is None:
         return None
@@ -431,7 +391,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     fitted_model : `~astropy.modeling.Model`
         The model returned by `astropy.modeling.fitting.parallel_fit_dask`, with parameters shaped
         like the spatial axes of ``cube``. All parameters must have units except
-        the dimensionless Moffat exponent ``alpha``. Pass ``data_unit`` when fitting.
+        dimensionless ones such as the Moffat exponent ``alpha``. Pass ``data_unit`` when fitting.
     cube : `~irispy.spectrograph.SpectrogramCube`
         The cube that was fitted.
     fitter : `~astropy.modeling.fitting.Fitter`
@@ -443,9 +403,8 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     rest_wavelength : `~astropy.units.Quantity` or `dict`, optional
         One positive, finite scalar wavelength for all lines or a `dict` giving one
         per named component, such as ``{"broad": 1402.77 * u.AA}``.
-        Unless overridden, a component named after a documented line by `line_model` or the
-        user (such as ``"Si IV 1403"`` or ``"k2v"``) uses that line's wavelength. Other components
-        use the cube's :ref:`default rest wavelength <irispy-default-rest-wavelength>`.
+        It can be left out for a component named after a documented line by `line_model` or the
+        user, such as ``"Si IV 1403"`` or ``"k2v"``, which uses that line's wavelength.
     residual : `bool`, optional
         Whether to return the ``"residual"`` cube. `False` leaves it out, which saves memory and
         time when only the maps are needed. Defaults to `True`.
@@ -456,24 +415,23 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         Maps with the spatial WCS of ``cube``:
 
         * one per model parameter, keyed by its name, such as ``"mean_1"``;
-        * for each Gaussian, Lorentzian or Moffat component ``i``, ``"velocity_i"``, the Doppler velocity of
-          its center in km/s, ``"fwhm_i"``, its full width at half maximum in Å, ``"fwhm_velocity_i"``,
-          that width in km/s, and ``"integrated_intensity_i"``, its integral in the unit of ``cube``
-          times Å; ``"velocity_i"`` and ``"fwhm_velocity_i"`` hold the rest wavelength they are
+        * for each line ``i``, ``"velocity_i"``, the Doppler velocity of its center in km/s;
+        * for each Gaussian, Lorentzian or Moffat line ``i``, also ``"fwhm_i"``, its full width at
+          half maximum in Å, ``"fwhm_velocity_i"``, that width in km/s, and
+          ``"integrated_intensity_i"``, its integral in the unit of ``cube`` times Å;
+          ``"velocity_i"`` and ``"fwhm_velocity_i"`` hold the rest wavelength they are
           against in ``meta["fit_rest_wavelength"]``, in nm;
         * ``"quality"``, a `FitQualityFlag` for each spectrum, the most severe that applies;
         * ``"residual"``, unless ``residual`` is `False`, ``cube`` minus the fitted model,
-          retaining its WCS, uncertainty, mask and coordinates. If a zero-width line is centered
-          exactly on a sampled wavelength, the residual there is NaN.
+          retaining its WCS, uncertainty, mask and coordinates.
 
     Raises
     ------
     ValueError
         If every fit of a spectrum with a usable pixel failed, as when a model with bounds is
         fitted against wavelengths that are not in Å; see :ref:`irispy-tutorial-fitting`. If a key
-        of ``rest_wavelength`` is not the name of a Gaussian, Lorentzian or Moffat component of the model, or
-        if a component needs the cube's default and it is ambiguous or the median fitted
-        center is closer to another documented line outside the same blend.
+        of ``rest_wavelength`` is not the name of a line of the model, or
+        if a component is not named after a documented line and has no ``rest_wavelength``.
 
     Notes
     -----
@@ -505,10 +463,11 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     names = fitted_model.param_names
     components = _components(fitted_model)
     values = {name: getattr(fitted_model, name).quantity for name in names}
-    # Astropy leaves the dimensionless Moffat exponent without a unit.
-    for leaf, parameters in components:
-        if isinstance(leaf, models.Moffat1D):
-            values[parameters[3]] = u.Quantity(leaf.alpha.value)
+    # Astropy leaves dimensionless parameters, such as the Moffat exponent, without a unit.
+    for _, parameters in components:
+        if any(values[name] is not None for name in parameters):
+            for name in parameters:
+                values[name] = u.Quantity(getattr(fitted_model, name).value) if values[name] is None else values[name]
     if unitless := [name for name, value in values.items() if value is None]:
         msg = f"{', '.join(unitless)} have no unit; fit the model with data_unit or start it with units."
         raise ValueError(msg)
@@ -519,15 +478,29 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     # Parameter.value is a scalar for one spectrum; Parameter.shape keeps the spatial axes.
     shape = np.broadcast_shapes(*(getattr(fitted_model, name).shape for name in names))
     values = {name: np.broadcast_to(value, shape, subok=True) for name, value in values.items()}
+    lines = {i: leaf.name for i, (leaf, _) in enumerate(components) if {"mean", "x_0"} & set(leaf.param_names)}
+    if rest_wavelength is None:
+        rest_wavelength = {}
+    elif not isinstance(rest_wavelength, dict):
+        rest_wavelength = dict.fromkeys(lines.values(), rest_wavelength)
+    if unknown := [name for name in rest_wavelength if name not in lines.values()]:
+        msg = f"The model has no line named {', '.join(map(repr, unknown))}, only {list(lines.values())}."
+        raise ValueError(msg)
+    rests = {
+        index: _to_unit(rest_wavelength[name], u.AA, "rest_wavelength")
+        if name in rest_wavelength
+        else _rest_wavelength(_NAMED_LINES.get(name, name)) * u.AA
+        for index, name in lines.items()
+    }
+    for rest in rests.values():
+        check_positive_scalar(rest, "rest_wavelength")
+    cube = _in_memory(cube)
     usable = np.any(np.isfinite(cube.data) & ~_boolean_mask(cube), axis=cube.wavelength_axis)
     # A spectrum without usable pixels, given zero weights, "converges" at its start with a zero covariance.
     failed = ~usable | np.any([np.isnan(value.value) for value in values.values()], axis=0)
     # A cube with no usable pixels at all, such as a slab of missing steps, still gives its maps.
     if usable.any() and failed.all():
-        msg = (
-            "Every fit of a spectrum with data failed, giving NaN parameters; see Things to know in the fitting "
-            "tutorial, and pass diagnostics='error' and a diagnostics_path to parallel_fit_dask to see the errors."
-        )
+        msg = "Every fit failed; a model with bounds needs wavelengths in Å. The fitting tutorial shows how to see why."
         raise ValueError(msg)
     values = {name: np.where(failed, np.nan, value.value) * value.unit for name, value in values.items()}
     # The covariance covers the free parameters only, in the order of the model's.
@@ -535,54 +508,6 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     covariance = _fit_property(fit_info, "param_cov", np.nan)
     if covariance is not None:
         covariance[failed] = np.nan
-    wavelength = _wavelength(cube)
-    lines = {i: leaf.name for i, (leaf, _) in enumerate(components) if isinstance(leaf, _LINE_PROFILES)}
-    if isinstance(rest_wavelength, dict):
-        named = dict.fromkeys(filter(None, lines.values()))
-        if unknown := [name for name in rest_wavelength if name not in named]:
-            msg = (
-                f"The model has no Gaussian, Lorentzian or Moffat component named {', '.join(map(repr, unknown))}; "
-                f"those are {', '.join(map(repr, named))}."
-            )
-            raise ValueError(msg)
-        given = {name: _to_unit(value, u.AA, f"rest_wavelength[{name!r}]") for name, value in rest_wavelength.items()}
-        rests = {index: given.get(name, _named_rest_wavelength(name)) for index, name in lines.items()}
-    elif rest_wavelength is None:
-        rests = {index: _named_rest_wavelength(name) for index, name in lines.items()}
-    else:
-        rests = dict.fromkeys(lines, _to_unit(rest_wavelength, u.AA, "rest_wavelength"))
-    if unknown := [index for index, rest in rests.items() if rest is None]:
-        default = resolve_rest_wavelength(cube, required=False)
-        if default is None:
-            msg = (
-                "Pass rest_wavelength for a single line. For multiple lines, name components after "
-                "their catalog lines or pass a rest_wavelength dictionary keyed by component name."
-            )
-            raise ValueError(msg)
-        default = default.to(u.AA)
-        catalog = get_lines(main_only=True)["wavelength"].to(u.AA)
-        # A component nearer another documented line, such as one at Mg II h in the Mg II k window, needs its own.
-        elsewhere = []
-        for index in unknown:
-            _, parameters = components[index]
-            center = values[parameters[1]]
-            center = center[np.isfinite(center)]  # Empty where no spectrum has a fit, as in a slab of missing steps.
-            if not center.size:
-                continue
-            center = np.median(center)
-            nearest = catalog[np.argmin(np.abs(catalog - center))]
-            # The default of a continuum window, such as 2832, is its center, away from any documented line.
-            if abs(nearest - center) < abs(default - center) and abs(nearest - default) > _BLEND_WIDTH:
-                elsewhere.append(index)
-        if elsewhere:
-            labels = ", ".join(f"{index}" + (f" ({lines[index]!r})" if lines[index] else "") for index in elsewhere)
-            msg = (
-                f"These components are nearer another documented line than {default:.3f}, the rest wavelength of the "
-                "cube; name them after their lines, such as 'Si IV 1403', or name them and pass their rest "
-                f"wavelengths in rest_wavelength: {labels}."
-            )
-            raise ValueError(msg)
-        rests.update(dict.fromkeys(unknown, default))
 
     def variance(gradient):
         """
@@ -599,69 +524,54 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
                 terms += first_gradient * second_gradient * covariance[..., free.index(first), free.index(second)]
         return terms
 
-    def scaled(variance_value, scale):
-        """
-        The standard deviation of ``scale`` times a quantity of variance
-        ``variance_value``.
-        """
-        return None if variance_value is None else np.abs(scale) * np.sqrt(variance_value)
+    template = make_spatial_template(cube, cube.wavelength_axis)
+    cubes = []
 
-    one = np.ones(shape)
-    maps = [(name, values[name], scaled(variance({name: one}), 1)) for name in names]
-    velocity_rests = {}  # The rest wavelength of each velocity map.
+    def add_map(name, value, unit, gradient, scale=1, **meta):
+        """
+        Add ``scale`` times ``value``, in ``unit``, with its error from the gradient of
+        ``value``.
+        """
+        terms = variance(gradient)
+        error = None if terms is None else StdDevUncertainty(scale * np.sqrt(terms))
+        map_cube = make_map_cube(template, scale * value, unit, mask_invalid=True, uncertainty=error)
+        map_cube.meta.update(meta)
+        cubes.append((name, map_cube))
+
+    for name in names:
+        add_map(name, values[name].value, values[name].unit, {name: 1})
     for index, rest in rests.items():
-        check_positive_scalar(rest, "rest_wavelength")
         leaf, parameters = components[index]
-        amplitude, center, width = parameters[:3]
-        height = values[amplitude].value
-        scale = values[width].value
-        # Apply the common FWHM scale after propagating the covariance.
-        fwhm_gradient = {width: one}
-        area_gradient = {}
+        amplitude, center = _height_and_center(leaf, parameters)
+        speed, reference = (_SPEED_OF_LIGHT / rest).to_value(u.km / u.s / u.AA), {"fit_rest_wavelength": rest.to(u.nm)}
+        shift = (values[center] - rest).to_value(u.AA)
+        add_map(f"velocity_{index}", shift, u.km / u.s, {center: values[center].unit.to(u.AA)}, speed, **reference)
+        if not isinstance(leaf, _LINE_PROFILES):
+            continue
+        width, *exponent = parameters[2:]
+        height, scale = values[amplitude].value, np.abs(values[width].value)
         if isinstance(leaf, models.Gaussian1D):
             to_fwhm, to_area = 2 * np.sqrt(2 * np.log(2)), np.sqrt(2 * np.pi)
         elif isinstance(leaf, models.Lorentz1D):
             to_fwhm, to_area = 1, np.pi / 2
         else:
-            alpha_name = parameters[3]
-            alpha = values[alpha_name].value
-            # A Moffat has a half maximum for any positive alpha, even when its integral diverges.
-            alpha = np.where((alpha > 0) & np.isfinite(alpha), alpha, np.nan)
-            to_fwhm = _moffat_fwhm(alpha)
-            # An unrepresentable FWHM also has no usable gradient.
-            finite = np.isfinite(to_fwhm)
-            alpha = np.where(finite, alpha, np.nan)
-            to_fwhm = np.where(finite, to_fwhm, np.nan)
+            # Fits can end at an alpha of 0 or less, which has no half maximum, or below about 1e-3, where it overflows.
+            # The integral is finite only above 1/2.
+            alpha = np.where(values[exponent[0]].value > 1e-3, values[exponent[0]].value, np.nan)
+            to_fwhm, to_area = _moffat_fwhm(alpha), beta(np.where(alpha > 0.5, alpha, np.nan) - 0.5, 0.5)
+        fwhm, area = to_fwhm * scale, to_area * height * scale
+        sign = np.copysign(1, values[width].value)
+        fwhm_gradient = {width: to_fwhm * sign}
+        area_gradient = {amplitude: to_area * scale, width: to_area * height * sign}
+        if exponent:
             x = np.log(2) / alpha
-            fwhm_gradient[alpha_name] = scale * x / (2 * alpha * np.expm1(-x))
-
-            area_alpha = np.where(alpha > 0.5, alpha, np.nan)
-            to_area = beta(area_alpha - 0.5, 0.5)
-            area_gradient[alpha_name] = (
-                to_area * height * np.abs(scale) * (digamma(area_alpha - 0.5) - digamma(area_alpha))
-            )
-
-        area_gradient[amplitude] = to_area * np.abs(scale)
-        area_gradient[width] = to_area * np.sign(scale) * height
-        speed = (_SPEED_OF_LIGHT / rest).to_value(u.km / u.s / values[center].unit)
-        per_angstrom = (_SPEED_OF_LIGHT / rest).to_value(u.km / u.s / u.AA)
-        velocity = speed * (values[center].value - rest.to_value(values[center].unit))
-        width_scale = to_fwhm * values[width].unit.to(u.AA)
-        fwhm = width_scale * np.abs(scale)
-        area = to_area * values[amplitude] * np.abs(values[width])
-        area_error = scaled(variance(area_gradient), area.unit.to(cube.unit * u.AA))
-        fwhm_variance = variance(fwhm_gradient)
-        maps += [
-            (f"velocity_{index}", velocity * u.km / u.s, scaled(variance({center: one}), speed)),
-            (f"fwhm_{index}", fwhm * u.AA, scaled(fwhm_variance, width_scale)),
-            (
-                f"fwhm_velocity_{index}",
-                fwhm * per_angstrom * u.km / u.s,
-                scaled(fwhm_variance, width_scale * per_angstrom),
-            ),
-            (f"integrated_intensity_{index}", area.to(cube.unit * u.AA), area_error),
-        ]
-        velocity_rests[f"velocity_{index}"] = velocity_rests[f"fwhm_velocity_{index}"] = rest
+            fwhm_gradient[exponent[0]] = fwhm * x / (2 * alpha * np.expm1(-x))
+            area_gradient[exponent[0]] = area * (digamma(alpha - 0.5) - digamma(alpha))
+        to_angstrom, area_unit = values[width].unit.to(u.AA), cube.unit * u.AA
+        to_area_unit = (values[amplitude].unit * values[width].unit).to(area_unit)
+        add_map(f"fwhm_{index}", fwhm, u.AA, fwhm_gradient, to_angstrom)
+        add_map(f"fwhm_velocity_{index}", fwhm, u.km / u.s, fwhm_gradient, to_angstrom * speed, **reference)
+        add_map(f"integrated_intensity_{index}", area, area_unit, area_gradient, to_area_unit)
 
     quality = np.full(shape, FitQualityFlag.OK, dtype=np.uint8)
     quality[np.any(_boolean_mask(cube), axis=cube.wavelength_axis)] = FitQualityFlag.MASKED_INPUT
@@ -682,35 +592,14 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         quality[success == 0] = FitQualityFlag.NOT_CONVERGED
     quality[failed] = FitQualityFlag.NO_FIT
 
-    template = make_spatial_template(cube, cube.wavelength_axis)
-    cubes = [
-        (
-            name,
-            make_map_cube(
-                template,
-                value.value,
-                value.unit,
-                mask_invalid=True,
-                uncertainty=None if error is None else StdDevUncertainty(error),
-            ),
-        )
-        for name, value, error in maps
-    ]
-    for name, map_cube in cubes:
-        if name in velocity_rests:
-            map_cube.meta["fit_rest_wavelength"] = velocity_rests[name].to(u.nm)
     cubes.append(("quality", make_map_cube(template, quality, u.dimensionless_unscaled)))
-    map_axes = tuple(range(len(shape)))
-    if not residual:
-        return RasterCollection(cubes, aligned_axes=(map_axes,) * len(cubes))
-    # Astropy divides by zero when evaluating a line with zero width.
-    with np.errstate(divide="ignore", invalid="ignore"):
-        model_values = fitted_model(wavelength.reshape((-1,) + (1,) * len(shape)))
-    model_values = np.moveaxis(model_values, 0, cube.wavelength_axis)
-    residual_values = np.asarray(cube.data) - model_values.to_value(cube.unit)
-    cubes.append(("residual", make_map_cube(cube, residual_values, cube.unit, uncertainty=cube.uncertainty)))
-    residual_axes = tuple(axis for axis in range(cube.data.ndim) if axis != cube.wavelength_axis)
-    return RasterCollection(cubes, aligned_axes=(map_axes,) * (len(cubes) - 1) + (residual_axes,))
+    aligned_axes = [tuple(range(len(shape)))] * len(cubes)
+    if residual:
+        model_values = fitted_model(_wavelength(cube).reshape((-1,) + (1,) * len(shape)))
+        cubes.append(("residual", cube - np.moveaxis(model_values, 0, cube.wavelength_axis)))
+        # A cube built by hand can have its wavelengths on another axis than the last
+        aligned_axes.append(tuple(axis for axis in range(cube.data.ndim) if axis != cube.wavelength_axis))
+    return RasterCollection(cubes, aligned_axes=tuple(aligned_axes))
 
 
 @u.quantity_input
@@ -718,10 +607,9 @@ def non_thermal_velocity(
     fwhm,
     rest_wavelength: u.AA,
     *,
-    instrumental_fwhm: u.AA = None,
-    thermal_fwhm: u.AA = None,
+    ion,
     temperature: u.K = None,
-    ion=None,
+    instrumental_fwhm: u.AA = None,
 ):
     r"""
     The non-thermal velocity of a line from a map of its full width at half maximum.
@@ -746,18 +634,16 @@ def non_thermal_velocity(
         maximum: multiply it by :math:`\sqrt{8 \ln 2} \approx 2.355` first.
     rest_wavelength : `~astropy.units.Quantity`
         The rest wavelength :math:`\lambda` of the line.
+    ion : `str`
+        The ion, such as ``"Si IV"``, for its mass :math:`m`, the standard atomic weight of its element
+        :cite:p:`prohaska2022`, and its temperature.
+    temperature : `~astropy.units.Quantity`, optional
+        The ion temperature :math:`T`. Defaults to the ion's temperature of maximum abundance in the
+        line catalog (`~irispy.utils.lines.get_lines`), which neutral ions do not have.
     instrumental_fwhm : `~astropy.units.Quantity`, optional
         The instrumental width. Defaults to the spectral resolution of the passband of ``rest_wavelength``
         in `irispy.utils.constants.INSTRUMENTAL_FWHM`, 26 mÅ in the FUV and 53 mÅ in the NUV
         :cite:p:`depontieu2014`.
-    thermal_fwhm : `~astropy.units.Quantity`, optional
-        The thermal width. Defaults to the width above for the mass of ``ion`` and ``temperature``.
-    temperature : `~astropy.units.Quantity`, optional
-        The ion temperature :math:`T`. Defaults to the ion's temperature of maximum abundance in the
-        line catalog (`~irispy.utils.lines.get_lines`), which neutral ions do not have.
-    ion : `str`, optional
-        The ion, such as ``"Si IV"``, for its mass :math:`m`, the standard atomic weight of its element
-        :cite:p:`prohaska2022`, and its temperature. Needed unless ``thermal_fwhm`` is given.
 
     Returns
     -------
@@ -783,24 +669,20 @@ def non_thermal_velocity(
             msg = f"{rest_wavelength} is outside the IRIS passbands; pass instrumental_fwhm."
             raise ValueError(msg)
         instrumental_fwhm = INSTRUMENTAL_FWHM[band]
-    if thermal_fwhm is None:
-        if ion is None:
-            msg = "Pass ion, for its mass and temperature, or thermal_fwhm."
+    element = ion.split()[0]
+    if element not in ATOMIC_MASS:
+        msg = f"irispy has no atomic mass for {ion!r}, only for ions of {', '.join(ATOMIC_MASS)}."
+        raise ValueError(msg)
+    if temperature is None:
+        lines = _load_lines()
+        lines = lines[lines["ion"] == ion]
+        # Neutral ions sit at the lower edge of the ionization equilibrium's temperature grid
+        if not len(lines) or lines["ion_stage"][0] == 1 or not np.isfinite(lines["log_t_max"][0]):
+            msg = f"The line catalog has no formation temperature for {ion!r}; pass temperature."
             raise ValueError(msg)
-        element = ion.split()[0]
-        if element not in ATOMIC_MASS:
-            msg = f"No atomic mass for {ion!r}; pass thermal_fwhm."
-            raise ValueError(msg)
-        if temperature is None:
-            lines = _load_lines()
-            lines = lines[lines["ion"] == ion]
-            # Neutral ions sit at the lower edge of the ionization equilibrium's temperature grid
-            if not len(lines) or lines["ion_stage"][0] == 1 or not np.isfinite(lines["log_t_max"][0]):
-                msg = f"The line catalog has no formation temperature for {ion!r}; pass temperature."
-                raise ValueError(msg)
-            temperature = 10 ** lines["log_t_max"][0] * u.K
-        speed = np.sqrt(2 * constants.k_B * temperature / ATOMIC_MASS[element])
-        thermal_fwhm = np.sqrt(4 * np.log(2)) * rest_wavelength * speed / constants.c
+        temperature = 10 ** lines["log_t_max"][0] * u.K
+    speed = np.sqrt(2 * constants.k_B * temperature / ATOMIC_MASS[element])
+    thermal_fwhm = np.sqrt(4 * np.log(2)) * rest_wavelength * speed / constants.c
     width = u.Quantity(fwhm.data, fwhm.unit).to_value(u.AA)
     radicand = width**2 - instrumental_fwhm.to_value(u.AA) ** 2 - thermal_fwhm.to_value(u.AA) ** 2
     scale = (constants.c / (rest_wavelength * np.sqrt(4 * np.log(2)))).to_value(u.km / u.s / u.AA)

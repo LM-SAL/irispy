@@ -1,4 +1,3 @@
-from uuid import uuid4
 from pathlib import Path
 
 import numpy as np
@@ -15,8 +14,8 @@ from sunpy.coordinates.frames import Helioprojective
 
 from irispy._gwcs import _create_raster_gwcs
 from irispy.io._archive import _download_error, _extract_tarfile
-from irispy.io._level2 import _check_uncertainty, _file_paths, _fits_errors, _open_level2, _window_names
-from irispy.io._mask import _fill_mask_values, _memmap_data_and_mask, _raw_fill_values
+from irispy.io._lazy import _lazy_images, _stored_image
+from irispy.io._level2 import _file_paths, _fits_errors, _open_level2, _window_names
 from irispy.meta import SGMeta
 from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.utils import calculate_uncertainty
@@ -68,6 +67,23 @@ def _auxiliary_times(hdulist):
     return Time(hdulist[0].header["STARTOBS"]) + TimeDelta(auxiliary.data[:, auxiliary.header["TIME"]], format="sec")
 
 
+def _exposure_times(hdulist, band, auxiliary_times, *, no_data, filename):
+    """
+    Return the duration and the midpoint of each exposure of a detector.
+    """
+    auxiliary = hdulist[-2]
+    durations = auxiliary.data[:, auxiliary.header[f"EXPTIME{band[0]}"]] * u.s
+    if band == "FUV":
+        return durations, auxiliary_times + durations / 2
+    if no_data:
+        # Its own warning covers the missing exposures
+        return durations, auxiliary_times
+    # The archive writes the NUV source filenames of a file without NUV exposures as A0 columns,
+    # which astropy cannot read
+    source = hdulist[-1].data if np.any(durations > 0 * u.s) else None
+    return durations, _nuv_t_obs_from_source_filenames(source, durations, auxiliary_times, filename=filename)
+
+
 def _exposure_pointing(auxiliary_data, auxiliary_header):
     """
     Return the ``XCENIX`` and ``YCENIX`` of each exposure, NaN for an exposure missing
@@ -91,51 +107,19 @@ def _slit_geometry(header, auxiliary, steps):
     return x, y, dx, dy
 
 
-class _RasterFile:
+def _pixel_arrays(data, band, *, uncertainty):
     """
-    Read one step from a plain FITS image in its original storage dtype.
+    The data, mask, uncertainties and saturation flags of ``data``, NumPy or Dask, in
+    DN.
     """
-
-    def __init__(self, filename, offset, data, steps):
-        self.filename = filename.resolve()
-        self.offset = offset
-        self.shape, self.dtype = data.shape, data.dtype
-        self.steps = range(data.shape[0])[steps]
-
-    def __getitem__(self, step):
-        # A step is contiguous on disk. V34 scans can run in reverse order.
-        pixels = np.empty(self.shape[1:], dtype=self.dtype)
-        with self.filename.open("rb") as stream:
-            stream.seek(self.offset + self.steps[step] * pixels.nbytes)
-            if stream.readinto(pixels) != pixels.nbytes:
-                msg = f"Could not read all pixels for step {step} from {self.filename}"
-                raise OSError(msg)
-        return pixels
-
-
-def _lazy_raster(scans, fills):
-    """
-    Share one read per scan and step between the data and the fill mask.
-    """
-    import dask.array as da  # NOQA: PLC0415
-
-    steps, rows, wavelengths = scans[0].shape
-    chunks = ((1,) * len(scans), (1,) * steps, (rows,), (wavelengths,))
-    dtype = np.result_type(*(scan.dtype for scan in scans))
-
-    def read_step(block_id=None):
-        scan, step = block_id[:2]
-        return np.asarray(scans[scan][step], dtype=dtype)[None, None]
-
-    def mask_step(data, block_id=None):
-        return _fill_mask_values(data, *fills[block_id[0]])
-
-    # Avoid hashing pixels held in memory for compressed files.
-    data = da.map_blocks(
-        read_step, chunks=chunks, dtype=dtype, meta=np.empty((0,) * 4, dtype=dtype), name=f"raster-{uuid4().hex}"
-    )
-    mask = data.map_blocks(mask_step, dtype=bool, meta=np.empty((0,) * 4, dtype=bool))
-    return {"data": data, "mask": mask}
+    saturated = data >= SATURATION_LIMIT.value
+    arrays = {"data": data, "mask": np.isin(data, BAD_PIXEL_VALUES_SCALED) | saturated}
+    if uncertainty:
+        arrays["error"] = calculate_uncertainty(data, READOUT_NOISE[band], DN_UNIT[band])
+    # Looking for a saturated pixel would read every exposure of a lazy cube
+    if not isinstance(data, np.ndarray) or saturated.any():
+        arrays["saturated"] = saturated
+    return arrays
 
 
 class _RasterWindow:
@@ -144,13 +128,13 @@ class _RasterWindow:
     pixels.
     """
 
-    def __init__(self, count, *, memmap):
+    def __init__(self, count):
         self.count = count
-        self.memmap = memmap
         self.header = None
         self.has_pointing = False
         self.scans = []
         self.arrays = {}
+        self.images = []  # with memmap=True, in place of the arrays
 
     def check_grid(self, header, *, pointing, filename, window):
         # A file without pointing has a placeholder CRPIX2. Use the first measured one.
@@ -172,8 +156,6 @@ class _RasterWindow:
     def store(self, index, key, array):
         if self.count == 1:
             self.arrays[key] = array[None]
-        elif self.memmap:
-            self.arrays.setdefault(key, []).append(array)
         else:
             if key not in self.arrays:
                 # The first saturated pixel may occur several scans into the observation.
@@ -181,43 +163,42 @@ class _RasterWindow:
                 self.arrays[key] = allocate((self.count, *array.shape), dtype=array.dtype)
             np.copyto(self.arrays[key][index], array, casting="safe")
 
-    def cube(self, observer):
+    def cube(self, name, observer, *, uncertainty):
         header = self.header
-        metas, times, units, filenames = zip(*self.scans, strict=True)
-        first = metas[0]
-        if any(unit != units[0] for unit in units[1:]):
-            msg = (
-                f"Cannot combine scaled DN and raw FITS integers in {first.spectral_window}. "
-                "Use memmap=False to read all scans in DN."
-            )
-            raise ValueError(msg)
-        geometry = tuple(np.stack(component) for component in zip(*(m["slit geometry"] for m in metas), strict=True))
+        filenames, headers, primaries, geometries, times, columns = zip(*self.scans, strict=True)
+        geometry = tuple(np.stack(component) for component in zip(*geometries, strict=True))
         wcs = _create_raster_gwcs(header, geometry, np.stack(times), observer, filenames=filenames)
-        meta = SGMeta(dict(first), first.spectral_window, data_shape=wcs.array_shape)
+        meta = SGMeta(primaries[0], name, data_shape=wcs.array_shape)
         # Keep file-specific keywords aligned with the raster axis, including after an integer slice.
-        originals = np.empty(len(metas), dtype=object)
-        originals[:] = [m.fits_header for m in metas]
+        originals = np.empty(len(headers), dtype=object)
+        originals[:] = headers
         meta.add("raster headers", originals, axes=0)
-        for key in first.fits_header:
-            values = [m.get(key) for m in metas]
+        for key in headers[0]:
+            values = [primary.get(key) for primary in primaries]
             if any(v != values[0] for v in values[1:]):
                 meta.add(key, np.asarray(values), axes=0, overwrite=True)
-        for key in first.axes:
-            meta.add(key, np.stack([m[key] for m in metas]), axes=(0, 1), overwrite=True)
+        for key in columns[0]:
+            meta.add(key, np.stack([scan[key] for scan in columns]), axes=(0, 1))
         arrays = self.arrays
-        if self.memmap and self.count > 1:
-            arrays = _lazy_raster(arrays["data"], [_raw_fill_values(m) for m in metas])
+        if self.images:
+            arrays = _pixel_arrays(_lazy_images(self.images), meta.detector_band, uncertainty=uncertainty)
         if "saturated" in arrays:
             meta.add("saturated", arrays["saturated"], axes=(0, 1, 2, 3))
         # Keep each exposure and detector row aligned through slicing and wavelength rebinning.
-        meta.add("slit geometry", np.rec.fromarrays(geometry, names="x,y,dx,dy"), axes=(0, 1), overwrite=True)
+        meta.add("slit geometry", np.rec.fromarrays(geometry, names="x,y,dx,dy"), axes=(0, 1))
         meta.add("slit row", np.arange(header["NAXIS2"]), axes=2)
         meta["slit reference pixel"] = header["CRPIX2"]
+        meta["slit pixel scale"] = header["CDELT2"] * u.arcsec
         meta["raster binning"] = dict.fromkeys(wcs.pixel_axis_names, 1)
 
         uncertainty = StdDevUncertainty(arrays["error"], copy=False) if "error" in arrays else None
         return SpectrogramCube(
-            arrays["data"], wcs, meta=meta, unit=units[0], mask=arrays["mask"], uncertainty=uncertainty
+            arrays["data"],
+            wcs,
+            meta=meta,
+            unit=DN_UNIT[meta.detector_band],
+            mask=arrays["mask"],
+            uncertainty=uncertainty,
         )
 
 
@@ -254,27 +235,18 @@ def read_raster(
     filenames : `str`, `pathlib.Path` or a list of either
         A raster tarball or the FITS scans of one observation with matching step counts and detector grids.
         Scans are sorted by observation time. Each exposure must have a unique time.
-        All scans in a spectral window must have the same unit.
         The reader warns if the headers report different processing versions (``IPRPVER``).
     spectral_windows : `str` or iterable of `str`, optional
         One or more window names in the order to read them. Repeated names are
         ignored. The default (``None``) reads all windows in file order.
     uncertainty : `bool`, optional
-        Compute uncertainties for each pixel. Requires ``memmap=False``.
-        Defaults to `False`.
+        Compute uncertainties for each pixel. Defaults to `False`.
     memmap : `bool`, optional
-        If `True`, keep raw pixel values without applying FITS scaling.
-        A single uncompressed file uses a memory map. For multiple files, Dask
-        opens each file to read the requested steps, then closes it.
-        Keep the files in place and unchanged while using the cube.
-        Gzip files are decompressed into memory.
-        Raw integers have units of ``DN_IRIS_FUV_UNSCALED`` or ``DN_IRIS_NUV_UNSCALED``.
-        Both modes mask the fill value (-200 DN) and the lower clipping limit
-        (-199 DN) without changing the pixel values. With ``memmap=True``, the
-        mask is a lazy Dask array and the raw integer codes are -32768 and -32764.
-        With ``memmap=False`` (the default), the reader also masks pixels at or above
-        `irispy.utils.constants.SATURATION_LIMIT` and flags them in ``meta["saturated"]``
-        if any are present. See :ref:`irispy-tutorial-saturated-data`.
+        If `True`, read the pixels from the file when they are used, in blocks of
+        neighboring exposures of about 4 MB. The data, mask, uncertainties and saturation
+        flags are Dask arrays with the values of a normal read.
+        Keep the files in place and unchanged while you use the cube. Gzip files are loaded
+        into memory. Defaults to `False`. See :ref:`irispy-known-issues-memory`.
     revert_v34 : `bool`, optional
         If `True`, keep the steps of each V34 scan in acquisition order.
         By default, the reader reverses the steps, including the exposure
@@ -287,7 +259,10 @@ def read_raster(
     -------
     `irispy.spectrograph.RasterCollection`
         Each window is a `~irispy.spectrograph.SpectrogramCube` with axes
-        (raster, step, slit row, wavelength), even for a single file.
+        (raster, step, slit row, wavelength), even for a single file. The mask marks the
+        fill value (-200 DN), the lower clipping limit (-199 DN) and pixels at or above
+        `irispy.utils.constants.SATURATION_LIMIT`, without changing their values.
+        ``meta["saturated"]`` flags the last, if there are any (see :ref:`irispy-tutorial-saturated-data`).
 
     Examples
     --------
@@ -303,7 +278,6 @@ def read_raster(
     >>> raster["Si IV 1403"][0].unit, raster["Mg II k 2796"][0].unit
     (Unit("DN_IRIS_FUV"), Unit("DN_IRIS_NUV"))
     """
-    _check_uncertainty(memmap=memmap, uncertainty=uncertainty)
     spectral_windows = _window_names(spectral_windows)
     filenames = _file_paths(filenames)
     if len(filenames) == 1 and filenames[0].name.endswith(".tar.gz"):
@@ -319,136 +293,75 @@ def read_raster(
                 header = fits.getheader(filename)
                 date_obs.append(header["DATE_OBS"])
             if not date_obs[-1]:  # a file with no data
-                with _open_level2(filename, "raster", memmap=memmap) as hdulist:
+                with _open_level2(filename, "raster") as hdulist:
                     date_obs[-1] = _auxiliary_times(hdulist)[0].isot
         filenames = [filenames[i] for i in Time(date_obs).argsort()]
     processing_versions = set()
     for file_index, filename in enumerate(filenames):
-        with _open_level2(filename, "raster", memmap=memmap) as hdulist:
+        with _open_level2(filename, "raster") as hdulist:
             aux_times = _auxiliary_times(hdulist)
-            # The archive writes a file with no data with DATE_OBS and DATE_END empty and its pointing and roll as 0
-            no_data = {}
-            if not hdulist[0].header["DATE_OBS"]:
-                no_data = {
-                    "DATE_OBS": (aux_times[0].isot, "STARTOBS plus the auxiliary TIME of the first exposure"),
-                    "DATE_END": (aux_times[-1].isot, "STARTOBS plus the auxiliary TIME of the last exposure"),
-                    **dict.fromkeys(("XCEN", "YCEN", "SAT_ROT"), (np.nan, "Unknown: the file has no data")),
-                }
+            header = hdulist[0].header
+            # The windows share one dict of the primary header: walking its cards is slow
+            primary = dict(header.items())
+            no_data = not header["DATE_OBS"]
+            if no_data:
+                # The archive writes the file with DATE_OBS and DATE_END empty and its pointing and roll as 0
+                primary.update(
+                    DATE_OBS=aux_times[0].isot, DATE_END=aux_times[-1].isot, XCEN=np.nan, YCEN=np.nan, SAT_ROT=np.nan
+                )
                 logger.warning(f"{filename} has no data: its exposures are masked and its pointing and roll are NaN.")
+            if "IPRPVER" in primary:
+                processing_versions.add(f"{primary['IPRPVER']:g}")
             if file_index == 0:
                 # After a discussion with the IRIS team, it was decided that STEPS_AV less than
                 # -0.01, instead of the OBS ID, identifies V34 observations.
-                v34 = hdulist[0].header["STEPS_AV"] < -0.01
+                v34 = header["STEPS_AV"] < -0.01
                 # V34 rasters are flipped along the step axis: everything indexed by step must follow.
                 steps = slice(None, None, -1) if v34 and not revert_v34 else slice(None)
-                windows = _window_indices(hdulist[0].header, spectral_windows, filename)
-                data_dict = {name: _RasterWindow(len(filenames), memmap=memmap) for name in windows}
-                base_time = Time(hdulist[0].header["DATE_OBS"] or aux_times[0])
+                windows = _window_indices(header, spectral_windows, filename)
+                data_dict = {name: _RasterWindow(len(filenames)) for name in windows}
+                base_time = Time(header["DATE_OBS"] or aux_times[0])
                 observer = get_body_heliographic_stonyhurst("Earth", base_time)
-                start = hdulist[0].header.get("STARTOBS")
+                start = header.get("STARTOBS")
             else:
-                if (actual := hdulist[0].header["STARTOBS"]) != start:
+                if (actual := header["STARTOBS"]) != start:
                     msg = f"{filename}: STARTOBS is {actual}, expected {start}. Read each observation separately."
                     raise ValueError(msg)
                 for name, idx in windows.items():
-                    if (actual := hdulist[0].header.get(f"TDESC{idx}")) != name:
+                    if (actual := header.get(f"TDESC{idx}")) != name:
                         msg = f"{filename}: spectral window {idx} is {actual!r}, expected {name!r}."
                         raise ValueError(msg)
-            # Extract axis-aligned metadata.
-            fov_center = SkyCoord(
-                *_exposure_pointing(hdulist[-2].data, hdulist[-2].header),
-                unit=u.arcsec,
-                frame=Helioprojective,
-                observer=observer,
-                obstime=base_time,
-            )
-            obs_vrix = hdulist[-2].data[:, hdulist[-2].header["OBS_VRIX"]] * u.m / u.s
-            # A view of this column would keep each scan mapped until the metadata are stacked.
-            ophaseix = hdulist[-2].data[:, hdulist[-2].header["OPHASEIX"]].copy()
-            exposure_times_fuv = hdulist[-2].data[:, hdulist[-2].header["EXPTIMEF"]] * u.s
-            exposure_times_nuv = hdulist[-2].data[:, hdulist[-2].header["EXPTIMEN"]] * u.s
-            t_obs_nuv = None
-            slit_geometry = None
-            # The meta of each window copies one dict of the primary header: walking its cards is slow
-            primary = dict(hdulist[0].header.items())
-            if "IPRPVER" in primary:
-                processing_versions.add(f"{primary['IPRPVER']:g}")
-            for window_name, idx in windows.items():
+            auxiliary = hdulist[-2]
+            columns = {
+                "auxiliary times": aux_times[steps],
+                "exposure FOV center": SkyCoord(
+                    *_exposure_pointing(auxiliary.data, auxiliary.header),
+                    unit=u.arcsec,
+                    frame=Helioprojective,
+                    observer=observer,
+                    obstime=base_time,
+                )[steps],
+                "observer radial velocity": auxiliary.data[steps, auxiliary.header["OBS_VRIX"]] * u.m / u.s,
+                "orbital phase": auxiliary.data[steps, auxiliary.header["OPHASEIX"]],
+            }
+            # The windows share the slit pointing and pixel scale, and those of one detector the exposure times
+            geometry = _slit_geometry(hdulist[next(iter(windows.values()))].header, auxiliary, steps)
+            exposures = {}
+            for name, idx in windows.items():
                 hdu = hdulist[idx]
-                header = hdu.header
-                window = data_dict[window_name]
-                window.check_grid(header, pointing=not no_data, filename=filename, window=window_name)
-                meta = SGMeta(
-                    primary,
-                    window_name,
-                    data_shape=hdu.shape,
-                )
-                # As if made from the header itself, which NDMeta keeps as the meta's original_meta
-                meta._original_meta = meta._fits_header = hdulist[0].header
-                for key, (value, comment) in no_data.items():
-                    meta.add(key, value, comment, overwrite=True)
-                meta.add("auxiliary times", aux_times[steps], None, 0)
-                if "FUV" in meta.detector:
-                    exposure_times = exposure_times_fuv
-                    dn_unit = DN_UNIT["FUV"]
-                    readout_noise = READOUT_NOISE["FUV"]
-                    t_obs = aux_times + exposure_times_fuv / 2
-                else:
-                    exposure_times = exposure_times_nuv
-                    dn_unit = DN_UNIT["NUV"]
-                    readout_noise = READOUT_NOISE["NUV"]
-                    if no_data:
-                        # Its own warning covers the missing NUV exposures
-                        t_obs_nuv = aux_times
-                    elif t_obs_nuv is None:
-                        # The archive writes the NUV source filenames of a file without NUV exposures as A0 columns,
-                        # which astropy cannot read
-                        t_obs_nuv = _nuv_t_obs_from_source_filenames(
-                            hdulist[-1].data if np.any(exposure_times > 0 * u.s) else None,
-                            exposure_times,
-                            aux_times,
-                            filename=filename,
-                        )
-                    t_obs = t_obs_nuv
-                meta.add("exposure time", exposure_times[steps], None, 0)
-                meta.add("exposure FOV center", fov_center[steps], None, 0)
-                meta.add("observer radial velocity", obs_vrix[steps], None, 0)
-                meta.add("orbital phase", ophaseix[steps], None, 0)
-                times = t_obs[steps]
-                # All windows in a file share the slit pointing and spatial pixel scale.
-                if slit_geometry is None:
-                    slit_geometry = _slit_geometry(header, hdulist[-2], steps)
-                meta["slit geometry"] = slit_geometry
-                meta["slit reference pixel"] = header["CRPIX2"]
-                meta["spectral dispersion"] = u.Quantity(header["CDELT1"], header["CUNIT1"])
-                meta["slit pixel scale"] = header["CDELT2"] * u.arcsec
-                data = hdu.data[steps]
-                out_uncertainty = None
+                window = data_dict[name]
+                window.check_grid(hdu.header, pointing=not no_data, filename=filename, window=name)
+                band = primary[f"TDET{idx}"][:3]
+                if band not in exposures:
+                    exposures[band] = _exposure_times(hdulist, band, aux_times, no_data=no_data, filename=filename)
+                exposure, times = (values[steps] for values in exposures[band])
                 if memmap:
-                    meta["BSCALE"], meta["BZERO"] = header.get("BSCALE", 1), header.get("BZERO", 0)
-                    data_mask = None
-                    if len(filenames) == 1:
-                        _, data_mask = _memmap_data_and_mask(data, header)
-                    else:
-                        info = hdu.fileinfo()
-                        # Only a plain image stores contiguous pixel rows at the FITS data offset.
-                        if type(hdu) is fits.ImageHDU and info["file"].memmap and not info["file"].compression:
-                            data = _RasterFile(filename, info["datLoc"], data, steps)
-                    if np.issubdtype(data.dtype, np.integer):  # the FITS integers, not DN
-                        dn_unit = DN_UNIT[f"{meta.detector_band}_UNSCALED"]
+                    window.images.append(_stored_image(filename, hdu, steps))
                 else:
-                    saturated = data >= SATURATION_LIMIT.value
-                    data_mask = np.isin(data, BAD_PIXEL_VALUES_SCALED) | saturated
-                    if uncertainty:
-                        out_uncertainty = calculate_uncertainty(data, readout_noise, dn_unit)
-                window.store(file_index, "data", data)
-                if data_mask is not None:
-                    window.store(file_index, "mask", data_mask)
-                if out_uncertainty is not None:
-                    window.store(file_index, "error", out_uncertainty)
-                if not memmap and saturated.any():
-                    window.store(file_index, "saturated", saturated)
-                window.scans.append((meta, times, dn_unit, filename))
+                    arrays = _pixel_arrays(hdu.data[steps], band, uncertainty=uncertainty)
+                    for key, array in arrays.items():
+                        window.store(file_index, key, array)
+                window.scans.append((filename, header, primary, geometry, times, columns | {"exposure time": exposure}))
     if len(processing_versions) > 1:
         versions = ", ".join(sorted(processing_versions))
         logger.warning(
@@ -456,6 +369,6 @@ def read_raster(
             "Check the input files before comparing scans."
         )
     return RasterCollection(
-        [(name, window.cube(observer)) for name, window in data_dict.items()],
+        [(name, window.cube(name, observer, uncertainty=uncertainty)) for name, window in data_dict.items()],
         aligned_axes=(0, 1, 2),
     )

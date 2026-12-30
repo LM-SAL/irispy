@@ -96,12 +96,9 @@ def _scan_plot_wcs(cube, plot_axes):
     """
     Return a display WCS when scans appear on a plot axis, otherwise ``None``.
     """
-    wcs = cube.wcs.low_level_wcs
-    names = wcs.pixel_axis_names
-    if "raster" not in names:
-        return None
-    axes, _, _ = prep_plot_kwargs(len(names), wcs, plot_axes, None, None)
-    if axes[names.index("raster")] not in ("x", "y"):
+    names = cube.wcs.low_level_wcs.pixel_axis_names
+    axes, _, _ = prep_plot_kwargs(len(names), cube.wcs.low_level_wcs, plot_axes, None, None)
+    if dict(zip(names, axes, strict=False)).get("raster") not in ("x", "y"):
         return None
 
     # WCSAxes samples fractional pixels for ticks. Only integer scans have a pointing and time.
@@ -244,7 +241,7 @@ def _make_map(data, header, unit, mask):
     bases = [u.DN if base.name.startswith("DN_IRIS") else base for base in unit.bases]
     header = header.copy()
     header["bunit"] = u.CompositeUnit(unit.scale, bases, unit.powers).to_string()
-    return Map(data, header, mask=None if mask is None else np.asarray(mask))
+    return Map(np.asarray(data), header, mask=None if mask is None else np.asarray(mask))
 
 
 def _sji_cmap_name(meta):

@@ -10,14 +10,9 @@ from ndcube.visualization import PlotterDescriptor
 from sunpy.util import MetaDict
 from sunraster import SpectrogramCube
 
-from irispy._wcs import (
-    _celestial_frame_from_cube,
-    _fits_wcs_from_cube,
-    _rebin,
-    _root_and_item,
-    _wcs_array_axis_physical_types,
-)
-from irispy.utils._spectral import check_scaled, standard_deviation
+from irispy._wcs import _celestial_frame_from_cube, _rebin, _root_and_item, _wcs_array_axis_physical_types
+from irispy.utils._spectral import standard_deviation
+from irispy.utils.utils import _in_memory
 from irispy.visualization import SJIPlotter, _make_map, _sji_cmap_name
 
 __all__ = ["AIACube", "SJICube", "SOTCube"]
@@ -117,7 +112,7 @@ class SJICube(SpectrogramCube):
             -------
             Observatory:           {self.meta.get("TELESCOP", "IRIS")}
             Instrument:            {self.meta.get("INSTRUME")}
-            Bandpass:              {self.meta.spectral_window}
+            Bandpass:              {getattr(self.meta, "spectral_window", None)}
             Obs Date:              {instance_start} -- {instance_end}
             Obs ID:                {self.meta.get("OBSID")}
             Obs Description:       {self.meta.get("OBS_DESC")}
@@ -154,10 +149,9 @@ class SJICube(SpectrogramCube):
         Average spatial pixels within each frame.
 
         Give one bin size per array axis, for example ``(1, 2, 2)`` for 2 by 2 pixels.
-        Use -1 for a whole spatial axis. Calibrate first if you need radiance. Set
-        ``propagate_uncertainties=True`` to propagate independent errors given as
-        `~astropy.nddata.StdDevUncertainty`. If any pixel is masked, the bin is masked
-        and its value and uncertainty are NaN.
+        Use -1 for a whole spatial axis. Set ``propagate_uncertainties=True`` to
+        propagate independent errors given as `~astropy.nddata.StdDevUncertainty`. If
+        any pixel is masked, the bin is masked and its value and uncertainty are NaN.
         """
         binned = _rebin(self, bin_shape, propagate_uncertainties)
         if binned is not self:
@@ -175,7 +169,6 @@ class SJICube(SpectrogramCube):
         return index
 
     celestial_frame = property(_celestial_frame_from_cube)
-    fits_wcs = cached_property(_fits_wcs_from_cube)
 
     @cached_property
     def _frame_headers(self):
@@ -193,14 +186,6 @@ class SJICube(SpectrogramCube):
         if isinstance(frames, MetaDict):
             return _slice_header(frames, spatial)
         return [_slice_header(h, spatial) for h in frames]
-
-    def _fits_wcs_roots(self, item):
-        # The file's header of each frame as a WCS, built for the frames asked for only
-        headers = self.meta.get("frame_wcs_headers")
-        if headers is None:
-            return None
-        frames = headers[item]
-        return WCS(frames) if isinstance(frames, MetaDict) else [WCS(h) for h in frames]
 
     def to_maps(self):
         """
@@ -240,8 +225,6 @@ class SJICube(SpectrogramCube):
         """
         from sunpy.map import MapSequence  # NOQA: PLC0415
 
-        # The maps give the IRIS DN units as DN, which the raw integers of a memmap read are not
-        check_scaled(self)
         if self._frame_headers is None:
             msg = (
                 "This cube has no FITS WCS header for its frames (for example, it was rebinned or indexed along a "
@@ -249,11 +232,12 @@ class SJICube(SpectrogramCube):
             )
             raise ValueError(msg)
         cmap = _sji_cmap_name(self.meta)
-        sigma = standard_deviation(self, dtype=None)
+        cube = _in_memory(self)
+        sigma = standard_deviation(cube, dtype=None)
 
         def make_map(header, index=...):
-            mask = None if self.mask is None else self.mask[index]
-            frame = _make_map(self.data[index], header, self.unit, mask)
+            mask = None if cube.mask is None else cube.mask[index]
+            frame = _make_map(cube.data[index], header, cube.unit, mask)
             if sigma is not None:
                 # Inherit the map's DN label in place of the detector-specific unit.
                 frame.uncertainty = StdDevUncertainty(sigma[index], copy=False)

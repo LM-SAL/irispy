@@ -9,8 +9,8 @@ from sunpy.util import MetaDict
 
 from irispy._gwcs import _create_sji_gwcs
 from irispy.io._archive import _download_error
-from irispy.io._level2 import _check_uncertainty, _file_path, _open_level2
-from irispy.io._mask import _fill_mask_values, _is_scaled, _memmap_data_and_mask
+from irispy.io._lazy import _lazy_images, _stored_image
+from irispy.io._level2 import _file_path, _open_level2
 from irispy.meta import SJIMeta
 from irispy.sji import AIACube, SJICube, SOTCube
 from irispy.utils import calculate_uncertainty
@@ -36,7 +36,7 @@ def _t_obs(hdulist):
     """
     Return the SJI exposure midpoints (T_OBS): ``STARTOBS + AUX TIME + EXPTIMES / 2``.
     """
-    frame_count = len(hdulist[0].data)
+    frame_count = hdulist[0].shape[0]
     auxiliary_count = len(hdulist[1].data)
     if auxiliary_count != frame_count:
         msg = f"{hdulist.filename()}: Expected {frame_count} SJI auxiliary rows, found {auxiliary_count}"
@@ -70,8 +70,6 @@ def _fill_dropped_pointing_rows(hdulist) -> None:
     valid_rows = np.flatnonzero(np.any(pointing != 0, axis=1))
     if dropped_rows.size == 0:
         return
-    if not hdulist[1].data.flags["W"]:
-        hdulist[1].data = hdulist[1].data.copy()
     if valid_rows.size == 0:
         # No sky positions, where a PC matrix of zeros has no inverse to build the gWCS with
         hdulist[1].data[:, columns] = np.nan
@@ -90,10 +88,9 @@ def _create_headers_wcs(hdulist, t_obs):
 
     This has been set to have an Earth observer at the time of the observation.
 
-    This only creates the WCS headers, not the full WCS objects. Those are created in
-    the SJICube class property fits_wcs, and `irispy.sji.SJICube.to_maps` builds its
-    maps from them, so they carry the keys sunpy reads: the instrument and telescope
-    that pick the map class and the frame's exposure time.
+    This only creates the WCS headers. `irispy.sji.SJICube.to_maps` builds its maps from
+    them, so they carry the keys sunpy reads: the instrument and telescope that pick the
+    map class and the frame's exposure time.
     """
     from sunpy.coordinates.ephemeris import get_body_heliographic_stonyhurst  # NOQA: PLC0415
     from sunpy.coordinates.frames import Helioprojective  # NOQA: PLC0415
@@ -106,7 +103,7 @@ def _create_headers_wcs(hdulist, t_obs):
     # Build the same SJI header using Astropy's registered solar WCS converter,
     # without importing sunpy.map just to prepare headers at open.
     template = MetaDict(celestial_frame_to_wcs(pointing[0], "TAN").to_header())
-    height, width = hdulist[0].data.shape[1:]
+    height, width = hdulist[0].shape[1:]
     template.update(
         {
             "naxis": 2,
@@ -143,14 +140,11 @@ def _create_headers_wcs(hdulist, t_obs):
         "pc2_2": pc[3],
         "rsun_obs": np.arcsin(pointing.rsun / earth.radius).to_value(u.arcsec),
     }
-    wcses = []
-    for i in range(hdulist[0].header["NAXIS3"]):
-        header = template.copy()
-        header.update({key: values[i] for key, values in per_frame.items()})
-        wcses.append(header)
-    # Object array, so SJICube.fits_wcs can take the frames of any slice.
-    headers = np.empty(len(wcses), dtype=object)
-    headers[:] = wcses
+    # Object array, so SJICube.to_maps can take the frames of any slice.
+    headers = np.empty(hdulist[0].header["NAXIS3"], dtype=object)
+    for i in range(len(headers)):
+        headers[i] = template.copy()
+        headers[i].update({key: values[i] for key, values in per_frame.items()})
     return headers
 
 
@@ -165,30 +159,25 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
     filename : `str` or `pathlib.Path`
         Path to the FITS file.
     uncertainty : `bool`, optional
-        Compute uncertainties for IRIS slit-jaw pixels. Requires ``memmap=False``.
-        Defaults to `False`.
+        Compute uncertainties for IRIS slit-jaw pixels. Defaults to `False`.
     memmap : `bool`, optional
-        If `True`, do not load arrays into memory, and only read from the file into memory when
-        needed. This option is faster and uses a lot less memory. Because FITS scaling is not done
-        on the fly, IRIS data are the raw integers of the file, in ``DN_IRIS_SJI_UNSCALED``, not the
-        usual DN; AIA data are stored in DN and keep that unit.
-        When ``memmap=True``, missing pixels (the ``-200`` DN fill value and the ``-199`` DN floor
-        that lower pixels are clipped to, the raw integers ``-32768`` and ``-32764`` in IRIS files)
-        retain their original values and are marked in a lazy Dask mask, computed only for the
-        slices that are used.
-        With ``memmap=False``, missing pixels are marked in the mask and replaced with ``NaN`` for
-        floating-point data or ``-200`` for integer data, and IRIS pixels at the Level 2 ceiling,
-        `irispy.utils.constants.SATURATION_LIMIT`, keep their value and are marked in the mask
-        and, if there are any, in ``meta["saturated"]`` (see :ref:`irispy-tutorial-saturated-data`).
-        Hinode/SOT data retain their units and ``NaN`` values with either setting.
-        Compressed files are decompressed into memory once and cannot be memory-mapped.
-        Defaults to `False`.
+        If `True`, read the pixels from the file when they are used, in blocks of
+        neighboring exposures of about 4 MB. The data, mask, uncertainties and saturation
+        flags are Dask arrays with the values of a normal read.
+        Keep the files in place and unchanged while you use the cube. Gzip files are loaded
+        into memory. Defaults to `False`. See :ref:`irispy-known-issues-memory`.
 
     Returns
     -------
     `irispy.sji.SJICube`
         The data cube, using a gWCS. AIA and Hinode/SOT cubes are an
         `irispy.sji.AIACube` and an `irispy.sji.SOTCube`.
+        Missing pixels (the ``-200`` DN fill value and the ``-199`` DN floor that lower pixels
+        are clipped to) are marked in the mask and replaced with ``NaN`` for floating-point data
+        or ``-200`` for integer data. IRIS pixels at the Level 2 ceiling,
+        `irispy.utils.constants.SATURATION_LIMIT`, keep their value and are marked in the mask
+        and, if there are any, in ``meta["saturated"]`` (see :ref:`irispy-tutorial-saturated-data`).
+        Hinode/SOT data retain their units and ``NaN`` values.
 
     Examples
     --------
@@ -203,8 +192,8 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
     >>> cube.axis_world_coords("time")[0][[0, -1]].isot
     array(['2021-09-05T00:18:47.390', '2021-09-05T05:07:22.210'], dtype='<U23')
     """
-    _check_uncertainty(memmap=memmap, uncertainty=uncertainty)
-    with _open_level2(_file_path(filename), "SJI", memmap=memmap) as hdulist:
+    filename = _file_path(filename)
+    with _open_level2(filename, "SJI") as hdulist:
         instrume = hdulist[0].header["INSTRUME"]
         is_sot = instrume.startswith("SOT")
         if len(hdulist) < 2:
@@ -254,29 +243,26 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
             ("xcenix", 0, hdulist[1].data[:, hdulist[1].header["XCENIX"]] * u.arcsec),
             ("ycenix", 0, hdulist[1].data[:, hdulist[1].header["YCENIX"]] * u.arcsec),
         ]
-        data = hdulist[0].data
+        data = _lazy_images([_stored_image(filename, hdulist[0])])[0] if memmap else hdulist[0].data
         out_uncertainty = None
         saturated = None
-        scaled = _is_scaled(hdulist[0].header)
         # The passband, for example SJI_1400, sets the photons per DN; only the four main passbands have one
         # published (Wülser et al. 2018, Table 1), so the others, such as SJI_5000W, and AIA cubes stay in DN
         passband = hdulist[0].header["TDESC1"]
-        unit = DN_UNIT.get(passband, u.DN) if scaled else DN_UNIT["SJI_UNSCALED"]
+        unit = DN_UNIT.get(passband, u.DN)
         # Negative SOT magnetic values are valid measurements; only NaN marks missing pixels.
-        if memmap:
-            _, mask = _memmap_data_and_mask(data, hdulist[0].header, nan_only=is_sot)
-        else:
-            mask = np.isnan(data) if is_sot else _fill_mask_values(data, *BAD_PIXEL_VALUES_SCALED)
-            mask_value = BAD_PIXEL_VALUE_SCALED if np.issubdtype(data.dtype, np.integer) else np.nan
-            data[mask] = mask_value
-            if instrume in ["IRIS", "SJI"]:
-                saturated = data >= SATURATION_LIMIT.value
-                mask |= saturated
-                if uncertainty:
-                    if passband not in READOUT_NOISE:
-                        msg = f"No photons per DN is published for {passband}; read it with uncertainty=False"
-                        raise ValueError(msg)
-                    out_uncertainty = StdDevUncertainty(calculate_uncertainty(data, READOUT_NOISE[passband], unit))
+        mask = np.isnan(data)
+        if not is_sot:
+            mask |= np.isin(data, BAD_PIXEL_VALUES_SCALED)
+        data[mask] = BAD_PIXEL_VALUE_SCALED if np.issubdtype(data.dtype, np.integer) else np.nan
+        if instrume in ["IRIS", "SJI"]:
+            saturated = data >= SATURATION_LIMIT.value
+            mask |= saturated
+            if uncertainty:
+                if passband not in READOUT_NOISE:
+                    msg = f"No photons per DN is published for {passband}; read it with uncertainty=False"
+                    raise ValueError(msg)
+                out_uncertainty = StdDevUncertainty(calculate_uncertainty(data, READOUT_NOISE[passband], unit))
         cube_class = SJICube if instrume in ["IRIS", "SJI"] else AIACube
         if is_sot:
             # Hinode/SOT cubes are floats without FITS scaling
@@ -285,8 +271,8 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
             unit = u.Unit(_SOT_BUNIT.get(bunit, bunit), parse_strict="silent")
         meta = SJIMeta(hdulist[0].header)
         meta["frame_wcs_headers"] = _create_headers_wcs(hdulist, t_obs)  # root-relative, not axis-aware
-        meta["scaled"] = scaled
-        if saturated is not None and saturated.any():
+        # Looking for a saturated pixel would read every frame of a lazy cube
+        if saturated is not None and (memmap or saturated.any()):
             meta.add("saturated", saturated, "Pixels at the level 2 ceiling, also masked", (0, 1, 2))
         auxiliary, columns = hdulist[1].data, hdulist[1].header
         wcs = _create_sji_gwcs(

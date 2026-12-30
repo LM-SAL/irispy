@@ -125,15 +125,16 @@ aia_sub = aia_map.submap(aia_bottom_left, top_right=aia_top_right)
 fig = plt.figure()
 ax = plt.subplot(projection=aia_sub)
 aia_sub.plot()
-extent(ax, sji_cut.fits_wcs)
+sji_map = sji_cut.to_maps()
+extent(ax, sji_map.wcs)
 
 ###############################################################################
 # The outline shows the IRIS field of view, rotated by its 45 degree roll. To work with
 # both datasets, it helps to align the image axes, so we rotate the AIA data onto the
 # IRIS grid with `sunpy.map.GenericMap.reproject_to`. As `sunpy` does not support gWCS
-# (yet), we use ``fits_wcs``.
+# (yet), we use the FITS WCS of the frame's map.
 
-aia_reprojected = aia_sub.reproject_to(sji_cut.fits_wcs)
+aia_reprojected = aia_sub.reproject_to(sji_map.wcs)
 
 ###############################################################################
 # Finally, one way to visualize the alignment is to plot the AIA contours on the IRIS SJI image.
