@@ -191,6 +191,11 @@ def plot_rgb(
     """
     Plot a spectrogram cube as a false-color image.
 
+    Leading and trailing steps without pointing are omitted. A gap between
+    measured steps raises `ValueError`. Plot each continuous slice separately
+    with the same ``vmax`` to compare colors. Use `calculate_rgb` for the
+    colors of a single step.
+
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
@@ -263,12 +268,6 @@ def plot_rgb(
     wavelength_min, wavelength_max = _wavelength_limits(cube.spectral_axis, mapping_rest, velocity_range)
     coords = cube.celestial
     latitude = coords.Ty.to_value(u.arcsec)
-    if 1 in latitude.shape:
-        msg = (
-            f"The image is only one pixel wide along an axis (shape {latitude.shape}), so there is no "
-            "spacing to size its cells from; use `calculate_rgb` for the colors alone."
-        )
-        raise ValueError(msg)
     if coordinates == "helioprojective":
         horizontal = coords.Tx.to_value(u.arcsec)
         label = LON_AXIS_LABEL
@@ -276,6 +275,15 @@ def plot_rgb(
         time = matplotlib.dates.date2num(cube.time.to_datetime())
         horizontal = np.broadcast_to(time[:, np.newaxis], latitude.shape)
         label = "Time [UTC]"
+    # pcolormesh estimates cell edges from neighboring positions, even across gaps.
+    steps = np.flatnonzero(np.isfinite(horizontal).all(axis=1) & np.isfinite(latitude).all(axis=1))
+    if steps.size < 2 or latitude.shape[1] < 2 or np.any(np.diff(steps) > 1):
+        msg = (
+            "To determine pixel spacing, select one continuous range with pointing and at least "
+            "two pixels along each axis. Use `calculate_rgb` for the colors alone."
+        )
+        raise ValueError(msg)
+    span = slice(steps[0], steps[-1] + 1)
     if ax is None:
         _, ax = plt.subplots(constrained_layout=True)
     managed = cax is None
@@ -284,7 +292,7 @@ def plot_rgb(
     with warnings.catch_warnings():
         # Pointing jitter makes raster coordinates non-monotonic; matplotlib's warning is noise here.
         warnings.filterwarnings("ignore", message="The input coordinates to pcolormesh")
-        ax.pcolormesh(horizontal, latitude, rgb, shading="nearest", **kwargs)
+        ax.pcolormesh(horizontal[span], latitude[span], rgb[span], shading="nearest", **kwargs)
     if aspect is None:
         aspect = "equal" if coordinates == "helioprojective" else "auto"
     ax.set_aspect(aspect)
