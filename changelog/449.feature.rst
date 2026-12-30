@@ -1,0 +1,1 @@
+Radiometric calibration is faster for rasters with multiple scans or spectral windows.
