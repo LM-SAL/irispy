@@ -48,7 +48,7 @@ def test_read_sji_matches_the_file(request, file_fixture):
     times = cube.axis_world_coords("time")[0]
     expected_times = Time(header["STARTOBS"]) + (aux[:, columns["TIME"]] + aux[:, columns["EXPTIMES"]] / 2) * u.s
     assert_quantity_allclose((times[[0, -1]] - expected_times[[0, -1]]).to(u.s), 0 * u.s, atol=1 * u.us)
-    assert [wcs.wcs.dateobs for wcs in cube.fits_wcs] == times.isot.tolist()
+    assert [frame["date-obs"] for frame in cube.meta["frame_wcs_headers"]] == times.isot.tolist()
     # The reference pixel of the first frame points at that frame's XCENIX and YCENIX
     reference = cube.wcs.pixel_to_world(header["CRPIX1"] - 1, header["CRPIX2"] - 1, 0)[0]
     assert_quantity_allclose(reference.Tx, aux[0, columns["XCENIX"]] * u.arcsec, atol=1e-6 * u.arcsec)
@@ -359,12 +359,11 @@ def test_read_aia_cube(aia_1700_file, memmap):
     assert_quantity_allclose(aia_map.reference_coordinate.Tx, aux[1, columns["XCENIX"]] * u.arcsec)
     assert_quantity_allclose(aia_map.reference_coordinate.Ty, aux[1, columns["YCENIX"]] * u.arcsec)
     np.testing.assert_array_equal(aia_map.data, data[1])
-    # Slicing keeps the frame times and the FITS WCS of the frames
+    # Slicing keeps the frame times and moves the reference pixel of the maps
     assert aia[1:].shape == (2, 382, 320)
     assert aia[1:].axis_world_coords("time")[0].isot.tolist() == expected_times[1:].isot.tolist()
     sub = aia[:, 10:, 20:]
-    assert isinstance(sub.fits_wcs, list)
-    assert sub.fits_wcs[0].wcs.crpix.tolist() == [141.0, 182.0]
+    assert sub[0].to_maps().wcs.wcs.crpix.tolist() == [141.0, 182.0]
 
 
 def test_sji_first_and_last_frames_round_trip(sns_sjicube_1400):
@@ -441,8 +440,6 @@ def test_read_sot_cube(kind, unit, date, memmap, request):
 
     assert isinstance(cube, SOTCube)
     assert "SOTCube" in str(cube)
-    # One FITS WCS per frame
-    assert [wcs.wcs.ctype[0] for wcs in cube.fits_wcs] == [header["CTYPE1"]] * cube.shape[0]
     assert cube.unit == unit
     assert cube.meta["scaled"]
     # The floats are unscaled and NaN marks missing pixels, with or without memmap
@@ -498,6 +495,7 @@ def test_sot_cube_to_maps(kind, request):
     assert sot_map.exposure_time == cube.axis_world_coords(wcs=cube.extra_coords["exposure time"])[0][index]
     assert sot_map.meta["TWAVE1"] == cube.meta["TWAVE1"]
     assert sot_map.date.utc.isot == cube.wcs.pixel_to_world(0, 0, index)[-1].utc.isot
+    assert sot_map.wcs.wcs.ctype[0] == cube.meta["CTYPE1"]
     # The SOT files use TWAVE1 = 0 for an unspecified wavelength.
     assert sot_map.wavelength is None
 

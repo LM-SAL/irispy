@@ -10,13 +10,7 @@ from ndcube.visualization import PlotterDescriptor
 from sunpy.util import MetaDict
 from sunraster import SpectrogramCube
 
-from irispy._wcs import (
-    _celestial_frame_from_cube,
-    _fits_wcs_from_cube,
-    _rebin,
-    _root_and_item,
-    _wcs_array_axis_physical_types,
-)
+from irispy._wcs import _celestial_frame_from_cube, _rebin, _root_and_item, _wcs_array_axis_physical_types
 from irispy.utils._spectral import check_scaled, standard_deviation
 from irispy.visualization import SJIPlotter, _make_map, _sji_cmap_name
 
@@ -174,7 +168,6 @@ class SJICube(SpectrogramCube):
         return index
 
     celestial_frame = property(_celestial_frame_from_cube)
-    fits_wcs = cached_property(_fits_wcs_from_cube)
 
     @cached_property
     def _frame_headers(self):
@@ -192,14 +185,6 @@ class SJICube(SpectrogramCube):
         if isinstance(frames, MetaDict):
             return _slice_header(frames, spatial)
         return [_slice_header(h, spatial) for h in frames]
-
-    def _fits_wcs_roots(self, item):
-        # The file's header of each frame as a WCS, built for the frames asked for only
-        headers = self.meta.get("frame_wcs_headers")
-        if headers is None:
-            return None
-        frames = headers[item]
-        return WCS(frames) if isinstance(frames, MetaDict) else [WCS(h) for h in frames]
 
     def to_maps(self):
         """

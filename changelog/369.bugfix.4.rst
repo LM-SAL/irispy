@@ -1,1 +1,0 @@
-For a slit-jaw light curve such as ``cube[:, 3, 4]``, ``fits_wcs`` now returns ``None``.

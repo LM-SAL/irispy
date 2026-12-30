@@ -90,10 +90,9 @@ def _create_headers_wcs(hdulist, t_obs):
 
     This has been set to have an Earth observer at the time of the observation.
 
-    This only creates the WCS headers, not the full WCS objects. Those are created in
-    the SJICube class property fits_wcs, and `irispy.sji.SJICube.to_maps` builds its
-    maps from them, so they carry the keys sunpy reads: the instrument and telescope
-    that pick the map class and the frame's exposure time.
+    This only creates the WCS headers. `irispy.sji.SJICube.to_maps` builds its maps from
+    them, so they carry the keys sunpy reads: the instrument and telescope that pick the
+    map class and the frame's exposure time.
     """
     from sunpy.coordinates.ephemeris import get_body_heliographic_stonyhurst  # NOQA: PLC0415
     from sunpy.coordinates.frames import Helioprojective  # NOQA: PLC0415
@@ -148,7 +147,7 @@ def _create_headers_wcs(hdulist, t_obs):
         header = template.copy()
         header.update({key: values[i] for key, values in per_frame.items()})
         wcses.append(header)
-    # Object array, so SJICube.fits_wcs can take the frames of any slice.
+    # Object array, so SJICube.to_maps can take the frames of any slice.
     headers = np.empty(len(wcses), dtype=object)
     headers[:] = wcses
     return headers
