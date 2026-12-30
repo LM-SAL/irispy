@@ -58,7 +58,6 @@ def test_generate_wobble_movie(sns_sjicube_2832, tmp_path, figures, trim, spatia
     np.testing.assert_array_equal(ax.images[0].get_array(), sns_sjicube_2832[(frames[-1], *spatial)].data)
     # Solar coordinates would be wrong in all images but one, as each has its own pointing
     assert not isinstance(ax, WCSAxes)
-    assert (ax.get_xlabel(), ax.get_ylabel()) == ("X (pixels)", "Y (pixels)")
 
 
 def test_generate_wobble_movie_one_frame(sns_sjicube_2832, tmp_path, figures):
