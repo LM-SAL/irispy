@@ -863,6 +863,7 @@ def test_maps_from_fit_across_scans(si_iv_scans):
     assert (maps["mean_1"].time == cube.time).all()
     predicted = fitted(wavelength[:, None, None, None]).to_value(cube.unit)
     np.testing.assert_allclose(maps["residual"].data, cube.data - np.moveaxis(predicted, 0, -1), atol=1e-8)
+    np.testing.assert_array_equal(maps["residual"].uncertainty.array, cube.uncertainty.array)
 
 
 def test_maps_from_fit_with_the_wavelengths_on_another_axis():

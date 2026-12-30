@@ -120,6 +120,15 @@ def test_observer_follows_scan_selection(raster_sg_files):
     assert time == scan.meta.date_reference
 
 
+@pytest.mark.parametrize(
+    ("window", "photons_per_dn", "readout_noise"), [("Si IV 1403", 4, 3.1), ("Mg II k 2796", 18, 1.2)]
+)
+def test_raster_uncertainty_uses_the_noise_of_the_detector(raster_sg_file, window, photons_per_dn, readout_noise):
+    cube = read_raster(raster_sg_file, spectral_windows=window, uncertainty=True)[window]
+    expected = np.sqrt(cube.data.clip(min=0) / photons_per_dn + readout_noise**2)
+    np.testing.assert_allclose(cube.uncertainty.array, expected, rtol=1e-5)
+
+
 def test_pixel_statistics_follow_scans_and_describe_the_original_window(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     headers = [fits.getheader(path) for path in raster_sg_files]
