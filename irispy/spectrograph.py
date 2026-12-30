@@ -10,7 +10,7 @@ from astropy.coordinates import SkyCoord
 from astropy.wcs import WCS
 from astropy.wcs.wcsapi import HighLevelWCSWrapper, SlicedLowLevelWCS
 
-from ndcube import NDCollection
+from ndcube import ExtraCoords, NDCollection
 from ndcube.utils.cube import get_crop_item_from_points, sanitize_crop_inputs
 from ndcube.visualization import PlotterDescriptor
 from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
@@ -196,8 +196,13 @@ class SpectrogramCube(SpecCube):
             self._handle_wcs_slicing_error(err, item)
 
     def _has_raster_corners(self, points, wcs, ncoords):
-        own_wcs = self._has_raster_wcs and (wcs is None or wcs is self.wcs)
-        return own_wcs and points and self.wcs.world_n_dim > 1 and all(len(p) == ncoords for p in points)
+        if not self._has_raster_wcs or isinstance(wcs, ExtraCoords):
+            return False
+        if wcs is not None and wcs is not self.wcs:
+            # ndcube would round to the nearest step, whether or not its shutter was open
+            msg = "A raster can only be cropped by its own coordinates. Leave out wcs."
+            raise ValueError(msg)
+        return points and self.wcs.world_n_dim > 1 and all(len(p) == ncoords for p in points)
 
     @override
     def _get_crop_item(self, *points, wcs=None, keepdims=False):

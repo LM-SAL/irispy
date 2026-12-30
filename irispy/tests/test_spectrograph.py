@@ -181,6 +181,8 @@ def test_sky_crop_does_not_add_a_closed_exposure(raster_sg_files, first, last, s
         cutout = cube.crop(a, b)
         assert cutout.time.isscalar
         assert cutout.time == cube.time[step]
+        with pytest.raises(ValueError, match="Leave out wcs"):
+            cube.crop(a, b, wcs=cube[:].wcs)
 
 
 def test_wavelength_limit_uses_shutter_interval(raster_sg_files):
