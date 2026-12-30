@@ -251,7 +251,6 @@ def starts_from_model(model, cube):
     lines = [(leaf, names) for leaf, names in components if type(leaf) not in _BACKGROUNDS]
     line_names = [_height_and_center(leaf, names) for leaf, names in lines]
     wavelength = _wavelength(cube).value
-    spectra = _spectra(cube)
     values = dict(zip(seeded.param_names, seeded.parameters, strict=True))
     adjustable = [name for name in values if not (seeded.fixed[name] or seeded.tied[name])]
     # Keep the original centers and amplitudes for locating peaks and splitting blends.
@@ -272,6 +271,7 @@ def starts_from_model(model, cube):
             f"{wavelength.min():.2f}-{wavelength.max():.2f} Å; leave them out of the model or crop the cube to them."
         )
         raise ValueError(msg)
+    spectra = _spectra(cube)
     # The background without its first adjustable constant term, which starts at the level left in each spectrum.
     level, constant = np.zeros_like(wavelength), None
     for leaf, names in components:
@@ -593,12 +593,12 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     quality[failed] = FitQualityFlag.NO_FIT
 
     cubes.append(("quality", make_map_cube(template, quality, u.dimensionless_unscaled)))
-    aligned_axes = [tuple(range(len(shape)))] * (len(cubes) + residual)
+    aligned_axes = [tuple(range(len(shape)))] * len(cubes)
     if residual:
         model_values = fitted_model(_wavelength(cube).reshape((-1,) + (1,) * len(shape)))
         cubes.append(("residual", cube - np.moveaxis(model_values, 0, cube.wavelength_axis)))
         # A cube built by hand can have its wavelengths on another axis than the last
-        aligned_axes[-1] = tuple(axis for axis in range(cube.data.ndim) if axis != cube.wavelength_axis)
+        aligned_axes.append(tuple(axis for axis in range(cube.data.ndim) if axis != cube.wavelength_axis))
     return RasterCollection(cubes, aligned_axes=tuple(aligned_axes))
 
 

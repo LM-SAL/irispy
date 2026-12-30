@@ -147,7 +147,6 @@ def find_bright_spectral_events(
         )
         raise ValueError(msg)
     raster = _in_memory(raster)
-    # Each scan is searched on its own, and the events are numbered across scans
     maps, tables, offset = [], [], 0
     for index, cube in enumerate(raster if raster.data.ndim == 4 else [raster]):
         duration = cube.exposure_time.to_value(u.s)

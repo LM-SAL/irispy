@@ -29,6 +29,7 @@ from irispy.utils.red_blue import calculate_red_blue_asymmetry
 from irispy.utils.rgb import calculate_rgb
 from irispy.utils.spectrograph import radiometric_calibration, subtract_background
 from irispy.utils.wavelength_drift import calculate_wavelength_drift
+from irispy.utils.wobble import generate_wobble_movie
 
 
 def needs(package):
@@ -218,12 +219,14 @@ def test_raster_analysis_accepts_memmap(bursts_si_iv_file, reads, analyze):
         lambda raster: find_bright_spectral_events(raster["C II 1336"]),
         lambda raster: calculate_mg_features(raster["Si IV 1403"][0]),
         lambda raster: subtract_background(raster["Si IV 1403"], [500, 501] * u.AA),
+        lambda raster: starts_from_model(line_model(["Si IV 1394"]), raster["Si IV 1403"]),
+        pytest.param(lambda raster: calculate_rgb(raster["Si IV 1403"], vmax=3 * u.K), marks=needs("colorsynth")),
     ],
-    ids=["moments", "bursts", "mg-features", "background"],
+    ids=["moments", "bursts", "mg-features", "background", "fit-starts", "rgb"],
 )
 def test_memmap_analysis_checks_its_arguments_before_reading(raster_sg_files, reads, analyze):
     raster = read_raster(raster_sg_files, memmap=True)
-    with pytest.raises(ValueError, match=r"increasing velocities|Pass a threshold|does not cover|No wavelengths"):
+    with pytest.raises(ValueError, match=r"increasing|threshold|cover|No wavelengths|outside|convertible"):
         analyze(raster)
     assert reads == []
 
@@ -256,13 +259,19 @@ def test_fit_maps_read_each_exposure_once(bursts_si_iv_file, reads):
     np.testing.assert_array_equal(maps["residual"].data, expected["residual"].data)
 
 
-def test_mg_features_accept_memmap():
+def test_mg_features_accept_memmap(reads):
     file = get_test_filepath("mg_features/iris_l2_20130902_182935_4000005156_raster_t000_r00000_mg_features_test.fits")
     lazy, loaded = (
         calculate_mg_features(read_raster(file, memmap=memmap)["Mg II k 2796"][0]) for memmap in (True, False)
     )
+    assert len(reads) == len(set(reads)) > 0
     for actual, expected in zip(arrays(lazy), arrays(loaded), strict=True):
         np.testing.assert_array_equal(actual, expected)
+
+
+def test_wobble_movie_reads_each_frame_once(bursts_sji_1400_file, reads, tmp_path):
+    generate_wobble_movie(read_sji(bursts_sji_1400_file, memmap=True), outdir=tmp_path)
+    assert len(reads) == len(set(reads)) > 0
 
 
 @pytest.mark.parametrize("analyze", [find_bright_image_events, remove_dust, radiometric_calibration])

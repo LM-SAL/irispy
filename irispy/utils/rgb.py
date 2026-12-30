@@ -124,6 +124,8 @@ def calculate_rgb(
         rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength)
     wavelength_min, wavelength_max = _wavelength_limits(wavelength, rest_wavelength, velocity_range)
     mapped = _wavelength_indices(wavelength, (wavelength_min, wavelength_max))
+    vmin = 0 if vmin is None else _to_unit(vmin, cube.unit, "vmin").value
+    vmax = None if vmax is None else _to_unit(vmax, cube.unit, "vmax").value
     cube = _in_memory(cube)
     data = np.ma.filled(np.ma.MaskedArray(cube.data, mask=_boolean_mask(cube), dtype=float), np.nan)
     data[np.isinf(data)] = np.nan  # blank like a masked pixel
@@ -139,14 +141,11 @@ def calculate_rgb(
     shape = [1] * data.ndim
     shape[axis_wavelength] = wavelength.size
     wavelength = wavelength.reshape(shape)
-    vmin = 0 if vmin is None else _to_unit(vmin, cube.unit, "vmin").value
     if vmax is None:
         if not np.any(np.isfinite(data)):
             msg = "Every pixel is masked or non-finite, so there is no intensity range to map"
             raise ValueError(msg)
         vmax = np.nanpercentile(data, 99.9)
-    else:
-        vmax = _to_unit(vmax, cube.unit, "vmax").value
     rgb, colorbar = colorsynth.rgb_and_colorbar(
         spd=data,
         wavelength=wavelength,
