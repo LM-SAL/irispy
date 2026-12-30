@@ -489,11 +489,12 @@ def test_subtract_background_keeps_inf():
     np.testing.assert_allclose(corrected.data, 0, atol=1e-9)
 
 
-def test_calibrate_slit_jaw_images_before_binning(sns_sjicube_1330):
+def test_calibrate_slit_jaw_images_before_or_after_binning(sns_sjicube_1330):
     cube = sns_sjicube_1330[:4, :, :36]
-    for binned in (cube[0].rebin((2, 2)), cube.rebin((1, 2, 2))[1]):
-        with pytest.raises(ValueError, match="Calibrate slit-jaw images before"):
-            radiometric_calibration(binned)
+    binned = radiometric_calibration(cube.rebin((1, 2, 2)))
+    expected = radiometric_calibration(cube).rebin((1, 2, 2))
+    assert binned.unit == expected.unit
+    np.testing.assert_allclose(binned.data, expected.data, rtol=1e-5)
 
 
 def test_radiometric_calibration_of_slit_jaw_images(sns_sji_1330_file):

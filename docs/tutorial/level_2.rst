@@ -521,7 +521,7 @@ Slit positions use zero-based pixels of the original Level 2 image, even after c
     <Quantity [257.75      , 269.74543085] pix>
 
 Use ``rebin`` to average spatial pixels within each frame. Keep the frame bin size at 1.
-For calibrated images, apply radiometric calibration before binning.
+You can apply radiometric calibration before or after binning.
 
 Visualizing Level 2 Data
 ========================

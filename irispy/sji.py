@@ -154,10 +154,9 @@ class SJICube(SpectrogramCube):
         Average spatial pixels within each frame.
 
         Give one bin size per array axis, for example ``(1, 2, 2)`` for 2 by 2 pixels.
-        Use -1 for a whole spatial axis. Calibrate first if you need radiance. Set
-        ``propagate_uncertainties=True`` to propagate independent errors given as
-        `~astropy.nddata.StdDevUncertainty`. If any pixel is masked, the bin is masked
-        and its value and uncertainty are NaN.
+        Use -1 for a whole spatial axis. Set ``propagate_uncertainties=True`` to
+        propagate independent errors given as `~astropy.nddata.StdDevUncertainty`. If
+        any pixel is masked, the bin is masked and its value and uncertainty are NaN.
         """
         binned = _rebin(self, bin_shape, propagate_uncertainties)
         if binned is not self:
