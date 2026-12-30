@@ -7,6 +7,7 @@ import astropy.units as u
 from astropy.coordinates import SpectralCoord
 from astropy.io import fits
 
+from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube
 from irispy.utils.rgb import calculate_rgb, plot_rgb
