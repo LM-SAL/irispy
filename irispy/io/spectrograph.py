@@ -101,8 +101,10 @@ def _slit_geometry(header, auxiliary, steps):
     """
     data = auxiliary.data[steps]
     x, y = _exposure_pointing(data, auxiliary.header)
-    # Sit-and-stare files have zero CDELT3 and an unscaled PC matrix.
-    dx = (header["CDELT3"] or header["CDELT2"]) * data[:, auxiliary.header["PC3_2IX"]]
+    # A sit-and-stare has an unscaled PC matrix, and a CDELT3 of zero or, in a focus scan, of a small drift
+    sine = data[:, auxiliary.header["PC3_2IX"]]
+    unscaled = np.isclose(sine, -data[:, auxiliary.header["PC2_3IX"]])
+    dx = np.where(unscaled, header["CDELT2"], header["CDELT3"]) * sine
     dy = header["CDELT2"] * data[:, auxiliary.header["PC2_2IX"]]
     return x, y, dx, dy
 
