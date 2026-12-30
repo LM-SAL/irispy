@@ -80,14 +80,13 @@ def _spectra(cube):
     return np.moveaxis(np.where(kept, data, np.nan), cube.wavelength_axis, -1)
 
 
-def _background_level(spectra):
+def _background_level(spectra, percentile):
     """
-    A start for the background of each spectrum: its 10th percentile, as in the gallery
-    examples.
+    A start for the background of each spectrum: one of its percentiles.
     """
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", "All-NaN slice", RuntimeWarning)  # Fully masked spectra.
-        return np.nanpercentile(spectra, 10, axis=-1)
+        return np.nanpercentile(spectra, percentile, axis=-1)
 
 
 def line_model(lines):
@@ -198,7 +197,8 @@ def starts_from_model(model, cube):
 
     Notes
     -----
-    A constant background starts at the 10th percentile of each spectrum. For a linear
+    A constant background starts at the 10th percentile of each spectrum, or at the 90th if every
+    line of the model is in absorption. For a linear
     or polynomial background, the slope and higher-order terms are subtracted before
     estimating the constant term. Line heights are measured relative to the
     background after applying the model's constraints.
@@ -281,12 +281,6 @@ def starts_from_model(model, cube):
             if constant is None and name in adjustable:
                 constant = name
                 level -= fitted[name]
-    starts = {}
-    if not any(type(leaf) in _BACKGROUNDS for leaf, _ in components):
-        level = _background_level(spectra)[..., np.newaxis]
-    elif constant is not None:
-        starts[constant] = np.clip(_background_level(spectra - level), *seeded.bounds[constant])
-        level = level + starts[constant][..., np.newaxis]
     amplitudes, gains, reaches, signs = [], [], [], []
     for (leaf, names), (name, center) in zip(lines, line_names, strict=True):
         amplitude = fitted[name]
@@ -308,6 +302,14 @@ def starts_from_model(model, cube):
         reaches.append(profile >= 0.5)
         absorption = amplitude < 0 and (lower is None or lower < 0)
         signs.append(-1 if absorption or (upper is not None and upper <= 0) else 1)
+    # Absorption lines lie below the background, so the low percentile would be inside them
+    percentile = 90 if max(signs, default=1) < 0 else 10
+    starts = {}
+    if not any(type(leaf) in _BACKGROUNDS for leaf, _ in components):
+        level = _background_level(spectra, percentile)[..., np.newaxis]
+    elif constant is not None:
+        starts[constant] = np.clip(_background_level(spectra - level, percentile), *seeded.bounds[constant])
+        level = level + starts[constant][..., np.newaxis]
     # Lines on the same side of the background with centers within a pixel of each other, such as a narrow core
     # and a broad component of one line, share one peak rather than split the pixels at the midpoint of their centers.
     spacing = np.min(np.abs(np.diff(wavelength)), initial=np.inf)

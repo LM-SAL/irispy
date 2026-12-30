@@ -213,16 +213,20 @@ def test_starts_from_model_rejects_lines_outside_the_cube():
         starts_from_model(line_model(["Si IV 1403", "O IV 1401"]), cube)
 
 
-def test_starts_from_model_keeps_lines_without_a_peak():
-    # A shallow absorption line in spectra whose 10th percentile lies in a deeper one.
+def test_starts_from_model_finds_a_shallow_absorption_line_beside_a_deep_one():
     model = models.Const1D(100) + models.Gaussian1D(-80, 1402.4, 0.1) + models.Gaussian1D(-10, 1403.2, 0.06)
     cube = make_test_spectrogram_cube(np.tile(model(WAVELENGTH.value), (2, 3, 1)), WAVELENGTH)
     starts = starts_from_model(model, cube)
-    assert np.all(starts.amplitude_1.value < 0)
-    # No pixel near the shallow line lies below the background, so it keeps its start rather than turning into
-    # emission.
-    np.testing.assert_array_equal(starts.amplitude_2.value, -10)
-    np.testing.assert_array_equal(starts.mean_2.value, 1403.2)
+    np.testing.assert_allclose(starts.amplitude_1.value, -80, rtol=0.05)
+    np.testing.assert_allclose(starts.amplitude_2.value, -10, rtol=0.05)
+
+
+def test_starts_from_model_keeps_lines_without_a_peak():
+    # No pixel of a flat spectrum lies below its background, so the line keeps its start.
+    model = models.Const1D(100) + models.Gaussian1D(-10, 1403.2, 0.06)
+    starts = starts_from_model(model, make_test_spectrogram_cube(np.full((2, 3, WAVELENGTH.size), 100.0), WAVELENGTH))
+    np.testing.assert_array_equal(starts.amplitude_1.value, -10)
+    np.testing.assert_array_equal(starts.mean_1.value, 1403.2)
 
 
 @pytest.mark.parametrize(
@@ -261,7 +265,7 @@ def test_starts_from_model_keeps_absorption(amplitude, upper):
     model.amplitude_1.bounds = (None, upper)
     starts = starts_from_model(model, cube)
     assert np.all(np.abs(starts.mean_1.value - truth.mean_1.value) < np.diff(WAVELENGTH.value)[0] / 2)
-    np.testing.assert_allclose(starts.amplitude_1.value, cube.data.min(axis=-1) - np.percentile(cube.data, 10, axis=-1))
+    np.testing.assert_allclose(starts.amplitude_1.value, cube.data.min(axis=-1) - np.percentile(cube.data, 90, axis=-1))
     assert np.all(starts.amplitude_1.value < 0)
 
 
