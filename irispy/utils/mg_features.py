@@ -107,14 +107,15 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     if not covered:
         msg = f"The spectral window does not cover Mg II {' or '.join(lines)} from {low} to {high} km/s"
         raise ValueError(msg)
+    selected = {line: (velocity >= low - 3) & (velocity <= high + 3) for line, velocity in covered.items()}
+    if any(np.count_nonzero(inside) < 3 for inside in selected.values()):
+        msg = f"Too few wavelength points of Mg II {' or '.join(covered)} between {low} and {high} km/s"
+        raise ValueError(msg)
     cube = _in_memory(cube)
     template = make_spatial_template(cube, cube.wavelength_axis)
     maps = []
-    for line, velocity in covered.items():
-        inside = (velocity >= low - 3) & (velocity <= high + 3)
-        if np.count_nonzero(inside) < 3:
-            msg = f"Too few wavelength points of Mg II {line} between {low} and {high} km/s"
-            raise ValueError(msg)
+    for line, inside in selected.items():
+        velocity = covered[line]
         window = np.asarray(cube.data[..., inside])
         masked = _boolean_mask(cube)[..., inside]
         missing = ~np.isfinite(window) | np.isin(window, BAD_PIXEL_VALUES_SCALED) | masked

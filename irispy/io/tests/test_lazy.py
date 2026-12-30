@@ -217,7 +217,7 @@ def test_raster_analysis_accepts_memmap(bursts_si_iv_file, reads, analyze):
     [
         lambda raster: calculate_moments(raster["Si IV 1403"], velocity_range=(50, -50) * u.km / u.s),
         lambda raster: find_bright_spectral_events(raster["C II 1336"]),
-        lambda raster: calculate_mg_features(raster["Si IV 1403"][0]),
+        lambda raster: calculate_mg_features(raster["Mg II k 2796"][0], velocity_range=(-0.1, 0.1) * u.km / u.s),
         lambda raster: subtract_background(raster["Si IV 1403"], [500, 501] * u.AA),
         lambda raster: starts_from_model(line_model(["Si IV 1394"]), raster["Si IV 1403"]),
         pytest.param(lambda raster: calculate_rgb(raster["Si IV 1403"], vmax=3 * u.K), marks=needs("colorsynth")),
@@ -226,9 +226,16 @@ def test_raster_analysis_accepts_memmap(bursts_si_iv_file, reads, analyze):
 )
 def test_memmap_analysis_checks_its_arguments_before_reading(raster_sg_files, reads, analyze):
     raster = read_raster(raster_sg_files, memmap=True)
-    with pytest.raises(ValueError, match=r"increasing|threshold|cover|No wavelengths|outside|convertible"):
+    with pytest.raises(ValueError, match=r"increasing|threshold|Too few|No wavelengths|outside|convertible"):
         analyze(raster)
     assert reads == []
+
+
+def test_memmap_analysis_with_the_process_scheduler(raster_sg_files):
+    lazy, loaded = (read_raster(raster_sg_files, memmap=memmap)["Si IV 1403"] for memmap in (True, False))
+    with dask.config.set(scheduler="processes"):
+        average = average_window(lazy, lazy.spectral_axis[[3, 12]])
+    np.testing.assert_array_equal(average.data, average_window(loaded, loaded.spectral_axis[[3, 12]]).data)
 
 
 # The three scans are too short for the drift itself
@@ -254,6 +261,9 @@ def test_fit_maps_read_each_exposure_once(bursts_si_iv_file, reads):
         scheduler="single-threaded",
         fit_info=True,
     )
+    with pytest.raises(ValueError, match="no line named"):
+        maps_from_fit(fitted, lazy, fitter=fitter, rest_wavelength={"Si IV 1394": 1393.76 * u.AA})
+    assert reads == []
     maps, expected = (maps_from_fit(fitted, cube, fitter=fitter) for cube in (lazy, loaded))
     assert [step for *_, step in sorted(reads)] == [0, 1]
     np.testing.assert_array_equal(maps["residual"].data, expected["residual"].data)

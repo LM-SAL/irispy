@@ -479,20 +479,6 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     # Parameter.value is a scalar for one spectrum; Parameter.shape keeps the spatial axes.
     shape = np.broadcast_shapes(*(getattr(fitted_model, name).shape for name in names))
     values = {name: np.broadcast_to(value, shape, subok=True) for name, value in values.items()}
-    cube = _in_memory(cube)
-    usable = np.any(np.isfinite(cube.data) & ~_boolean_mask(cube), axis=cube.wavelength_axis)
-    # A spectrum without usable pixels, given zero weights, "converges" at its start with a zero covariance.
-    failed = ~usable | np.any([np.isnan(value.value) for value in values.values()], axis=0)
-    # A cube with no usable pixels at all, such as a slab of missing steps, still gives its maps.
-    if usable.any() and failed.all():
-        msg = "Every fit failed; a model with bounds needs wavelengths in Å. The fitting tutorial shows how to see why."
-        raise ValueError(msg)
-    values = {name: np.where(failed, np.nan, value.value) * value.unit for name, value in values.items()}
-    # The covariance covers the free parameters only, in the order of the model's.
-    free = [name for name in names if not (fitted_model.fixed[name] or fitted_model.tied[name])]
-    covariance = _fit_property(fit_info, "param_cov", np.nan)
-    if covariance is not None:
-        covariance[failed] = np.nan
     lines = {i: leaf.name for i, (leaf, _) in enumerate(components) if {"mean", "x_0"} & set(leaf.param_names)}
     if rest_wavelength is None:
         rest_wavelength = {}
@@ -507,6 +493,22 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         else _rest_wavelength(_NAMED_LINES.get(name, name)) * u.AA
         for index, name in lines.items()
     }
+    for rest in rests.values():
+        check_positive_scalar(rest, "rest_wavelength")
+    cube = _in_memory(cube)
+    usable = np.any(np.isfinite(cube.data) & ~_boolean_mask(cube), axis=cube.wavelength_axis)
+    # A spectrum without usable pixels, given zero weights, "converges" at its start with a zero covariance.
+    failed = ~usable | np.any([np.isnan(value.value) for value in values.values()], axis=0)
+    # A cube with no usable pixels at all, such as a slab of missing steps, still gives its maps.
+    if usable.any() and failed.all():
+        msg = "Every fit failed; a model with bounds needs wavelengths in Å. The fitting tutorial shows how to see why."
+        raise ValueError(msg)
+    values = {name: np.where(failed, np.nan, value.value) * value.unit for name, value in values.items()}
+    # The covariance covers the free parameters only, in the order of the model's.
+    free = [name for name in names if not (fitted_model.fixed[name] or fitted_model.tied[name])]
+    covariance = _fit_property(fit_info, "param_cov", np.nan)
+    if covariance is not None:
+        covariance[failed] = np.nan
 
     def variance(gradient):
         """
@@ -540,7 +542,6 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     for name in names:
         add_map(name, values[name].value, values[name].unit, {name: 1})
     for index, rest in rests.items():
-        check_positive_scalar(rest, "rest_wavelength")
         leaf, parameters = components[index]
         amplitude, center = _height_and_center(leaf, parameters)
         speed, reference = (_SPEED_OF_LIGHT / rest).to_value(u.km / u.s / u.AA), {"fit_rest_wavelength": rest.to(u.nm)}
@@ -555,7 +556,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         elif isinstance(leaf, models.Lorentz1D):
             to_fwhm, to_area = 1, np.pi / 2
         else:
-            # Fits can end at an alpha of 0 or less, which has no half maximum, or below 1e-3, where it overflows.
+            # Fits can end at an alpha of 0 or less, which has no half maximum, or below about 1e-3, where it overflows.
             # The integral is finite only above 1/2.
             alpha = np.where(values[exponent[0]].value > 1e-3, values[exponent[0]].value, np.nan)
             to_fwhm, to_area = _moffat_fwhm(alpha), beta(np.where(alpha > 0.5, alpha, np.nan) - 0.5, 0.5)
