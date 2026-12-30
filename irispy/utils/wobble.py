@@ -28,7 +28,7 @@ def generate_wobble_movie(
     """
     Create a wobble movie from a slit-jaw cube.
 
-    Empty frames are skipped before trimming and sampling.
+    Empty frames are skipped before trimming and sampling. The axes are in pixels of the images shown.
 
     .. note::
 
@@ -72,6 +72,8 @@ def generate_wobble_movie(
     -----
     `iris_check_wobble.pro <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/ucar/iris_check_wobble.pro>`__
     recommends the 2832 passband for wobble movies.
+    Its axes multiply the pixel numbers by the summing (2 for 2x2) to count detector pixels; here they
+    count the pixels of the cube, so that they match its indices unless ``trim=True``.
     """
     cube = _in_memory(cube)
     mask = _boolean_mask(cube)
@@ -108,7 +110,7 @@ def generate_wobble_movie(
     filename = Path(outdir) / re.sub(r"[^\w\-_\. ]", "_", name)
 
     fig = plt.figure()
-    ax = fig.add_subplot(1, 1, 1, projection=cube[frames[0]].wcs)
+    ax = fig.add_subplot()
     colormap = iris_sji_color_table(str(int(cube.meta["TWAVE1"])))
     # 0.15% at each end, the default cutoff of the image_clipping irispy used here before (V. Hansteen's
     # port of an IDL routine by P. Suetterlin)
@@ -119,8 +121,9 @@ def generate_wobble_movie(
         cmap=colormap,
         norm=ImageNormalize(vmin=vmin, vmax=vmax, stretch=AsinhStretch()),
     )
-    ax.set_xlabel("Solar X")
-    ax.set_ylabel("Solar Y")
+    # Not solar coordinates, as each image has its own pointing
+    ax.set_xlabel("X (pixels)")
+    ax.set_ylabel("Y (pixels)")
     if timestamp:
         title = ax.text(
             0.5,
