@@ -1,0 +1,1 @@
+``irispy.utils.density.density_diagnostic`` now gives NaN where the denominator line is zero or negative. Two negative intensities used to give a ratio and a density that looked normal.

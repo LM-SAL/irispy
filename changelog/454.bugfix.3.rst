@@ -1,0 +1,1 @@
+The intensity labels of the colorbar from ``irispy.utils.rgb.calculate_rgb`` and ``irispy.utils.rgb.plot_rgb`` now start at ``vmin``. They were too low by ``vmin``.

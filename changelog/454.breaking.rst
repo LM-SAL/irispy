@@ -1,0 +1,2 @@
+``irispy.utils.cosmic_rays.remove_cosmic_rays`` now compares the pixels of a raster only within one exposure, as comparing neighboring raster steps also removed real brightenings that last one step.
+A raster cut to one slit row or one wavelength raises a ``ValueError``, so remove cosmic rays before such a cut or pass your own ``kernel`` in ``method_kwargs``.
