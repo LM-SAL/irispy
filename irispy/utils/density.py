@@ -7,17 +7,7 @@ import numpy as np
 import astropy.units as u
 from astropy.nddata import NDDataRef, StdDevUncertainty
 
-from irispy.utils._spectral import standard_deviation
-
 __all__ = ["density_diagnostic"]
-
-
-def _with_standard_deviation(intensity):
-    # An UnknownUncertainty, which astropy cannot propagate, is taken to be a standard deviation
-    intensity = NDDataRef(intensity)
-    if (sigma := standard_deviation(intensity)) is None:
-        return intensity
-    return NDDataRef(intensity.data, uncertainty=StdDevUncertainty(sigma), mask=intensity.mask, unit=intensity.unit)
 
 
 def density_diagnostic(intensity_numerator, intensity_denominator, density_grid, theoretical_ratio):
@@ -80,7 +70,7 @@ def density_diagnostic(intensity_numerator, intensity_denominator, density_grid,
             raise ValueError(msg)
 
     with np.errstate(divide="ignore", invalid="ignore"):
-        quotient = _with_standard_deviation(intensity_numerator).divide(_with_standard_deviation(intensity_denominator))
+        quotient = NDDataRef(intensity_numerator).divide(NDDataRef(intensity_denominator))
     ratio = np.where(np.isfinite(quotient.data), quotient.data, np.nan)
     if quotient.mask is not None:
         ratio = np.where(quotient.mask, np.nan, ratio)

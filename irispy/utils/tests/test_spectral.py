@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 import astropy.units as u
-from astropy.nddata import InverseVariance, StdDevUncertainty, UnknownUncertainty
+from astropy.nddata import InverseVariance, StdDevUncertainty
 from astropy.time import Time
 
 from irispy.tests.helpers import make_test_spectrogram_cube
@@ -38,7 +38,6 @@ def test_in_windows_rejects_empty_union():
     [
         None,
         StdDevUncertainty(2.0),
-        UnknownUncertainty(np.full((1, 1, 3), 2.0)),
         InverseVariance(np.full((1, 1, 3), 0.25)),
         StdDevUncertainty(np.full((1, 1, 3), 2000.0), unit=u.DN / 1000),
     ],
@@ -50,6 +49,13 @@ def test_standard_deviation(uncertainty):
         assert sigma is None
     else:
         np.testing.assert_allclose(sigma, np.full((1, 1, 3), 2.0))
+
+
+def test_standard_deviation_of_a_plain_array():
+    # NDCube keeps an array without a type as an UnknownUncertainty, which could be a variance.
+    cube = make_test_spectrogram_cube(np.ones((1, 1, 3)), np.arange(3) * u.nm, uncertainty=np.ones((1, 1, 3)))
+    with pytest.raises(TypeError, match="UnknownUncertainty"):
+        standard_deviation(cube)
 
 
 def test_make_map_cube_preserves_independent_coordinates():

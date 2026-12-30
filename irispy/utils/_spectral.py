@@ -9,7 +9,7 @@ from numbers import Integral
 import numpy as np
 
 import astropy.units as u
-from astropy.nddata import StdDevUncertainty, UnknownUncertainty
+from astropy.nddata import StdDevUncertainty
 
 from ndcube import ExtraCoords
 
@@ -184,13 +184,11 @@ def _default_rest_wavelength(cube):
 def standard_deviation(cube, *, dtype=float):
     """
     The standard deviation of each pixel of ``cube``, in its unit, or `None`.
-
-    An `~astropy.nddata.UnknownUncertainty` is taken to be a standard deviation.
     """
     uncertainty = cube.uncertainty
     if uncertainty is None:
         return None
-    if not isinstance(uncertainty, StdDevUncertainty | UnknownUncertainty):
+    if not isinstance(uncertainty, StdDevUncertainty):
         uncertainty = uncertainty.represent_as(StdDevUncertainty)
     sigma = np.asarray(uncertainty.array, dtype=dtype)
     if uncertainty.unit is not None and cube.unit is not None and uncertainty.unit != cube.unit:

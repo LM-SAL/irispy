@@ -74,8 +74,7 @@ def calculate_moments(
       ``velocity_range`` are NaN in every moment map and `True` in ``"saturated"``.
     * Every map is masked where no pixel within ``velocity_range`` is unmasked and not NaN, or
       saturated.
-    * Uncertainties are propagated to first order, treating an `~astropy.nddata.UnknownUncertainty`
-      as a standard deviation. They are NaN where undefined: for the intensity where no pixel is left,
+    * Uncertainties are propagated to first order. They are NaN where undefined: for the intensity where no pixel is left,
       for the centroid and velocity where fewer than two are left, and for the width and velocity width
       where the width is 0.
     * The uncertainties are statistical only and unreliable below a signal-to-noise ratio of about 5.
@@ -215,8 +214,7 @@ def average_window(cube, wavelength_range: u.AA, *, method="mean"):
     * Masked and NaN pixels are left out, so a sum over a partly masked window is low. Spectra with
       no pixel left are NaN and masked, as are spectra with a saturated pixel (see
       :ref:`irispy-tutorial-saturated-data`).
-    * Uncertainties are propagated taking the pixels as independent, treating an
-      `~astropy.nddata.UnknownUncertainty` as a standard deviation, as in `calculate_moments`.
+    * Uncertainties are propagated taking the pixels as independent, as in `calculate_moments`.
     * For :math:`\int I(\lambda) \, d\lambda`, multiply a sum by the wavelength step:
       ``(average_window(cube, wavelength_range, method="sum") * abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``.
     """
