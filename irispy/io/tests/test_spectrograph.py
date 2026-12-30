@@ -320,10 +320,14 @@ def test_read_raster_uses_auxiliary_pointing(raster_sg_file):
     assert raster[windows[0]][0].meta["auxiliary times"][0].isot == "2014-03-29T14:09:39.000"
 
 
-def test_slit_direction_follows_each_exposure(sns_sg_file):
-    # The 70-degree raster has unequal step and slit scales. The sit-and-stare has no step scale.
+def test_slit_direction_follows_each_exposure(sns_sg_file, tmp_path):
+    # The 70-degree raster has unequal step and slit scales. The sit-and-stare has no step scale, a focus scan a drift.
     rolled = get_test_filepath("unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits")
-    for filename, x_scale in [(rolled, "CDELT3"), (sns_sg_file, "CDELT2")]:
+    focus = tmp_path / "focus.fits"
+    with fits.open(sns_sg_file) as hdulist:
+        hdulist[1].header["CDELT3"] = 0.013
+        hdulist.writeto(focus)
+    for filename, x_scale in [(rolled, "CDELT3"), (sns_sg_file, "CDELT2"), (focus, "CDELT2")]:
         with fits.open(filename) as hdulist:
             cube = read_raster(filename, spectral_windows="C II 1336")["C II 1336"][0]
             header, aux = hdulist[1].header, hdulist[-2]

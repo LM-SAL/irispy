@@ -344,6 +344,14 @@ def test_subtract_background(degree):
     assert result.unit == cube.unit
 
 
+def test_subtract_background_fits_a_cubic_in_a_narrow_window():
+    # A cubic through four pixels leaves nothing at them, also far from the center of the spectrum
+    wavelengths = np.linspace(2793, 2807, 561) * u.AA
+    data = np.random.default_rng(0).uniform(0, 100, (1, 5, 561))
+    result = subtract_background(make_test_spectrogram_cube(data, wavelengths), wavelengths[[14, 17]], degree=3)
+    np.testing.assert_allclose(result.data[..., 14:18], 0, atol=1e-4)
+
+
 def test_subtract_background_rounds_the_float64_fit_to_float32(sns_sg_file):
     cube = read_raster(sns_sg_file)["Mg II k 2796"][0]
     windows = [[2793.4, 2794.5], [2799.5, 2800.5], [2805, 2806.4]] * u.AA

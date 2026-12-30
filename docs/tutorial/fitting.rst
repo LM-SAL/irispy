@@ -172,31 +172,21 @@ The uncertainty of the mean is :math:`\sqrt{\sum \sigma^2} / n`.
     >>> spectrum = spectra.mean(axis=(0, 1))  # doctest: +REMOTE_DATA
     >>> spectrum_error = np.sqrt(np.sum(sigma**2, axis=(0, 1))) / spectra.count(axis=(0, 1))  # doctest: +REMOTE_DATA
 
-The model, built with astropy, is a narrow core and a broad component on a constant background.
-The fit may return them in either order, so the narrower one is the core:
+Fit the same model to it:
 
 .. code-block:: python
 
-    >>> from astropy.modeling import models
-    >>> core_and_broad = (
-    ...     models.Const1D(0.3 * region.unit)
-    ...     + models.Gaussian1D(1 * region.unit, si_iv, 0.03 * u.AA)
-    ...     + models.Gaussian1D(1 * region.unit, si_iv, 0.1 * u.AA)
-    ... )  # doctest: +REMOTE_DATA
-    >>> mean_fit = TRFLSQFitter()(core_and_broad, wavelength, spectrum * region.unit, weights=1 / spectrum_error)  # doctest: +REMOTE_DATA
-    >>> core, broad = sorted([1, 2], key=lambda i: mean_fit[i].stddev)  # doctest: +REMOTE_DATA
-    >>> print(f"{mean_fit[core].stddev.quantity:.2f}, {mean_fit[broad].stddev.quantity:.2f}")  # doctest: +REMOTE_DATA
-    0.03 Angstrom, 0.10 Angstrom
+    >>> mean_fit = TRFLSQFitter()(line_model(["Si IV 1394"]), wavelength, spectrum * region.unit, weights=1 / spectrum_error)  # doctest: +REMOTE_DATA
+    >>> print(f"{mean_fit.stddev_1.quantity:.2f}")  # doctest: +REMOTE_DATA
+    0.09 Angstrom
 
 Remove the cosmic rays from the cube as well; `~irispy.utils.fitting.starts_from_model` starts each of its spectra from its own background and peak, keeping the widths, fixed parameters and ties of this fit.
-These spectra are too faint to fit all seven parameters, so fix the widths at those of the mean spectrum and give both components one center.
-Those widths also hold the spread of Doppler shifts over the region, so they describe the region and not each spectrum.
-Both components then start at the peak of each spectrum, shared in the ratio of their amplitudes in this fit:
+These spectra are too faint to fit every parameter, so fix the width at that of the mean spectrum.
+It also holds the spread of Doppler shifts over the region, so it describes the region and not each spectrum:
 
 .. code-block:: python
 
-    >>> mean_fit.stddev_1.fixed = mean_fit.stddev_2.fixed = True  # doctest: +REMOTE_DATA
-    >>> mean_fit.mean_2.tied = lambda model: model.mean_1  # doctest: +REMOTE_DATA
+    >>> mean_fit.stddev_1.fixed = True  # doctest: +REMOTE_DATA
     >>> clean_cube = remove_cosmic_rays(cube)  # doctest: +REMOTE_DATA
     >>> clean_good = np.isfinite(clean_cube.data) & ~clean_cube.mask  # doctest: +REMOTE_DATA
     >>> cube_fit = parallel_fit_dask(
@@ -209,11 +199,10 @@ Both components then start at the peak of each spectrum, shared in the ratio of 
     ...     fitting_axes=2,
     ...     scheduler="single-threaded",
     ... )  # doctest: +REMOTE_DATA
-    >>> cube_fit[core].amplitude.shape  # doctest: +REMOTE_DATA
+    >>> cube_fit.amplitude_1.shape  # doctest: +REMOTE_DATA
     (16, 60)
 
-With the widths fixed, almost every fit converges.
-Even so, about half of the fitted core amplitudes are consistent with zero within 1σ.
+Even so, about half of the fitted amplitudes are consistent with zero within 1σ.
 The fit of the mean spectrum describes the region; to map a line this faint, average neighboring spectra first, as the Si IV gallery example does.
 
 Non-thermal velocities
@@ -276,7 +265,7 @@ Things to know
   `~irispy.utils.fitting.line_model` gives each line other than Mg II k and h one Gaussian.
   Several components per line depend on what is observed:
   a narrow and a broad Gaussian with one centroid in active-region loops :cite:p:`dudik2017`, a static and a redshifted component in flare ribbons :cite:p:`yu2020`, and components tens of km/s from the line center in UV bursts :cite:p:`peter2014,young2018`.
-  Build such a model with astropy, as for the mean spectrum above, and start it with `~irispy.utils.fitting.starts_from_model`.
+  Build such a model with astropy and start it with `~irispy.utils.fitting.starts_from_model`.
 * **Other line profiles**
   `~irispy.utils.fitting.starts_from_model` starts any profile with its peak at a parameter called ``mean`` or ``x_0`` and one height, ``amplitude`` or ``amplitude_L``.
   `~irispy.utils.fitting.maps_from_fit` maps the parameters and the velocity of every profile, and the width and integrated intensity of Gaussian, Lorentzian and Moffat lines.

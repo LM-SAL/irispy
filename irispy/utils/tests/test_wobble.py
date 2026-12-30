@@ -8,6 +8,7 @@ import pytest
 from matplotlib import animation
 
 import astropy.units as u
+from astropy.visualization.wcsaxes import WCSAxes
 
 from irispy.data.test import get_test_filepath
 from irispy.io import read_sji
@@ -55,11 +56,9 @@ def test_generate_wobble_movie(sns_sjicube_2832, tmp_path, figures, trim, spatia
     ax = figure.axes[0]
     assert ax.texts[0].get_text() == sns_sjicube_2832.time[frames[-1]].isot
     np.testing.assert_array_equal(ax.images[0].get_array(), sns_sjicube_2832[(frames[-1], *spatial)].data)
-    # Solar X and Y follow the trim
-    np.testing.assert_allclose(
-        ax.wcs.pixel_to_world_values(0, 0),
-        sns_sjicube_2832[(0, *spatial)].wcs.low_level_wcs.pixel_to_world_values(0, 0),
-    )
+    # Solar coordinates would be wrong in all images but one, as each has its own pointing
+    assert not isinstance(ax, WCSAxes)
+    assert (ax.get_xlabel(), ax.get_ylabel()) == ("X (pixels)", "Y (pixels)")
 
 
 def test_generate_wobble_movie_one_frame(sns_sjicube_2832, tmp_path, figures):
@@ -106,14 +105,6 @@ def test_generate_wobble_movie_skips_empty_frames(tmp_path, figures, trim, spati
     (figure,) = figures
     assert figure.axes[0].texts[0].get_text() == cube.time[7].isot
     np.testing.assert_array_equal(figure.axes[0].images[0].get_array(), cube[(7, *spatial)].data)
-
-
-def test_generate_wobble_movie_uses_first_nonempty_frame_wcs(tmp_path, figures):
-    cube = read_sji(get_test_filepath(DATA_GAP_FILE))[2:7]
-    generate_wobble_movie(cube, outdir=tmp_path)
-    np.testing.assert_allclose(
-        figures[0].axes[0].wcs.pixel_to_world_values(0, 0), cube[3].wcs.low_level_wcs.pixel_to_world_values(0, 0)
-    )
 
 
 def test_generate_wobble_movie_cadence_across_gap(tmp_path, figures):

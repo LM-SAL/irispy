@@ -38,7 +38,7 @@ def density_diagnostic(intensity_numerator, intensity_denominator, density_grid,
     Returns
     -------
     `dict`
-        * ``"ratio"`` — the observed ratio, NaN where the denominator is 0 or a pixel is masked
+        * ``"ratio"`` — the observed ratio, NaN where the denominator is not positive or a pixel is masked
         * ``"ratio_uncertainty"`` — its uncertainty, NaN where the ratio is NaN, `None` for intensities without
           uncertainties
         * ``"density"`` — the density at the ratio, NaN off the curve
@@ -52,6 +52,12 @@ def density_diagnostic(intensity_numerator, intensity_denominator, density_grid,
     ValueError
         If the grid and ratio arrays differ in size, have fewer than two finite pairs or are
         not strictly monotonic.
+
+    Notes
+    -----
+    SolarSoft's ``iris_ne_oiv.pro`` gives every pixel the density of the nearest ratio in its table, also
+    where the ratio is off the curve or both intensities are negative. Neither measures a density, so
+    these pixels are NaN here.
     """
     density = np.ravel(u.Quantity(density_grid))
     theoretical_ratio = np.ravel(u.Quantity(theoretical_ratio, u.one).value)
@@ -76,7 +82,8 @@ def density_diagnostic(intensity_numerator, intensity_denominator, density_grid,
             intensity.uncertainty = intensity.uncertainty.represent_as(StdDevUncertainty)
     with np.errstate(divide="ignore", invalid="ignore"):
         quotient = numerator.divide(denominator)
-    ratio = np.where(np.isfinite(quotient.data), quotient.data, np.nan)
+    # Two negative intensities, where no line was measured, would give a positive ratio
+    ratio = np.where(denominator.data > 0, quotient.data, np.nan)
     if quotient.mask is not None:
         ratio = np.where(quotient.mask, np.nan, ratio)
     ratio = u.Quantity(ratio, quotient.unit).to(u.one)

@@ -50,7 +50,8 @@ def assert_shifts_match_idl(table, idl, lines=LINES):
         difference = np.abs(ours - theirs)[np.isfinite(ours) & np.isfinite(theirs)]
         if name == "Fe II":
             # Fits to the weak Fe II line can land on spikes, and are kept or rejected near the range limit.
-            assert np.mean(np.isnan(ours) == np.isnan(theirs)) >= 0.95
+            # IDL skips more exposures as too faint, as it counts bad pixels as zero.
+            assert np.mean(np.isnan(ours) == np.isnan(theirs)) >= 0.9
             assert np.mean(difference < 1e-3) >= 0.75
         else:
             np.testing.assert_array_equal(np.isnan(ours), np.isnan(theirs))
@@ -132,6 +133,14 @@ def test_drift_fit_leaves_out_missing_shifts():
     with pytest.warns(UserWarning, match=f"{SHORT}, so the NUV drift is constant"):
         fitted = _fit_drift(seconds(idl), shifts, 0.08, "NUV")
     np.testing.assert_allclose(fitted, np.nanmean(shifts))
+
+
+def test_drift_fit_of_a_line_hidden_by_noise():
+    # The O I shifts of 3602506433 r00004, whose mean gave a drift of -82 mÅ
+    times = np.arange(8) * 5.0
+    shifts = np.array([np.nan, np.nan, np.nan, 1.5, np.nan, -109.4, -22.5, -115.2]) * 1e-3
+    with pytest.warns(UserWarning, match="fit the FUV drift, or they are too scattered"):
+        assert np.isnan(_fit_drift(times, shifts, 0.05, "FUV")).all()
 
 
 # 221 or 1450 s of a raster lasting over three hours, the second just under a quarter orbit, which smoothing exceeds
@@ -221,17 +230,20 @@ def test_line_shifts_of_a_synthetic_line(parameters, expected):
     np.testing.assert_allclose(synthetic_o_i_shifts(**parameters), expected, atol=1e-9)
 
 
-def test_masked_pixels_count_as_zero():
-    cube = read_raster(CROP, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
-    wavelength = _wavelengths(cube)
-    cube.data[:, :300] = 0
-    zeroed = _line_shifts(cube, wavelength, *_LINES["Ni I"])
-    cube.data[:, :300] = 5000
-    cube.mask[:, :300] = True
-    np.testing.assert_array_equal(_line_shifts(cube, wavelength, *_LINES["Ni I"]), zeroed)
-    cube.data[:, :300] = np.inf  # zero too
-    cube.mask[:, :300] = False
-    np.testing.assert_array_equal(_line_shifts(cube, wavelength, *_LINES["Ni I"]), zeroed)
+def test_masked_pixels_are_left_out():
+    # As in the windows whose red end is masked in more rows from bin to bin
+    wavelengths = 1355.40 + 0.026 * np.arange(17)
+    data = np.tile(2 + 5 * np.exp(-0.5 * ((wavelengths - 1355.62) / 0.035) ** 2), (2, 11, 1))
+    slanted = np.broadcast_to(np.arange(17) > np.arange(5, 16)[:, np.newaxis], data.shape)
+    assert slanted[..., -1].all()  # fixture check: no row reaches the last bin
+    for bad, mask in ((5000, slanted), (np.inf, None)):
+        data[slanted] = bad
+        cube = make_test_spectrogram_cube(data, wavelengths * u.AA, mask=mask)
+        np.testing.assert_allclose(_line_shifts(cube, wavelengths, *_LINES["O I"]), -0.02, atol=1e-6)
+    # Masked rows do not make the exposure too faint to measure either
+    unwanted = slanted | (np.arange(11) != 10)[:, np.newaxis]
+    cube = make_test_spectrogram_cube(data, wavelengths * u.AA, mask=unwanted)
+    np.testing.assert_allclose(_line_shifts(cube, wavelengths, *_LINES["O I"]), -0.02, atol=1e-6)
 
 
 def test_window_chosen_by_its_wavelengths():

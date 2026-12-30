@@ -119,10 +119,12 @@ def test_density_diagnostic_error_bar_off_the_curve_gives_its_end():
     )
 
 
-def test_density_diagnostic_zero_denominator():
-    result = density_diagnostic([1.0, 1.5] * u.ct, [2.0, 0.0] * u.ct, [1e10, 1e11] * u.cm**-3, [0.5, 1.0])
+def test_density_diagnostic_needs_a_positive_denominator():
+    # Two negative intensities have a ratio on the curve, 0.75
+    result = density_diagnostic([1.0, 1.5, -1.5] * u.ct, [2.0, 0.0, -2.0] * u.ct, [1e10, 1e11] * u.cm**-3, [0.5, 1.0])
 
-    np.testing.assert_allclose(result["ratio"].value, [0.5, np.nan])
+    np.testing.assert_allclose(result["ratio"].value, [0.5, np.nan, np.nan])
+    np.testing.assert_allclose(result["density"].value, [1e10, np.nan, np.nan])
     assert result["ratio_uncertainty"] is None
     assert result["density_lower"] is None
     assert result["density_upper"] is None

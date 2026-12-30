@@ -4,10 +4,12 @@ Utilities for removing cosmic rays from IRIS data.
 
 import numpy as np
 
-from irispy._wcs import _has_raster_axis
 from irispy.utils.utils import _boolean_mask, _import_optional, _in_memory
 
 __all__ = ["remove_cosmic_rays"]
+
+# A real brightening can last one raster step, so rasters compare pixels only within an exposure.
+_KERNEL = {"raster": 1, "step": 1, "slit row": 5, "wavelength": 5}
 
 
 def _remove_cosmic_rays_rsliding(data, keep, method_kwargs):
@@ -34,12 +36,14 @@ def remove_cosmic_rays(cube, *, method="rsliding", method_kwargs=None):
     cube : `~irispy.sji.SJICube` or `~irispy.spectrograph.SpectrogramCube`
         Cube object to clean.
     method : ``{"rsliding", "astroscrappy"}``, optional
-        By default, ``rsliding`` filters each scan separately. Filter before selecting
-        a light curve, since a single sample per scan has no neighbors within the scan.
+        By default, ``rsliding`` compares each pixel of a raster with those up to two slit rows and two
+        wavelengths away in the same exposure, and each slit-jaw pixel with its neighbors in the same, the
+        previous and the next image.
     method_kwargs : `dict`, optional
         Options for the selected method, such as ``sigma`` for ``rsliding`` or ``sigclip`` for ``astroscrappy``.
         A scalar ``rsliding`` kernel spans all axes, including scans, without aligning the images.
-        For a wider filter within each scan of a 4D cube, use ``{"kernel": (1, 5, 5, 5)}``.
+        For a 4D cube, ``{"kernel": (1, 3, 3, 3)}`` also compares neighboring raster steps. It finds more faint
+        tracks, but removes real brightenings that last one step.
 
     Returns
     -------
@@ -47,14 +51,23 @@ def remove_cosmic_rays(cube, *, method="rsliding", method_kwargs=None):
         A new cube with cleaned data and copied metadata/coordinates. Masked and
         non-finite pixels keep their value. The cleaned data are in memory. The mask and uncertainty are those of ``cube``,
         so a replaced spike is not masked and keeps the uncertainty it had as a spike.
+
+    Raises
+    ------
+    ValueError
+        If a raster has lost its slit or wavelength axis and no ``kernel`` is given.
     """
     # Avoid circular imports
     from irispy.utils._spectral import make_map_cube  # NOQA: PLC0415
 
     kwargs = dict(method_kwargs or {})
-    if method == "rsliding" and _has_raster_axis(cube):
-        # Keep rsliding's three-pixel window within each visit, even at a fixed step.
-        kwargs.setdefault("kernel", (1,) + (3,) * (cube.data.ndim - 1))
+    names = cube.wcs.low_level_wcs.pixel_axis_names[::-1]
+    # One row or wavelength of an exposure has too few neighbors to find a spike by
+    if "kernel" not in kwargs and _KERNEL.keys() & set(names) and not {"slit row", "wavelength"} <= set(names):
+        msg = "Removing cosmic rays requires the slit and wavelength axes. Do it before selecting a row or wavelength."
+        raise ValueError(msg)
+    if method == "rsliding":
+        kwargs.setdefault("kernel", tuple(_KERNEL.get(name, 3) for name in names))
     backends = {"rsliding": _remove_cosmic_rays_rsliding, "astroscrappy": _remove_cosmic_rays_astroscrappy}
     if method not in backends:
         msg = f"Unsupported method {method!r}. Supported methods are: {sorted(backends)}."

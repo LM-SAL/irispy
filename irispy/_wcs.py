@@ -81,12 +81,6 @@ def _rebin(cube, bin_shape, propagate_uncertainties):
     return binned
 
 
-def _has_raster_axis(cube):
-    # Raster cubes name the pixel axes. FITS velocity profiles name the world axes.
-    wcs = cube.wcs.low_level_wcs
-    return "raster" in wcs.pixel_axis_names or "raster" in wcs.world_axis_names
-
-
 def _root_wcs(cube):
     """
     The WCS of ``cube`` before any slicing or rebinning.

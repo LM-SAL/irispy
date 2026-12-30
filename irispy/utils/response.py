@@ -29,7 +29,8 @@ def get_latest_response(observation_time):
 
     The response comes from the newest SolarSoft response file, version 9
     (``iris_sra_c_20231106.geny``), which ships with irispy; nothing is downloaded.
-    The effective areas are those SolarSoft's ``iris_get_response.pro`` gives for that file.
+    The effective areas are those SolarSoft's ``iris_get_response.pro`` gives for that file, within 0.3%
+    in the NUV, where the two draw different splines through the same calibration points.
 
     Parameters
     ----------

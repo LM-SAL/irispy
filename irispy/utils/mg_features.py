@@ -37,7 +37,10 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
         (``cube[0]``) or one step across scans (``cube[:, 3]``). Select individual slit
         rows after fitting so the fit can use neighboring rows.
     velocity_range : `~astropy.units.Quantity`, optional
-        ``(lower, upper)`` Doppler velocities from each line's rest wavelength within which to search.
+        ``(lower, upper)`` Doppler velocities from each line's rest wavelength within which to search,
+        widened by up to 3 km/s.
+        As in IDL, a peak within about 10 km/s of the ends does not count for the line center. For bright lines
+        with a peak beyond 30 km/s use ``(-50, 50) * u.km / u.s``; in faint spectra that finds more noise.
     lines : `tuple` of `str`, optional
         The lines to measure, ``"k"`` (279.635 nm) and/or ``"h"`` (280.353 nm, both in vacuum).
 
@@ -58,6 +61,11 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
 
     The line centers match IDL's for almost every spectrum. Deliberate differences from IDL:
 
+    * The peaks are the highest maxima within 50 km/s on either side of the line center. IDL has a rule for each number
+      of maxima: it keeps only the middle four of more, and can take both peaks on one side of the center.
+      Noise adds maxima, so in faint spectra these rules often miss the line's peaks. On simulated lines
+      of 10 DN at rest they found 34 to 61% of the peaks within 5 km/s, and the highest maxima 82 to 95%.
+      Where the line is bright, the two agree in almost all spectra summed by 2 and in 85 to 98% of unsummed ones.
     * The peaks are refined by the parabola through their highest grid point and its neighbors.
       IDL evaluates its peak spline at decreasing velocities, which ``SPLINE`` does not support:
       it extrapolates the last interval, moving the peaks by about 0.1 km/s, rarely more than 0.7 km/s.
@@ -268,52 +276,29 @@ def _flattest(grid, spectra, peak):
 
 def _peaks(grid, spectra, maxima, center):
     """
-    Blue and red emission peaks (IDL ``mg_peaks_single``).
-
-    Only the maxima within 50 km/s of the line center (0 km/s when it is unknown) count,
-    and of more than four, the inner four.
+    Blue and red emission peaks: the highest maximum within 50 km/s on each side of the
+    line center (0 km/s when it is unknown).
     """
-    center = np.nan_to_num(center)
-    near = maxima & (np.abs(grid - center[:, np.newaxis]) < 50)
-    count = np.count_nonzero(near, axis=-1)
-    rank = np.cumsum(near, axis=-1) - 1 - np.where(count > 4, count // 2 - 2, 0)[:, np.newaxis]
-    peak = np.stack([np.argmax(near & (rank == slot), axis=-1) for slot in range(4)], axis=-1)
-    y = np.take_along_axis(spectra, peak, axis=-1)
-    (x0, x1, x2, x3), (y0, y1, y2, y3) = grid[peak].T, y.T
-    three, four = count == 3, count >= 4
-    weakest = np.argmin(y[:, :3], axis=-1)
-    outer = (x3 - x0 < 40) & (x2 - x1 > 13) & (y0 > 1.06 * y1) & (y3 > 1.06 * y2)
-    inner = ((x1 < center) & (center < x2)) | (center > x3) | (center < x0)
-    cases = [  # (condition, blue slot, red slot), of which the first that holds counts
-        ((count == 1) & (x0 > center), -1, 0),
-        (count == 1, 0, -1),
-        (count == 2, 0, 1),
-        (three & (x0 < center) & (center < x1), 0, 1 + (y2 > y1)),
-        (three & (x1 < center) & (center < x2), y1 > y0, 2),
-        (three, weakest == 0, 2 - (weakest == 2)),
-        (four & outer, 0, 3),
-        (four & inner, 1, 2),
-        (four & (center < x1), 0, 1 + np.argmax(y[:, 1:], axis=-1)),
-        (four & (center < x3), np.argmax(y[:, :3], axis=-1), 3),
-    ]
-    condition, blue, red = zip(*cases, strict=True)
-    blue, red = np.select(condition, blue, -1), np.select(condition, red, -1)
-    return _peak_vertex(grid, spectra, peak, blue), _peak_vertex(grid, spectra, peak, red)
+    # Not the rules of IDL's mg_peaks_single, which take noise for peaks in faint spectra
+    center = np.nan_to_num(center)[:, np.newaxis]
+    near = maxima & (np.abs(grid - center) < 50)
+    return [_peak_vertex(grid, spectra, near & side) for side in (grid < center, grid > center)]
 
 
-def _peak_vertex(grid, spectra, peak, slot):
+def _peak_vertex(grid, spectra, maxima):
     """
-    Vertex (velocity, intensity) of the parabola through a peak and its neighbors.
+    Vertex (velocity, intensity) of the parabola through the highest maximum and its
+    neighbors.
     """
     rows = np.arange(len(spectra))
-    index = peak[rows, np.maximum(slot, 0)]
+    index = np.argmax(np.where(maxima, spectra, -np.inf), axis=-1)
     left, right = np.maximum(index - 1, 0), np.minimum(index + 1, grid.size - 1)
     before, top, after = spectra[rows, left], spectra[rows, index], spectra[rows, right]
     curvature = before - 2 * top + after
     with np.errstate(divide="ignore", invalid="ignore"):
         shift = np.where((left < index) & (index < right) & (curvature < 0), 0.5 * (before - after) / curvature, 0)
     vertex = np.column_stack([grid[index] + shift * (grid[1] - grid[0]), top - 0.25 * (before - after) * shift])
-    return np.where((slot >= 0)[:, np.newaxis], vertex, np.nan)
+    return np.where(maxima.any(axis=-1)[:, np.newaxis], vertex, np.nan)
 
 
 def _spline(x, y, t, *, tension):

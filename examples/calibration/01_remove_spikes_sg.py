@@ -41,12 +41,12 @@ raster = raster["Si IV 1403"][0][4]
 # suits every dataset, so read its documentation and experiment.
 #
 # The main parameter is the ``kernel`` size, which sets how aggressive the despiking is and
-# depends on the spectral sampling. For ~0.0254 Å pixels, 3 (the default) misses some spikes
-# but tolerates real jumps in the continuum, while 5 catches most spikes but sometimes replaces
-# real features; this dataset is binned to ~0.051 Å per pixel. ``threads`` sets how many CPU
-# cores are used.
+# depends on the spectral sampling. For ~0.0254 Å pixels, 3 misses some spikes but tolerates
+# real jumps in the continuum, while 5 (the default along the slit and wavelength) catches most
+# spikes but sometimes replaces real features; this dataset is binned to ~0.051 Å per pixel.
+# ``threads`` sets how many CPU cores are used.
 
-# These settings smooth more around each spike (thanks to Juraj).
+# For one exposure these settings (thanks to Juraj) are the defaults, written out to show what can be changed.
 method_kwargs = {"kernel": 5, "center_choice": "median", "borders": "reflect"}
 raster_rsliding = remove_cosmic_rays(raster, method="rsliding", method_kwargs=method_kwargs)
 

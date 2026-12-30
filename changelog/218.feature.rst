@@ -1,1 +1,0 @@
-``irispy.utils.fiducials.find_fiducials`` locates the marks along the spectrograph slit with subpixel precision.

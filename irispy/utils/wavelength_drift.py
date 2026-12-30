@@ -56,13 +56,15 @@ def calculate_wavelength_drift(raster):
     Returns
     -------
     `~astropy.table.QTable`
-        One row per exposure, sorted by exposure start ``time``, with its ``raster`` and ``step``
-        indices. Each line's column (``"Ni I"`` ... ``"Fe II"``) holds its unsmoothed shift in Å,
-        NaN if the line is in no window, too faint, has too few pixels, or its fit is rejected.
+        One row per step, sorted by its auxiliary ``time``, the start of the FUV exposure if there is one (the
+        NUV one can start some seconds earlier or later), with its ``raster`` and ``step`` indices. Each line's column
+        (``"Ni I"`` ... ``"Fe II"``) holds its unsmoothed shift in Å, NaN if the line is in no window,
+        too faint, has too few pixels, or its fit is rejected.
         ``"NUV"`` and ``"FUV"`` hold the drifts in Å, NaN if their line is in no window or, with a
-        warning, if no more shifts remain than the fit has parameters. A drift holds both the offset
-        of the wavelength scale and its variation over the orbit; adding it to its detector's
-        wavelengths corrects them. The drift of a window ``cube`` is the column
+        warning, if no more shifts remain than the fit has parameters, or the median distance of all
+        shifts from their median is over 0.04 Å (NUV) or 0.025 Å (FUV), as when noise hides the line. A drift holds
+        both the offset of the wavelength scale and its variation over the orbit; adding it to its
+        detector's wavelengths corrects them. The drift of a window ``cube`` is the column
         ``cube.meta.detector_band``, at the ``raster`` and ``step`` of each row.
 
     Raises
@@ -79,7 +81,8 @@ def calculate_wavelength_drift(raster):
       still without a shift after the running mean are left out. IDL's MPFIT keeps them and then
       silently returns its starting guess, as on OBS ID 4000005156, whose IDL drift is
       0.1 + 0.01 sin(2πt/5856 s + 1) Å.
-    * IDL fits the sine and polynomial however short the observation.
+    * IDL fits the sine and polynomial however short the observation and however scattered the shifts,
+      so it also gives a drift where noise hides the line.
     * IDL drops only outliers above the median, and its ``MEDIAN`` of an even number of shifts
       is the upper middle value, where `numpy.median` averages the two.
     * The Gaussians are fitted to convergence. IDL's ``CURVEFIT`` stops early: on OBS ID
@@ -88,7 +91,9 @@ def calculate_wavelength_drift(raster):
     * A fit range of fewer than 5 pixels is extended to 5 from its first pixel. Past the end of
       the window IDL repeats the edge pixel; here the line is fitted to the pixels there are, or
       is NaN if they are fewer than the Gaussian's 4 parameters.
-    * Masked pixels count as zero in the slit average, as IDL counts bad pixels.
+    * Masked pixels are left out of the slit average. IDL counts bad pixels as zero, which moves the O I
+      line by a few mÅ in windows that end near 1355.85 Å, where the edge is slanted along the slit,
+      and makes exposures with many of them count as too faint to measure.
     * On rasters rolled by 90° or 270°, IDL divides the slit sum by the number of raster steps
       instead of the number of slit pixels.
     * irispy flips rasters that step backward together with their times; IDL pairs flipped
@@ -163,13 +168,15 @@ def _line_shifts(cube, wavelength, rest, fit_range, min_intensity, sign):
         bins = np.arange(bins[0], min(bins[0] + 5, wavelength.size))
     if bins.size < 4:  # fewer bins than Gaussian parameters
         return shifts
-    # The fit bins, averaged along the slit with bad, masked, +Inf and negative pixels as zero, as in IDL
-    data = cube.data[..., bins]
-    data[_boolean_mask(cube)[..., bins]] = 0
-    profiles = np.clip(np.nan_to_num(data, copy=False, posinf=0), 0, None, out=data).mean(axis=1, dtype=float)
+    # Negative pixels count as zero, as in IDL
+    data = np.ma.masked_invalid(cube.data[..., bins]).clip(0)
+    data[_boolean_mask(cube)[..., bins]] = np.ma.masked
+    profiles = data.mean(axis=1, dtype=float)
+    bright = profiles.mean(axis=1).filled(0) > min_intensity
     offset = wavelength[bins] - rest
-    for step in np.flatnonzero(profiles.mean(axis=1) > min_intensity):
-        amplitude, center = _fit_gaussian(offset, profiles[step], background_order=int(bins.size >= 7))
+    for step in np.flatnonzero(bright & (profiles.count(axis=1) >= 4)):
+        x = offset[~np.ma.getmaskarray(profiles)[step]]
+        amplitude, center = _fit_gaussian(x, profiles[step].compressed(), background_order=int(x.size >= 7))
         if amplitude * sign > 0 and abs(center) <= (fit_range[1] - fit_range[0]) / 4:
             shifts[step] = -center
     return shifts
@@ -205,7 +212,8 @@ def _fit_drift(seconds, shifts, outlier, name):
     Fit the orbital drift through the shifts of one line, evaluated at every exposure.
     """
     finite = np.isfinite(shifts)
-    outliers = np.abs(shifts - (np.median(shifts[finite]) if finite.any() else 0)) > outlier
+    distance = np.abs(shifts - (np.median(shifts[finite]) if finite.any() else 0))
+    outliers = distance > outlier
     smoothed = np.where(outliers, np.nan, shifts)
     # IDL: SMOOTH(shifts, width, /EDGE_TRUNCATE, /NAN), whose width is odd and covers 5 minutes
     width = int(_SMOOTHING / np.gradient(seconds, edge_order=2).mean()) if len(seconds) > 2 else 1
@@ -220,8 +228,9 @@ def _fit_drift(seconds, shifts, outlier, name):
         phase = 2 * np.pi * seconds / _ORBIT
         order = min(int(coverage // _ORBIT), 3)
         design = np.column_stack([np.sin(phase), np.cos(phase), *((seconds / _ORBIT) ** np.arange(order + 1)[:, None])])
-    if np.count_nonzero(measured) <= design.shape[1]:
-        msg = f"Too few shifts to fit the {name} drift"
+    # Gaussians fitted to noise are centered all over the allowed range
+    if np.count_nonzero(measured) <= design.shape[1] or np.median(distance[finite]) > outlier / 2:
+        msg = f"Too few shifts to fit the {name} drift, or they are too scattered"
         warnings.warn(msg, UserWarning, stacklevel=3)
         return np.full(len(seconds), np.nan)
     if design.shape[1] == 1:

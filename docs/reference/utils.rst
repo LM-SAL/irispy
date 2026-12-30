@@ -22,8 +22,6 @@ Calibration
 
 .. automodapi:: irispy.utils.wavelength_drift
 
-.. automodapi:: irispy.utils.fiducials
-
 .. automodapi:: irispy.utils.wobble
 
 .. automodapi:: irispy.utils
