@@ -522,69 +522,55 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
                 terms += first_gradient * second_gradient * covariance[..., free.index(first), free.index(second)]
         return terms
 
-    def scaled(variance_value, scale):
-        """
-        The standard deviation of ``scale`` times a quantity of variance
-        ``variance_value``.
-        """
-        return None if variance_value is None else np.abs(scale) * np.sqrt(variance_value)
+    template = make_spatial_template(cube, cube.wavelength_axis)
+    cubes = []
 
-    one = np.ones(shape)
-    maps = [(name, values[name], scaled(variance({name: one}), 1)) for name in names]
-    velocity_rests = {}  # The rest wavelength of each velocity map.
+    def add_map(name, value, unit, gradient, scale=1, **meta):
+        """
+        Add ``scale`` times ``value``, in ``unit``, with its error from the gradient of
+        ``value``.
+        """
+        terms = variance(gradient)
+        error = None if terms is None else StdDevUncertainty(scale * np.sqrt(terms))
+        map_cube = make_map_cube(template, scale * value, unit, mask_invalid=True, uncertainty=error)
+        map_cube.meta.update(meta)
+        cubes.append((name, map_cube))
+
+    for name in names:
+        add_map(name, values[name].value, values[name].unit, {name: 1})
     for index, rest in rests.items():
         check_positive_scalar(rest, "rest_wavelength")
         leaf, parameters = components[index]
         amplitude, center = _height_and_center(leaf, parameters)
-        speed = (_SPEED_OF_LIGHT / rest).to_value(u.km / u.s / values[center].unit)
-        velocity = speed * (values[center].value - rest.to_value(values[center].unit))
-        maps.append((f"velocity_{index}", velocity * u.km / u.s, scaled(variance({center: one}), speed)))
-        velocity_rests[f"velocity_{index}"] = rest
+        speed, reference = (_SPEED_OF_LIGHT / rest).to_value(u.km / u.s / u.AA), {"fit_rest_wavelength": rest.to(u.nm)}
+        shift = (values[center] - rest).to_value(u.AA)
+        add_map(f"velocity_{index}", shift, u.km / u.s, {center: values[center].unit.to(u.AA)}, speed, **reference)
         if not isinstance(leaf, _LINE_PROFILES):
             continue
-        width = parameters[2]
-        height = values[amplitude].value
-        scale = values[width].value
-        # Apply the common FWHM scale after propagating the covariance.
-        fwhm_gradient = {width: one}
-        area_gradient = {}
+        width, *exponent = parameters[2:]
+        height, scale = values[amplitude].value, np.abs(values[width].value)
         if isinstance(leaf, models.Gaussian1D):
             to_fwhm, to_area = 2 * np.sqrt(2 * np.log(2)), np.sqrt(2 * np.pi)
         elif isinstance(leaf, models.Lorentz1D):
             to_fwhm, to_area = 1, np.pi / 2
         else:
-            alpha_name = parameters[3]
-            alpha = values[alpha_name].value
-            # Fits can end at an alpha of 0 or less, which has no half maximum, or too small for a finite one.
-            with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-                alpha = np.where(np.isfinite(_moffat_fwhm(alpha)), alpha, np.nan)
-            to_fwhm = _moffat_fwhm(alpha)
+            # Fits can end at an alpha of 0 or less, which has no half maximum, or below 1e-3, where it overflows.
+            # The integral is finite only above 1/2.
+            alpha = np.where(values[exponent[0]].value > 1e-3, values[exponent[0]].value, np.nan)
+            to_fwhm, to_area = _moffat_fwhm(alpha), beta(np.where(alpha > 0.5, alpha, np.nan) - 0.5, 0.5)
+        fwhm, area = to_fwhm * scale, to_area * height * scale
+        sign = np.copysign(1, values[width].value)
+        fwhm_gradient = {width: to_fwhm * sign}
+        area_gradient = {amplitude: to_area * scale, width: to_area * height * sign}
+        if exponent:
             x = np.log(2) / alpha
-            fwhm_gradient[alpha_name] = scale * x / (2 * alpha * np.expm1(-x))
-            area_alpha = np.where(alpha > 0.5, alpha, np.nan)
-            to_area = beta(area_alpha - 0.5, 0.5)
-            area_gradient[alpha_name] = (
-                to_area * height * np.abs(scale) * (digamma(area_alpha - 0.5) - digamma(area_alpha))
-            )
-
-        area_gradient[amplitude] = to_area * np.abs(scale)
-        area_gradient[width] = to_area * np.sign(scale) * height
-        per_angstrom = (_SPEED_OF_LIGHT / rest).to_value(u.km / u.s / u.AA)
-        width_scale = to_fwhm * values[width].unit.to(u.AA)
-        fwhm = width_scale * np.abs(scale)
-        area = to_area * values[amplitude] * np.abs(values[width])
-        area_error = scaled(variance(area_gradient), area.unit.to(cube.unit * u.AA))
-        fwhm_variance = variance(fwhm_gradient)
-        maps += [
-            (f"fwhm_{index}", fwhm * u.AA, scaled(fwhm_variance, width_scale)),
-            (
-                f"fwhm_velocity_{index}",
-                fwhm * per_angstrom * u.km / u.s,
-                scaled(fwhm_variance, width_scale * per_angstrom),
-            ),
-            (f"integrated_intensity_{index}", area.to(cube.unit * u.AA), area_error),
-        ]
-        velocity_rests[f"fwhm_velocity_{index}"] = rest
+            fwhm_gradient[exponent[0]] = fwhm * x / (2 * alpha * np.expm1(-x))
+            area_gradient[exponent[0]] = area * (digamma(alpha - 0.5) - digamma(alpha))
+        to_angstrom, area_unit = values[width].unit.to(u.AA), cube.unit * u.AA
+        to_area_unit = (values[amplitude].unit * values[width].unit).to(area_unit)
+        add_map(f"fwhm_{index}", fwhm, u.AA, fwhm_gradient, to_angstrom)
+        add_map(f"fwhm_velocity_{index}", fwhm, u.km / u.s, fwhm_gradient, to_angstrom * speed, **reference)
+        add_map(f"integrated_intensity_{index}", area, area_unit, area_gradient, to_area_unit)
 
     quality = np.full(shape, FitQualityFlag.OK, dtype=np.uint8)
     quality[np.any(_boolean_mask(cube), axis=cube.wavelength_axis)] = FitQualityFlag.MASKED_INPUT
@@ -605,23 +591,6 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         quality[success == 0] = FitQualityFlag.NOT_CONVERGED
     quality[failed] = FitQualityFlag.NO_FIT
 
-    template = make_spatial_template(cube, cube.wavelength_axis)
-    cubes = [
-        (
-            name,
-            make_map_cube(
-                template,
-                value.value,
-                value.unit,
-                mask_invalid=True,
-                uncertainty=None if error is None else StdDevUncertainty(error),
-            ),
-        )
-        for name, value, error in maps
-    ]
-    for name, map_cube in cubes:
-        if name in velocity_rests:
-            map_cube.meta["fit_rest_wavelength"] = velocity_rests[name].to(u.nm)
     cubes.append(("quality", make_map_cube(template, quality, u.dimensionless_unscaled)))
     if residual:
         model_values = fitted_model(_wavelength(cube).reshape((-1,) + (1,) * len(shape)))
