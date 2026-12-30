@@ -285,10 +285,16 @@ def _varied_cube():
     return make_test_spectrogram_cube(data, _wavelengths_from_velocity(velocity), mask=mask)
 
 
-def test_calculate_red_blue_asymmetry_pixels_are_independent():
+def test_calculate_red_blue_asymmetry_pixels_are_independent(monkeypatch):
+    # Split the six profiles between two chunks
+    monkeypatch.setattr("irispy.utils.red_blue._CHUNK_ROWS", 4)
     cube = _varied_cube()
+    saturated = np.zeros(cube.shape, dtype=bool)
+    saturated[1, 1, cube.shape[-1] // 2] = True
+    mark_saturated(cube, saturated)
     result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH)
-    assert set(np.unique(result["quality"].data)) == {RBAQualityFlag.OK, RBAQualityFlag.INCOMPLETE_WINGS}
+    flags = {RBAQualityFlag.OK, RBAQualityFlag.INCOMPLETE_WINGS, RBAQualityFlag.SATURATED}
+    assert set(np.unique(result["quality"].data)) == flags
     for i, j in np.ndindex(2, 3):
         alone = calculate_red_blue_asymmetry(cube[i : i + 1, j : j + 1], rest_wavelength=REST_WAVELENGTH)
         for name in result:

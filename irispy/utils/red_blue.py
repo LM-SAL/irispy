@@ -21,6 +21,9 @@ from irispy.utils.utils import _boolean_mask, _saturated_pixels
 
 __all__ = ["RBAQualityFlag", "calculate_red_blue_asymmetry"]
 
+# The number of profiles measured at a time, as that holds several copies of them
+_CHUNK_ROWS = 10000
+
 
 class RBAQualityFlag(_QualityFlag):
     """
@@ -178,55 +181,60 @@ def calculate_red_blue_asymmetry(
         for values in (np.asarray(cube.data), _boolean_mask(cube), _saturated_pixels(cube))
     )
     output_shape = data.shape[:-1]
-    profiles = np.where(mask | ~np.isfinite(data), np.nan, data.astype(float)).reshape(-1, velocity.size)
+    data = np.where(mask | ~np.isfinite(data), np.nan, data.astype(float)).reshape(-1, velocity.size)
+    saturated = saturated.reshape(data.shape)
+    quality = np.empty(len(data), dtype=np.uint8)
+    red_blue = np.full(len(data), np.nan)
 
-    peak_index = first + np.argmax(np.nan_to_num(profiles[:, in_range], nan=-np.inf), axis=-1)
-    # The peak pixel and its neighbors; at an end of the window, the peak pixel stands in for the
-    # missing neighbor
-    around = np.clip(peak_index[:, None] + [-1, 0, 1], 0, velocity.size - 1)
-    below, top, above = np.take_along_axis(profiles, around, axis=-1).T
-    rising = ((peak_index == first) & ~(below < top)) | ((peak_index == last) & ~(above < top))
-    # Each profile is centered on the vertex of the parabola through its peak pixel and the two
-    # neighbors, or on the peak pixel when a neighbor is missing. Centered on the peak pixel, a
-    # symmetric line between two pixels had an asymmetry as large as real ones.
-    # The vertex is within half a pixel, but for a rising profile, which is flagged
-    with np.errstate(divide="ignore", invalid="ignore"):
-        offset = np.nan_to_num(np.clip(0.5 * (below - above) / (below - 2 * top + above), -0.5, 0.5))
-    # Its height is at most an eighth above a peak pixel with neighbors above zero. A dip beside a
-    # cosmic ray would take it far higher
-    height = np.minimum(top + np.nan_to_num(offset * (above - below) / 4), 1.125 * top)
-    from_center = velocity - (velocity[peak_index] + offset * step)[:, None]
+    for start_row in range(0, len(data), _CHUNK_ROWS):
+        rows = slice(start_row, start_row + _CHUNK_ROWS)
+        profiles = data[rows]
+        peak_index = first + np.argmax(np.nan_to_num(profiles[:, in_range], nan=-np.inf), axis=-1)
+        # The peak pixel and its neighbors; at an end of the window, the peak pixel stands in for the
+        # missing neighbor
+        around = np.clip(peak_index[:, None] + [-1, 0, 1], 0, velocity.size - 1)
+        below, top, above = np.take_along_axis(profiles, around, axis=-1).T
+        rising = ((peak_index == first) & ~(below < top)) | ((peak_index == last) & ~(above < top))
+        # Each profile is centered on the vertex of the parabola through its peak pixel and the two
+        # neighbors, or on the peak pixel when a neighbor is missing. Centered on the peak pixel, a
+        # symmetric line between two pixels had an asymmetry as large as real ones.
+        # The vertex is within half a pixel, but for a rising profile, which is flagged
+        with np.errstate(divide="ignore", invalid="ignore"):
+            offset = np.nan_to_num(np.clip(0.5 * (below - above) / (below - 2 * top + above), -0.5, 0.5))
+        # Its height is at most an eighth above a peak pixel with neighbors above zero. A dip beside a
+        # cosmic ray would take it far higher
+        height = np.minimum(top + np.nan_to_num(offset * (above - below) / 4), 1.125 * top)
+        from_center = velocity - (velocity[peak_index] + offset * step)[:, None]
 
-    slope = _limited_slope(profiles) / step
-    means = []
-    for start, stop in ((low, high), (-high, -low)):
-        left = np.maximum(from_center - step / 2, start)
-        right = np.minimum(from_center + step / 2, stop)
-        # Each pixel counts by how much of it lies in the wing
-        weight = np.clip(right - left, 0, None)
-        intensity = profiles + slope * ((left + right) / 2 - from_center)
-        # NaN if a pixel of the wing is missing or the window ends inside it, as the mean of the rest of
-        # a sloping wing is not its mean
-        total = np.where(weight > 0, weight * intensity, 0).sum(axis=-1)
-        means.append(np.where(np.isclose(weight.sum(axis=-1), high - low), total, np.nan) / (high - low))
-    difference = means[0] - means[1]
+        slope = _limited_slope(profiles) / step
+        means = []
+        for start, stop in ((low, high), (-high, -low)):
+            left = np.maximum(from_center - step / 2, start)
+            right = np.minimum(from_center + step / 2, stop)
+            # Each pixel counts by how much of it lies in the wing
+            weight = np.clip(right - left, 0, None)
+            intensity = profiles + slope * ((left + right) / 2 - from_center)
+            # NaN if a pixel of the wing is missing or the window ends inside it, as the mean of the rest of
+            # a sloping wing is not its mean
+            total = np.where(weight > 0, weight * intensity, 0).sum(axis=-1)
+            means.append(np.where(np.isclose(weight.sum(axis=-1), high - low), total, np.nan) / (high - low))
+        difference = means[0] - means[1]
 
-    # A saturated pixel counts where the peak is looked for, as a masked saturated peak leaves a fainter
-    # one to be found, and in the wings, but not elsewhere, as C II 1334 is for C II 1336
-    near = np.abs(from_center) <= high + step / 2
-    near[:, in_range] = True
-    # The first that applies
-    flags = {
-        RBAQualityFlag.SATURATED: (saturated.reshape(near.shape) & near).any(axis=-1),
-        RBAQualityFlag.LOW_SIGNAL: top < (-np.inf if min_intensity is None else min_intensity.value),
-        RBAQualityFlag.NO_FINITE_DATA: np.isnan(top),
-        RBAQualityFlag.PEAK_AT_EDGE: rising,
-        RBAQualityFlag.NO_POSITIVE_PEAK: top <= 0,
-        RBAQualityFlag.INCOMPLETE_WINGS: np.isnan(difference),
-    }
-    quality = np.select(list(flags.values()), list(flags), RBAQualityFlag.OK).astype(np.uint8)
-    red_blue = np.full(len(profiles), np.nan)
-    np.divide(difference, height, out=red_blue, where=quality == RBAQualityFlag.OK)
+        # A saturated pixel counts where the peak is looked for, as a masked saturated peak leaves a fainter
+        # one to be found, and in the wings, but not elsewhere, as C II 1334 is for C II 1336
+        near = np.abs(from_center) <= high + step / 2
+        near[:, in_range] = True
+        # The first that applies
+        flags = {
+            RBAQualityFlag.SATURATED: (saturated[rows] & near).any(axis=-1),
+            RBAQualityFlag.LOW_SIGNAL: top < (-np.inf if min_intensity is None else min_intensity.value),
+            RBAQualityFlag.NO_FINITE_DATA: np.isnan(top),
+            RBAQualityFlag.PEAK_AT_EDGE: rising,
+            RBAQualityFlag.NO_POSITIVE_PEAK: top <= 0,
+            RBAQualityFlag.INCOMPLETE_WINGS: np.isnan(difference),
+        }
+        quality[rows] = np.select(list(flags.values()), list(flags), RBAQualityFlag.OK)
+        np.divide(difference, height, out=red_blue[rows], where=quality[rows] == RBAQualityFlag.OK)
 
     red_blue = red_blue.reshape(output_shape)
     quality = quality.reshape(output_shape)
