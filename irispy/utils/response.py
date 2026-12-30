@@ -3,6 +3,8 @@ This module provides general utility functions for IRIS responses.
 """
 
 import warnings
+from copy import deepcopy
+from functools import cache
 
 import numpy as np
 import scipy
@@ -89,22 +91,11 @@ def get_latest_response(observation_time):
     if not observation_time.isscalar:
         msg = f"observation_time must be a single time, not an array of shape {observation_time.shape}"
         raise ValueError(msg)
-    raw_response_data = scipy.io.readsav(ROOTDIR / "iris_sra_c_20231106.geny", python_dict=True)
-    iris_response = _record_to_dict(raw_response_data["p0"])
-    iris_response = {
-        k: val[0] if isinstance(val, np.ndarray) and val.ndim == 1 else val for k, val in iris_response.items()
-    }
-    # Convert to appropriate types
-    iris_response["VERSION"] = int(iris_response["VERSION"])
-    iris_response["LAMBDA"] = Quantity(iris_response["LAMBDA"], unit=u.nm)
-    iris_response["GEOM_AREA"] = Quantity(iris_response["GEOM_AREA"], unit=u.cm**2)
-    iris_response["C_F_TIME"] = Time(iris_response["C_F_TIME"], format="utime")
-    iris_response["C_F_LAMBDA"] = Quantity(iris_response["C_F_LAMBDA"], unit="nm")
-    iris_response["C_N_TIME"] = Time(iris_response["C_N_TIME"], format="utime")
-    iris_response["C_N_LAMBDA"] = Quantity(iris_response["C_N_LAMBDA"], unit="nm")
-    iris_response["C_S_TIME"] = Time(iris_response["C_S_TIME"], format="utime")
-    iris_response["ELEMENTS"]["DATE"] = parse_time(iris_response["ELEMENTS"]["DATE"].astype(str).tolist())
-    iris_response["VERSION_DATE"] = parse_time(iris_response["VERSION_DATE"])
+    template = _response_template()
+    # Seed deepcopy's memo with views so the read-only file arrays stay read-only.
+    arrays = (*template.values(), *template["ELEMENTS"].trans)
+    views = {id(a): a.view() for a in arrays if isinstance(a, np.ndarray) and not a.flags.writeable}
+    iris_response = deepcopy(template, views)
     # The effective areas at the observation time, in cm2, are filled in below
     iris_response["AREA_SG"] = np.zeros(iris_response["AREA_SG"].shape)
     iris_response["AREA_SJI"] = np.zeros(iris_response["AREA_SJI"].shape)
@@ -350,6 +341,30 @@ def get_interpolated_effective_area(iris_response, detector_type, obs_wavelength
     supported = make_interp_spline(response_wavelength, (eff_area > 0).astype(float), k=1)(obs_wavelength) > 0.999
     eff_area_interp[~supported] = np.nan
     return eff_area_interp * u.cm**2
+
+
+@cache
+def _response_template():
+    """
+    Read the time-independent response data from the bundled SolarSoft file.
+    """
+    raw_response_data = scipy.io.readsav(ROOTDIR / "iris_sra_c_20231106.geny", python_dict=True)
+    iris_response = _record_to_dict(raw_response_data["p0"])
+    iris_response = {
+        k: val[0] if isinstance(val, np.ndarray) and val.ndim == 1 else val for k, val in iris_response.items()
+    }
+    # Convert to appropriate types
+    iris_response["VERSION"] = int(iris_response["VERSION"])
+    iris_response["LAMBDA"] = Quantity(iris_response["LAMBDA"], unit=u.nm)
+    iris_response["GEOM_AREA"] = Quantity(iris_response["GEOM_AREA"], unit=u.cm**2)
+    iris_response["C_F_TIME"] = Time(iris_response["C_F_TIME"], format="utime")
+    iris_response["C_F_LAMBDA"] = Quantity(iris_response["C_F_LAMBDA"], unit="nm")
+    iris_response["C_N_TIME"] = Time(iris_response["C_N_TIME"], format="utime")
+    iris_response["C_N_LAMBDA"] = Quantity(iris_response["C_N_LAMBDA"], unit="nm")
+    iris_response["C_S_TIME"] = Time(iris_response["C_S_TIME"], format="utime")
+    iris_response["ELEMENTS"]["DATE"] = parse_time(iris_response["ELEMENTS"]["DATE"].astype(str).tolist())
+    iris_response["VERSION_DATE"] = parse_time(iris_response["VERSION_DATE"])
+    return iris_response
 
 
 def _record_to_dict(arr: np.ndarray):
