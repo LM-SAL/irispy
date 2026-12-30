@@ -195,12 +195,13 @@ def remove_dust(cube, *, temporal_window=2, spatial_box=5):
         window = np.arange(max(index - temporal_window, 0), min(index + temporal_window + 1, len(frames)))
         # The neighbors' values at this frame's dust pixels only, one row per neighbor
         neighbors = window[window != index, np.newaxis]
-        candidates = np.where(invalid[neighbors, rows, cols], np.nan, frames[neighbors, rows, cols])
+        candidates = frames[neighbors, rows, cols]
+        candidates[invalid[neighbors, rows, cols] | ~np.isfinite(candidates)] = np.nan
         with warnings.catch_warnings():
             # Dust in every neighbor, and an image, which has no neighbor
             warnings.filterwarnings("ignore", "All-NaN slice|Mean of empty slice", RuntimeWarning)
             fill = np.nanmedian(candidates / exposure_times[neighbors] * exposure_times[index], axis=0)
-        left = ~np.isfinite(fill)
+        left = np.isnan(fill)
         fill[left] = _local_median(frame, invalid[index], rows[left], cols[left], spatial_box)
         found = np.isfinite(fill)
         frame[rows[found], cols[found]] = fill[found]

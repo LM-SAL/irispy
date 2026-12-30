@@ -1,1 +1,1 @@
-Remove ``dust_mask`` and ``fallback`` from ``remove_dust``, which now always uses the mask of ``calculate_dust_mask``. In place of ``fallback=None``, use ``spatial_box=1``. To mask dust without repairing it, use ``cube.mask = cube.mask | calculate_dust_mask(cube)``.
+Remove ``dust_mask`` and ``fallback`` from ``remove_dust``, which now always uses the mask of ``calculate_dust_mask``. In place of ``fallback=None`` or ``spatial_box=0``, use ``spatial_box=1``. To mask dust without repairing it, use ``cube.mask = cube.mask | calculate_dust_mask(cube)``.

@@ -9,7 +9,7 @@ from scipy.optimize import least_squares
 
 import astropy.units as u
 from astropy.convolution import Box1DKernel, convolve
-from astropy.table import QTable, vstack
+from astropy.table import QTable
 from astropy.utils.exceptions import AstropyUserWarning
 
 from irispy.utils.utils import _boolean_mask, _in_memory
@@ -103,19 +103,9 @@ def calculate_wavelength_drift(raster):
     if not used:
         msg = f"The raster has no window with any of the reference lines {list(_LINES)}"
         raise ValueError(msg)
-    # Iterating over the window keeps each scan's coordinates and exposure metadata.
-    table = vstack(
-        [
-            QTable(
-                {
-                    "time": cube.meta["auxiliary times"],
-                    "raster": np.full(len(cube.data), index),
-                    "step": np.arange(len(cube.data)),
-                }
-            )
-            for index, cube in enumerate(raster[used[0]])
-        ]
-    )
+    times = raster[used[0]].meta["auxiliary times"]
+    scan, step = np.indices(times.shape)
+    table = QTable({"time": times.ravel(), "raster": scan.ravel(), "step": step.ravel()})
     shifts = {name: [] for name in windows}
     for key in used:
         names = [name for name, window in windows.items() if window == key]

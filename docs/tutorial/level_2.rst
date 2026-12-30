@@ -276,7 +276,7 @@ The crop can still include steps outside the sky box.
 Pass the same interval as ``time_range=(start, stop)`` to `~irispy.utils.spectrograph.mask_raster_region` to enforce both limits.
 
 Use `astropy.time.Time` with ``crop`` to specify absolute times.
-For no lower or upper time limit, use a time before or after the observation, such as ``Time.now()``.
+For no upper time limit, use ``Time.now()``, and for no lower limit any time before the observation.
 To crop with numbers, make a `~astropy.coordinates.SkyCoord` in the frame of another corner.
 ``crop_by_values`` does not work on rasters.
 
