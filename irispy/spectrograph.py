@@ -227,20 +227,19 @@ class SpectrogramCube(SpecCube):
 
     @override
     def _get_crop_by_values_item(self, *points, units=None, wcs=None, keepdims=False):
-        corners = sanitize_crop_inputs(points, wcs)[1]
+        targets = self.wcs.world_axis_units
         item = None
-        if self._has_raster_corners(corners, wcs, self.wcs.world_n_dim):
-            targets = self.wcs.world_axis_units
+        if self._has_raster_corners(points, wcs, len(targets)) and (units is None or len(units) == len(targets)):
             units = [None] * len(targets) if units is None else units
-            # Quantity drops the mask of a missing table entry
+            # Quantity drops the mask of a missing table entry, and squeeze the unit of a table column
             corners = [
                 [
-                    value
-                    if value is None or np.any(getattr(value, "mask", False))
-                    else u.Quantity(value, unit).to_value(target)
+                    None
+                    if value is None
+                    else np.squeeze(u.Quantity(np.ma.filled(value, np.nan), unit).to_value(target))
                     for value, unit, target in zip(point, units, targets, strict=True)
                 ]
-                for point in corners
+                for point in points
             ]
             item = self._raster_crop(corners, keepdims)
         if item is None:

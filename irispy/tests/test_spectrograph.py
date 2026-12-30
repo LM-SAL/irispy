@@ -10,6 +10,7 @@ import pytest
 import astropy.units as u
 from astropy.coordinates import SkyCoord
 from astropy.io import fits
+from astropy.table import Column
 from astropy.tests.helper import assert_quantity_allclose
 from astropy.time import Time
 from astropy.wcs import WCS
@@ -183,6 +184,8 @@ def test_sky_crop_does_not_add_a_closed_exposure(raster_sg_files, first, last, s
         assert cutout.time == cube.time[step]
         with pytest.raises(ValueError, match="Leave out wcs"):
             cube.crop(a, b, wcs=cube[:].wcs)
+    cube.extra_coords.add("focus", 0, np.arange(8) * u.um)
+    np.testing.assert_array_equal(cube.crop([2 * u.um], [4 * u.um], wcs=cube.extra_coords).data, cube.data[2:5])
 
 
 def test_wavelength_limit_uses_shutter_interval(raster_sg_files):
@@ -313,14 +316,18 @@ def test_raster_crop_converts_units_and_frames(raster_sg_file):
     cube = read_raster(raster_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
     corners = [cube.wcs.pixel_to_world(3, 23, 2), cube.wcs.pixel_to_world(6, 26, 3)]
     converted = [[wave.to(u.AA), sky.heliographic_stonyhurst, time.tai] for wave, sky, time in corners]
-    np.testing.assert_array_equal(cube.crop(*converted).data, cube.data[2:4, 23:27, 3:7])
+    expected = cube.data[2:4, 23:27, 3:7]
+    np.testing.assert_array_equal(cube.crop(*converted).data, expected)
     np.testing.assert_array_equal(
         cube.crop([None, None, cube.time[2:3]], [None, None, cube.time[4:5]]).data, cube.data[2:5]
     )
     low_level = cube.wcs.low_level_wcs
-    values = [low_level.pixel_to_world_values(3, 23, 2), low_level.pixel_to_world_values(6, 26, 3)]
+    values = [[*low_level.pixel_to_world_values(*pixel)] for pixel in ((3, 23, 2), (6, 26, 3))]
     units = np.array(low_level.world_axis_units)
-    np.testing.assert_array_equal(cube.crop_by_values(*values, units=units).data, cube.data[2:4, 23:27, 3:7])
+    np.testing.assert_array_equal(cube.crop_by_values(*values, units=units).data, expected)
+    for value in values:
+        value[-1] = Column([value[-1] / 60], unit="min")
+    np.testing.assert_array_equal(cube.crop_by_values(*values, units=units).data, expected)
 
 
 def test_raster_crop_independent_sky_and_time_bounds(raster_sg_file):
