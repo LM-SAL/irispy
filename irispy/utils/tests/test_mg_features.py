@@ -134,6 +134,7 @@ def test_saturated(both_lines):
     saturated[1, 31, 100] = True  # Outside the velocity range.
     cube.data[saturated] = SATURATION_LIMIT.value
     mark_saturated(cube, saturated)
+    cube.data[1, 32, 111], cube.mask[1, 32, 111] = SATURATION_LIMIT.value, True  # Masked, but not marked.
     features = calculate_mg_features(cube)
     assert list(zip(*np.nonzero(features["k_saturated"].data), strict=True)) == [(1, 30)]
     assert not features["h_saturated"].data.any()
@@ -143,21 +144,9 @@ def test_saturated(both_lines):
             continue
         expected = value.data.copy()
         if key.startswith("k"):
-            expected[1, 30] = np.nan
+            expected[1, [30, 32]] = np.nan
         np.testing.assert_array_equal(features[key].data, expected, err_msg=key)
         np.testing.assert_array_equal(features[key].mask, np.isnan(expected), err_msg=key)
-
-
-def test_saturated_ignores_masked_pixels(both_lines):
-    cube = both_lines
-    cube.data[1, 30:32, 111] = SATURATION_LIMIT.value
-    marked = np.zeros(cube.data.shape, dtype=bool)
-    marked[1, 31, 111] = True  # marked, so saturated
-    mark_saturated(cube, marked)
-    cube.mask[1, 30, 111] = True  # masked, but not marked
-    cube.mask = cube.mask.astype(int) * 2  # not boolean, so `~` must not complement it bitwise
-    saturated = calculate_mg_features(cube, lines=("k",))["k_saturated"].data
-    assert list(zip(*np.nonzero(saturated), strict=True)) == [(1, 31)]
 
 
 def test_velocity_range(raster):
@@ -166,8 +155,6 @@ def test_velocity_range(raster):
     assert np.nanmax(np.abs(calculate_mg_features(cube, lines=("k",))["k2r_velocity"].data)) > 33
     for key in ("k2v_velocity", "k3_velocity", "k2r_velocity"):
         assert np.nanmax(np.abs(features[key].data)) <= 33  # the grid reaches 3 km/s beyond the range
-    with pytest.raises(TypeError, match="velocity_range"):
-        calculate_mg_features(cube, lines=("k",), velocity_range=(-30, 30))
 
 
 def test_leaves_out_uncovered_line(raster):

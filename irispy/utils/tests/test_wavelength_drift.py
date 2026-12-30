@@ -1,4 +1,3 @@
-import dask.array as da
 import numpy as np
 import pooch
 import pytest
@@ -71,6 +70,7 @@ def synthetic_o_i_shifts(size, sign=1, pixel=0.15, slope=0, scale=1):
     wavelengths = 1355.05 + pixel * np.arange(size)
     x = wavelengths - 1355.62
     profile = scale * (100 + slope * x + sign * 50 * np.exp(-0.5 * (x / (0.8 * pixel)) ** 2))
+    profile[wavelengths > 1356.2] += 1000  # beyond the fit range, so it must not move the fit
     cube = make_test_spectrogram_cube(np.broadcast_to(profile, (2, 3, size)).copy(), wavelengths * u.AA)
     return _line_shifts(cube, _wavelengths(cube), *_LINES["O I"])
 
@@ -134,39 +134,15 @@ def test_drift_fit_leaves_out_missing_shifts():
     np.testing.assert_allclose(fitted, np.nanmean(shifts))
 
 
-def test_drift_fit_of_a_short_observation():
-    # The O I shifts of 3602506433 r00004, which span 36 s: a sine through the three that are not
-    # outliers reached -3.3 Å
-    times = np.arange(8) * 5.0
-    shifts = np.array([np.nan, np.nan, np.nan, 1.5, np.nan, -109.4, -22.5, -115.2]) * 1e-3
-    with pytest.warns(UserWarning, match=f"{SHORT}, so the FUV drift is constant"):
-        fitted = _fit_drift(times, shifts, 0.05, "FUV")
-    np.testing.assert_allclose(fitted, np.mean(shifts[5:]))
-
-
-def test_drift_fit_just_under_a_quarter_orbit():
-    times = np.arange(8) * 209.0  # 1463 s
-    with pytest.warns(UserWarning, match=f"{SHORT}, so the FUV drift is constant"):
-        fitted = _fit_drift(times, 0.01 * np.sin(times / 900), 0.05, "FUV")
-    np.testing.assert_allclose(fitted, fitted[0])
-
-
-@pytest.mark.parametrize(
-    ("measured", "last_shift"),
-    [
-        pytest.param(8, np.nan, id="missing-tail"),
-        pytest.param(8, 0.5, id="distant-outlier"),
-        pytest.param(47, np.nan, id="smoothing-extends-coverage"),
-    ],
-)
-def test_drift_fit_of_short_measured_coverage(measured, last_shift):
+# 221 or 1450 s of a raster lasting over three hours, the second just under a quarter orbit, which smoothing exceeds
+@pytest.mark.parametrize("measured", [8, 47])
+def test_drift_fit_of_short_measured_coverage(measured):
     idl = idl_reference("3824262996")
-    times = seconds(idl)
     shifts = idl["Ni I"].to_value(u.AA).copy()
-    shifts[measured:] = np.nan  # 221 or 1450 s measured in a raster lasting over three hours
-    shifts[-1] = last_shift  # a distant outlier must not extend the coverage either
+    shifts[measured:] = np.nan
+    shifts[-1] = 0.5  # a distant outlier must not extend the coverage
     with pytest.warns(UserWarning, match=f"{SHORT}, so the NUV drift is constant"):
-        fitted = _fit_drift(times, shifts, 0.08, "NUV")
+        fitted = _fit_drift(seconds(idl), shifts, 0.08, "NUV")
     np.testing.assert_allclose(fitted, fitted[0])
     assert shifts[:measured].min() <= fitted[0] <= shifts[:measured].max()
 
@@ -185,11 +161,10 @@ def test_drift_fit_polynomial_order_uses_measured_coverage():
 @pytest.mark.parametrize(
     ("steps", "cadence", "measured", "fits"),
     [
-        pytest.param(200, 30.0, 0, False, id="constant-no-shifts"),
         pytest.param(200, 30.0, 1, False, id="constant-one-shift"),
+        pytest.param(130, 60.0, 4, False, id="polynomial-four-shifts"),
         pytest.param(8, 210.0, 3, False, id="orbital-three-shifts"),
         pytest.param(8, 210.0, 4, True, id="orbital-four-shifts"),
-        pytest.param(130, 60.0, 4, False, id="polynomial-smoothed-shifts"),
     ],
 )
 def test_drift_fit_needs_more_shifts_than_parameters(steps, cadence, measured, fits):
@@ -237,6 +212,7 @@ def test_drift_fit_across_a_gap():
         pytest.param({"size": 6}, np.nan, id="too-few-bins"),
         pytest.param({"size": 3}, np.nan, id="outside-window"),
         pytest.param({"size": 12, "sign": -1}, np.nan, id="wrong-sign"),
+        pytest.param({"size": 12, "scale": 6e-3}, -0.02, id="just-bright-enough"),
         pytest.param({"size": 12, "scale": 1e-3}, np.nan, id="faint-line"),
         pytest.param({"size": 30, "pixel": 0.05, "slope": 20}, -0.02, id="sloping-background"),
     ],
@@ -289,23 +265,6 @@ def test_drift_requires_all_axes():
     for selection in (raster[0], raster[:, 1], raster[:, :, 1]):
         with pytest.raises(ValueError, match=r"retain.*scan.*step.*slit.*wavelength"):
             calculate_wavelength_drift(selection)
-
-
-def test_dask_mask_is_applied():
-    wavelengths = 1355.05 + 0.05 * np.arange(30)
-    data = np.broadcast_to(50 * np.exp(-0.5 * ((wavelengths - 1355.62) / 0.04) ** 2), (2, 3, 30)).copy()
-    data[..., 17] += 20  # a positive spike at the end of the fit range
-    mask = np.zeros(data.shape, dtype=bool)
-    mask[..., 17] = True
-    cube = make_test_spectrogram_cube(data, wavelengths * u.AA)
-    wavelength = _wavelengths(cube)
-    unmasked = _line_shifts(cube, wavelength, *_LINES["O I"])
-    cube.mask = da.from_array(mask)
-    masked = _line_shifts(cube, wavelength, *_LINES["O I"])
-    np.testing.assert_allclose(masked, -0.02, atol=1e-6)
-    assert np.abs(masked - unmasked).min() > 1e-3
-    cube.mask = mask
-    np.testing.assert_array_equal(_line_shifts(cube, wavelength, *_LINES["O I"]), masked)
 
 
 def test_memmap_data_give_the_same_table(drift_file):

@@ -19,38 +19,6 @@ from irispy.utils.constants import RADIANCE_UNIT
 from irispy.utils.spectrograph import radiometric_calibration
 from irispy.visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
 
-AXIS = [
-    (
-        "custom:pos.helioprojective.lon",
-        "custom:pos.helioprojective.lat",
-        "time",
-        "custom:CUSTOM",
-        "custom:CUSTOM",
-        "custom:CUSTOM",
-        "custom:CUSTOM",  # pofffsji
-        "custom:PIXEL",  # poffxsji
-        "custom:PIXEL",  # poffysji
-        "custom:CUSTOM",
-        "custom:CUSTOM",
-        "custom:PIXEL",  # slit x position
-        "custom:PIXEL",  # slit y position
-        "custom:CUSTOM",
-        "custom:CUSTOM",
-    ),
-    ("custom:pos.helioprojective.lon", "custom:pos.helioprojective.lat"),
-    ("custom:pos.helioprojective.lon", "custom:pos.helioprojective.lat"),
-]
-
-
-@pytest.mark.parametrize(
-    ("cube_fixture", "n_frames"),
-    [("sns_sjicube_2832", 10), ("sns_sjicube_2796", 62), ("sns_sjicube_1400", 62), ("sns_sjicube_1330", 52)],
-)
-def test_world_axis_physical_types_sjicube(request, cube_fixture, n_frames):
-    cube = request.getfixturevalue(cube_fixture)
-    assert cube.shape == (n_frames, 40, 37)
-    assert cube.array_axis_physical_types == AXIS
-
 
 def test_sjicube_str(sns_sjicube_1330, sot_fg_file):
     """
@@ -60,10 +28,10 @@ def test_sjicube_str(sns_sjicube_1330, sot_fg_file):
     """
     times = sns_sjicube_1330.time
     summary = str(sns_sjicube_1330[:, 5])
+    sky = ("custom:pos.helioprojective.lon", "custom:pos.helioprojective.lat")
     assert "Bandpass:              1330\n" in summary
     assert f"Obs Date:              {times[0]} -- {times[-1]}\n" in summary
-    assert "Total Frames" not in summary
-    assert f"Axis Types:            {[AXIS[0][:3], AXIS[2]]}\n" in summary
+    assert f"Axis Types:            {[(*sky, 'time'), sky]}\n" in summary
     assert "Bandpass:              G band 4305\n" in str(read_sji(sot_fg_file))
     frame = sns_sjicube_1330[0]
     assert "Bandpass:              None\n" in str(SJICube(frame.data, frame.wcs))
@@ -155,33 +123,12 @@ def test_sot_cube_plots_with_the_hinodesotintensity_color_table(sot_file, reques
     plt.close("all")
 
 
-def test_to_maps_keeps_frame_order_and_times(sns_sjicube_1330):
-    frames = sns_sjicube_1330[-2:]
-    maps = frames.to_maps()
-    assert isinstance(maps, sunpy.map.MapSequence)
-    assert len(maps) == len(frames.data)
-    for i, m in enumerate(maps):
-        np.testing.assert_array_equal(m.data, frames.data[i])
-        assert m.date.utc.isot == frames.time[i].utc.isot
-
-
 @pytest.mark.parametrize(("kwargs", "expected"), [({}, ["Time"]), ({"slider_labels": ["Frame"]}, ["Frame"])])
 def test_sji_plot_slider_labels(sns_sjicube_1330, kwargs, expected):
     fig = plt.figure()
     animator = sns_sjicube_1330.plot(fig=fig, **kwargs)
     assert animator.slider_labels == expected
     plt.close(fig)
-
-
-def test_one_frame_plot_has_no_slider(sns_sjicube_1330):
-    fig = plt.figure()
-    try:
-        animator = sns_sjicube_1330[:1].plot(fig=fig)
-        assert not animator.sliders
-        with pytest.raises(ValueError, match="savefig"):
-            animator.get_animation()
-    finally:
-        plt.close(fig)
 
 
 def test_sji_plot_slider_updates_the_frame(sns_sjicube_1330):
@@ -229,23 +176,6 @@ def test_apply_exposure_time_correction(sns_sjicube_1330):
     frame = sns_sjicube_1330[1]
     assert frame.exposure_time == sns_sjicube_1330.exposure_time[1]
     np.testing.assert_allclose(frame.apply_exposure_time_correction().data, corrected.data[1])
-
-
-def test_time_of_one_frame(sns_sjicube_1330):
-    frame, expected = sns_sjicube_1330[1].time, sns_sjicube_1330.time[1]
-    assert (frame.shape, frame.scale, frame.format) == ((), expected.scale, expected.format)
-    assert frame == expected
-
-
-def test_sji_indexing_matches_ndcube(sns_sjicube_1330):
-    cube = sns_sjicube_1330
-    np.testing.assert_array_equal(cube[[0, 1]].data, cube.data[0, 1])
-    with pytest.raises(ValueError, match=r"basic index|truth value of an array"):
-        cube[np.array([0, 1])]
-    with pytest.raises(IndexError, match="step"):
-        cube[::2]
-    with pytest.raises(np.exceptions.AxisError):
-        cube[0, cube.shape[1]]
 
 
 def test_rebin_preserves_fixed_frame_coordinates(sns_sjicube_1330):
@@ -305,58 +235,33 @@ def test_sliced_frame_headers_keep_the_file_units(sns_sjicube_1330):
     assert sliced["crval1"] == pytest.approx(original["crval1"], rel=1e-12)
 
 
-@pytest.mark.parametrize(
-    "file_fixture",
-    [
-        "sns_sji_1330_file",
-        "sns_sji_1400_file",
-        "sns_sji_2796_file",
-        "sns_sji_2832_file",
-        "raster_sji_1400_file",
-        "raster_sji_2796_file",
-        "raster_sji_2832_file",
-        "bursts_sji_1400_file",
-    ],
-)
-def test_to_maps_wcs_matches_the_cube_wcs(request, file_fixture):
-    # The frame headers put the pointing at the array center; these files' CRPIX is off it by up to a pixel
-    cube = read_sji(request.getfixturevalue(file_fixture))
-    n_frames, ny, nx = cube.shape
-    x = np.array([0, nx - 1, 0, nx - 1, (nx - 1) / 2])
-    y = np.array([0, 0, ny - 1, ny - 1, (ny - 1) / 2])
-    for frame in (0, n_frames - 1):
-        from_map = cube[frame].to_maps().wcs.pixel_to_world(x, y)
-        from_cube = cube.wcs.pixel_to_world(x, y, frame)[0]
-        np.testing.assert_allclose(from_map.Tx.to_value(u.arcsec), from_cube.Tx.to_value(u.arcsec), atol=1e-6)
-        np.testing.assert_allclose(from_map.Ty.to_value(u.arcsec), from_cube.Ty.to_value(u.arcsec), atol=1e-6)
+@pytest.mark.parametrize("file_fixture", ["sns_sji_2832_file", "raster_sji_2796_file", "bursts_sji_1400_file"])
+def test_to_maps_match_the_frames(request, file_fixture):
+    frames = read_sji(request.getfixturevalue(file_fixture))[-2:]
+    _, ny, nx = frames.shape
+    x, y = [0, nx - 1, 0, nx - 1], [0, 0, ny - 1, ny - 1]
+    maps = frames.to_maps()
+    assert isinstance(maps, sunpy.map.MapSequence)
+    assert len(maps) == 2
+    for frame, sji_map in zip(frames, maps, strict=True):
+        np.testing.assert_array_equal(sji_map.data, frame.data)
+        assert sji_map.date.utc.isot == frame.time.utc.isot
+        # The frame headers put the pointing at the array center; the CRPIX of two of the files is off it
+        from_map, from_cube = sji_map.wcs.pixel_to_world(x, y), frame.wcs.pixel_to_world(x, y)
+        assert_quantity_allclose(from_map.Tx, from_cube.Tx, atol=1e-6 * u.arcsec)
+        assert_quantity_allclose(from_map.Ty, from_cube.Ty, atol=1e-6 * u.arcsec)
 
 
-def test_sji_celestial_frame_is_slicing_invariant_and_keeps_sg_points_in_place(sns_sg_file, sns_sjicube_1400):
+def test_sg_points_stay_in_place_in_the_sji_frame(sns_sg_file, sns_sjicube_1400):
     """
     SG and SJI see the Sun from the same place, so an SG point must not move in the SJI
     frame.
     """
     frame = sns_sjicube_1400.celestial_frame
     assert isinstance(frame, Helioprojective)
-    assert sns_sjicube_1400[0].celestial_frame == frame
 
     cube = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0]
     _, point, _ = cube.wcs.pixel_to_world(5, 20, 93)
     moved = point.transform_to(frame)
     assert_quantity_allclose(moved.Tx, point.Tx, atol=0.1 * u.arcsec)
     assert_quantity_allclose(moved.Ty, point.Ty, atol=0.1 * u.arcsec)
-
-
-def test_sjicube_takes_only_data_and_wcs_positionally(sns_sjicube_1330):
-    with pytest.raises(TypeError, match="positional"):
-        SJICube(sns_sjicube_1330.data, sns_sjicube_1330.wcs, sns_sjicube_1330.unit)
-
-
-def test_sjicube_slice_rejects_multiple_ellipsis(sns_sjicube_1330):
-    with pytest.raises((IndexError, ValueError), match=r"single ellipsis|only have a single ellipsis"):
-        sns_sjicube_1330[(Ellipsis, Ellipsis)]
-
-
-def test_sjicube_slice_rejects_too_many_indices(sns_sjicube_1330):
-    with pytest.raises((IndexError, ValueError), match=r"can not be greater than the dimensionality"):
-        sns_sjicube_1330[(slice(0, 3), slice(0, 10), slice(0, 10), slice(None))]

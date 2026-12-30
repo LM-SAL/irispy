@@ -142,11 +142,6 @@ def sns_sjicube_1400():
 
 
 @pytest.fixture
-def sns_sjicube_2796():
-    return read_sji(get_test_filepath("sns/iris_l2_20210905_001833_3620258102_SJI_2796_t000_test.fits"))
-
-
-@pytest.fixture
 def sns_sjicube_2832():
     return read_sji(get_test_filepath("sns/iris_l2_20210905_001833_3620258102_SJI_2832_t000_test.fits"))
 

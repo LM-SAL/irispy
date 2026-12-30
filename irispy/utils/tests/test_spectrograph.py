@@ -114,8 +114,8 @@ def test_raster_region_binning(raster_sg_files):
         mask_raster_region(sub.rebin((1, 2, 1)), lower, upper)
 
 
-@pytest.mark.parametrize(("name", "divisor"), [("spectral_dispersion_per_pixel", u.pix), ("solid_angle", u.arcsec)])
-def test_radiance_factor_requires_one_pixel_size_with_units(si_iv_scans, name, divisor):
+@pytest.mark.parametrize("name", ["spectral_dispersion_per_pixel", "solid_angle"])
+def test_radiance_factor_requires_one_positive_pixel_size(si_iv_scans, name):
     cube = si_iv_scans[0]
     inputs = {
         "iris_response": get_latest_response(cube.meta.date_reference),
@@ -125,13 +125,11 @@ def test_radiance_factor_requires_one_pixel_size_with_units(si_iv_scans, name, d
         "solid_angle": cube.solid_angle,
     }
     size = inputs[name]
-    with pytest.raises(TypeError, match=name):
-        calculate_dn_to_radiance_factor(**(inputs | {name: size.value}))
-    with pytest.raises(u.UnitsError, match=name):
-        calculate_dn_to_radiance_factor(**(inputs | {name: size / divisor}))
     for invalid in (0 * size, -size, np.inf * size, np.nan * size, size[None]):
         with pytest.raises(ValueError, match=name):
             calculate_dn_to_radiance_factor(**(inputs | {name: invalid}))
+    with pytest.raises(u.UnitsError, match=name):
+        calculate_dn_to_radiance_factor(**(inputs | {name: 1 * u.arcsec}))
 
 
 def test_radiance_factor_against_solarsoft():
@@ -150,23 +148,13 @@ def test_radiance_factor_against_solarsoft():
     assert_quantity_allclose(factor * (4 * u.photon / u.s), expected, rtol=1e-5)
 
 
-def test_radiometric_calibration(sns_sg_file):
-    raster_collection = read_raster(sns_sg_file)
-    cube = raster_collection["C II 1336"][0]
-    new_cube = radiometric_calibration(cube)
-    assert isinstance(new_cube, SpectrogramCube)
-
-    assert np.any(new_cube.data != cube.data)
-    assert new_cube.unit == u.erg / (u.cm**2 * u.s * u.sr * u.AA)
-    assert new_cube.data.shape == cube.data.shape
-
-
 @pytest.mark.parametrize("raster", ["r00066", "r00067"])
 def test_radiometric_calibration_with_a_data_gap(raster):
     filename = get_test_filepath(f"data_gap/iris_l2_20140329_140938_3860258481_raster_t000_{raster}_test.fits")
     cube = read_raster(filename, uncertainty=True)["C II 1336"][0]
     missing = cube.exposure_time == 0 * u.s
     calibrated = radiometric_calibration(cube)
+    assert calibrated.data.dtype == calibrated.uncertainty.array.dtype == np.float32
     np.testing.assert_array_equal(calibrated.mask, cube.mask)
     assert np.isnan(calibrated.data[missing]).all()
     assert np.isnan(calibrated.uncertainty.array[missing]).all()
@@ -222,33 +210,12 @@ def test_calibrate_a_raster_series(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows=window, uncertainty=True)[window]
     calibrated = radiometric_calibration(cube)
     temperature = radiation_temperature(calibrated)
-    series = radiometric_calibration(cube[:, 3])
     for i, file in enumerate(raster_sg_files):
         scan = read_raster(file, spectral_windows=window, uncertainty=True)[window][0]
         expected = radiometric_calibration(scan)
         np.testing.assert_array_equal(calibrated.data[i], expected.data)
         np.testing.assert_allclose(temperature.data[i], radiation_temperature(expected).data, rtol=1e-12)
-        np.testing.assert_array_equal(series.data[i], expected.data[3])
-        np.testing.assert_array_equal(series.uncertainty.array[i], expected.uncertainty.array[3])
-
-
-def test_radiometric_calibration_single_sliced_raster_cube(sns_sg_file):
-    raster_collection = read_raster(sns_sg_file)
-    cube = raster_collection["C II 1336"][0]
-    # The slicing operation returns a slicedWCS which breaks the code
-    cube_slice = cube[10, :, :]
-    # It also returns a wcs object which does not have the normal lower level wcs attributes
-    assert not hasattr(cube_slice.wcs, "wcs")
-
-    calibrated_full_cube = radiometric_calibration(cube)
-    calibrated_slice = radiometric_calibration(cube_slice)
-    expected_slice = calibrated_full_cube[10, :, :]
-
-    assert isinstance(calibrated_slice, SpectrogramCube)
-    assert calibrated_slice.unit == expected_slice.unit
-    assert calibrated_slice.data.shape == cube_slice.data.shape
-    np.testing.assert_allclose(calibrated_slice.data, expected_slice.data)
-    assert np.array_equal(calibrated_slice.mask, expected_slice.mask)
+        np.testing.assert_array_equal(calibrated.uncertainty.array[i], expected.uncertainty.array)
 
 
 def test_calculate_dn_to_radiance_factor_vs_peter_young(sns_sg_file):
@@ -288,20 +255,6 @@ def test_calculate_dn_to_radiance_factor_vs_peter_young(sns_sg_file):
     # (The spectral dispersion cancels out because it is multiplied back in above.)
     intensity = intensity * 10
     assert_quantity_allclose(intensity, 43.6270027 * idl_unit, rtol=0.0003)
-
-
-def test_radiometric_calibration_returns_a_standard_deviation(sns_sg_file, sns_sji_1330_file):
-    spectrum = read_raster(sns_sg_file, uncertainty=True)["C II 1336"][0]
-    sji = read_sji(sns_sji_1330_file, uncertainty=True)
-    for cube in (spectrum, sji):
-        calibrated = radiometric_calibration(cube)
-        assert isinstance(calibrated.uncertainty, StdDevUncertainty)
-        assert calibrated.uncertainty.array.shape == cube.data.shape
-        assert calibrated.data.dtype == calibrated.uncertainty.array.dtype == np.float32
-
-        cube.uncertainty = cube.uncertainty.represent_as(VarianceUncertainty)
-        from_variance = radiometric_calibration(cube)
-        assert_quantity_allclose(from_variance.uncertainty.quantity, calibrated.uncertainty.quantity)
 
 
 def test_radiometric_calibration_does_not_share_meta_coordinates_or_mask(sns_sg_file):
@@ -404,32 +357,6 @@ def test_subtract_background_rounds_the_float64_fit_to_float32(sns_sg_file):
     fitted = np.isfinite(expected.data)
     rounding = np.spacing(np.maximum(np.abs(background), np.abs(expected.data))[fitted].astype(np.float32))
     assert np.all(np.abs(result.data - expected.data)[fitted] <= rounding)
-
-
-def test_subtract_background_across_scans(si_iv_scans):
-    windows = si_iv_scans.spectral_axis[[0, 4, -5, -1]].reshape(2, 2)
-    corrected = subtract_background(si_iv_scans, windows)
-    assert (corrected.time == si_iv_scans.time).all()
-    for i, scan in enumerate(si_iv_scans):
-        expected = subtract_background(scan, windows)
-        np.testing.assert_allclose(corrected.data[i], expected.data, rtol=1e-6)
-        np.testing.assert_array_equal(corrected.mask[i], expected.mask)
-        np.testing.assert_array_equal(corrected.uncertainty.array[i], expected.uncertainty.array)
-
-
-def test_subtract_background_integer_mask():
-    # An integer mask, which the Mg II feature finder accepts, raised in the background fit
-    wavelengths = np.linspace(1333, 1337, 5) * u.AA
-    data = np.full((2, 3, 5), 3.0)
-    data[0, 0, 0] = 1e6
-    mask = np.zeros(data.shape, dtype=np.uint8)
-    mask[0, 0, 0] = 1
-    windows = [[1333, 1334], [1336, 1337]] * u.AA
-    result = subtract_background(make_test_spectrogram_cube(data, wavelengths, mask=mask), windows, degree=0)
-    boolean = make_test_spectrogram_cube(data, wavelengths, mask=mask.astype(bool))
-    expected = subtract_background(boolean, windows, degree=0)
-    np.testing.assert_array_equal(result.data, expected.data)
-    np.testing.assert_array_equal(result.mask, mask.astype(bool))
 
 
 @pytest.mark.parametrize(

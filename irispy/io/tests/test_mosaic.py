@@ -89,6 +89,7 @@ def test_read_mosaic(mosaic_file):
     # The uncovered position, the fill value and the clipped pixel are masked, the covered zeros are not.
     assert cube.mask.sum() == 7
     assert cube.mask[0, 0].all()
+    assert cube.time.mask.sum() == 1
     assert cube.mask[1, 2, 1]
     np.testing.assert_array_equal(cube.data[2, 3], 0)
     # The clipped pixel keeps its value, as in Level 2 cubes, and is marked saturated; the others are NaN
@@ -98,25 +99,6 @@ def test_read_mosaic(mosaic_file):
     assert cube.data[2, 1, 4] == 16182
     assert cube.mask[2, 1, 4]
     assert np.isnan(cube.data[cube.mask & ~saturated]).all()
-
-    # The FITS reference pixel (CRPIX, 1-based) is at the reference value (CRVAL).
-    wavelength, coord = cube.wcs.pixel_to_world(2, 2, 1)
-    assert_quantity_allclose(coord.Tx, -0.389693 * u.arcsec)
-    assert_quantity_allclose(coord.Ty, -0.236448 * u.arcsec)
-    assert_quantity_allclose(wavelength, 2796.352 * u.AA)
-    assert_quantity_allclose(cube.wcs.pixel_to_world(2, 2, 2)[1].Tx, (-0.389693 + 1.99523) * u.arcsec)
-    assert coord.obstime == Time("2015-02-22T20:47:42.140")
-    assert_quantity_allclose(coord.observer.radius, get_earth("2015-02-22T20:47:42.140").radius)
-
-    meta = cube.meta
-    assert str(meta)
-    assert_quantity_allclose(meta.rest_wavelength, 2796.352 * u.AA)
-    assert meta.fov_center is None
-    times = meta["time"]
-    assert times.shape == (3, 4)
-    assert times.mask[0, 0]
-    assert times.mask.sum() == 1
-    assert times[2, 1].isot == "2015-02-22T20:56:02.140"
 
 
 def test_read_mosaic_archive_cut():
@@ -131,6 +113,7 @@ def test_read_mosaic_archive_cut():
     assert cube.mask[2, 19, 14]
     assert "saturated" not in cube.meta
     assert cube.meta["time"][2, 19].isot == "2015-02-22T21:17:44.280"
+    assert cube.meta["time"].mask.sum(axis=1).tolist() == [20, 0, 0]
     # A mosaic has no time coordinate table, so its time is that of the meta
     assert cube.time[2, 19] == cube.meta["time"][2, 19]
     # Column 541 and row 5626 (0-based) of the whole file, whose header grid is within 0.01 arcsec of the WCS
@@ -141,6 +124,11 @@ def test_read_mosaic_archive_cut():
         [-0.389693 + (541 + 1 - 502) * 1.99523, -0.236448 + (5626 + 1 - 3006) * 0.332719] * u.arcsec,
         atol=0.01 * u.arcsec,
     )
+    assert coord.obstime == Time("2015-02-22T20:47:42.140")
+    assert_quantity_allclose(coord.observer.radius, get_earth("2015-02-22T20:47:42.140").radius)
+    assert_quantity_allclose(cube.meta.rest_wavelength, 2796.352 * u.AA)
+    assert cube.meta.fov_center is None
+    assert "279.6352 nm" in str(cube.meta)
 
 
 def test_mosaic_to_map_after_slicing():
