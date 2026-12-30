@@ -133,9 +133,10 @@ def test_bursts_without_events(raster_sg_files):
 
 
 def test_default_threshold_is_for_si_iv_only(si_iv_cube):
-    # O VI is the closest other line of the window
-    with pytest.raises(ValueError, match=r"Pass a threshold for the line at 1402\.779"):
-        find_bright_spectral_events(si_iv_cube, rest_wavelength=1402.779 * u.AA)
+    # Pt V is the closest other line of the catalog, and headers hold Si IV as float32
+    with pytest.raises(ValueError, match=r"Pass a threshold for the line at 1402\.769"):
+        find_bright_spectral_events(si_iv_cube, rest_wavelength=1402.769 * u.AA)
+    find_bright_spectral_events(si_iv_cube, rest_wavelength=np.float32(1402.77) * u.AA)
 
 
 def test_si_iv_default_threshold(si_iv_cube, idl_si_iv):

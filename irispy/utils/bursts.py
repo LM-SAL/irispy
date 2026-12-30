@@ -123,8 +123,8 @@ def find_bright_spectral_events(
     rest_wavelength = resolve_rest_wavelength(first, rest_wavelength)
     unit = DN_UNIT[meta.detector_band] / u.s
     if threshold is None:
-        # Only rounding: O VI is 0.009 Å away
-        if not u.isclose(rest_wavelength, _SI_IV, rtol=1e-9):
+        # Only rounding, to float32 in the headers: other lines start 0.001 Å away
+        if not u.isclose(rest_wavelength, _SI_IV, rtol=1e-7):
             msg = f"Pass a threshold for the line at {rest_wavelength.to(u.AA):.3f}; only Si IV 1402.77 Å has a default"
             raise ValueError(msg)
         now, then = (
