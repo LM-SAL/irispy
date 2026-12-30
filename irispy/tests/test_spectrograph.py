@@ -10,7 +10,6 @@ import pytest
 import astropy.units as u
 from astropy.coordinates import SkyCoord
 from astropy.io import fits
-from astropy.table import Column
 from astropy.tests.helper import assert_quantity_allclose
 from astropy.time import Time
 from astropy.wcs import WCS
@@ -267,43 +266,35 @@ def test_raster_crop_single_point_and_spectrum(raster_sg_file):
 
 def test_raster_crop_needs_the_same_coordinates_at_every_corner(raster_sg_file):
     cube = read_raster(raster_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
-    units = cube.wcs.world_axis_units
-    values = list(cube.wcs.low_level_wcs.pixel_to_world_values(3, 23, 2))
-    invalid = [
-        (None, "at every corner"),
-        (np.nan, "cannot be NaN"),
-        (np.ma.masked, "or masked"),  # a missing table entry
-        (np.inf, "only a time can be infinite"),
-    ]
-    for axis in range(4):
-        for value, message in invalid[: 3 if axis == 3 else 4]:
-            corner = [*values[:axis], value, *values[axis + 1 :]]
-            for corners in ((values, corner), (corner, values)):
-                with pytest.raises(ValueError, match=message):
-                    cube.crop_by_values(*corners, units=units)
     wave, sky, time = cube.wcs.pixel_to_world(3, 23, 2)
     skies, times = SkyCoord([sky, sky]), Time([time, time])
     skies[1] = times[1] = np.ma.masked
+    nowhere = SkyCoord(np.nan * u.arcsec, sky.Ty, frame=sky.frame)
     # Only a complete point lends its position and time to a corner with a wavelength
     for corners, message in (
+        (([wave, sky, time], [None, sky, time]), "at every corner"),
+        (([wave, sky, time], [wave, None, time]), "at every corner"),
+        (([wave, sky, time], [wave, sky, None]), "at every corner"),
         (([None, None, None], [None, None, time]), "at every corner"),
         (([None, None, None], [None, sky, None]), "at every corner"),
         (([wave, None, None], [wave, None, time]), "at every corner"),
         (([wave, None, None], [None, None, None]), "at every corner"),
-        (([wave, None, None], [wave * np.nan, None, None]), "cannot be NaN"),
-        (([None, skies[1], None],), "or masked"),
-        (([None, None, times[1]],), "or masked"),
+        (([wave, None, None], [wave * np.nan, None, None]), "must be finite"),
+        (([wave, sky, time], [wave * np.inf, sky, time]), "must be finite"),
+        (([None, sky, None], [None, nowhere, None]), "must be finite"),
+        (([None, skies[1], None],), "not masked"),
+        (([None, None, times[1]],), "not masked"),
     ):
-        with pytest.raises(ValueError, match=message):
-            cube.crop(*corners)
-    # A map at one wavelength
-    for corners in (([values[1], None, None],), ([None, None, None], values[1:])):
-        with pytest.raises(ValueError, match="complete sky position"):
-            cube[..., 3].crop_by_values(*corners, units=units[1:])
-    lower, upper = ([None, None, None, bound] for bound in (-np.inf, np.inf))
-    np.testing.assert_array_equal(cube.crop_by_values(lower, upper, units=units).data, cube.data)
-    lower[0], upper[0] = cube.spectral_axis[[3, 6]].to_value(units[0])
-    np.testing.assert_array_equal(cube.crop_by_values(lower, upper, units=units).data, cube.data[..., 3:7])
+        for ordered in (corners, corners[::-1]):
+            with pytest.raises(ValueError, match=message):
+                cube.crop(*ordered)
+
+
+def test_crop_by_values_refuses_rasters(raster_sg_file):
+    cube = read_raster(raster_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
+    for part, corner in ((cube, cube.wcs.low_level_wcs.pixel_to_world_values(3, 23, 2)), (cube[2, 23], [133.5])):
+        with pytest.raises(TypeError, match="Use crop"):
+            part.crop_by_values(corner, units=part.wcs.world_axis_units)
 
 
 def test_raster_crop_with_more_than_two_corners(raster_sg_file):
@@ -316,18 +307,10 @@ def test_raster_crop_converts_units_and_frames(raster_sg_file):
     cube = read_raster(raster_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
     corners = [cube.wcs.pixel_to_world(3, 23, 2), cube.wcs.pixel_to_world(6, 26, 3)]
     converted = [[wave.to(u.AA), sky.heliographic_stonyhurst, time.tai] for wave, sky, time in corners]
-    expected = cube.data[2:4, 23:27, 3:7]
-    np.testing.assert_array_equal(cube.crop(*converted).data, expected)
+    np.testing.assert_array_equal(cube.crop(*converted).data, cube.data[2:4, 23:27, 3:7])
     np.testing.assert_array_equal(
         cube.crop([None, None, cube.time[2:3]], [None, None, cube.time[4:5]]).data, cube.data[2:5]
     )
-    low_level = cube.wcs.low_level_wcs
-    values = [[*low_level.pixel_to_world_values(*pixel)] for pixel in ((3, 23, 2), (6, 26, 3))]
-    units = np.array(low_level.world_axis_units)
-    np.testing.assert_array_equal(cube.crop_by_values(*values, units=units).data, expected)
-    for value in values:
-        value[-1] = Column([value[-1] / 60], unit="min")
-    np.testing.assert_array_equal(cube.crop_by_values(*values, units=units).data, expected)
 
 
 def test_raster_crop_independent_sky_and_time_bounds(raster_sg_file):
@@ -337,13 +320,7 @@ def test_raster_crop_independent_sky_and_time_bounds(raster_sg_file):
     end[-1] = cube.time[5]  # The upper sky corner misses the slit at the end of the interval.
     assert np.isnan(cube.wcs.world_to_pixel(*end)[1])
     expected = cube[2:6, 23:27, 3:7]
-    epoch = cube.meta.date_reference
-    values = [(w.to_value(u.AA), sky.Tx.arcsec, sky.Ty.arcsec, (t - epoch).sec) for w, sky, t in (end, start)]
-    for cutout in (
-        cube.crop(start, end),
-        cube[1:7, 20:30, 2:].crop(end, start),
-        cube.crop_by_values(*values, units=(u.AA, u.arcsec, u.arcsec, u.s)),
-    ):
+    for cutout in (cube.crop(start, end), cube[1:7, 20:30, 2:].crop(end, start)):
         np.testing.assert_array_equal(cutout.data, expected.data)
         np.testing.assert_array_equal(cutout.mask, expected.mask)
         assert (cutout.time == expected.time).all()
@@ -359,18 +336,12 @@ def test_crop_slit_with_sky_coordinates(raster_sg_files):
     # Both corners miss the slit, but the box crosses it.
     for corners in ((lower, upper), ([lower], [upper]), (upper, [lower])):
         np.testing.assert_array_equal(slit.crop(*corners).data, slit.data[23:27])
-    sky = [(p.Tx.to(u.deg), p.Ty) for p in (lower, upper)]
-    np.testing.assert_array_equal(slit.crop_by_values(*sky).data, slit.data[23:27])
-    # Without units the numbers could be arcsec or degrees.
-    with pytest.raises(u.UnitConversionError):
-        slit.crop_by_values(*[(p.Tx.value, p.Ty.value) for p in (lower, upper)])
 
 
-def test_crop_by_values_with_open_time_limit(raster_sg_files):
+def test_crop_from_a_time_to_the_end(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    start = (cube.time[1, 2] - cube[0].meta.date_reference).to(u.min)
     for (low, high), wavelengths in (((None, None), slice(None)), (cube.spectral_axis[[3, 6]], slice(3, 7))):
-        cut = cube.crop_by_values([low, None, None, start], [high, None, None, np.inf * u.s])
+        cut = cube.crop([low, None, cube.time[1, 2]], [high, None, cube.time.max()])
         np.testing.assert_array_equal(cut.data, cube.data[1:, ..., wavelengths])
 
 

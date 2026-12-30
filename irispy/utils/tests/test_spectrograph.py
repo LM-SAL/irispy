@@ -34,7 +34,7 @@ def test_raster_region_needs_two_finite_corners():
     cube = read_raster(files, spectral_windows="C II 1336")["C II 1336"]
     missing, valid = cube.wcs.pixel_to_world(0, 23, 2, [0, 1])[1]
     for first, last in ((missing, valid), (valid, missing)):
-        with pytest.raises(ValueError, match="cannot be NaN"):
+        with pytest.raises(ValueError, match="must be finite"):
             cube.crop([None, first, None], [None, last, None], keepdims=True)
         with pytest.raises(ValueError, match="finite sky coordinates"):
             mask_raster_region(cube, first, last)
