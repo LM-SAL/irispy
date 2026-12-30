@@ -144,6 +144,18 @@ def test_read_mosaic_archive_cut():
     )
 
 
+def test_mosaic_to_map_after_slicing():
+    cube = read_mosaic(get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits"))
+    wavelength, coord = cube.wcs.pixel_to_world(7, 5, 1)
+    pixel = cube[1:2, 5:6, 7:8].to_map(wavelength)
+    assert pixel.data.shape == (1, 1)
+    mapped = pixel.wcs.pixel_to_world(0, 0)
+    assert_quantity_allclose([mapped.Tx, mapped.Ty], [coord.Tx, coord.Ty])
+    for cut in (cube[1], cube[:, 5], cube[..., 7]):
+        with pytest.raises(ValueError, match="both spatial axes and the wavelength axis"):
+            cut.to_map(wavelength)
+
+
 def test_read_mosaic_wavelength_range(mosaic_file):
     full = read_mosaic(mosaic_file)
     cube = read_mosaic(mosaic_file, wavelength_range=[2796.35, 2796.40] * u.AA)

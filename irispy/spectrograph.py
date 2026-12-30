@@ -528,8 +528,8 @@ class MosaicCube(SpectrogramCube):
 
         As in `~irispy.utils.moments.average_window`, masked values are left out of the mean
         and positions with a saturated pixel (see :ref:`irispy-tutorial-saturated-data`) are NaN.
-        The color map is that of the nearest
-        slit-jaw passband.
+        The color map is that of the nearest slit-jaw passband.
+        Use a slice to map one column (``mosaic[1:2]``) or row (``mosaic[:, 5:6]``).
 
         Parameters
         ----------
@@ -545,11 +545,17 @@ class MosaicCube(SpectrogramCube):
         Raises
         ------
         ValueError
-            If one wavelength is more than half a wavelength step outside the mosaic,
-            or two have no mosaic wavelength between them.
+            If slicing removed an axis, one wavelength is more than half a wavelength
+            step outside the mosaic, or the range contains no mosaic wavelengths.
         """
         from irispy.utils.moments import average_window  # NOQA: PLC0415
 
+        if self.data.ndim != 3:
+            msg = (
+                "to_map requires both spatial axes and the wavelength axis. "
+                "Use a slice such as mosaic[1:2] instead of mosaic[1] to keep the axis."
+            )
+            raise ValueError(msg)
         wavelengths = u.Quantity(self.axis_world_coords(self.wavelength_axis)[0], u.AA)
         if wavelength.isscalar:
             distance = np.abs(wavelengths - wavelength)
