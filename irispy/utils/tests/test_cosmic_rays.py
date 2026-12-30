@@ -28,6 +28,19 @@ def test_remove_cosmic_rays_rsliding(sns_sjicube_1330):
     np.testing.assert_array_equal(cleaned_cube.mask, mask)
 
 
+def test_remove_cosmic_rays_keeps_a_brightening_of_one_step(raster_sg_files):
+    pytest.importorskip("rsliding")
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    rows, wavelengths = np.mgrid[: cube.shape[2], : cube.shape[3]]
+    cube.data[...] = 10
+    cube.data[0, 1] += 1000 * np.exp(-((rows - 20) ** 2) - (wavelengths - 20) ** 2 / 20)
+    cube.mask = np.zeros(cube.shape, bool)
+    expected = cube.data.copy()
+    cube.data[0, 1, 5, 5:7] = 500  # a cosmic ray
+    for item in (..., (0, 1)):
+        np.testing.assert_allclose(remove_cosmic_rays(cube[item]).data, expected[item], rtol=0.01)
+
+
 def test_remove_cosmic_rays_keeps_scans_separate(raster_sg_files):
     pytest.importorskip("rsliding")
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
