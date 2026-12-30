@@ -106,13 +106,14 @@ Default rest wavelength
 -----------------------
 
 For Doppler velocities, irispy uses ``cube.meta.rest_wavelength`` if the spectrum covers it.
-`~irispy.utils.fitting.maps_from_fit` does not use this default: it takes the wavelength of the line that a component is named after, or ``rest_wavelength``.
 If a crop excludes this wavelength, the default depends on which :ref:`documented lines <documented-lines>` remain.
 
 * With one line, irispy uses its rest wavelength.
 * For a blend spanning at most 0.1 Å, irispy uses the line with the highest :ref:`predicted quiet-Sun intensity <line-strengths>` in ``intensity_quiet_sun_coronal``. For example, the C II pair uses 1335.7079 Å even if the observed peak is closer to 1335.6626 Å.
 * With no documented lines, irispy keeps the window reference.
 * If the lines span more than 0.1 Å, functions that need a velocity raise `ValueError` unless you specify the reference.
+
+`~irispy.utils.fitting.maps_from_fit` does not use this default: it takes the wavelength of the line that a component is named after, or ``rest_wavelength``.
 
 Pass a positive, finite scalar ``rest_wavelength`` to select a line explicitly.
 For example, a crop from 1393.1 to 1393.5 Å contains Ni II at 1393.33 Å.

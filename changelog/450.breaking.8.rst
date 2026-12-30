@@ -1,1 +1,1 @@
-With ``memmap=True``, the Level 2 readers now give IRIS data in DN, as Dask arrays that are read when used, in place of a memory map of the raw integers. Remove any scaling by ``BSCALE`` and ``BZERO`` from your code, and use ``cube.data.compute()`` where you need a NumPy array.
+With ``memmap=True``, the Level 2 readers now give Dask arrays that are read when used, with IRIS data in DN, in place of a memory map of the raw integers. Remove any scaling by ``BSCALE`` and ``BZERO`` from your code, and use ``cube.data.compute()`` where you need a NumPy array.

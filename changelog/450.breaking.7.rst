@@ -1,1 +1,1 @@
-``radiometric_calibration`` now raises ``TypeError`` if the uncertainty of a cube is a plain array. Give its type, for example ``astropy.nddata.StdDevUncertainty(array)``.
+``radiometric_calibration``, ``calculate_moments`` and ``SJICube.to_maps`` now raise ``TypeError`` if the uncertainty of a cube is a plain array. Give its type, for example ``astropy.nddata.StdDevUncertainty(array)``.
