@@ -99,7 +99,7 @@ def _fit_background(cube, windows, degree):
     index = np.flatnonzero(in_windows(wavelengths, windows))
     # Centered wavelengths keep the fit well conditioned
     vander = np.polynomial.polynomial.polyvander((wavelengths - wavelengths.mean()).to_value(u.AA), degree)
-    values = np.asarray(np.moveaxis(cube.data, wavelength_axis, -1)[..., index], dtype=float)
+    values = np.moveaxis(cube.data, wavelength_axis, -1)[..., index].astype(float)
     kept = np.isfinite(values)
     kept &= ~np.moveaxis(_boolean_mask(cube), wavelength_axis, -1)[..., index]
     # Center each spectrum on its first kept pixel. A constant that the pixels hold exactly is then

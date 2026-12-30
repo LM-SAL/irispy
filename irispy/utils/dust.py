@@ -15,7 +15,7 @@ from astropy.io import fits
 
 from irispy._wcs import _root_and_item
 from irispy.data import ROOTDIR
-from .utils import _boolean_mask
+from .utils import _boolean_mask, _in_memory
 
 __all__ = ["calculate_dust_mask", "remove_dust"]
 
@@ -176,6 +176,7 @@ def remove_dust(cube, *, temporal_window=2, spatial_box=5):
     -----
     Pixels without a value (non-finite) are never repaired.
     """
+    cube = _in_memory(cube)
     dust_mask = calculate_dust_mask(cube)
     clean_data = np.array(cube.data, dtype=np.promote_types(cube.data.dtype, np.float32))
     invalid_mask = _boolean_mask(cube) | dust_mask

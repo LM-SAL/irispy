@@ -16,7 +16,7 @@ from irispy.utils._spectral import (
     make_spatial_template,
     resolve_rest_wavelength,
 )
-from irispy.utils.utils import _boolean_mask, _saturated_pixels
+from irispy.utils.utils import _boolean_mask, _in_memory, _saturated_pixels
 
 __all__ = ["RBAQualityFlag", "calculate_red_blue_asymmetry"]
 
@@ -173,6 +173,7 @@ def calculate_red_blue_asymmetry(
     first, last = searched[0], searched[-1]
     in_range = slice(first, last + 1)
 
+    cube = _in_memory(cube)
     # One row per spatial pixel, NaN where a pixel is missing
     data, mask, saturated = (
         np.moveaxis(values, wavelength_axis, -1)[..., reach]

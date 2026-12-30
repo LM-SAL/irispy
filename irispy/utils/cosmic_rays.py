@@ -5,7 +5,7 @@ Utilities for removing cosmic rays from IRIS data.
 import numpy as np
 
 from irispy._wcs import _has_raster_axis
-from irispy.utils.utils import _boolean_mask, _import_optional
+from irispy.utils.utils import _boolean_mask, _import_optional, _in_memory
 
 __all__ = ["remove_cosmic_rays"]
 
@@ -59,6 +59,7 @@ def remove_cosmic_rays(cube, *, method="rsliding", method_kwargs=None):
     if method not in backends:
         msg = f"Unsupported method {method!r}. Supported methods are: {sorted(backends)}."
         raise ValueError(msg)
+    cube = _in_memory(cube)
     data = np.asarray(cube.data)
     keep = _boolean_mask(cube) | ~np.isfinite(data)
     cleaned = backends[method](data, keep, kwargs)

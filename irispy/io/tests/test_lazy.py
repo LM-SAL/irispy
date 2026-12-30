@@ -95,6 +95,15 @@ def test_memmap_reads_only_the_selected_step_of_each_scan(raster_sg_files, reads
     assert_same_cube(series, read_raster(files, spectral_windows=window)[window][:, 3])
 
 
+def test_memmap_rebin_reads_only_the_pixels_used(raster_sg_files, reads):
+    lazy, loaded = (read_raster(raster_sg_files, memmap=memmap)["Si IV 1403"] for memmap in (True, False))
+    lazy, loaded = (cube.rebin((1, 1, 1, -1))[1, 3] for cube in (lazy, loaded))
+    assert reads == []
+    np.testing.assert_array_equal(lazy.data, loaded.data)
+    np.testing.assert_array_equal(lazy.meta["saturated"], loaded.meta.get("saturated", np.zeros(loaded.shape)))
+    assert {step for _, step in reads} == {3}
+
+
 def test_memmap_cubes_of_one_shape_read_their_own_files(raster_sg_files):
     cubes = [read_raster(files, memmap=True)["C II 1336"] for files in (raster_sg_files[:2], raster_sg_files[1:])]
     for data, filename in zip(da.compute(*(cube.data[0, 3] for cube in cubes)), raster_sg_files, strict=False):
@@ -154,9 +163,13 @@ def arrays(result):
     ],
     ids=["average", "moments", "red-blue", "bursts", "background", "exposure", "calibration", "rebin"],
 )
-def test_raster_analysis_accepts_memmap(bursts_si_iv_file, analyze):
-    lazy, loaded = (read_raster(bursts_si_iv_file, memmap=memmap)["Si IV 1403"][0] for memmap in (True, False))
-    for actual, expected in zip(arrays(analyze(lazy)), arrays(analyze(loaded)), strict=True):
+def test_raster_analysis_accepts_memmap(bursts_si_iv_file, reads, analyze):
+    lazy, loaded = (
+        read_raster(bursts_si_iv_file, memmap=memmap, uncertainty=True)["Si IV 1403"][0] for memmap in (True, False)
+    )
+    result = analyze(lazy)
+    assert len(reads) == len(set(reads))
+    for actual, expected in zip(arrays(result), arrays(analyze(loaded)), strict=True):
         np.testing.assert_array_equal(actual, expected)
 
 
@@ -170,9 +183,11 @@ def test_mg_features_accept_memmap():
 
 
 @pytest.mark.parametrize("analyze", [find_bright_image_events, remove_dust, radiometric_calibration])
-def test_slit_jaw_analysis_accepts_memmap(bursts_sji_1400_file, analyze):
+def test_slit_jaw_analysis_accepts_memmap(bursts_sji_1400_file, reads, analyze):
     lazy, loaded = (read_sji(bursts_sji_1400_file, memmap=memmap) for memmap in (True, False))
-    for actual, expected in zip(arrays(analyze(lazy)), arrays(analyze(loaded)), strict=True):
+    result = analyze(lazy)
+    assert len(reads) == len(set(reads))
+    for actual, expected in zip(arrays(result), arrays(analyze(loaded)), strict=True):
         np.testing.assert_array_equal(actual, expected)
 
 

@@ -24,7 +24,7 @@ from irispy.utils._spectral import (
 )
 from irispy.utils.constants import ATOMIC_MASS, INSTRUMENTAL_FWHM, PASSBAND_LIMITS
 from irispy.utils.lines import _BLEND_WIDTH, _load_lines, get_lines
-from irispy.utils.utils import _boolean_mask
+from irispy.utils.utils import _boolean_mask, _in_memory
 
 __all__ = [
     "FitQualityFlag",
@@ -74,6 +74,7 @@ def _spectra(cube):
     The data of ``cube`` with masked and non-finite pixels set to NaN, its spectra along
     the last axis.
     """
+    cube = _in_memory(cube)
     data = np.asarray(cube.data, dtype=float)
     kept = np.isfinite(data) & ~_boolean_mask(cube)
     return np.moveaxis(np.where(kept, data, np.nan), cube.wavelength_axis, -1)

@@ -15,7 +15,7 @@ from irispy.spectrograph import SpectrogramCube
 from irispy.utils._spectral import _fit_background, check_positive_scalar, make_map_cube, standard_deviation
 from irispy.utils.constants import RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
 from irispy.utils.response import get_interpolated_effective_area, get_latest_response
-from irispy.utils.utils import _saturated_pixels
+from irispy.utils.utils import _in_memory, _saturated_pixels
 
 __all__ = [
     "calculate_dn_to_radiance_factor",
@@ -183,6 +183,7 @@ def _calibrate(cube, factor, unit):
     exposure_time = exposure_time.reshape(exposure_time.shape + (1,) * (cube.data.ndim - exposure_time.ndim))
     exposure_time = np.where(exposure_time == 0, np.nan, exposure_time)
     factor = ((cube.unit / u.s * factor).to_value(unit) / exposure_time).astype(cube.data.dtype)
+    cube = _in_memory(cube)
     sigma = standard_deviation(cube, dtype=None)
     uncertainty = None if sigma is None else StdDevUncertainty(sigma * factor)
     # NDCube arithmetic would deep-copy the meta and, through the coordinates, the whole cube
@@ -357,8 +358,9 @@ def subtract_background(cube, windows, *, degree=1):
 
     Saturated pixels (see :ref:`irispy-tutorial-saturated-data`) are left out of the fit and stay marked.
     """
+    cube = _in_memory(cube)
     background = _fit_background(cube, windows, degree)
     # Their value minus NaN would be NaN
     background[np.isnan(background) & _saturated_pixels(cube)] = 0
-    values = np.subtract(np.asarray(cube.data), background, out=background)
+    values = np.subtract(cube.data, background, out=background)
     return make_map_cube(cube, values, cube.unit, uncertainty=cube.uncertainty)

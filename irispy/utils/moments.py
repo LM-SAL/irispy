@@ -17,7 +17,7 @@ from irispy.utils._spectral import (
     resolve_rest_wavelength,
     standard_deviation,
 )
-from irispy.utils.utils import _boolean_mask, _saturated_pixels
+from irispy.utils.utils import _boolean_mask, _in_memory, _saturated_pixels
 
 __all__ = ["average_window", "calculate_moments"]
 
@@ -95,6 +95,7 @@ def calculate_moments(
     rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength, required=velocity_range is not None)
     wavelength_axis = cube.wavelength_axis
     wavelengths = cube.axis_world_coords(wavelength_axis)[0].to(u.nm)
+    cube = _in_memory(cube)
     data = np.asarray(cube.data)
     mask = _boolean_mask(cube)
     clipped = _saturated_pixels(cube)
@@ -221,6 +222,7 @@ def average_window(cube, wavelength_range: u.AA, *, method="mean"):
         raise ValueError(msg)
     wavelength_axis = cube.wavelength_axis
     window = _wavelength_indices(cube.axis_world_coords(wavelength_axis)[0], wavelength_range)
+    cube = _in_memory(cube)
     data = np.take(cube.data, window, axis=wavelength_axis).astype(float)
     dropped = np.isnan(data)
     saturated = np.any(np.take(_saturated_pixels(cube), window, axis=wavelength_axis), axis=wavelength_axis)

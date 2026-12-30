@@ -23,7 +23,7 @@ from irispy.utils._spectral import (
 )
 from irispy.utils.constants import DN_UNIT
 from irispy.utils.response import get_interpolated_effective_area, get_latest_response
-from irispy.utils.utils import _missing_pixels
+from irispy.utils.utils import _in_memory, _missing_pixels
 
 __all__ = ["find_bright_image_events", "find_bright_spectral_events"]
 
@@ -122,6 +122,7 @@ def find_bright_spectral_events(
     if isinstance(raster, MosaicCube):
         msg = "The burst finders need the exposure time of each raster step, which a mosaic does not have"
         raise TypeError(msg)
+    raster = _in_memory(raster)
     scans = _burst_scans(raster)
     maps, tables = _spectral_event_maps(scans, threshold, rest_wavelength, velocity_range, median_factor)
 
@@ -255,7 +256,8 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
     if cube.data.ndim != 3:
         msg = "The slit-jaw cube must have axes (frame, y, x); slice with a range, such as [0:1], not an index"
         raise ValueError(msg)
-    data = np.asarray(cube.data)
+    cube = _in_memory(cube)
+    data = cube.data
     if cube.mask is not None:
         data = np.where(_missing_pixels(cube), np.nan, data)
     frames = data.reshape(len(data), -1)

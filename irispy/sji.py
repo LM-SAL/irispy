@@ -12,6 +12,7 @@ from sunraster import SpectrogramCube
 
 from irispy._wcs import _celestial_frame_from_cube, _rebin, _root_and_item, _wcs_array_axis_physical_types
 from irispy.utils._spectral import standard_deviation
+from irispy.utils.utils import _in_memory
 from irispy.visualization import SJIPlotter, _make_map, _sji_cmap_name
 
 __all__ = ["AIACube", "SJICube", "SOTCube"]
@@ -231,11 +232,12 @@ class SJICube(SpectrogramCube):
             )
             raise ValueError(msg)
         cmap = _sji_cmap_name(self.meta)
-        sigma = standard_deviation(self, dtype=None)
+        cube = _in_memory(self)
+        sigma = standard_deviation(cube, dtype=None)
 
         def make_map(header, index=...):
-            mask = None if self.mask is None else self.mask[index]
-            frame = _make_map(self.data[index], header, self.unit, mask)
+            mask = None if cube.mask is None else cube.mask[index]
+            frame = _make_map(cube.data[index], header, cube.unit, mask)
             if sigma is not None:
                 # Inherit the map's DN label in place of the detector-specific unit.
                 frame.uncertainty = StdDevUncertainty(sigma[index], copy=False)

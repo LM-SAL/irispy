@@ -4,6 +4,7 @@ from copy import copy
 from types import MappingProxyType
 from typing import override
 
+import dask.array as da
 import numpy as np
 
 import astropy.units as u
@@ -30,7 +31,11 @@ def _drop_binned_samples(meta, binned):
     if "saturated" in meta.axes and "saturated" not in binned.axes:
         axes = meta.axes["saturated"]
         factors = meta.data_shape[axes] // binned.data_shape[axes]
-        flags = block_reduce(meta["saturated"], factors, func=np.any)
+        flags = meta["saturated"]
+        if isinstance(flags, da.Array):  # block_reduce would read every exposure
+            flags = da.coarsen(np.any, flags, dict(enumerate(factors)))
+        else:
+            flags = block_reduce(flags, factors, func=np.any)
         binned.add("saturated", flags, axes=axes, overwrite=True)
     return binned
 

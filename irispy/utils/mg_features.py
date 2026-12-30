@@ -11,7 +11,7 @@ import astropy.units as u
 from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.utils._spectral import check_velocity_range, make_map_cube, make_spatial_template
 from irispy.utils.constants import BAD_PIXEL_VALUES_SCALED
-from irispy.utils.utils import _boolean_mask, _saturated_pixels
+from irispy.utils.utils import _boolean_mask, _in_memory, _saturated_pixels
 
 __all__ = ["calculate_mg_features"]
 
@@ -99,6 +99,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     if not np.all(np.diff(wavelength) > 0):
         msg = "The wavelengths must increase along the cube, as in Level 2 data"
         raise ValueError(msg)
+    cube = _in_memory(cube)
     template = make_spatial_template(cube, cube.wavelength_axis)
     maps = []
     for line in lines:

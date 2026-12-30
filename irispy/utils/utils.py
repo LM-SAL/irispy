@@ -2,8 +2,10 @@
 This module provides general utility functions.
 """
 
+from copy import copy
 from importlib import import_module
 
+import dask
 import numpy as np
 
 import astropy.units as u
@@ -20,6 +22,25 @@ def _import_optional(module_name, extra):
     except ModuleNotFoundError as exc:
         exc.add_note(f"Install it with `pip install 'irispy-lmsal[{extra}]'`.")
         raise
+
+
+def _in_memory(cube):
+    """
+    ``cube`` with its pixels in memory, loaded together so that a lazy cube reads each
+    exposure once.
+    """
+    if not dask.is_dask_collection(cube.data):
+        return cube
+    sigma = None if cube.uncertainty is None else cube.uncertainty.array
+    data, mask, sigma, saturated = dask.compute(cube.data, cube.mask, sigma, cube.meta.get("saturated"))
+    cube = copy(cube)
+    cube._data, cube.mask = data, mask
+    if sigma is not None:
+        cube.uncertainty = type(cube.uncertainty)(sigma, unit=cube.uncertainty.unit, copy=False)
+    if saturated is not None:
+        cube._meta = copy(cube.meta)
+        cube.meta["saturated"] = saturated
+    return cube
 
 
 def _boolean_mask(cube):
