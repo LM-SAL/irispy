@@ -259,31 +259,33 @@ def test_raster_crop_single_point_and_spectrum(raster_sg_file):
     np.testing.assert_array_equal(cut.data, spectrum.data[3:7])
 
 
-def test_raster_crop_incomplete_corners(raster_sg_file):
+def test_raster_crop_needs_the_same_coordinates_at_every_corner(raster_sg_file):
     cube = read_raster(raster_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
-    start = cube.wcs.pixel_to_world(3, 23, 2)
-    end = cube.wcs.pixel_to_world(6, 26, 3)
-    slit = cube[3, :, 5]
-    with pytest.raises(ValueError, match="sky position"):
-        slit.crop([slit.wcs.pixel_to_world(24)], [None])
-    with pytest.raises(ValueError, match="time at both corners"):
-        cube.crop([None, None, start[-1]], [None, None, None])
-    # ndcube can combine a wavelength limit with a fully specified point.
-    cut = cube.crop([start[0], None, None], end)
-    np.testing.assert_array_equal(cut.data, cube.data[3, 26, 3:7])
-    with pytest.raises(ValueError, match="time at both corners"):
-        cube.crop(start, [*end[:2], None])
-    with pytest.raises(ValueError, match="sky position"):
-        cube.crop([start[0], None, start[2]], end)
-    values = cube.wcs.low_level_wcs.pixel_to_world_values(3, 23, 2)
     units = cube.wcs.world_axis_units
-    with pytest.raises(ValueError, match="finite time"):
-        cube.crop_by_values([values[0], None, None, None], [*values[:-1], np.nan], units=units)
-    for axis, message in enumerate(("finite wavelength", "finite sky", "finite sky", "time limit cannot be NaN")):
-        missing = [*values[:axis], np.nan, *values[axis + 1 :]]
-        for corners in ((missing, values), (values, missing)):
-            with pytest.raises(ValueError, match=message):
+    values = list(cube.wcs.low_level_wcs.pixel_to_world_values(3, 23, 2))
+    for axis in range(4):
+        missing, invalid = values.copy(), values.copy()
+        missing[axis], invalid[axis] = None, np.nan
+        for corners in ((values, missing), (missing, values)):
+            with pytest.raises(ValueError, match="at every corner"):
                 cube.crop_by_values(*corners, units=units)
+        for corners in ((values, invalid), (invalid, values)):
+            with pytest.raises(ValueError, match="cannot be NaN"):
+                cube.crop_by_values(*corners, units=units)
+        if axis < 3:
+            invalid[axis] = np.inf
+            with pytest.raises(ValueError, match="only a time can be infinite"):
+                cube.crop_by_values(values, invalid, units=units)
+    lower, upper = ([None, None, None, bound] for bound in (-np.inf, np.inf))
+    np.testing.assert_array_equal(cube.crop_by_values(lower, upper, units=units).data, cube.data)
+    lower[0], upper[0] = cube.spectral_axis[[3, 6]].to_value(units[0])
+    np.testing.assert_array_equal(cube.crop_by_values(lower, upper, units=units).data, cube.data[..., 3:7])
+
+
+def test_raster_crop_with_more_than_two_corners(raster_sg_file):
+    cube = read_raster(raster_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
+    start, end = cube.wcs.pixel_to_world(3, 23, 2), cube.wcs.pixel_to_world(6, 26, 3)
+    np.testing.assert_array_equal(cube.crop(start, end, start).data, cube.crop(start, end).data)
 
 
 def test_raster_crop_independent_sky_and_time_bounds(raster_sg_file):

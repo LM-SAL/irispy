@@ -251,7 +251,7 @@ Selecting a region on the Sun
 The pointing of a fixed step can move between scans.
 Use the sky coordinates to select the same region on each visit.
 The WCS gives wavelength, sky position and exposure midpoint, in that order.
-Give ``crop`` one point or two opposite corners. Use ``None`` at both corners to leave a coordinate unconstrained.
+Give ``crop`` one point or the corners of a box. Give the same coordinates at every corner, and ``None`` for the others.
 Use finite wavelengths and sky positions. Skip exposures with missing pointing when choosing corners.
 A wavelength limit paired with a complete point selects that point's spectrum over the wavelength range.
 For example, take a sky box around two measured positions across all five scans.
