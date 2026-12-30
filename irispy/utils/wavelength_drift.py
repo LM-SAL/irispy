@@ -92,7 +92,7 @@ def calculate_wavelength_drift(raster):
       the window IDL repeats the edge pixel; here the line is fitted to the pixels there are, or
       is NaN if they are fewer than the Gaussian's 4 parameters.
     * Masked pixels are left out of the slit average. IDL counts bad pixels as zero, which moves the O I
-      line by up to 8 mÅ in windows that end near 1355.85 Å, where the edge is slanted along the slit,
+      line by a few mÅ in windows that end near 1355.85 Å, where the edge is slanted along the slit,
       and makes exposures with many of them count as too faint to measure.
     * On rasters rolled by 90° or 270°, IDL divides the slit sum by the number of raster steps
       instead of the number of slit pixels.

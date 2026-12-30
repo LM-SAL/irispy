@@ -5,7 +5,7 @@ import pytest
 import astropy.units as u
 
 from irispy.data.test import get_test_filepath
-from irispy.io import read_raster
+from irispy.io import read_mosaic, read_raster
 from irispy.tests.helpers import make_test_spectrogram_cube
 from irispy.utils.fiducials import find_fiducials
 
@@ -105,6 +105,16 @@ def test_fiducials_follow_the_slit_axis():
         np.testing.assert_allclose(find_fiducials(cube)[0], [81.0, 620.0], atol=0.1)
     with pytest.raises(ValueError, match="slit axis"):
         find_fiducials(window[:, :, 1])
+
+
+def test_fiducials_in_a_mosaic():
+    # Its header does not say where the marks are, so every dip counts
+    mosaic = read_mosaic(get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits"))
+    row = mosaic.shape[1] // 2
+    mosaic.data[...] = 100
+    mosaic.data[:, row - 1 : row + 2] = [[50], [10], [50]]
+    mosaic.mask[...] = False
+    np.testing.assert_allclose(find_fiducials(mosaic)[0], [row], atol=0.1)
 
 
 def test_level2_fuv_without_marks():

@@ -30,9 +30,11 @@ def _mark_rows(cube):
     describe the rows.
     """
     meta = cube.meta
+    if "slit row" not in meta:  # a mosaic, or rebinned along the slit
+        return None
     # The window's first and last CCD rows, in summed rows; a file that holds a cutout keeps them
     start, end = meta[f"TSR{meta._iwin}"], meta[f"TER{meta._iwin}"]
-    if "slit row" not in meta or _root_wcs(cube).pixel_shape[1] != end - start + 1:
+    if _root_wcs(cube).pixel_shape[1] != end - start + 1:
         return None
     # A summed row is centered (summing - 1) / 2 unsummed rows after its first, as in iris_prep_align_image.pro
     summing = meta.spatial_summing_factor
@@ -134,9 +136,9 @@ def find_fiducials(cube, *, min_depth=0.5):
     A dip counts as a mark if it blocks at least ``min_depth`` of the light, stands out from the
     noise of the profile around it, and the rows on either side are darker too, since the PSF
     spreads a mark over more than one row.
-    Only a dip within 2 rows of where the Level 2 pipeline puts a mark counts. A cube rebinned along
-    the slit, or read from a cutout, does not say which rows these are, so every such dip is returned,
-    also a dark row that is not a mark.
+    Only a dip within 2 rows of where the Level 2 pipeline puts a mark counts. A mosaic, or a cube
+    rebinned along the slit or read from a cutout, does not say which rows these are, so every such dip is
+    returned, also a dark row that is not a mark.
 
     The marks are often not visible in the FUV windows, and a window that covers less than about
     half the slit holds at most one of them; see :ref:`irispy-tutorial-data-idiosyncrasies`. When
