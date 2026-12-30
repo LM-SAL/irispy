@@ -142,14 +142,10 @@ This section uses sample files from `an observation of active region NOAA 12880
     >>> raster = read_raster(sample_data.RASTER_TAR)  # doctest: +REMOTE_DATA
 
 .. note::
-    By default (``memmap=False``), the readers load scaled data into memory.
-    In this mode, set ``uncertainty=True`` to compute uncertainties for IRIS pixels.
+    The readers load the data into memory in DN.
+    Set ``uncertainty=True`` to compute uncertainties for IRIS pixels.
 
-    With ``memmap=True``, the readers keep the raw, unscaled pixel values.
-    The raster reader memory-maps a single uncompressed file.
-    For multiple files, Dask reads only the requested raster steps.
-    Keep the files in place and unchanged while using the cube.
-    Gzip files are decompressed into memory.
+    With ``memmap=True``, they read each exposure when you use its pixels.
     See :ref:`irispy-known-issues-memory` for ways to reduce memory use.
 
 The raster collection lists the spectral windows and their shared dimensions.

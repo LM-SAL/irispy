@@ -151,11 +151,6 @@ def test_calculate_rgb_of_several_scans_and_of_one_exposure(raster_sg_files):
     np.testing.assert_array_equal(calculate_rgb(scans[1, 3], vmax=300 * u.DN)[0], rgb[1, 3])
 
 
-def test_calculate_rgb_rejects_unscaled_data(unscaled_si_iv):
-    with pytest.raises(ValueError, match="unscaled"):
-        calculate_rgb(unscaled_si_iv)
-
-
 def test_calculate_rgb_entirely_masked_cube():
     """
     Without a finite pixel there is no percentile; an explicit ``vmax`` still works.

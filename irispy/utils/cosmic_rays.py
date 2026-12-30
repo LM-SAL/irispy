@@ -49,9 +49,8 @@ def remove_cosmic_rays(cube, *, method="rsliding", method_kwargs=None):
         so a replaced spike is not masked and keeps the uncertainty it had as a spike.
     """
     # Avoid circular imports
-    from irispy.utils._spectral import check_scaled, make_map_cube  # NOQA: PLC0415
+    from irispy.utils._spectral import make_map_cube  # NOQA: PLC0415
 
-    check_scaled(cube)
     kwargs = dict(method_kwargs or {})
     if method == "rsliding" and _has_raster_axis(cube):
         # Keep rsliding's three-pixel window within each visit, even at a fixed step.

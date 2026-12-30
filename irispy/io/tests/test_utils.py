@@ -168,17 +168,10 @@ def test_read_observation_folder(tmp_path, downloaded_observation):
     assert set(returns.keys()) == {"raster", "SJI_1330", "SJI_1400"}
 
 
-@pytest.mark.parametrize(
-    ("options", "message"),
-    [
-        ({"memmap": True, "uncertainty": True}, "uncertainty=True requires memmap=False"),
-        ({"spectral_windows": []}, r"spectral_windows.*None"),
-    ],
-)
-def test_read_observation_checks_options_before_extraction(tmp_path, downloaded_observation, options, message):
+def test_read_observation_checks_options_before_extraction(tmp_path, downloaded_observation):
     cache = tmp_path / "cache"
-    with pytest.raises(ValueError, match=message):
-        read_observation(downloaded_observation, extract_dir=cache, **options)
+    with pytest.raises(ValueError, match=r"spectral_windows.*None"):
+        read_observation(downloaded_observation, extract_dir=cache, spectral_windows=[])
     assert not cache.exists()
 
 

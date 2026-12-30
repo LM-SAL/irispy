@@ -90,11 +90,6 @@ def test_calculate_red_blue_asymmetry_requires_wavelength_axis(bursts_si_iv_rast
         calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH)
 
 
-def test_calculate_red_blue_asymmetry_rejects_unscaled_data(unscaled_si_iv):
-    with pytest.raises(ValueError, match="unscaled"):
-        calculate_red_blue_asymmetry(unscaled_si_iv, rest_wavelength=REST_WAVELENGTH)
-
-
 def test_red_blue_asymmetry_omits_uncertainties(v34_sg_file):
     line = "Mg II k 2796"
     cube = read_raster(v34_sg_file, spectral_windows=line, uncertainty=True)[line][0, 0]

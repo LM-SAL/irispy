@@ -8,7 +8,6 @@ import astropy.units as u
 from astropy.table import QTable
 
 from irispy.data.test import get_test_filepath
-from irispy.io import _mask
 from irispy.io.spectrograph import read_raster
 from irispy.spectrograph import RasterCollection
 from irispy.tests.helpers import make_test_spectrogram_cube
@@ -292,32 +291,6 @@ def test_drift_requires_all_axes():
             calculate_wavelength_drift(selection)
 
 
-def test_memmap_drift_reads_only_selected_steps(monkeypatch):
-    reads = []
-    getitem = _mask._MappedArray.__getitem__
-
-    def logged(self, item):
-        reads.append(item[0])
-        return getitem(self, item)
-
-    monkeypatch.setattr(_mask._MappedArray, "__getitem__", logged)
-    cube = read_raster(CROP, memmap=True)["Mg II k 2796"][0, :2]
-    cube.mask = cube.mask | (np.arange(2)[:, None, None] == 1)
-    assert not reads
-    shifts = _line_shifts(cube, _wavelengths(cube), *_LINES["Ni I"])
-    assert np.isfinite(shifts[0])
-    assert np.isnan(shifts[1])
-    assert sorted((s.start, s.stop) for s in reads) == [(0, 1), (1, 2)]
-
-
-def test_memmap_drift_shares_data_and_mask_reads(raster_sg_files, raster_step_reads):
-    key = "Mg II k 2796"
-    window = read_raster(raster_sg_files, memmap=True, spectral_windows=key)[key]
-    scan = window[1, 3:5]
-    _line_shifts(scan, _wavelengths(scan), *_LINES["Ni I"])
-    assert sorted(step for _, step in raster_step_reads) == [3, 4]
-
-
 def test_dask_mask_on_scaled_data_is_applied():
     wavelengths = 1355.05 + 0.05 * np.arange(30)
     data = np.broadcast_to(50 * np.exp(-0.5 * ((wavelengths - 1355.62) / 0.04) ** 2), (2, 3, 30)).copy()
@@ -336,7 +309,6 @@ def test_dask_mask_on_scaled_data_is_applied():
 
 
 def test_memmap_data_give_the_same_table(drift_file):
-    # memmap=True leaves the FITS integers, which are scaled to DN for the fit ranges only
     table = calculate_wavelength_drift(read_raster(drift_file))
     memmap = calculate_wavelength_drift(read_raster(drift_file, memmap=True))
     for name in [*LINES, "NUV", "FUV"]:

@@ -1,1 +1,0 @@
-Moments, red-blue asymmetry, RGB images, dust and cosmic-ray removal, and calibration now reject unscaled IRIS data, even after exposure correction. Read with ``memmap=False`` to avoid ``ValueError``.

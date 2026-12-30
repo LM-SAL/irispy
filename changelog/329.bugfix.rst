@@ -1,1 +1,0 @@
-AIA cubes read with ``memmap=True`` now retain their DN units and set ``meta["scaled"]`` to ``True``.

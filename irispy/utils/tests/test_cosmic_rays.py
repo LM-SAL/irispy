@@ -1,12 +1,10 @@
 import sys
 
-import dask.array as da
 import numpy as np
 import pytest
 
 import astropy.units as u
 
-from irispy.io.sji import read_sji
 from irispy.io.spectrograph import read_raster
 from irispy.tests.helpers import mark_saturated
 from irispy.utils.constants import SATURATION_LIMIT
@@ -64,11 +62,6 @@ def test_remove_cosmic_rays_does_not_share_meta_coordinates_or_mask(sns_sjicube_
     np.testing.assert_array_equal(cube.mask, mask)
 
 
-def test_remove_cosmic_rays_rejects_unscaled_data(bursts_sji_1400_file):
-    with pytest.raises(ValueError, match="unscaled"):
-        remove_cosmic_rays(read_sji(bursts_sji_1400_file, memmap=True))
-
-
 @pytest.mark.parametrize("method", ["rsliding", "astroscrappy"])
 def test_remove_cosmic_rays_keeps_masked_and_nan_pixels(sns_sg_file, sns_sjicube_1330, method):
     pytest.importorskip(method)
@@ -83,16 +76,6 @@ def test_remove_cosmic_rays_keeps_masked_and_nan_pixels(sns_sg_file, sns_sjicube
         np.testing.assert_array_equal(cleaned.mask, cube.mask)
         assert cleaned.unit == cube.unit
         assert np.all(cleaned.time == cube.time)
-
-
-def test_remove_cosmic_rays_rsliding_sot_memmap(sot_fg_file):
-    pytest.importorskip("rsliding")
-    lazy = read_sji(sot_fg_file, memmap=True)
-    assert isinstance(lazy.mask, da.Array)
-
-    cleaned = remove_cosmic_rays(lazy)
-
-    np.testing.assert_array_equal(cleaned.data, remove_cosmic_rays(read_sji(sot_fg_file)).data)
 
 
 def test_remove_cosmic_rays_rejects_unknown_method(sns_sjicube_1330):

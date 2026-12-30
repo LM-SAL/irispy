@@ -103,23 +103,17 @@ To use less memory:
 
 * Use ``spectral_windows`` to read only the windows you need.
 * If you need one scan, read just its file.
-  With ``memmap=False``, ``cube[i]`` is a view that keeps the full window in memory.
+  After a normal read, ``cube[i]`` is a view that keeps the full window in memory.
 * Leave ``uncertainty=False`` (the default); ``uncertainty=True`` adds an array of the data's type and size.
-* Pass ``memmap=True`` to keep the raw IRIS pixel values without applying FITS scaling.
-  AIA and Hinode/SOT data keep their original units.
-  The reader memory-maps a single uncompressed raster file.
-  For multiple raster files, the data and mask are lazy Dask arrays.
-  Dask reopens uncompressed files to read individual steps, so keep the files in place and unchanged.
-  The mask identifies fill values when you access the pixels.
-  Computing the entire mask takes one byte per pixel.
-  Plotting a multi-file raster loads the data and mask for the whole selection.
-  Use ``cube[i].plot()`` to load just one scan.
-  No uncertainty is computed in this mode.
-  Most analysis functions refuse these raw IRIS data and need ``memmap=False``, the only mode that marks pixels at the Level 2 clipping ceiling (see :ref:`irispy-tutorial-saturated-data`).
+* Pass ``memmap=True`` to read the pixels of each exposure when you use them.
+  The data, mask, uncertainties and saturation flags are then Dask arrays with the values of a normal read.
+  Slice the cube before an analysis: most analysis functions load the data they are given.
+  To plot one scan, use ``cube[i].plot()``.
 
-The reader decompresses gzip files into memory, so ``memmap=True`` cannot map their pixels directly from disk.
-
-Loading the scaled and masked data lazily, only when they are used, is tracked in `#14 <https://github.com/LM-SAL/irispy/issues/14>`__.
+With ``memmap=True``, irispy opens an uncompressed file again for each exposure.
+Keep the files in place and unchanged while you use the cube.
+If a file has a new size or modification time, using its pixels raises an `OSError`: read the file again.
+The reader decompresses gzip files into memory, so decompress them first to use less memory.
 
 .. _irispy-known-issues-extracted-archives:
 
@@ -136,7 +130,7 @@ Use a cache that only you can write to.
 To keep the extracted files on the same drive as the observation, pass ``extract_dir=folder / "extracted"`` to both readers, where ``folder`` is a `pathlib.Path`.
 
 The extracted files stay on disk until you delete them.
-With ``memmap=True``, keep the archive and extracted files unchanged while you use the cubes.
+With ``memmap=True``, keep the extracted files unchanged while you use the cubes.
 With ``memmap=False`` (the default), you can use a `tempfile.TemporaryDirectory` for ``extract_dir`` and remove it as soon as the reader returns.
 
 Searching the IRIS archive

@@ -42,13 +42,6 @@ def test_classify(cards, expected):
     assert _classify(fits.Header(cards)) == expected
 
 
-@pytest.mark.parametrize(("reader", "file_fixture"), [(read_sji, "sns_sji_1400_file"), (read_raster, "sns_sg_file")])
-def test_readers_reject_uncertainties_with_memmap(request, reader, file_fixture):
-    filename = request.getfixturevalue(file_fixture)
-    with pytest.raises(ValueError, match="uncertainty=True requires memmap=False"):
-        reader(filename, memmap=True, uncertainty=True)
-
-
 @pytest.mark.parametrize("kind", ["text file", "level 3 file"])
 def test_read_observation_rejects_what_is_not_level_2(tmp_path, level3_file, kind):
     path = {"text file": tmp_path / "notes.txt", "level 3 file": level3_file}[kind]

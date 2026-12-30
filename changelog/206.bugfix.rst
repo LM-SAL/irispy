@@ -1,1 +1,1 @@
-Level 2 readers now mask both the -199 DN clipping floor and the -200 DN fill value, even with ``memmap=True``. Memory-mapped slit-jaw data retain their original values.
+Level 2 readers now mask both the -199 DN clipping floor and the -200 DN fill value.

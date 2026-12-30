@@ -6,20 +6,7 @@ from astropy.nddata import InverseVariance, StdDevUncertainty
 from astropy.time import Time
 
 from irispy.tests.helpers import make_test_spectrogram_cube
-from irispy.utils._spectral import check_scaled, in_windows, make_map_cube, standard_deviation
-from irispy.utils.constants import DN_UNIT
-
-
-def test_check_scaled():
-    wavelengths = np.arange(3) * u.nm
-    # Integers in DN, as AIA cubes are stored
-    check_scaled(make_test_spectrogram_cube(np.ones((1, 1, 3), dtype=np.int16), wavelengths))
-    for band in ("SJI", "FUV", "NUV"):
-        for unit in (DN_UNIT[f"{band}_UNSCALED"], DN_UNIT[f"{band}_UNSCALED"] / u.s):
-            with pytest.raises(ValueError, match="unscaled"):
-                check_scaled(make_test_spectrogram_cube(np.ones((1, 1, 3)), wavelengths, unit=unit))
-        # Converting the raw integers to counts would lose the unit that marks them
-        assert not DN_UNIT[f"{band}_UNSCALED"].is_equivalent(u.ct)
+from irispy.utils._spectral import in_windows, make_map_cube, standard_deviation
 
 
 @pytest.mark.parametrize("windows", [[[1, 2], [10, 11]], [[10, 11], [1, 2]]])

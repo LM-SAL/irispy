@@ -19,13 +19,6 @@ from irispy.utils.constants import RADIANCE_UNIT
 from irispy.utils.spectrograph import radiometric_calibration
 from irispy.visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
 
-
-def test_to_maps_rejects_unscaled_data(bursts_sji_1400_file):
-    # The maps give the IRIS DN units as DN, which the raw integers of a memmap read are not
-    with pytest.raises(ValueError, match=r"unscaled.*memmap=False"):
-        read_sji(bursts_sji_1400_file, memmap=True)[0].to_maps()
-
-
 AXIS = [
     (
         "custom:pos.helioprojective.lon",

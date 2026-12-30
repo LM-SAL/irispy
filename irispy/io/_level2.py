@@ -54,7 +54,7 @@ def _fits_errors(filename, product=None):
 
 
 @contextmanager
-def _open_level2(filename, product, *, memmap):
+def _open_level2(filename, product):
     with ExitStack() as files:
         # Astropy can warn about a short file before it returns the open HDU list.
         with _fits_errors(filename, product), warnings.catch_warnings():
@@ -62,13 +62,7 @@ def _open_level2(filename, product, *, memmap):
                 warnings.filterwarnings("error", message, AstropyUserWarning)
             stream = files.enter_context(filename.open("rb"))
             hdulist = files.enter_context(
-                fits.open(
-                    stream,
-                    memmap=memmap,
-                    do_not_scale_image_data=memmap,
-                    decompress_in_memory=True,
-                    lazy_load_hdus=False,
-                )
+                fits.open(stream, memmap=False, decompress_in_memory=True, lazy_load_hdus=False)
             )
         _check_level2(filename, hdulist[0].header, product)
         # Astropy checks the length of plain FITS files only. The gzip data are already in memory.
@@ -81,12 +75,6 @@ def _open_level2(filename, product, *, memmap):
         # Older Level 2 files contain unquoted NAN values. Read them as the string "NAN", as IDL does.
         hdulist[0].verify("silentfix")
         yield hdulist
-
-
-def _check_uncertainty(*, memmap, uncertainty):
-    if memmap and uncertainty:
-        msg = "uncertainty=True requires memmap=False. Use uncertainty=False to read raw data."
-        raise ValueError(msg)
 
 
 def _window_names(spectral_windows):

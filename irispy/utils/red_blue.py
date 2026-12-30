@@ -11,7 +11,6 @@ from irispy.spectrograph import RasterCollection
 from irispy.utils._spectral import (
     _QualityFlag,
     _to_unit,
-    check_scaled,
     check_velocity_range,
     make_map_cube,
     make_spatial_template,
@@ -142,7 +141,6 @@ def calculate_red_blue_asymmetry(
     To compare several bands using the same peak for each profile, see
     :ref:`irispy-red-blue-velocity-bands`.
     """
-    check_scaled(cube)
     if min_intensity is not None:
         min_intensity = _to_unit(min_intensity, cube.unit, "min_intensity")
     rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength).to(u.nm)

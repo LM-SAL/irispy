@@ -8,7 +8,7 @@ from astropy.table import Table
 from ndcube import NDCollection
 
 from irispy.io._archive import _extract_tarfile
-from irispy.io._level2 import _check_level2, _check_uncertainty, _file_paths, _fits_errors, _window_names
+from irispy.io._level2 import _check_level2, _file_paths, _fits_errors, _window_names
 from irispy.io.sji import read_sji
 from irispy.io.spectrograph import read_raster
 from irispy.meta import _observing_mode_id
@@ -154,13 +154,10 @@ def read_observation(
         One or more raster window names. The default (``None``) reads all windows.
         Images are unaffected.
     uncertainty : `bool`, optional
-        Compute uncertainties for IRIS pixels. Requires ``memmap=False``.
-        Defaults to `False`.
+        Compute uncertainties for IRIS pixels. Defaults to `False`.
     memmap : `bool`, optional
-        Read pixels on demand without applying FITS scaling. IRIS data retain their
-        raw values. AIA and Hinode/SOT data keep their original units. Keep the files
-        in place while using the cubes. Gzip files are decompressed into memory.
-        Defaults to `False`.
+        If `True`, read each exposure from the file when its pixels are used, as in
+        `irispy.io.read_raster`. Defaults to `False`.
     revert_v34 : `bool`, optional
         Keep V34 raster steps in acquisition order. By default, `irispy.io.read_raster`
         reverses them.
@@ -179,7 +176,7 @@ def read_observation(
     Raises
     ------
     ValueError
-        If the options are incompatible, a requested window or required FITS
+        If the window selection is empty, a requested window or required FITS
         table is missing, or the files do not describe one Level 2 observation.
     EOFError
         If a file ends before all the data can be read.
@@ -206,7 +203,6 @@ def read_observation(
     >>> obs["SJI_1400"].shape
     (62, 40, 37)
     """
-    _check_uncertainty(memmap=memmap, uncertainty=uncertainty)
     spectral_windows = _window_names(spectral_windows)
     given = _file_paths(filenames)
     images, scans = [], []

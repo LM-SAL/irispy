@@ -16,7 +16,6 @@ from astropy.time import Time
 from irispy.spectrograph import MosaicCube
 from irispy.utils._spectral import (
     _to_unit,
-    check_scaled,
     check_velocity_range,
     make_map_cube,
     make_spatial_template,
@@ -153,7 +152,6 @@ def _spectral_event_maps(cubes, threshold, rest_wavelength, velocity_range, medi
     check_velocity_range(velocity_range)
     maps, tables, offset = [], [], 0
     for index, cube in enumerate(cubes):
-        check_scaled(cube)
         if not DN_UNIT[cube.meta.detector_band].is_equivalent(cube.unit):
             msg = f"The spectra must be in DN, not {cube.unit}; do not correct or calibrate them first"
             raise ValueError(msg)
@@ -254,11 +252,10 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
     ----------
     * :cite:t:`young2018`
     """
-    check_scaled(cube)
     if cube.data.ndim != 3:
         msg = "The slit-jaw cube must have axes (frame, y, x); slice with a range, such as [0:1], not an index"
         raise ValueError(msg)
-    data = cube.data
+    data = np.asarray(cube.data)
     if cube.mask is not None:
         data = np.where(_missing_pixels(cube), np.nan, data)
     frames = data.reshape(len(data), -1)

@@ -12,13 +12,7 @@ from astropy.time import Time
 from irispy._wcs import _celestial_frame_from_cube, _raster_epoch
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube
-from irispy.utils._spectral import (
-    _fit_background,
-    check_positive_scalar,
-    check_scaled,
-    make_map_cube,
-    standard_deviation,
-)
+from irispy.utils._spectral import _fit_background, check_positive_scalar, make_map_cube, standard_deviation
 from irispy.utils.constants import RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
 from irispy.utils.response import get_interpolated_effective_area, get_latest_response
 from irispy.utils.utils import _saturated_pixels
@@ -142,7 +136,6 @@ def radiometric_calibration(
     gives the intensity of a whole line, in :math:`erg s^{-1} sr^{-1} cm^{-2}`: to compare with it, sum the
     calibrated spectra over the line and multiply by ``abs(cube.spectral_dispersion)``.
     """
-    check_scaled(cube)
     # As sunraster's apply_exposure_time_correction tells corrected data apart
     if u.s in cube.unit.decompose().bases:
         msg = f"The cube must be in DN, not {cube.unit}; do not correct or calibrate it first"
@@ -262,7 +255,6 @@ def radiation_temperature(cube: SpectrogramCube) -> SpectrogramCube:
       Noise just above zero still gives several thousand kelvin.
     * The uncertainty is propagated to first order, so it is unreliable where it is comparable to the radiance.
     """
-    check_scaled(cube)
     wavelength = cube.axis_world_coords(cube.wavelength_axis)[0]
     try:
         to_radiance = cube.unit.to(RADIANCE_UNIT_PER_HZ, equivalencies=u.spectral_density(wavelength))
@@ -365,9 +357,8 @@ def subtract_background(cube, windows, *, degree=1):
 
     Saturated pixels (see :ref:`irispy-tutorial-saturated-data`) are left out of the fit and stay marked.
     """
-    check_scaled(cube)
     background = _fit_background(cube, windows, degree)
     # Their value minus NaN would be NaN
     background[np.isnan(background) & _saturated_pixels(cube)] = 0
-    values = np.subtract(cube.data, background, out=background)
+    values = np.subtract(np.asarray(cube.data), background, out=background)
     return make_map_cube(cube, values, cube.unit, uncertainty=cube.uncertainty)

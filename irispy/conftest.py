@@ -13,7 +13,7 @@ from astropy.io import fits
 
 from irispy.data.test import get_test_filepath
 from irispy.io.sji import read_sji
-from irispy.io.spectrograph import _RasterFile, read_raster
+from irispy.io.spectrograph import read_raster
 from irispy.utils.constants import SATURATION_LIMIT
 from irispy.utils.response import _record_to_dict
 
@@ -106,11 +106,6 @@ def clipped_raster(tmp_path, sns_sg_file):
 
 
 @pytest.fixture
-def unscaled_si_iv(bursts_si_iv_file):
-    return read_raster(bursts_si_iv_file, memmap=True)["Si IV 1403"][0]
-
-
-@pytest.fixture
 def si_iv_scans(raster_sg_files):
     raster = read_raster(raster_sg_files[:2], spectral_windows="Si IV 1403", uncertainty=True)
     return raster["Si IV 1403"][:, :2, 60:62, 6:23]
@@ -161,19 +156,6 @@ def raster_sg_file():
     return get_test_filepath(
         "raster/iris_l2_20140329_140938_3860258481_raster/iris_l2_20140329_140938_3860258481_raster_t000_r00000_test.fits"
     )
-
-
-@pytest.fixture
-def raster_step_reads(monkeypatch):
-    reads = []
-    getitem = _RasterFile.__getitem__
-
-    def record_read(self, step):
-        reads.append((self.filename.name, step))
-        return getitem(self, step)
-
-    monkeypatch.setattr(_RasterFile, "__getitem__", record_read)
-    return reads
 
 
 @pytest.fixture

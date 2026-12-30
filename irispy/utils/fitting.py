@@ -18,7 +18,6 @@ from irispy.utils._spectral import (
     _QualityFlag,
     _to_unit,
     check_positive_scalar,
-    check_scaled,
     make_map_cube,
     make_spatial_template,
     standard_deviation,
@@ -187,7 +186,7 @@ def starts_from_model(model, cube):
         Use `line_model` or a model fitted to one spectrum. Give parameters without
         units, and all bounds, in Å and the cube's unit.
     cube : `~irispy.spectrograph.SpectrogramCube`
-        The cube to fit, read with ``memmap=False`` and cropped to the wavelengths to fit.
+        The cube to fit, cropped to the wavelengths to fit.
 
     Returns
     -------
@@ -228,7 +227,6 @@ def starts_from_model(model, cube):
     at its center, such as one with a width of zero. A component that is neither a line
     nor one of these backgrounds raises a `TypeError`.
     """
-    check_scaled(cube)
     if any(np.ndim(getattr(model, name).value) for name in model.param_names):
         msg = "model has array parameters; pass one with a value per parameter, such as one fitted to one spectrum."
         raise ValueError(msg)

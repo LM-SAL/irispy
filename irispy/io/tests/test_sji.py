@@ -151,8 +151,7 @@ def test_read_sji_reads_an_unquoted_nan():
     assert np.isnan(meta.cadence_planned_stddev.to_value(u.s))
 
 
-@pytest.mark.parametrize("memmap", [False, True])
-def test_read_sji_masks_both_fill_values_without_changing_raw_data(memmap):
+def test_read_sji_masks_both_fill_values():
     filename = get_test_filepath("bursts/iris_l2_20130902_163935_4000255147_SJI_1400_t000_test.fits")
     with fits.open(filename, memmap=False, do_not_scale_image_data=True) as hdulist:
         raw = hdulist[0].data.copy()
@@ -161,23 +160,17 @@ def test_read_sji_masks_both_fill_values_without_changing_raw_data(memmap):
     assert np.any(raw == -32768)
     assert np.any(raw == -32764)
 
-    cube = read_sji(filename, memmap=memmap, uncertainty=not memmap)
+    cube = read_sji(filename, uncertainty=True)
 
-    assert cube.meta["scaled"] is not memmap
-    if memmap:
-        np.testing.assert_array_equal(cube.mask, expected_mask)
-        np.testing.assert_array_equal(cube.data, raw)
-        assert cube.uncertainty is None
-    else:
-        expected = raw.astype(float) * scale + offset
-        expected[expected_mask] = np.nan
-        clipped = expected >= SATURATION_LIMIT.value  # the clipped pixels of this flare, which keep their value
-        assert clipped.any()
-        np.testing.assert_array_equal(cube.mask, expected_mask | clipped)
-        np.testing.assert_array_equal(cube.meta["saturated"], clipped)
-        np.testing.assert_allclose(cube.data, expected)
-        assert isinstance(cube.uncertainty, StdDevUncertainty)
-        assert cube.uncertainty.array.shape == cube.data.shape
+    expected = raw.astype(float) * scale + offset
+    expected[expected_mask] = np.nan
+    clipped = expected >= SATURATION_LIMIT.value  # the clipped pixels of this flare, which keep their value
+    assert clipped.any()
+    np.testing.assert_array_equal(cube.mask, expected_mask | clipped)
+    np.testing.assert_array_equal(cube.meta["saturated"], clipped)
+    np.testing.assert_allclose(cube.data, expected)
+    assert isinstance(cube.uncertainty, StdDevUncertainty)
+    assert cube.uncertainty.array.shape == cube.data.shape
 
 
 @pytest.mark.parametrize(("file_fixture", "photons_per_dn"), [("sns_sji_1400_file", 12), ("sns_sji_2796_file", 18)])
@@ -316,8 +309,7 @@ def test_sji_extra_coordinates_match_the_file(sns_sji_1400_file):
         assert_quantity_allclose(actual, values, rtol=0, err_msg=name)
 
 
-@pytest.mark.parametrize("memmap", [False, True])
-def test_read_aia_cube(aia_1700_file, memmap):
+def test_read_aia_cube(aia_1700_file):
     # Three frames of the AIA 1700 Å cube the IRIS team co-aligned with OBS 3620106076
     with fits.open(aia_1700_file) as hdulist:
         data = hdulist[0].data
@@ -326,14 +318,12 @@ def test_read_aia_cube(aia_1700_file, memmap):
             (aux[:, columns["TIME"]] + aux[:, columns["EXPTIMES"]] / 2) * u.s
         )
 
-    # The file stores DN as integers without scaling, so memmap=True maps the same values
-    aia = read_sji(aia_1700_file, memmap=memmap)
+    aia = read_sji(aia_1700_file)
 
     assert isinstance(aia, AIACube)
     assert "AIACube" in str(aia)
     assert aia.shape == (3, 382, 320)
     assert aia.unit == u.DN
-    assert aia.meta["scaled"]
     assert aia.meta.instrument == "AIA_3"
     assert aia.meta.observing_mode_id == 3620106076
     assert aia.meta.automatic_exposure_control_enabled is None
@@ -420,7 +410,6 @@ def test_frame_wcs_headers_match_per_frame_make_fitswcs_header(sns_sji_1400_file
             assert dict(headers[i]) == dict(expected)
 
 
-@pytest.mark.parametrize("memmap", [False, True])
 @pytest.mark.parametrize(
     ("kind", "unit", "date"),
     [
@@ -431,9 +420,9 @@ def test_frame_wcs_headers_match_per_frame_make_fitswcs_header(sns_sji_1400_file
     ],
     ids=["FG", "MG", "SP"],
 )
-def test_read_sot_cube(kind, unit, date, memmap, request):
+def test_read_sot_cube(kind, unit, date, request):
     filename = request.getfixturevalue(f"sot_{kind.lower()}_file")
-    cube = read_sji(filename, memmap=memmap)
+    cube = read_sji(filename)
     with fits.open(filename) as hdulist:
         header, raw = hdulist[0].header, hdulist[0].data
         aux, columns = np.atleast_2d(hdulist[1].data), hdulist[1].header
@@ -441,8 +430,7 @@ def test_read_sot_cube(kind, unit, date, memmap, request):
     assert isinstance(cube, SOTCube)
     assert "SOTCube" in str(cube)
     assert cube.unit == unit
-    assert cube.meta["scaled"]
-    # The floats are unscaled and NaN marks missing pixels, with or without memmap
+    # NaN marks missing pixels
     np.testing.assert_array_equal(cube.data, raw)
     np.testing.assert_array_equal(cube.mask, np.isnan(raw))
     assert np.isnan(raw).any() == (kind != "MG")
@@ -469,14 +457,13 @@ def test_read_sot_cube(kind, unit, date, memmap, request):
     )
 
 
-@pytest.mark.parametrize("memmap", [False, True])
-def test_read_sot_magnetic_values_are_not_fill_values(tmp_path, sot_sp_file, memmap):
+def test_read_sot_magnetic_values_are_not_fill_values(tmp_path, sot_sp_file):
     filename = tmp_path / "magnetic.fits"
     with fits.open(sot_sp_file) as hdulist:
         hdulist[0].data.flat[:3] = [-200, -199, np.nan]
         expected = hdulist[0].data.copy()
         hdulist.writeto(filename)
-    cube = read_sji(filename, memmap=memmap)
+    cube = read_sji(filename)
 
     np.testing.assert_array_equal(cube.data, expected)
     np.testing.assert_array_equal(cube.mask, np.isnan(expected))

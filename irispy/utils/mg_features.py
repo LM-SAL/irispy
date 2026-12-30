@@ -9,7 +9,7 @@ from scipy.ndimage import gaussian_filter1d
 import astropy.units as u
 
 from irispy.spectrograph import RasterCollection, SpectrogramCube
-from irispy.utils._spectral import check_scaled, check_velocity_range, make_map_cube, make_spatial_template
+from irispy.utils._spectral import check_velocity_range, make_map_cube, make_spatial_template
 from irispy.utils.constants import BAD_PIXEL_VALUES_SCALED
 from irispy.utils.utils import _boolean_mask, _saturated_pixels
 
@@ -33,7 +33,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     Parameters
     ----------
     cube : `~irispy.spectrograph.SpectrogramCube`
-        One Mg II raster read with ``memmap=False``. For a 4D window, pass one scan
+        One Mg II raster. For a 4D window, pass one scan
         (``cube[0]``) or one step across scans (``cube[:, 3]``). Select individual slit
         rows after fitting so the fit can use neighboring rows.
     velocity_range : `~astropy.units.Quantity`, optional
@@ -90,7 +90,6 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     if cube.data.ndim != 3 or cube.wavelength_axis != 2:
         msg = "Expected (step, slit, wavelength) or (raster, slit, wavelength). Keep the slit axis when slicing."
         raise ValueError(msg)
-    check_scaled(cube)
     check_velocity_range(velocity_range)
     if not lines or not set(lines) <= set(_REST_WAVELENGTH):
         msg = f"lines must be 'k', 'h' or both, not {lines!r}"

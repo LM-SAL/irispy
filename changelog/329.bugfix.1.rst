@@ -1,1 +1,0 @@
-Calling ``cube.to(u.ct)`` on raw slit-jaw data in ``DN_IRIS_SJI_UNSCALED`` now raises an error. Read with ``memmap=False`` to apply FITS scaling.

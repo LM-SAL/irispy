@@ -1,6 +1,5 @@
 import copy
 
-import dask.array as da
 import numpy as np
 import pytest
 from scipy.interpolate import CubicSpline
@@ -10,7 +9,6 @@ import astropy.units as u
 
 from irispy.data.test import get_test_filepath
 from irispy.io.spectrograph import read_raster
-from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
 from irispy.utils.constants import SATURATION_LIMIT
 from irispy.utils.mg_features import _center_vertex, _maxima, _peak_vertex, _peaks, _spline, calculate_mg_features
@@ -162,14 +160,6 @@ def test_saturated_ignores_masked_pixels(both_lines):
     assert list(zip(*np.nonzero(saturated), strict=True)) == [(1, 31)]
 
 
-def test_dask_data(raster):
-    cube = raster["Mg II k 2796"][0]
-    lazy = SpectrogramCube(da.from_array(cube.data, chunks=(1, 771, 34)), cube.wcs, unit=cube.unit, mask=cube.mask)
-    expected = calculate_mg_features(cube, lines=("k",))
-    for key, value in calculate_mg_features(lazy, lines=("k",)).items():
-        np.testing.assert_array_equal(value.data, expected[key].data)
-
-
 def test_velocity_range(raster):
     cube = raster["Mg II k 2796"][0]
     features = calculate_mg_features(cube, lines=("k",), velocity_range=(-30_000, 30_000) * u.m / u.s)
@@ -215,12 +205,6 @@ def test_short_slit(raster):
     velocity = calculate_mg_features(cube, lines=("k",))["k3_velocity"].data
     alone = calculate_mg_features(cube[:, 8:9], lines=("k",))["k3_velocity"].data
     np.testing.assert_array_equal(velocity[:, 8:9], alone)
-
-
-def test_rejects_unscaled_data():
-    raster = read_raster(get_test_filepath(TEST_FILE), memmap=True)
-    with pytest.raises(ValueError, match="unscaled"):
-        calculate_mg_features(raster["Mg II k 2796"][0], lines=("k",))
 
 
 def test_rejects_other_input(raster):

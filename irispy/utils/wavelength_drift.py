@@ -13,8 +13,6 @@ from astropy.convolution import Box1DKernel, convolve
 from astropy.table import QTable, vstack
 from astropy.utils.exceptions import AstropyUserWarning
 
-from irispy.utils.utils import _boolean_mask
-
 __all__ = ["calculate_wavelength_drift"]
 
 # Name: rest wavelength (Å), fit range (Å), minimum slit-mean intensity (DN), sign (-1 absorption, 1 emission)
@@ -51,8 +49,6 @@ def calculate_wavelength_drift(raster):
     raster : `~irispy.spectrograph.RasterCollection`
         The full Level 2 raster collection returned by `irispy.io.read_raster`.
         Keep all four axes. For one scan, use ``raster[:1]``.
-        With ``memmap=True``, the mask is read in chunks of one exposure.
-        Only the fitted wavelength ranges are converted to DN.
         To exclude rows with strong flows from the slit average, slice the collection
         first, for example ``raster[:, :, 300:700]``.
 
@@ -159,17 +155,10 @@ def _line_shifts(cube, wavelength, rest, fit_range, min_intensity, sign):
         bins = np.arange(bins[0], min(bins[0] + 5, wavelength.size))
     if bins.size < 4:  # fewer bins than Gaussian parameters
         return shifts
-    # The fit bins in DN, which memmap=True leaves as the FITS integers, averaged along the slit
-    # with bad, masked, +Inf and negative pixels as zero, as in IDL
-    data = cube.data[..., bins]
-    if isinstance(cube.mask, da.Array):
-        # Compute both slices together so Dask reads each exposure only once.
-        data, mask = da.compute(data, da.broadcast_to(cube.mask, cube.data.shape)[..., bins])
-    else:
-        data = np.asarray(data)
-        mask = _boolean_mask(cube)[..., bins]
-    if np.issubdtype(data.dtype, np.integer):
-        data = data.astype(np.float32) * cube.meta["BSCALE"] + cube.meta["BZERO"]
+    # The fit bins, averaged along the slit with bad, masked, +Inf and negative pixels as zero, as in IDL
+    mask = np.broadcast_to(False if cube.mask is None else cube.mask, cube.data.shape)
+    # Together, so that a lazy cube reads each exposure once
+    data, mask = da.compute(cube.data[..., bins], mask[..., bins])
     data[np.asarray(mask, dtype=bool)] = 0
     profiles = np.clip(np.nan_to_num(data, copy=False, posinf=0), 0, None, out=data).mean(axis=1, dtype=float)
     offset = wavelength[bins] - rest

@@ -141,9 +141,10 @@ Strong signals can saturate the CCD or the analog-to-digital converter, especial
 A saturated pixel and a bright unsaturated pixel can both be stored at the Level 2 clipping ceiling of 16182 DN (`irispy.utils.constants.SATURATION_LIMIT`).
 The stored value alone cannot tell them apart.
 
-With ``memmap=False``, the IRIS slit-jaw and raster readers mask pixels at or above this ceiling and keep their values.
+The IRIS slit-jaw and raster readers mask pixels at or above this ceiling and keep their values.
 The mosaic reader does the same.
 If any pixels meet this limit, ``cube.meta["saturated"]`` marks them so you can distinguish them from missing data.
+With ``memmap=True``, it is always present, as looking for these pixels would load the data.
 The mark survives slicing, `~irispy.utils.spectrograph.subtract_background`, exposure time correction and calibration.
 A bin retains the saturation flag if any input pixel was flagged.
 When a pixel is both masked and marked as saturated, its effect depends on the analysis.

@@ -11,7 +11,6 @@ from astropy.wcs import WCS
 from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 
 from irispy._wcs import _root_wcs
-from irispy.utils._spectral import check_scaled
 from irispy.utils.constants import SLIT_WIDTH
 
 __all__ = ["find_fiducials"]
@@ -55,7 +54,6 @@ def _candidates(cube, min_depth):
     """
     Dark rows along the slit: their positions, depths and significance.
     """
-    check_scaled(cube)
     if isinstance(_root_wcs(cube), WCS):
         # FITS raster axes are unnamed. The slit is the second axis from the end in array order.
         _, dropped = unwrap_wcs_to_fitswcs(cube.wcs)
@@ -124,7 +122,7 @@ def find_fiducials(cube, *, min_depth=0.5):
     Parameters
     ----------
     cube : `~irispy.spectrograph.SpectrogramCube`
-        One spectral window, read with ``memmap=False``. The slit axis is the axis before the
+        One spectral window. The slit axis is the axis before the
         wavelength axis, as in the cubes from `irispy.io.read_raster`.
     min_depth : `float`, optional
         The smallest fraction of the light a dip must block to count as a mark. In the Level 2

@@ -15,7 +15,7 @@ from sunpy.coordinates import Helioprojective
 
 from irispy.data.test import get_test_filepath
 from irispy.io.spectrograph import _nuv_t_obs_from_source_filenames, read_raster
-from irispy.utils.constants import BAD_PIXEL_VALUE_SCALED, DN_UNIT, SATURATION_LIMIT
+from irispy.utils.constants import BAD_PIXEL_VALUE_SCALED, SATURATION_LIMIT
 
 
 @pytest.mark.parametrize("revert_v34", [False, True])
@@ -531,38 +531,6 @@ def test_fractional_step_roundtrip(raster_sg_file):
     np.testing.assert_allclose(world[1][1], (world[1][0] + world[1][2]) / 2)
     # Each midpoint keeps its step for a millisecond on both sides.
     np.testing.assert_allclose(cube.wcs.low_level_wcs.world_to_pixel_values(*world)[2], steps, atol=1e-3)
-
-
-def test_memmap_preserves_both_fill_values(v34_sg_file):
-    raw = fits.getdata(v34_sg_file, 1, do_not_scale_image_data=True)[::-1]
-    cube = read_raster(v34_sg_file, spectral_windows="C II 1336", memmap=True)["C II 1336"][0]
-    assert np.isin([-32768, -32764], raw).all()
-    np.testing.assert_array_equal(cube.data, raw)
-    np.testing.assert_array_equal(cube.mask, np.isin(raw, [-32768, -32764]))
-    assert cube.uncertainty is None
-
-
-def test_memmap_records_the_window_scaling():
-    # memmap=True keeps the FITS integers, so the window's BSCALE and BZERO go in the metadata
-    filename = get_test_filepath(
-        "wavelength_drift/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift_test.fits"
-    )
-    cube = read_raster(filename, memmap=True, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
-    assert np.issubdtype(cube.data.dtype, np.integer)
-    with fits.open(filename) as hdulist:
-        header = hdulist[3].header
-    assert (cube.meta["BSCALE"], cube.meta["BZERO"]) == (header["BSCALE"], header["BZERO"])
-
-
-@pytest.mark.parametrize(("window", "band"), [("O I 1356", "FUV"), ("Mg II k 2796", "NUV")])
-def test_memmap_unit_is_unscaled(window, band, raster_sg_file):
-    filename = get_test_filepath(
-        "wavelength_drift/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift_test.fits"
-    )
-    assert read_raster(filename, memmap=True)[window][0].unit == DN_UNIT[f"{band}_UNSCALED"]
-    assert read_raster(filename)[window][0].unit == DN_UNIT[band]
-    # Float data hold DN already
-    assert read_raster(raster_sg_file, memmap=True)["C II 1336"][0].unit == DN_UNIT["FUV"]
 
 
 def test_rebin_keeps_only_metadata_for_the_remaining_samples(raster_sg_files):

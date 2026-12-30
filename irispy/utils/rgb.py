@@ -15,7 +15,7 @@ import numpy as np
 import astropy.units as u
 
 from irispy.spectrograph import _wavelength_indices
-from irispy.utils._spectral import _to_unit, check_scaled, check_velocity_range, resolve_rest_wavelength
+from irispy.utils._spectral import _to_unit, check_velocity_range, resolve_rest_wavelength
 from irispy.utils.utils import _boolean_mask, _import_optional
 from irispy.visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
 
@@ -117,7 +117,6 @@ def calculate_rgb(
         in one wavelength bin. Finite-width lines can have different colors at the
         same peak intensity; this is not a calibration of line intensity or velocity.
     """
-    check_scaled(cube)
     colorsynth = _import_optional("colorsynth", "rgb")
     axis_wavelength = cube.wavelength_axis
     data = np.ma.filled(np.ma.MaskedArray(cube.data, mask=_boolean_mask(cube), dtype=float), np.nan)

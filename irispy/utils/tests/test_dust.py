@@ -10,14 +10,6 @@ from irispy.tests.helpers import figure_test
 from irispy.utils.dust import _local_median, calculate_dust_mask, remove_dust
 
 
-@pytest.mark.parametrize("function", [remove_dust, calculate_dust_mask])
-def test_rejects_unscaled_data(function, bursts_sji_1400_file):
-    # The fill values of a memmap read are finite integers, which the dust mask took for pixels with a value
-    cube = read_sji(bursts_sji_1400_file, memmap=True)
-    with pytest.raises(ValueError, match=r"unscaled.*memmap=False"):
-        function(cube)
-
-
 def test_remove_dust_does_not_share_meta_or_coordinates(sns_sjicube_1330):
     cube = sns_sjicube_1330
     image = cube[0]

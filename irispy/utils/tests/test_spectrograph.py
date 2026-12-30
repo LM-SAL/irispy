@@ -116,17 +116,6 @@ def test_raster_region_binning(raster_sg_files):
         mask_raster_region(sub.rebin((1, 2, 1)), lower, upper)
 
 
-@pytest.mark.parametrize("function", [radiometric_calibration, radiation_temperature])
-@pytest.mark.parametrize("all_scans", [False, True])
-def test_rejects_unscaled_data(function, all_scans):
-    filename = get_test_filepath(
-        "wavelength_drift/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift_test.fits"
-    )
-    cubes = read_raster(filename, memmap=True)["Mg II k 2796"]
-    with pytest.raises(ValueError, match=r"unscaled.*memmap=False"):
-        function(cubes if all_scans else cubes[0])
-
-
 @pytest.mark.parametrize(("name", "divisor"), [("spectral_dispersion_per_pixel", u.pix), ("solid_angle", u.arcsec)])
 def test_radiance_factor_requires_one_pixel_size_with_units(si_iv_scans, name, divisor):
     cube = si_iv_scans[0]
@@ -457,11 +446,6 @@ def test_subtract_background_rejects_bad_windows(windows, match):
     cube = make_test_spectrogram_cube(np.ones((1, 1, 5)), np.linspace(1333, 1337, 5) * u.AA)
     with pytest.raises(ValueError, match=match):
         subtract_background(cube, windows)
-
-
-def test_subtract_background_rejects_unscaled_data(unscaled_si_iv):
-    with pytest.raises(ValueError, match="unscaled"):
-        subtract_background(unscaled_si_iv, [1402, 1402.5] * u.AA)
 
 
 def test_subtract_background_keeps_inf():

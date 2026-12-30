@@ -11,7 +11,6 @@ from astropy.nddata import NDDataArray, StdDevUncertainty
 from irispy.spectrograph import RasterCollection, _wavelength_indices
 from irispy.utils._spectral import (
     _to_unit,
-    check_scaled,
     check_velocity_range,
     make_map_cube,
     make_spatial_template,
@@ -91,7 +90,6 @@ def calculate_moments(
     * :cite:t:`yu2020`, Section 3.1
     * :cite:t:`cheung2022`, Appendix C
     """
-    check_scaled(cube)
     if min_intensity is not None:
         min_intensity = _to_unit(min_intensity, cube.unit, "min_intensity")
     rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength, required=velocity_range is not None)
@@ -218,7 +216,6 @@ def average_window(cube, wavelength_range: u.AA, *, method="mean"):
     * For :math:`\int I(\lambda) \, d\lambda`, multiply a sum by the wavelength step:
       ``(average_window(cube, wavelength_range, method="sum") * abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``.
     """
-    check_scaled(cube)
     if method not in {"mean", "sum"}:
         msg = f'method must be "mean" or "sum", not {method!r}'
         raise ValueError(msg)

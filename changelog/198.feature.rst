@@ -1,2 +1,1 @@
 Added ``irispy.utils.wavelength_drift.calculate_wavelength_drift`` to measure orbital drift in the NUV and FUV wavelength scales.
-It respects pixel masks even with ``memmap=True``.
