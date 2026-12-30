@@ -134,6 +134,14 @@ def test_drift_fit_leaves_out_missing_shifts():
     np.testing.assert_allclose(fitted, np.nanmean(shifts))
 
 
+def test_drift_fit_of_a_line_hidden_by_noise():
+    # The O I shifts of 3602506433 r00004, whose mean gave a drift of -82 mÅ
+    times = np.arange(8) * 5.0
+    shifts = np.array([np.nan, np.nan, np.nan, 1.5, np.nan, -109.4, -22.5, -115.2]) * 1e-3
+    with pytest.warns(UserWarning, match="fit the FUV drift, or they are too scattered"):
+        assert np.isnan(_fit_drift(times, shifts, 0.05, "FUV")).all()
+
+
 # 221 or 1450 s of a raster lasting over three hours, the second just under a quarter orbit, which smoothing exceeds
 @pytest.mark.parametrize("measured", [8, 47])
 def test_drift_fit_of_short_measured_coverage(measured):

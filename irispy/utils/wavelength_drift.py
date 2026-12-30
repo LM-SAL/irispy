@@ -60,9 +60,10 @@ def calculate_wavelength_drift(raster):
         indices. Each line's column (``"Ni I"`` ... ``"Fe II"``) holds its unsmoothed shift in Å,
         NaN if the line is in no window, too faint, has too few pixels, or its fit is rejected.
         ``"NUV"`` and ``"FUV"`` hold the drifts in Å, NaN if their line is in no window or, with a
-        warning, if no more shifts remain than the fit has parameters. A drift holds both the offset
-        of the wavelength scale and its variation over the orbit; adding it to its detector's
-        wavelengths corrects them. The drift of a window ``cube`` is the column
+        warning, if no more shifts remain than the fit has parameters, or half of them are more than
+        0.04 Å (NUV) or 0.025 Å (FUV) from the median, as when noise hides the line. A drift holds
+        both the offset of the wavelength scale and its variation over the orbit; adding it to its
+        detector's wavelengths corrects them. The drift of a window ``cube`` is the column
         ``cube.meta.detector_band``, at the ``raster`` and ``step`` of each row.
 
     Raises
@@ -79,7 +80,8 @@ def calculate_wavelength_drift(raster):
       still without a shift after the running mean are left out. IDL's MPFIT keeps them and then
       silently returns its starting guess, as on OBS ID 4000005156, whose IDL drift is
       0.1 + 0.01 sin(2πt/5856 s + 1) Å.
-    * IDL fits the sine and polynomial however short the observation.
+    * IDL fits the sine and polynomial however short the observation and however scattered the shifts,
+      so it also gives a drift where noise hides the line.
     * IDL drops only outliers above the median, and its ``MEDIAN`` of an even number of shifts
       is the upper middle value, where `numpy.median` averages the two.
     * The Gaussians are fitted to convergence. IDL's ``CURVEFIT`` stops early: on OBS ID
@@ -208,7 +210,8 @@ def _fit_drift(seconds, shifts, outlier, name):
     Fit the orbital drift through the shifts of one line, evaluated at every exposure.
     """
     finite = np.isfinite(shifts)
-    outliers = np.abs(shifts - (np.median(shifts[finite]) if finite.any() else 0)) > outlier
+    distance = np.abs(shifts - (np.median(shifts[finite]) if finite.any() else 0))
+    outliers = distance > outlier
     smoothed = np.where(outliers, np.nan, shifts)
     # IDL: SMOOTH(shifts, width, /EDGE_TRUNCATE, /NAN), whose width is odd and covers 5 minutes
     width = int(_SMOOTHING / np.gradient(seconds, edge_order=2).mean()) if len(seconds) > 2 else 1
@@ -223,8 +226,9 @@ def _fit_drift(seconds, shifts, outlier, name):
         phase = 2 * np.pi * seconds / _ORBIT
         order = min(int(coverage // _ORBIT), 3)
         design = np.column_stack([np.sin(phase), np.cos(phase), *((seconds / _ORBIT) ** np.arange(order + 1)[:, None])])
-    if np.count_nonzero(measured) <= design.shape[1]:
-        msg = f"Too few shifts to fit the {name} drift"
+    # Gaussians fitted to noise are centered all over the allowed range
+    if np.count_nonzero(measured) <= design.shape[1] or np.median(distance[finite]) > outlier / 2:
+        msg = f"Too few shifts to fit the {name} drift, or they are too scattered"
         warnings.warn(msg, UserWarning, stacklevel=3)
         return np.full(len(seconds), np.nan)
     if design.shape[1] == 1:
