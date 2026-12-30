@@ -462,6 +462,8 @@ def test_raster_pixel_scales(sns_sg_file):
     assert_quantity_allclose(window.spectral_dispersion, header["CDELT1"] * u.AA)
     by_hand = SpectrogramCube(window.data, window.wcs, unit=window.unit)
     assert_quantity_allclose(by_hand[0, :2].spectral_dispersion, header["CDELT1"] * u.AA)
+    with pytest.raises(ValueError, match=r"Pass meta=cube\.meta"):
+        _ = by_hand.solid_angle
     assert_quantity_allclose(window.solid_angle, header["CDELT2"] * u.arcsec * SLIT_WIDTH)
 
 

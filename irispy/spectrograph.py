@@ -173,14 +173,14 @@ class SpectrogramCube(SpecCube):
                     return self.global_coords[name]
         return super().time
 
+    @property
+    def _has_raster_wcs(self):
+        return tuple(_root_wcs(self).pixel_axis_names[-2:]) == ("step", "raster")
+
     @override
     def _slice_mask(self, item):
         # Astropy indexes the mask with all data axes, even when scans share a mask.
-        if (
-            self.mask is not None
-            and np.shape(self.mask) != self.shape
-            and tuple(_root_wcs(self).pixel_axis_names[-2:]) == ("step", "raster")
-        ):
+        if self.mask is not None and np.shape(self.mask) != self.shape and self._has_raster_wcs:
             return np.broadcast_to(self.mask, self.shape)[item]
         return super()._slice_mask(item)
 
@@ -192,7 +192,7 @@ class SpectrogramCube(SpecCube):
     def _slice_wcs(self, item):
         if self.wcs is None:
             return None
-        if tuple(_root_wcs(self).pixel_axis_names[-2:]) != ("step", "raster"):
+        if not self._has_raster_wcs:
             return super()._slice_wcs(item)
         try:
             # A plain Astropy slice would flatten nested slices and bypass the time check.
@@ -369,13 +369,6 @@ class SpectrogramCube(SpecCube):
         return covered
 
     @property
-    def _fits_wcs(self):
-        """
-        Underlying FITS WCS object, unwrapped if necessary.
-        """
-        return unwrap_wcs_to_fitswcs(self.wcs)[0].wcs
-
-    @property
     def spectral_dispersion(self):
         """
         Wavelength interval per pixel.
@@ -397,7 +390,10 @@ class SpectrogramCube(SpecCube):
         """
         if self._raster_binning:
             return self.meta["slit pixel scale"] * self._raster_binning["slit row"] * SLIT_WIDTH
-        wcs = self._fits_wcs
+        if self._has_raster_wcs:
+            msg = "The solid angle needs the metadata of the raster. Pass meta=cube.meta when you build the cube."
+            raise ValueError(msg)
+        wcs = unwrap_wcs_to_fitswcs(self.wcs)[0].wcs
         mask = np.array(["HPLT" in ctype for ctype in wcs.ctype])
         if not mask.any():
             msg = "Cannot determine latitude axis (no HPLT ctype in WCS) for solid_angle computation"

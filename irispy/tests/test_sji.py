@@ -65,6 +65,8 @@ def test_sjicube_str(sns_sjicube_1330, sot_fg_file):
     assert "Total Frames" not in summary
     assert f"Axis Types:            {[AXIS[0][:3], AXIS[2]]}\n" in summary
     assert "Bandpass:              G band 4305\n" in str(read_sji(sot_fg_file))
+    frame = sns_sjicube_1330[0]
+    assert "Bandpass:              None\n" in str(SJICube(frame.data, frame.wcs))
 
 
 def test_sji_frame_plot_clip_interval(sns_sjicube_1400):

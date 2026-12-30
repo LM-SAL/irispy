@@ -112,7 +112,7 @@ class SJICube(SpectrogramCube):
             -------
             Observatory:           {self.meta.get("TELESCOP", "IRIS")}
             Instrument:            {self.meta.get("INSTRUME")}
-            Bandpass:              {self.meta.spectral_window}
+            Bandpass:              {getattr(self.meta, "spectral_window", None)}
             Obs Date:              {instance_start} -- {instance_end}
             Obs ID:                {self.meta.get("OBSID")}
             Obs Description:       {self.meta.get("OBS_DESC")}
