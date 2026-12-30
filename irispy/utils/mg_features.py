@@ -38,6 +38,8 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
         rows after fitting so the fit can use neighboring rows.
     velocity_range : `~astropy.units.Quantity`, optional
         ``(lower, upper)`` Doppler velocities from each line's rest wavelength within which to search.
+        As in IDL, a peak within 10 km/s of the ends does not count for the line center. For bright lines
+        with a peak beyond 30 km/s use ``(-50, 50) * u.km / u.s``; in faint spectra that finds more noise.
     lines : `tuple` of `str`, optional
         The lines to measure, ``"k"`` (279.635 nm) and/or ``"h"`` (280.353 nm, both in vacuum).
 

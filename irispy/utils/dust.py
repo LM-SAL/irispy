@@ -175,6 +175,9 @@ def remove_dust(cube, *, temporal_window=2, spatial_box=5):
     Notes
     -----
     Pixels without a value (non-finite) are never repaired.
+
+    A repaired pixel keeps the uncertainty it had as dust, which can be far too small. Leave out the pixels
+    of `~irispy.utils.dust.calculate_dust_mask` where you weight by the uncertainties.
     """
     cube = _in_memory(cube)
     dust_mask = calculate_dust_mask(cube)

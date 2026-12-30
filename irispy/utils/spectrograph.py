@@ -293,6 +293,7 @@ def calculate_dn_to_radiance_factor(
     Calculate the factor that converts a photon rate to spectral radiance.
 
     ``cube.unit.to(u.photon)`` gives the photons per DN of a Level 2 spectrograph cube.
+    For a cube averaged with ``rebin``, pass the dispersion and solid angle it had before, as its DN are means.
 
     Parameters
     ----------
