@@ -108,6 +108,7 @@ To use less memory:
 * Pass ``memmap=True`` to read the pixels of each exposure when you use them.
   The data, mask, uncertainties and saturation flags are then Dask arrays with the values of a normal read.
   Slice the cube before an analysis: most analysis functions load the data they are given.
+  Loading a whole window this way takes up to about half as much memory again as a normal read.
   To plot one scan, use ``cube[i].plot()``.
   Reprojecting several slit-jaw frames needs a normal read.
 

@@ -28,6 +28,8 @@ def _in_memory(cube):
     """
     ``cube`` with its pixels in memory, loaded together so that a lazy cube reads each
     exposure once.
+
+    Its coordinates are those of ``cube``, so do not change them.
     """
     if not dask.is_dask_collection(cube.data):
         return cube
