@@ -101,7 +101,7 @@ def calculate_uncertainty(data: np.ndarray, readout_noise: u.photon, unit: u.Uni
         The standard deviation of each value (photon and readout noise), in ``unit``
         but with the unit removed.
     """
-    # Negative DN (dark-subtracted noise or the -200 fill) have no photon noise, only readout noise
+    # Negative DN (dark-subtracted noise) have no photon noise, only readout noise
     photons = np.clip(data * unit.to(u.photon), 0, None)
     # A Python float keeps the data's dtype; a numpy scalar would promote float32 data to float64
     readout_photons = float(readout_noise.to_value(u.photon))

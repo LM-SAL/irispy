@@ -143,7 +143,7 @@ The stored value alone cannot tell them apart.
 
 The IRIS slit-jaw and raster readers mask pixels at or above this ceiling and keep their values.
 The mosaic reader does the same.
-If any pixels meet this limit, ``cube.meta["saturated"]`` marks them so you can distinguish them from missing data.
+If any pixels meet this limit, ``cube.meta["saturated"]`` marks them so you can distinguish them from missing pixels, which are masked too but hold NaN.
 With ``memmap=True``, it is always present, as looking for these pixels would load the data.
 The mark survives slicing, `~irispy.utils.spectrograph.subtract_background`, exposure time correction and calibration.
 A bin retains the saturation flag if any input pixel was flagged.
@@ -155,7 +155,7 @@ When a pixel is both masked and marked as saturated, its effect depends on the a
 
 To include these values, unmask the pixels before binning.
 To apply a stricter limit, mask the additional pixels and mark them as saturated.
-When fitting spectra, give masked pixels zero weight, as shown in :ref:`irispy-tutorial-fitting`.
+When fitting spectra, replace masked pixels with a finite number and give them zero weight, as shown in :ref:`irispy-tutorial-fitting`.
 
 .. dropdown:: Why does irispy use 16182 DN when ``iris_prep`` uses 16000 DN?
 

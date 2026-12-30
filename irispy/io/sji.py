@@ -14,13 +14,7 @@ from irispy.io._level2 import _file_path, _open_level2
 from irispy.meta import SJIMeta
 from irispy.sji import AIACube, SJICube, SOTCube
 from irispy.utils import calculate_uncertainty
-from irispy.utils.constants import (
-    BAD_PIXEL_VALUE_SCALED,
-    BAD_PIXEL_VALUES_SCALED,
-    DN_UNIT,
-    READOUT_NOISE,
-    SATURATION_LIMIT,
-)
+from irispy.utils.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
 
 __all__ = ["read_sji"]
 
@@ -173,8 +167,7 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
         The data cube, using a gWCS. AIA and Hinode/SOT cubes are an
         `irispy.sji.AIACube` and an `irispy.sji.SOTCube`.
         Missing pixels (the ``-200`` DN fill value and the ``-199`` DN floor that lower pixels
-        are clipped to) are marked in the mask and replaced with ``NaN`` for floating-point data
-        or ``-200`` for integer data. IRIS pixels at the Level 2 ceiling,
+        are clipped to) are masked and NaN. IRIS pixels at the Level 2 ceiling,
         `irispy.utils.constants.SATURATION_LIMIT`, keep their value and are marked in the mask
         and, if there are any, in ``meta["saturated"]`` (see :ref:`irispy-tutorial-saturated-data`).
         Hinode/SOT data retain their units and ``NaN`` values.
@@ -244,6 +237,8 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
             ("ycenix", 0, hdulist[1].data[:, hdulist[1].header["YCENIX"]] * u.arcsec),
         ]
         data = _lazy_images([_stored_image(filename, hdulist[0])])[0] if memmap else hdulist[0].data
+        if data.dtype.kind == "i":  # AIA files hold integers, which have no NaN
+            data = data.astype(np.float32)
         out_uncertainty = None
         saturated = None
         # The passband, for example SJI_1400, sets the photons per DN; only the four main passbands have one
@@ -254,7 +249,7 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
         mask = np.isnan(data)
         if not is_sot:
             mask |= np.isin(data, BAD_PIXEL_VALUES_SCALED)
-        data[mask] = BAD_PIXEL_VALUE_SCALED if np.issubdtype(data.dtype, np.integer) else np.nan
+        data[mask] = np.nan
         if instrume in ["IRIS", "SJI"]:
             saturated = data >= SATURATION_LIMIT.value
             mask |= saturated

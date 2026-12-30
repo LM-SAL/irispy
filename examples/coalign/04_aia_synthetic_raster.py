@@ -54,7 +54,7 @@ aia_cube = obs["1700"]
 
 ###############################################################################
 # We take the raster at the wavelength closest to the reference wavelength of the
-# window, transpose it so the slit runs vertically, and set missing pixels to NaN.
+# window, transpose it so the slit runs vertically, and set masked pixels to NaN.
 #
 # All three datasets give exposure midpoints, which we use to find the SJI and AIA
 # exposures closest to each raster step.
@@ -122,7 +122,6 @@ for step, (sji_index, aia_index) in enumerate(zip(sji_indices, aia_indices, stri
         sji_map = sji_cube[sji_index].to_maps()
         sji_map = sunpy.map.Map(np.where(sji_map.mask, np.nan, sji_map.data), sji_map.meta)
         aia_map = aia_cube[aia_index].to_maps()
-        aia_map = sunpy.map.Map(np.where(aia_map.mask, np.nan, aia_map.data), aia_map.meta)
         alignments[sji_index, aia_index] = (sji_map.coordinate_frame, aia_map, align_sji(sji_map, aia_map))
     sji_frame, aia_map, shift = alignments[sji_index, aia_index]
     shifts[step] = shift.to_value(u.arcsec)

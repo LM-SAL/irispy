@@ -41,7 +41,8 @@ def test_fits_data_comparison(sns_sg_file):
     raster = read_raster(sns_sg_file)
     with fits.open(sns_sg_file) as hdulist:
         for i in (1, 2, 3):
-            np.testing.assert_array_equal(raster[hdulist[0].header[f"TDESC{i}"]].data[0], hdulist[i].data)
+            expected = np.where(np.isin(hdulist[i].data, [-200, -199]), np.nan, hdulist[i].data)
+            np.testing.assert_array_equal(raster[hdulist[0].header[f"TDESC{i}"]].data[0], expected)
 
 
 def test_time_between_rasters(cube):

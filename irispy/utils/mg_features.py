@@ -10,7 +10,6 @@ import astropy.units as u
 
 from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.utils._spectral import check_velocity_range, make_map_cube, make_spatial_template
-from irispy.utils.constants import BAD_PIXEL_VALUES_SCALED
 from irispy.utils.utils import _boolean_mask, _in_memory, _saturated_pixels
 
 __all__ = ["calculate_mg_features"]
@@ -127,7 +126,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
         velocity = covered[line]
         window = np.asarray(cube.data[..., inside])
         masked = _boolean_mask(cube)[..., inside]
-        missing = ~np.isfinite(window) | np.isin(window, BAD_PIXEL_VALUES_SCALED) | masked
+        missing = ~np.isfinite(window) | masked
         # Masked, so missing, and no features
         saturated = np.any(_saturated_pixels(cube)[..., inside], axis=-1)
         grid = np.linspace(velocity[inside][0], velocity[inside][-1], 300)

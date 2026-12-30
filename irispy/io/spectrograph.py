@@ -114,8 +114,10 @@ def _pixel_arrays(data, band, *, uncertainty):
     The data, mask, uncertainties and saturation flags of ``data``, NumPy or Dask, in
     DN.
     """
+    missing = np.isin(data, BAD_PIXEL_VALUES_SCALED)
     saturated = data >= SATURATION_LIMIT.value
-    arrays = {"data": data, "mask": np.isin(data, BAD_PIXEL_VALUES_SCALED) | saturated}
+    data[missing] = np.nan
+    arrays = {"data": data, "mask": missing | saturated}
     if uncertainty:
         arrays["error"] = calculate_uncertainty(data, READOUT_NOISE[band], DN_UNIT[band])
     # Looking for a saturated pixel would read every exposure of a lazy cube
@@ -261,10 +263,10 @@ def read_raster(
     -------
     `irispy.spectrograph.RasterCollection`
         Each window is a `~irispy.spectrograph.SpectrogramCube` with axes
-        (raster, step, slit row, wavelength), even for a single file. The mask marks the
-        fill value (-200 DN), the lower clipping limit (-199 DN) and pixels at or above
-        `irispy.utils.constants.SATURATION_LIMIT`, without changing their values.
-        ``meta["saturated"]`` flags the last, if there are any (see :ref:`irispy-tutorial-saturated-data`).
+        (raster, step, slit row, wavelength), even for a single file. Missing pixels (the
+        ``-200`` DN fill value and the ``-199`` DN lower clipping limit) are masked and NaN.
+        Pixels at or above `irispy.utils.constants.SATURATION_LIMIT` are masked and keep their
+        value; ``meta["saturated"]`` flags them, if there are any (see :ref:`irispy-tutorial-saturated-data`).
 
     Examples
     --------

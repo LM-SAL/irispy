@@ -86,7 +86,7 @@ def test_remove_cosmic_rays_does_not_share_meta_coordinates_or_mask(sns_sjicube_
 @pytest.mark.parametrize("method", ["rsliding", "astroscrappy"])
 def test_remove_cosmic_rays_keeps_masked_and_nan_pixels(sns_sg_file, sns_sjicube_1330, method):
     pytest.importorskip(method)
-    spectrogram = read_raster(sns_sg_file)["Si IV 1403"][0, :2]  # masked -200 fills
+    spectrogram = read_raster(sns_sg_file)["Si IV 1403"][0, :2]  # missing pixels
     for cube in (spectrogram, sns_sjicube_1330[0]):  # NaN outside the field of view
         kept = np.asarray(cube.mask) | ~np.isfinite(cube.data)
         assert kept.any()
