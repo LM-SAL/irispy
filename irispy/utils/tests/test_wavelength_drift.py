@@ -291,7 +291,7 @@ def test_drift_requires_all_axes():
             calculate_wavelength_drift(selection)
 
 
-def test_dask_mask_on_scaled_data_is_applied():
+def test_dask_mask_is_applied():
     wavelengths = 1355.05 + 0.05 * np.arange(30)
     data = np.broadcast_to(50 * np.exp(-0.5 * ((wavelengths - 1355.62) / 0.04) ** 2), (2, 3, 30)).copy()
     data[..., 17] += 20  # a positive spike at the end of the fit range

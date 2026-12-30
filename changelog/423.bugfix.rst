@@ -1,1 +1,1 @@
-With ``memmap=True``, irispy now reopens raster files as needed to avoid the open-file limit. Keep the files in place and unchanged while using the cube.
+Reading many raster files with ``memmap=True`` no longer exceeds the limit on open files.

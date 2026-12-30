@@ -145,7 +145,7 @@ pos = 50 * u.km / u.s  # Around the line center
 velocity = ((mg_wave - mg_k_center) * constants.c / mg_k_center).to(u.km / u.s)
 index_p = np.argmin(np.abs(velocity - pos))
 index_m = np.argmin(np.abs(velocity + pos))
-# Use floats for the subtraction and leave the result invalid if either wing is bad.
+# Leave the result invalid if either wing is bad.
 wings = np.where(mg_ii.mask[..., [index_m, index_p]], np.nan, mg_ii.data[..., [index_m, index_p]])
 doppler = wings[..., 0] - wings[..., 1]
 

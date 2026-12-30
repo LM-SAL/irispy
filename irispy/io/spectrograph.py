@@ -244,7 +244,7 @@ def read_raster(
         (raster, step, slit row, wavelength), even for a single file. The mask marks the
         fill value (-200 DN), the lower clipping limit (-199 DN) and pixels at or above
         `irispy.utils.constants.SATURATION_LIMIT`, without changing their values.
-        ``meta["saturated"]`` flags the last (see :ref:`irispy-tutorial-saturated-data`).
+        ``meta["saturated"]`` flags the last, if there are any (see :ref:`irispy-tutorial-saturated-data`).
 
     Examples
     --------

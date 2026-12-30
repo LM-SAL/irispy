@@ -42,11 +42,8 @@ class _StoredImage:
         if self._version() != self.version:
             msg = f"{self.filename} has changed since it was read with memmap=True. Read it again."
             raise OSError(msg)
-        pixels = pixels.reshape(self.shape[1:]).astype(self.dtype)
-        if self.scaling != (1, 0):
-            scale, zero = self.scaling
-            pixels = pixels * scale + zero
-        return pixels
+        scale, zero = self.scaling
+        return pixels.reshape(self.shape[1:]).astype(self.dtype) * scale + zero
 
 
 def _stored_image(filename, hdu, steps=slice(None)):

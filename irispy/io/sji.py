@@ -178,7 +178,7 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
         are clipped to) are marked in the mask and replaced with ``NaN`` for floating-point data
         or ``-200`` for integer data. IRIS pixels at the Level 2 ceiling,
         `irispy.utils.constants.SATURATION_LIMIT`, keep their value and are marked in the mask
-        and in ``meta["saturated"]`` (see :ref:`irispy-tutorial-saturated-data`).
+        and, if there are any, in ``meta["saturated"]`` (see :ref:`irispy-tutorial-saturated-data`).
         Hinode/SOT data retain their units and ``NaN`` values.
 
     Examples

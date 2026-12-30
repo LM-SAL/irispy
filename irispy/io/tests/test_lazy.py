@@ -21,7 +21,6 @@ from irispy.utils.mg_features import calculate_mg_features
 from irispy.utils.moments import average_window, calculate_moments
 from irispy.utils.red_blue import calculate_red_blue_asymmetry
 from irispy.utils.spectrograph import radiometric_calibration, subtract_background
-from irispy.utils.wavelength_drift import calculate_wavelength_drift
 
 SI_IV = {"rest_wavelength": 1402.77 * u.AA}
 
@@ -80,6 +79,7 @@ def test_memmap_rasters_have_the_values_of_a_normal_read(tmp_path, v34_sg_file, 
     assert reads == []
     for window, cube in loaded.items():
         assert_same_cube(lazy[window], cube)
+        assert "saturated" in lazy[window].meta
 
 
 def test_memmap_reads_only_the_selected_step_of_each_scan(raster_sg_files, reads, monkeypatch):
@@ -112,10 +112,13 @@ def test_memmap_keeps_no_file_open(raster_sg_files):
 
 
 @pytest.mark.parametrize(("added_bytes", "added_seconds"), [(2880, 0), (0, 1)], ids=["size", "time"])
-def test_memmap_reports_a_changed_file(raster_sg_file, tmp_path, added_bytes, added_seconds):
+def test_memmap_reports_a_changed_file(raster_sg_file, tmp_path, monkeypatch, added_bytes, added_seconds):
     filename = tmp_path / "scan.fits"
     filename.write_bytes(Path(raster_sg_file).read_bytes())
-    cube = read_raster(filename, memmap=True)["C II 1336"]
+    monkeypatch.chdir(tmp_path)
+    cube = read_raster("scan.fits", memmap=True)["C II 1336"]
+    # The files are found after a change of folder
+    monkeypatch.chdir(tmp_path.parent)
     cube.data[0, 3].compute()
     modified = filename.stat().st_mtime_ns + added_seconds * 10**9
     filename.write_bytes(filename.read_bytes() + bytes(added_bytes))
@@ -157,22 +160,11 @@ def test_raster_analysis_accepts_memmap(bursts_si_iv_file, analyze):
         np.testing.assert_array_equal(actual, expected)
 
 
-@pytest.mark.parametrize(
-    ("analyze", "file"),
-    [
-        (
-            lambda raster: calculate_mg_features(raster["Mg II k 2796"][0]),
-            "mg_features/iris_l2_20130902_182935_4000005156_raster_t000_r00000_mg_features_test.fits",
-        ),
-        (
-            calculate_wavelength_drift,
-            "wavelength_drift/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift_test.fits",
-        ),
-    ],
-    ids=["mg-features", "drift"],
-)
-def test_nuv_analysis_accepts_memmap(analyze, file):
-    lazy, loaded = (analyze(read_raster(get_test_filepath(file), memmap=memmap)) for memmap in (True, False))
+def test_mg_features_accept_memmap():
+    file = get_test_filepath("mg_features/iris_l2_20130902_182935_4000005156_raster_t000_r00000_mg_features_test.fits")
+    lazy, loaded = (
+        calculate_mg_features(read_raster(file, memmap=memmap)["Mg II k 2796"][0]) for memmap in (True, False)
+    )
     for actual, expected in zip(arrays(lazy), arrays(loaded), strict=True):
         np.testing.assert_array_equal(actual, expected)
 

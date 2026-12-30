@@ -1,1 +1,1 @@
-The Level 2 tutorial now covers memory mapping, slit positions, exposure times and midpoints. It shows how to plot a single image or spectrum and adjust image contrast with ``clip_interval``.
+The Level 2 tutorial now covers slit positions, exposure times and midpoints. It shows how to plot a single image or spectrum and adjust image contrast with ``clip_interval``.

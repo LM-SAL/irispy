@@ -10,6 +10,7 @@ from collections import Counter
 from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 
+import dask.array as da
 import numpy as np
 import pytest
 
@@ -119,6 +120,13 @@ def test_read_observation_window_lookup_is_independent_of_images(sns_sg_file, sn
     assert mixed["SJI_1400"].shape == (62, 40, 37)
     with pytest.raises(ValueError, match="Si IV 1404"):
         read_observation([sns_sg_file, sns_sji_1400_file], spectral_windows="Si IV 1404")
+
+
+def test_read_observation_passes_memmap_and_uncertainty(sns_sg_file, sns_sji_1400_file):
+    obs = read_observation([sns_sg_file, sns_sji_1400_file], memmap=True, uncertainty=True)
+    for cube in (obs["raster"]["Si IV 1403"], obs["SJI_1400"]):
+        assert isinstance(cube.data, da.Array)
+        assert isinstance(cube.uncertainty.array, da.Array)
 
 
 @pytest.mark.parametrize(
