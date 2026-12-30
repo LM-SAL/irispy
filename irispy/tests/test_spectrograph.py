@@ -1,6 +1,5 @@
 import io
 import re
-import copy
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
@@ -23,6 +22,14 @@ from irispy.utils.constants import SLIT_WIDTH
 from irispy.utils.moments import average_window
 
 
+@pytest.fixture
+def cube(raster_sg_files):
+    """
+    The Si IV 1403 window of three raster scans.
+    """
+    return read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+
+
 @pytest.mark.parametrize("cube_class", [SpectrogramCube, SJICube])
 def test_cube_requires_unit_as_a_keyword(si_iv_scans, cube_class):
     # SunRaster takes the unit third, where irispy used to take the uncertainty.
@@ -31,24 +38,13 @@ def test_cube_requires_unit_as_a_keyword(si_iv_scans, cube_class):
 
 
 def test_fits_data_comparison(sns_sg_file):
-    """
-    Make sure the data is the same in pyfits and irispy.
-    """
-    iris_l2_test_raster = read_raster(sns_sg_file)
+    raster = read_raster(sns_sg_file)
     with fits.open(sns_sg_file) as hdulist:
-        spectral_window1 = hdulist[0].header["TDESC1"]
-        spectral_window2 = hdulist[0].header["TDESC2"]
-        spectral_window3 = hdulist[0].header["TDESC3"]
-        data1 = copy.deepcopy(hdulist[1].data)
-        data2 = copy.deepcopy(hdulist[2].data)
-        data3 = copy.deepcopy(hdulist[3].data)
-        np.testing.assert_array_almost_equal(iris_l2_test_raster[spectral_window1].data[0], data1)
-        np.testing.assert_array_almost_equal(iris_l2_test_raster[spectral_window2].data[0], data2)
-        np.testing.assert_array_almost_equal(iris_l2_test_raster[spectral_window3].data[0], data3)
+        for i in (1, 2, 3):
+            np.testing.assert_array_equal(raster[hdulist[0].header[f"TDESC{i}"]].data[0], hdulist[i].data)
 
 
-def test_time_between_rasters(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+def test_time_between_rasters(cube):
     wave, sky, _ = cube.wcs.pixel_to_world(4, 23, 7, 0)
     # The last midpoint is 14:10:48.560. The shutter closes at 52.559 and reopens at 53.960.
     exposed, closed, reopened = Time(["2014-03-29T14:10:51", "2014-03-29T14:10:53", "2014-03-29T14:10:55"])
@@ -73,8 +69,7 @@ def test_time_between_rasters(raster_sg_files):
     np.testing.assert_array_equal(both.mask, cube.mask[:2])
 
 
-def test_inverse_at_fixed_step(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+def test_inverse_at_fixed_step(cube):
     series = cube[:, 3]
     world = cube.wcs.pixel_to_world(4, 23, [3, 4, 3.05, 3], [0, 0, 0, 1])
     wave, row, raster = series.wcs.world_to_pixel(*world)
@@ -90,8 +85,7 @@ def test_inverse_at_fixed_step(raster_sg_files):
     assert np.isnan(series[:, 23, 4].wcs.world_to_pixel(*point[1:]))
 
 
-def test_inverse_at_fixed_raster(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+def test_inverse_at_fixed_raster(cube):
     scan = cube[1:][0]
     world = cube.wcs.pixel_to_world(4, 23, 3.05, [0, 1])
     wave, row, step = scan.wcs.world_to_pixel(*world)
@@ -105,8 +99,8 @@ def test_inverse_at_fixed_raster(raster_sg_files):
     np.testing.assert_array_equal(scan.crop(start, end, keepdims=True).data, scan.data[:1, 23:26, 1:4])
 
 
-def test_fixed_step_inverse_after_wavelength_rebin(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][..., :28]
+def test_fixed_step_inverse_after_wavelength_rebin(cube):
+    cube = cube[..., :28]
     world = cube.wcs.pixel_to_world(4.5, 23, [3, 4], 1)
     for series in (cube.rebin((1, 1, 1, 2))[:, 3], cube[:, 3].rebin((1, 1, 2))):
         for view, expected_row in ((series, 23), (series[:, 10:50], 13)):
@@ -116,8 +110,8 @@ def test_fixed_step_inverse_after_wavelength_rebin(raster_sg_files):
             np.testing.assert_allclose(raster, [1, np.nan])
 
 
-def test_fixed_scan_inverse_after_slit_rebin(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][:, :, :108]
+def test_fixed_scan_inverse_after_slit_rebin(cube):
+    cube = cube[:, :, :108]
     world = cube.wcs.pixel_to_world(4, 22.5, [0, 7, 0], [1, 1, 2])
     for scan in (cube[1].rebin((1, 2, 1)), cube.rebin((1, 1, 2, 1))[1]):
         wave, row, step = scan.wcs.world_to_pixel(*world)
@@ -126,8 +120,7 @@ def test_fixed_scan_inverse_after_slit_rebin(raster_sg_files):
         np.testing.assert_allclose(step, [0, 7, np.nan], atol=1e-9)
 
 
-def test_time_crop_at_fixed_step(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+def test_time_crop_at_fixed_step(cube):
     series = cube[1:, 3, 20:30, 2:12]
     lower, upper = series.time[1] - [3, 2] * u.s
     w0, w1 = series.spectral_axis[[1, 4]]
@@ -138,8 +131,7 @@ def test_time_crop_at_fixed_step(raster_sg_files):
         series.crop([None, None, cube.time[2, 4]], [None, None, cube.time[2, 5]])
 
 
-def test_sky_and_time_crop_on_one_axis(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+def test_sky_and_time_crop_on_one_axis(cube):
     steps = cube[0, :, 50, 5]
     for series in (steps, cube[:, 3, 50, 5]):
         point = series.wcs.pixel_to_world(1)
@@ -151,8 +143,7 @@ def test_sky_and_time_crop_on_one_axis(raster_sg_files):
         steps.crop([between, steps.time[2]], keepdims=True)
 
 
-def test_slit_coverage_during_an_exposure(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+def test_slit_coverage_during_an_exposure(cube):
     start, end = cube.wcs.pixel_to_world(3, 23, 7, 0), cube.wcs.pixel_to_world(6, 26, 7, 0)
     start[-1] += 2 * u.s
     end[-1] += 3 * u.s
@@ -165,8 +156,8 @@ def test_slit_coverage_during_an_exposure(raster_sg_files):
 
 
 @pytest.mark.parametrize(("first", "last", "step"), [(3.49, 4, 4), (3, 3.51, 3)])
-def test_sky_crop_does_not_add_a_closed_exposure(raster_sg_files, first, last, step):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+def test_sky_crop_does_not_add_a_closed_exposure(cube, first, last, step):
+    cube = cube[0]
     # One limit falls in the shutter gap but rounds to the neighboring raster step.
     lower = cube.wcs.pixel_to_world(4, 24, first)
     upper = cube.wcs.pixel_to_world(12, 28, last)
@@ -186,8 +177,7 @@ def test_raster_crop_with_extra_coordinates(raster_sg_files):
         cube.crop([2 * u.um], [4 * u.um], wcs=cube[:].extra_coords)
 
 
-def test_wavelength_limit_uses_shutter_interval(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+def test_wavelength_limit_uses_shutter_interval(cube):
     point = cube.wcs.pixel_to_world(4, 24, 3, 0)
     point[-1] += 1 * u.s
     limit = [cube.spectral_axis[12], None, None]
@@ -201,8 +191,8 @@ def test_wavelength_limit_uses_shutter_interval(raster_sg_files):
             cube.crop(*corners)
 
 
-def test_wavelength_limit_on_one_exposure(raster_sg_files):
-    exposure = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][0, 3]
+def test_wavelength_limit_on_one_exposure(cube):
+    exposure = cube[0, 3]
     point = exposure.wcs.pixel_to_world(4, 24)
     limit = [exposure.spectral_axis[12], None]
     for corners in ((point, limit), (limit, point)):
@@ -216,16 +206,14 @@ def test_time_crop_at_shutter_edges(raster_sg_files):
             assert cube.crop([None, None, Time(edge[index].isot)]).time == cube.time[index]
 
 
-def test_time_crop_after_binning(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+def test_time_crop_after_binning(cube):
     point = [None, None, cube.time[0, 2]]
     rows = cube[:, :, :10].rebin((1, 1, 2, 1))
     np.testing.assert_array_equal(rows.crop(point).data, rows.data[0, 2])
 
 
 @pytest.mark.parametrize("name", ["isot", "datetime", "jd", "mjd", "unix"])
-def test_rounded_times_find_their_exposures(raster_sg_files, name):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+def test_rounded_times_find_their_exposures(cube, name):
     times = Time(getattr(cube.time, name), format=name)
     raster, step = np.indices(times.shape)
     wave, sky, _ = cube.wcs.pixel_to_world(4, 23, step, raster)
@@ -327,8 +315,7 @@ def test_raster_crop_independent_sky_and_time_bounds(raster_sg_file):
         cube[4:].crop(start, end)
 
 
-def test_crop_slit_with_sky_coordinates(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+def test_crop_slit_with_sky_coordinates(cube):
     slit = cube[1, 3, :, 5]
     lower = cube.wcs.pixel_to_world(5, 23, 2.45, 1)[1]
     upper = cube.wcs.pixel_to_world(5, 26, 3.55, 1)[1]
@@ -337,8 +324,7 @@ def test_crop_slit_with_sky_coordinates(raster_sg_files):
         np.testing.assert_array_equal(slit.crop(*corners).data, slit.data[23:27])
 
 
-def test_crop_from_a_time_to_the_end(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+def test_crop_from_a_time_to_the_end(cube):
     for (low, high), wavelengths in (((None, None), slice(None)), (cube.spectral_axis[[3, 6]], slice(3, 7))):
         cut = cube.crop([low, None, cube.time[1, 2]], [high, None, cube.time.max()])
         np.testing.assert_array_equal(cut.data, cube.data[1:, ..., wavelengths])
@@ -423,8 +409,7 @@ def test_time_is_the_time_coordinate(sns_sg_file):
         assert exposure == expected
 
 
-def test_raster_time_uses_exposure_midpoints(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+def test_raster_time_uses_exposure_midpoints(cube):
     scan = cube[1]
     midpoints = scan.time
     starts = scan.meta["auxiliary times"]
@@ -593,9 +578,8 @@ def test_spectrogram_figure(sns_sg_file):
     read_raster(sns_sg_file)["Si IV 1403"][0][0].plot()
 
 
-def test_plot_masked_slit_row_with_percentile_limits(raster_sg_files):
-    scan = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][0]
-    view = scan[:2, :1]
+def test_plot_masked_slit_row_with_percentile_limits(cube):
+    view = cube[0, :2, :1]
     assert view.mask[0].all()
     clip = (1, 99.5) * u.percent
     assert view[0].plot(clip_interval=clip).images[0].get_array().mask.all()
@@ -603,12 +587,12 @@ def test_plot_masked_slit_row_with_percentile_limits(raster_sg_files):
     plt.close("all")
 
 
-def test_line_slider_can_return_from_a_masked_spectrum(raster_sg_files):
-    scan = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][0]
-    animator = scan[0, :2].plot(fig=plt.figure(), plot_axes=[None, "x"])
+def test_line_slider_can_return_from_a_masked_spectrum(cube):
+    spectra = cube[0, 0, :2]
+    animator = spectra.plot(fig=plt.figure(), plot_axes=[None, "x"])
     for row in (1, 0, 1):
         animator.sliders[0]._slider.set_val(row)
-        assert_frame_matches(animator.im.get_ydata(), scan[0, row])
+        assert_frame_matches(animator.im.get_ydata(), spectra[row])
         assert animator.axes.coords[0].get_format_unit() == u.nm
     plt.close("all")
 
@@ -621,8 +605,7 @@ def test_sit_and_stare_map_shows_time(sns_sg_file):
     plt.close("all")
 
 
-def test_raster_plot_handles_ndcube_high_level_wcs(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+def test_raster_plot_handles_ndcube_high_level_wcs(cube):
     # One step forces the plotter to slice the WCS supplied by ndcube.
     animator = cube[:, :1].explode_along_axis(0).plot(fig=plt.figure())
     animator.sliders[0]._slider.set_val(1)
@@ -630,8 +613,7 @@ def test_raster_plot_handles_ndcube_high_level_wcs(raster_sg_files):
     plt.close("all")
 
 
-def test_raster_plot_skips_fixed_sliders(raster_sg_files):
-    cube = read_raster(raster_sg_files)["Si IV 1403"]
+def test_raster_plot_skips_fixed_sliders(cube):
     for view, options, labels in (
         (cube[:1], {"clip_interval": (1, 99.5) * u.percent}, ["Raster step"]),
         (cube[:, 3:4], {"slider_labels": ["Visit", "Step"]}, ["Visit"]),
@@ -662,8 +644,7 @@ def test_raster_plot_skips_fixed_sliders(raster_sg_files):
     ("plot_axes", "axis", "label"),
     [(None, 1, "Raster step"), ([None, "y", None, "x"], 2, "Slit row")],
 )
-def test_spectrogram_cube_plot_uses_iris_slider_labels(raster_sg_files, plot_axes, axis, label):
-    cube = read_raster(raster_sg_files)["Si IV 1403"]
+def test_spectrogram_cube_plot_uses_iris_slider_labels(cube, plot_axes, axis, label):
     fig = plt.figure()
     animator = cube.plot(fig=fig, plot_axes=plot_axes)
     assert animator.slider_axes == [0, axis]
