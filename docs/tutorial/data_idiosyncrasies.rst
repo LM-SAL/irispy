@@ -94,9 +94,9 @@ In the ten observations from 2013 to 2026 we checked, the marks are 89.7″ apar
 They are clear in the NUV windows but often not visible in the FUV windows: only three of the ten observations show them there (2014-07-08, 2015-01-30 and 2021-04-29).
 Some FUV windows also show a dark row that is not a mark, about 61 rows (10″) below the lower mark.
 
-`irispy.utils.fiducials.find_fiducials` finds the marks in a spectral window; see :ref:`sphx_glr_generated_gallery_how_to_07_find_fiducials.py`.
+:ref:`sphx_glr_generated_gallery_how_to_07_find_fiducials.py` finds the marks in the spectral windows of a raster.
 In the three observations with marks in the FUV windows, the FUV marks are within 0.2 pixels (0.03″) of those in Mg II k, under a tenth of the 0.33″ spatial resolution in the FUV :cite:p:`depontieu2014`.
-If the alignment of the windows matters to your analysis, compare the rows `~irispy.utils.fiducials.find_fiducials` gives for your own observation.
+If the alignment of the windows matters to your analysis, compare the rows of the marks in your own observation.
 
 Cosmic rays
 ===========

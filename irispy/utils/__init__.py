@@ -14,7 +14,6 @@ _SUBMODULES = (
     "cosmic_rays",
     "density",
     "dust",
-    "fiducials",
     "fitting",
     "lines",
     "mg_features",
