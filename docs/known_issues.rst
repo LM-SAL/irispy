@@ -105,7 +105,7 @@ To use less memory:
 * If you need one scan, read just its file.
   After a normal read, ``cube[i]`` is a view that keeps the full window in memory.
 * Leave ``uncertainty=False`` (the default); ``uncertainty=True`` adds an array of the data's type and size.
-* Pass ``memmap=True`` to read the pixels of each exposure when you use them.
+* Pass ``memmap=True`` to read the pixels when you use them, a few neighboring exposures at a time.
   The data, mask, uncertainties and saturation flags are then Dask arrays with the values of a normal read.
   Slice the cube before an analysis: most analysis functions load the data they are given.
   Loading a whole window this way takes up to about half as much memory again as a normal read.

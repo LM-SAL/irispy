@@ -156,7 +156,7 @@ def read_observation(
     uncertainty : `bool`, optional
         Compute uncertainties for IRIS pixels. Defaults to `False`.
     memmap : `bool`, optional
-        If `True`, read each exposure from the file when its pixels are used, as in
+        If `True`, read the pixels from the file when they are used, as in
         `irispy.io.read_raster`. Defaults to `False`.
     revert_v34 : `bool`, optional
         Keep V34 raster steps in acquisition order. By default, `irispy.io.read_raster`
