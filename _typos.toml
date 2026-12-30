@@ -4,6 +4,7 @@ default.extend-ignore-identifiers-re = [
     "ANDed",
     "CPY001",
     "arange",
+    "^writeable$",  # NumPy's array.flags.writeable
     "iy1",
     "iy2",
     "EIS",

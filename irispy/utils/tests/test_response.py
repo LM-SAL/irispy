@@ -96,6 +96,17 @@ def test_get_latest_response_to_idl(idl_response):
         np_test.assert_almost_equal(iris_response[key].to_value(u.cm**2), idl_response[key], decimal=4, err_msg=key)
 
 
+def test_get_latest_response_returns_independent_results():
+    first = get_latest_response("2014-03-29")
+    first["LAMBDA"][0] = np.nan * u.nm
+    first["ELEMENTS"].trans[0] = None
+
+    second = get_latest_response("2014-03-29")
+    assert np.isfinite(second["LAMBDA"][0])
+    assert not second["COEFFS_FUV"].flags.writeable
+    assert not second["ELEMENTS"].trans[0].flags.writeable
+
+
 def test_get_latest_response_datetime_input():
     assert get_latest_response(datetime(2014, 1, 1, tzinfo=UTC))["DATE_OBS"] == "2014-01-01T00:00:00.000"
 
