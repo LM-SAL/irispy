@@ -1,1 +1,1 @@
-In ``remove_cosmic_rays``, mask the pixels to protect in the cube in place of passing ``inmask`` in ``method_kwargs``, and give ``method`` in lower case.
+In ``remove_cosmic_rays``, mask the pixels to protect in the cube in place of passing ``inmask`` in ``method_kwargs``, leave ``masked_array`` out of ``method_kwargs``, and give ``method`` in lower case.

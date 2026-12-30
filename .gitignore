@@ -244,6 +244,7 @@ $RECYCLE.BIN/
 ### Extra Python Items and irispy Specific
 docs/whatsnew/latest_changelog.txt
 examples/**/*.csv
+examples/**/*.mp4
 figure_test_images*
 tags
 baseline

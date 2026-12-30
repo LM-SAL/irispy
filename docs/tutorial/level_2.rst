@@ -271,6 +271,7 @@ Use ``region.mask`` to exclude those spectra and previously masked pixels from a
 Pixels that touch the boundary count. A box that misses every slit raises ``ValueError``.
 
 A time interval selects exposures whose shutters were open during any part of the interval, including its endpoints.
+Times match to within 1 ms, as printed times are rounded.
 The crop can still include steps outside the sky box.
 Pass the same interval as ``time_range=(start, stop)`` to `~irispy.utils.spectrograph.mask_raster_region` to enforce both limits.
 
