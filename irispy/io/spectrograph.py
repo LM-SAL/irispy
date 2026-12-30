@@ -67,6 +67,23 @@ def _auxiliary_times(hdulist):
     return Time(hdulist[0].header["STARTOBS"]) + TimeDelta(auxiliary.data[:, auxiliary.header["TIME"]], format="sec")
 
 
+def _exposure_times(hdulist, band, auxiliary_times, *, no_data, filename):
+    """
+    Return the duration and the midpoint of each exposure of a detector.
+    """
+    auxiliary = hdulist[-2]
+    durations = auxiliary.data[:, auxiliary.header[f"EXPTIME{band[0]}"]] * u.s
+    if band == "FUV":
+        return durations, auxiliary_times + durations / 2
+    if no_data:
+        # Its own warning covers the missing exposures
+        return durations, auxiliary_times
+    # The archive writes the NUV source filenames of a file without NUV exposures as A0 columns,
+    # which astropy cannot read
+    source = hdulist[-1].data if np.any(durations > 0 * u.s) else None
+    return durations, _nuv_t_obs_from_source_filenames(source, durations, auxiliary_times, filename=filename)
+
+
 def _exposure_pointing(auxiliary_data, auxiliary_header):
     """
     Return the ``XCENIX`` and ``YCENIX`` of each exposure, NaN for an exposure missing
@@ -146,32 +163,32 @@ class _RasterWindow:
                 self.arrays[key] = allocate((self.count, *array.shape), dtype=array.dtype)
             np.copyto(self.arrays[key][index], array, casting="safe")
 
-    def cube(self, observer, *, uncertainty):
+    def cube(self, name, observer, *, uncertainty):
         header = self.header
-        metas, times, filenames = zip(*self.scans, strict=True)
-        first = metas[0]
-        geometry = tuple(np.stack(component) for component in zip(*(m["slit geometry"] for m in metas), strict=True))
+        filenames, headers, primaries, geometries, times, columns = zip(*self.scans, strict=True)
+        geometry = tuple(np.stack(component) for component in zip(*geometries, strict=True))
         wcs = _create_raster_gwcs(header, geometry, np.stack(times), observer, filenames=filenames)
-        meta = SGMeta(dict(first), first.spectral_window, data_shape=wcs.array_shape)
+        meta = SGMeta(primaries[0], name, data_shape=wcs.array_shape)
         # Keep file-specific keywords aligned with the raster axis, including after an integer slice.
-        originals = np.empty(len(metas), dtype=object)
-        originals[:] = [m.fits_header for m in metas]
+        originals = np.empty(len(headers), dtype=object)
+        originals[:] = headers
         meta.add("raster headers", originals, axes=0)
-        for key in first.fits_header:
-            values = [m.get(key) for m in metas]
+        for key in headers[0]:
+            values = [primary.get(key) for primary in primaries]
             if any(v != values[0] for v in values[1:]):
                 meta.add(key, np.asarray(values), axes=0, overwrite=True)
-        for key in first.axes:
-            meta.add(key, np.stack([m[key] for m in metas]), axes=(0, 1), overwrite=True)
+        for key in columns[0]:
+            meta.add(key, np.stack([scan[key] for scan in columns]), axes=(0, 1))
         arrays = self.arrays
         if self.images:
-            arrays = _pixel_arrays(_lazy_images(self.images), first.detector_band, uncertainty=uncertainty)
+            arrays = _pixel_arrays(_lazy_images(self.images), meta.detector_band, uncertainty=uncertainty)
         if "saturated" in arrays:
             meta.add("saturated", arrays["saturated"], axes=(0, 1, 2, 3))
         # Keep each exposure and detector row aligned through slicing and wavelength rebinning.
-        meta.add("slit geometry", np.rec.fromarrays(geometry, names="x,y,dx,dy"), axes=(0, 1), overwrite=True)
+        meta.add("slit geometry", np.rec.fromarrays(geometry, names="x,y,dx,dy"), axes=(0, 1))
         meta.add("slit row", np.arange(header["NAXIS2"]), axes=2)
         meta["slit reference pixel"] = header["CRPIX2"]
+        meta["slit pixel scale"] = header["CDELT2"] * u.arcsec
         meta["raster binning"] = dict.fromkeys(wcs.pixel_axis_names, 1)
 
         uncertainty = StdDevUncertainty(arrays["error"], copy=False) if "error" in arrays else None
@@ -179,7 +196,7 @@ class _RasterWindow:
             arrays["data"],
             wcs,
             meta=meta,
-            unit=DN_UNIT[first.detector_band],
+            unit=DN_UNIT[meta.detector_band],
             mask=arrays["mask"],
             uncertainty=uncertainty,
         )
@@ -282,103 +299,68 @@ def read_raster(
     for file_index, filename in enumerate(filenames):
         with _open_level2(filename, "raster") as hdulist:
             aux_times = _auxiliary_times(hdulist)
-            # The archive writes a file with no data with DATE_OBS and DATE_END empty and its pointing and roll as 0
-            no_data = {}
-            if not hdulist[0].header["DATE_OBS"]:
-                no_data = {
-                    "DATE_OBS": (aux_times[0].isot, "STARTOBS plus the auxiliary TIME of the first exposure"),
-                    "DATE_END": (aux_times[-1].isot, "STARTOBS plus the auxiliary TIME of the last exposure"),
-                    **dict.fromkeys(("XCEN", "YCEN", "SAT_ROT"), (np.nan, "Unknown: the file has no data")),
-                }
+            header = hdulist[0].header
+            # The windows share one dict of the primary header: walking its cards is slow
+            primary = dict(header.items())
+            no_data = not header["DATE_OBS"]
+            if no_data:
+                # The archive writes the file with DATE_OBS and DATE_END empty and its pointing and roll as 0
+                primary.update(
+                    DATE_OBS=aux_times[0].isot, DATE_END=aux_times[-1].isot, XCEN=np.nan, YCEN=np.nan, SAT_ROT=np.nan
+                )
                 logger.warning(f"{filename} has no data: its exposures are masked and its pointing and roll are NaN.")
+            if "IPRPVER" in primary:
+                processing_versions.add(f"{primary['IPRPVER']:g}")
             if file_index == 0:
                 # After a discussion with the IRIS team, it was decided that STEPS_AV less than
                 # -0.01, instead of the OBS ID, identifies V34 observations.
-                v34 = hdulist[0].header["STEPS_AV"] < -0.01
+                v34 = header["STEPS_AV"] < -0.01
                 # V34 rasters are flipped along the step axis: everything indexed by step must follow.
                 steps = slice(None, None, -1) if v34 and not revert_v34 else slice(None)
-                windows = _window_indices(hdulist[0].header, spectral_windows, filename)
+                windows = _window_indices(header, spectral_windows, filename)
                 data_dict = {name: _RasterWindow(len(filenames)) for name in windows}
-                base_time = Time(hdulist[0].header["DATE_OBS"] or aux_times[0])
+                base_time = Time(header["DATE_OBS"] or aux_times[0])
                 observer = get_body_heliographic_stonyhurst("Earth", base_time)
-                start = hdulist[0].header.get("STARTOBS")
+                start = header.get("STARTOBS")
             else:
-                if (actual := hdulist[0].header["STARTOBS"]) != start:
+                if (actual := header["STARTOBS"]) != start:
                     msg = f"{filename}: STARTOBS is {actual}, expected {start}. Read each observation separately."
                     raise ValueError(msg)
                 for name, idx in windows.items():
-                    if (actual := hdulist[0].header.get(f"TDESC{idx}")) != name:
+                    if (actual := header.get(f"TDESC{idx}")) != name:
                         msg = f"{filename}: spectral window {idx} is {actual!r}, expected {name!r}."
                         raise ValueError(msg)
-            # Extract axis-aligned metadata.
-            fov_center = SkyCoord(
-                *_exposure_pointing(hdulist[-2].data, hdulist[-2].header),
-                unit=u.arcsec,
-                frame=Helioprojective,
-                observer=observer,
-                obstime=base_time,
-            )
-            obs_vrix = hdulist[-2].data[:, hdulist[-2].header["OBS_VRIX"]] * u.m / u.s
-            ophaseix = hdulist[-2].data[:, hdulist[-2].header["OPHASEIX"]]
-            exposure_times_fuv = hdulist[-2].data[:, hdulist[-2].header["EXPTIMEF"]] * u.s
-            exposure_times_nuv = hdulist[-2].data[:, hdulist[-2].header["EXPTIMEN"]] * u.s
-            t_obs_nuv = None
-            slit_geometry = None
-            # The meta of each window copies one dict of the primary header: walking its cards is slow
-            primary = dict(hdulist[0].header.items())
-            if "IPRPVER" in primary:
-                processing_versions.add(f"{primary['IPRPVER']:g}")
-            for window_name, idx in windows.items():
+            auxiliary = hdulist[-2]
+            columns = {
+                "auxiliary times": aux_times[steps],
+                "exposure FOV center": SkyCoord(
+                    *_exposure_pointing(auxiliary.data, auxiliary.header),
+                    unit=u.arcsec,
+                    frame=Helioprojective,
+                    observer=observer,
+                    obstime=base_time,
+                )[steps],
+                "observer radial velocity": auxiliary.data[steps, auxiliary.header["OBS_VRIX"]] * u.m / u.s,
+                "orbital phase": auxiliary.data[steps, auxiliary.header["OPHASEIX"]],
+            }
+            # The windows share the slit pointing and pixel scale, and those of one detector the exposure times
+            geometry = _slit_geometry(hdulist[next(iter(windows.values()))].header, auxiliary, steps)
+            exposures = {}
+            for name, idx in windows.items():
                 hdu = hdulist[idx]
-                header = hdu.header
-                window = data_dict[window_name]
-                window.check_grid(header, pointing=not no_data, filename=filename, window=window_name)
-                meta = SGMeta(
-                    primary,
-                    window_name,
-                    data_shape=hdu.shape,
-                )
-                # As if made from the header itself, which NDMeta keeps as the meta's original_meta
-                meta._original_meta = meta._fits_header = hdulist[0].header
-                for key, (value, comment) in no_data.items():
-                    meta.add(key, value, comment, overwrite=True)
-                meta.add("auxiliary times", aux_times[steps], None, 0)
-                if "FUV" in meta.detector:
-                    exposure_times = exposure_times_fuv
-                    t_obs = aux_times + exposure_times_fuv / 2
-                else:
-                    exposure_times = exposure_times_nuv
-                    if no_data:
-                        # Its own warning covers the missing NUV exposures
-                        t_obs_nuv = aux_times
-                    elif t_obs_nuv is None:
-                        # The archive writes the NUV source filenames of a file without NUV exposures as A0 columns,
-                        # which astropy cannot read
-                        t_obs_nuv = _nuv_t_obs_from_source_filenames(
-                            hdulist[-1].data if np.any(exposure_times > 0 * u.s) else None,
-                            exposure_times,
-                            aux_times,
-                            filename=filename,
-                        )
-                    t_obs = t_obs_nuv
-                meta.add("exposure time", exposure_times[steps], None, 0)
-                meta.add("exposure FOV center", fov_center[steps], None, 0)
-                meta.add("observer radial velocity", obs_vrix[steps], None, 0)
-                meta.add("orbital phase", ophaseix[steps], None, 0)
-                times = t_obs[steps]
-                # All windows in a file share the slit pointing and spatial pixel scale.
-                if slit_geometry is None:
-                    slit_geometry = _slit_geometry(header, hdulist[-2], steps)
-                meta["slit geometry"] = slit_geometry
-                meta["slit reference pixel"] = header["CRPIX2"]
-                meta["slit pixel scale"] = header["CDELT2"] * u.arcsec
+                window = data_dict[name]
+                window.check_grid(hdu.header, pointing=not no_data, filename=filename, window=name)
+                band = primary[f"TDET{idx}"][:3]
+                if band not in exposures:
+                    exposures[band] = _exposure_times(hdulist, band, aux_times, no_data=no_data, filename=filename)
+                exposure, times = (values[steps] for values in exposures[band])
                 if memmap:
                     window.images.append(_stored_image(filename, hdu, steps))
                 else:
-                    arrays = _pixel_arrays(hdu.data[steps], meta.detector_band, uncertainty=uncertainty)
+                    arrays = _pixel_arrays(hdu.data[steps], band, uncertainty=uncertainty)
                     for key, array in arrays.items():
                         window.store(file_index, key, array)
-                window.scans.append((meta, times, filename))
+                window.scans.append((filename, header, primary, geometry, times, columns | {"exposure time": exposure}))
     if len(processing_versions) > 1:
         versions = ", ".join(sorted(processing_versions))
         logger.warning(
@@ -386,6 +368,6 @@ def read_raster(
             "Check the input files before comparing scans."
         )
     return RasterCollection(
-        [(name, window.cube(observer, uncertainty=uncertainty)) for name, window in data_dict.items()],
+        [(name, window.cube(name, observer, uncertainty=uncertainty)) for name, window in data_dict.items()],
         aligned_axes=(0, 1, 2),
     )
