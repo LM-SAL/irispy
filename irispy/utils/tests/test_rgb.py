@@ -95,6 +95,18 @@ def test_calculate_rgb_rejects_a_decreasing_velocity_range(si_iv_cube):
         calculate_rgb(si_iv_cube, velocity_range=[100, -100] * u.km / u.s)
 
 
+def test_calculate_rgb_colorbar_starts_at_vmin(si_iv_cube):
+    # vmin with vmax in one pixel has the color that the colorbar gives vmax there
+    spectrum = si_iv_cube[:1, :1]
+    middle = spectrum.shape[-1] // 2
+    spectrum.mask[:] = False
+    spectrum.data[:] = 20
+    spectrum.data[..., middle] = 100
+    rgb, (intensity, _, colors) = calculate_rgb(spectrum, vmin=20 * u.DN, vmax=100 * u.DN, velocity_range=None)
+    np.testing.assert_allclose(intensity[[0, -1], middle], (20, 100))
+    np.testing.assert_allclose(colors[-1, middle], rgb[0, 0], atol=1e-7)
+
+
 def test_plot_rgb_rejects_a_rest_wavelength_of_zero(si_iv_cube):
     with pytest.raises(ValueError, match="positive finite scalar"):
         plot_rgb(si_iv_cube, rest_wavelength=0 * u.AA, velocity_range=None)
