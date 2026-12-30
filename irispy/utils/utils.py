@@ -33,8 +33,15 @@ def _in_memory(cube):
     """
     if not dask.is_dask_collection(cube.data):
         return cube
+    import dask.array as da  # NOQA: PLC0415
+
     sigma = None if cube.uncertainty is None else cube.uncertainty.array
-    data, mask, sigma, saturated = dask.compute(cube.data, cube.mask, sigma, cube.meta.get("saturated"))
+    arrays = [cube.data, cube.mask, sigma, cube.meta.get("saturated")]
+    lazy = [array for array in arrays if dask.is_dask_collection(array)]
+    # dask.compute would hold every pixel twice while it joins the exposures
+    loaded = [np.empty(array.shape, array.dtype) for array in lazy]
+    da.store(lazy, loaded, lock=False)
+    data, mask, sigma, saturated = (loaded.pop(0) if dask.is_dask_collection(array) else array for array in arrays)
     cube = copy(cube)
     cube._data, cube.mask = data, mask
     if sigma is not None:
