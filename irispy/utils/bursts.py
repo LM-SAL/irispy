@@ -33,14 +33,6 @@ _REFERENCE_TIME = Time("2013-10-22T21:00")
 _EIGHT_CONNECTED = np.ones((3, 3), dtype=bool)
 
 
-def _burst_scans(raster):
-    # A fixed-step series also has three dimensions, but adjacent rasters are separate visits.
-    if raster._raster_binning and not {"step", "slit row"}.issubset(raster.wcs.low_level_wcs.pixel_axis_names):
-        msg = "Burst detection needs both step and slit axes. To keep either axis, slice with a range such as 5:6."
-        raise ValueError(msg)
-    return raster if raster.data.ndim == 4 else [raster]
-
-
 @u.quantity_input
 def find_bright_spectral_events(
     raster,
@@ -122,25 +114,16 @@ def find_bright_spectral_events(
     if isinstance(raster, MosaicCube):
         msg = "The burst finders need the exposure time of each raster step, which a mosaic does not have"
         raise TypeError(msg)
-    raster = _in_memory(raster)
-    scans = _burst_scans(raster)
-    maps, tables = _spectral_event_maps(scans, threshold, rest_wavelength, velocity_range, median_factor)
-
-    template = make_spatial_template(raster, raster.wavelength_axis)
-    if raster.data.ndim == 4:
-        return make_map_cube(template, np.stack(maps), u.one), vstack(tables)
-    return make_map_cube(template, maps[0], u.one), tables[0]
-
-
-def _spectral_event_maps(cubes, threshold, rest_wavelength, velocity_range, median_factor):
-    """
-    Label each scan independently, numbering events across the selected rasters.
-    """
-    meta = cubes[0].meta
-    rest_wavelength = resolve_rest_wavelength(cubes[0], rest_wavelength)
+    # A fixed-step series also has three dimensions, but adjacent rasters are separate visits.
+    if raster._raster_binning and not {"step", "slit row"}.issubset(raster.wcs.low_level_wcs.pixel_axis_names):
+        msg = "Burst detection needs both step and slit axes. To keep either axis, slice with a range such as 5:6."
+        raise ValueError(msg)
+    first = raster[0] if raster.data.ndim == 4 else raster
+    meta = first.meta
+    rest_wavelength = resolve_rest_wavelength(first, rest_wavelength)
     unit = DN_UNIT[meta.detector_band] / u.s
     if threshold is None:
-        if not u.isclose(rest_wavelength, _SI_IV, atol=0.1 * u.AA):
+        if not u.isclose(rest_wavelength, _SI_IV):
             msg = f"Pass a threshold for the line at {rest_wavelength.to(u.AA):.2f}; only Si IV 1402.77 Å has a default"
             raise ValueError(msg)
         now, then = (
@@ -151,21 +134,23 @@ def _spectral_event_maps(cubes, threshold, rest_wavelength, velocity_range, medi
         threshold = 500 * (now / then).to_value(u.one) * summing * unit
     threshold = _to_unit(threshold, unit, "threshold")
     check_velocity_range(velocity_range)
+    if not DN_UNIT[meta.detector_band].is_equivalent(raster.unit):
+        msg = f"The spectra must be in DN, not {raster.unit}; do not correct or calibrate them first"
+        raise ValueError(msg)
+    wavelength = u.Quantity(raster.axis_world_coords(raster.wavelength_axis)[0])
+    velocity = wavelength.to(u.km / u.s, equivalencies=u.doppler_optical(rest_wavelength))
+    bins = (velocity >= velocity_range[0]) & (velocity <= velocity_range[1])
+    if not bins.any():
+        msg = (
+            f"The spectral window has no wavelength bins between {velocity_range[0]} and {velocity_range[1]} "
+            f"from {rest_wavelength}"
+        )
+        raise ValueError(msg)
+    raster = _in_memory(raster)
+    # Each scan is searched on its own, and the events are numbered across scans
     maps, tables, offset = [], [], 0
-    for index, cube in enumerate(cubes):
-        if not DN_UNIT[cube.meta.detector_band].is_equivalent(cube.unit):
-            msg = f"The spectra must be in DN, not {cube.unit}; do not correct or calibrate them first"
-            raise ValueError(msg)
+    for index, cube in enumerate(raster if raster.data.ndim == 4 else [raster]):
         duration = cube.exposure_time.to_value(u.s)
-        wavelength = u.Quantity(cube.axis_world_coords(cube.wavelength_axis)[0])
-        velocity = wavelength.to(u.km / u.s, equivalencies=u.doppler_optical(rest_wavelength))
-        bins = (velocity >= velocity_range[0]) & (velocity <= velocity_range[1])
-        if not bins.any():
-            msg = (
-                f"The spectral window has no wavelength bins between {velocity_range[0]} and {velocity_range[1]} "
-                f"from {rest_wavelength}"
-            )
-            raise ValueError(msg)
         data = cube.data[..., bins]
         # NaN, the -200 fill and, as in iris_getwindata.pro, any other value below -10
         data = np.ma.masked_where(~(data >= -10), data)
@@ -198,7 +183,10 @@ def _spectral_event_maps(cubes, threshold, rest_wavelength, velocity_range, medi
         maps.append(labels)
         tables.append(table)
         offset += count
-    return maps, tables
+    template = make_spatial_template(raster, raster.wavelength_axis)
+    if raster.data.ndim == 4:
+        return make_map_cube(template, np.stack(maps), u.one), vstack(tables)
+    return make_map_cube(template, maps[0], u.one), tables[0]
 
 
 def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
