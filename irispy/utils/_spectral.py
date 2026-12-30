@@ -95,8 +95,9 @@ def _fit_background(cube, wavelengths, index, degree):
     Spectra with no more than ``degree`` pixels to fit are NaN.
     """
     wavelength_axis = cube.wavelength_axis
-    # Centered wavelengths keep the fit well conditioned
-    vander = np.polynomial.polynomial.polyvander((wavelengths - wavelengths.mean()).to_value(u.AA), degree)
+    # Wavelengths centered on the fitted pixels and scaled by their range keep the fit well conditioned
+    x = (wavelengths - wavelengths[index].mean()).to_value(u.AA)
+    vander = np.polynomial.polynomial.polyvander(x / (np.ptp(x[index]) or 1), degree)
     values = np.moveaxis(cube.data, wavelength_axis, -1)[..., index].astype(float)
     kept = np.isfinite(values)
     kept &= ~np.moveaxis(_boolean_mask(cube), wavelength_axis, -1)[..., index]
