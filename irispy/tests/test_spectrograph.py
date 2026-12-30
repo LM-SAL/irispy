@@ -460,6 +460,8 @@ def test_raster_pixel_scales(sns_sg_file):
     assert window.wavelength_axis == 3
     assert window[0].wavelength_axis == 2
     assert_quantity_allclose(window.spectral_dispersion, header["CDELT1"] * u.AA)
+    by_hand = SpectrogramCube(window.data, window.wcs, unit=window.unit)
+    assert_quantity_allclose(by_hand[0, :2].spectral_dispersion, header["CDELT1"] * u.AA)
     assert_quantity_allclose(window.solid_angle, header["CDELT2"] * u.arcsec * SLIT_WIDTH)
 
 

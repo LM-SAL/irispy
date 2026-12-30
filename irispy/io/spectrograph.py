@@ -371,7 +371,6 @@ def read_raster(
                     slit_geometry = _slit_geometry(header, hdulist[-2], steps)
                 meta["slit geometry"] = slit_geometry
                 meta["slit reference pixel"] = header["CRPIX2"]
-                meta["spectral dispersion"] = u.Quantity(header["CDELT1"], header["CUNIT1"])
                 meta["slit pixel scale"] = header["CDELT2"] * u.arcsec
                 if memmap:
                     window.images.append(_stored_image(filename, hdu, steps))

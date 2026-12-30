@@ -10,7 +10,7 @@ from astropy.tests.helper import assert_quantity_allclose
 
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
-from irispy.spectrograph import RasterCollection
+from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
 from irispy.utils.constants import SATURATION_LIMIT
 from irispy.utils.red_blue import RBAQualityFlag, calculate_red_blue_asymmetry
@@ -310,6 +310,19 @@ def test_calculate_red_blue_asymmetry_real_cube_shape_and_coords(sns_sg_file):
 
 def _crop(cube, limits):
     return cube.crop(*([SpectralCoord(wavelength * u.AA), None, None] for wavelength in limits))
+
+
+def test_calculate_red_blue_asymmetry_of_a_cube_built_by_hand(sns_sg_file):
+    # As glue-solar builds one: the coordinates of a raster without the metadata of the reader
+    cube = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+    by_hand = SpectrogramCube(cube.data, cube.wcs, unit=cube.unit, mask=cube.mask)
+    expected, result = (
+        calculate_red_blue_asymmetry(each, rest_wavelength=1402.77 * u.AA, velocity_range=(25, 75) * u.km / u.s)
+        for each in (cube, by_hand)
+    )
+    assert (expected["quality"].data == RBAQualityFlag.OK).any()
+    np.testing.assert_array_equal(result["quality"].data, expected["quality"].data)
+    np.testing.assert_array_equal(result["red_blue_asymmetry"].data, expected["red_blue_asymmetry"].data)
 
 
 def test_calculate_red_blue_asymmetry_default_rest_wavelength(raster_sg_file):

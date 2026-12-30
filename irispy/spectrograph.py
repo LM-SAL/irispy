@@ -382,15 +382,13 @@ class SpectrogramCube(SpecCube):
 
         Raises `ValueError` if the cube has no wavelength axis.
         """
-        # A sliced WCS can retain the original wavelength scale after the axis is gone.
-        if "em.wl" not in self.wcs.world_axis_physical_types:
-            msg = "Spectral dispersion requires a wavelength axis."
-            raise ValueError(msg)
-        if self._raster_binning:
-            return self.meta["spectral dispersion"] * self._raster_binning["wavelength"]
-        wcs = self._fits_wcs
-        idx = list(wcs.ctype).index("WAVE")
-        return wcs.cdelt[idx] * u.Unit(wcs.cunit[idx])
+        # From the coordinates, which every cube has, including one built by hand without metadata
+        pixels = np.zeros((self.data.ndim, 2))
+        pixels[-1 - self.wavelength_axis] = 0, 1
+        low = self.wcs.low_level_wcs
+        axis = list(low.world_axis_physical_types).index("em.wl")
+        world = np.atleast_2d(low.pixel_to_world_values(*pixels))
+        return (np.diff(world[axis])[0] * u.Unit(low.world_axis_units[axis])).to(u.AA)
 
     @property
     def solid_angle(self):
