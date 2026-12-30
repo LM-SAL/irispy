@@ -88,7 +88,8 @@ def calculate_wavelength_drift(raster):
     * A fit range of fewer than 5 pixels is extended to 5 from its first pixel. Past the end of
       the window IDL repeats the edge pixel; here the line is fitted to the pixels there are, or
       is NaN if they are fewer than the Gaussian's 4 parameters.
-    * Masked pixels count as zero in the slit average, as IDL counts bad pixels.
+    * Masked pixels are left out of the slit average. IDL counts bad pixels as zero, which moves the O I
+      line by 4 to 8 mÅ in windows that end near 1355.85 Å, where the edge is slanted along the slit.
     * On rasters rolled by 90° or 270°, IDL divides the slit sum by the number of raster steps
       instead of the number of slit pixels.
     * irispy flips rasters that step backward together with their times; IDL pairs flipped
@@ -163,13 +164,15 @@ def _line_shifts(cube, wavelength, rest, fit_range, min_intensity, sign):
         bins = np.arange(bins[0], min(bins[0] + 5, wavelength.size))
     if bins.size < 4:  # fewer bins than Gaussian parameters
         return shifts
-    # The fit bins, averaged along the slit with bad, masked, +Inf and negative pixels as zero, as in IDL
-    data = cube.data[..., bins]
-    data[_boolean_mask(cube)[..., bins]] = 0
-    profiles = np.clip(np.nan_to_num(data, copy=False, posinf=0), 0, None, out=data).mean(axis=1, dtype=float)
+    # Negative pixels count as zero, and for the minimum intensity masked ones too, as in IDL
+    data = np.ma.masked_invalid(cube.data[..., bins]).clip(0)
+    data[_boolean_mask(cube)[..., bins]] = np.ma.masked
+    profiles = data.mean(axis=1, dtype=float)
+    bright = data.filled(0).mean(axis=(1, 2), dtype=float) > min_intensity
     offset = wavelength[bins] - rest
-    for step in np.flatnonzero(profiles.mean(axis=1) > min_intensity):
-        amplitude, center = _fit_gaussian(offset, profiles[step], background_order=int(bins.size >= 7))
+    for step in np.flatnonzero(bright & (profiles.count(axis=1) >= 4)):
+        x = offset[~np.ma.getmaskarray(profiles)[step]]
+        amplitude, center = _fit_gaussian(x, profiles[step].compressed(), background_order=int(x.size >= 7))
         if amplitude * sign > 0 and abs(center) <= (fit_range[1] - fit_range[0]) / 4:
             shifts[step] = -center
     return shifts

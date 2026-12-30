@@ -221,17 +221,16 @@ def test_line_shifts_of_a_synthetic_line(parameters, expected):
     np.testing.assert_allclose(synthetic_o_i_shifts(**parameters), expected, atol=1e-9)
 
 
-def test_masked_pixels_count_as_zero():
-    cube = read_raster(CROP, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
-    wavelength = _wavelengths(cube)
-    cube.data[:, :300] = 0
-    zeroed = _line_shifts(cube, wavelength, *_LINES["Ni I"])
-    cube.data[:, :300] = 5000
-    cube.mask[:, :300] = True
-    np.testing.assert_array_equal(_line_shifts(cube, wavelength, *_LINES["Ni I"]), zeroed)
-    cube.data[:, :300] = np.inf  # zero too
-    cube.mask[:, :300] = False
-    np.testing.assert_array_equal(_line_shifts(cube, wavelength, *_LINES["Ni I"]), zeroed)
+def test_masked_pixels_are_left_out():
+    # As in the windows whose red end is masked in more rows from bin to bin
+    wavelengths = 1355.40 + 0.026 * np.arange(17)
+    data = np.tile(2 + 5 * np.exp(-0.5 * ((wavelengths - 1355.62) / 0.035) ** 2), (2, 11, 1))
+    slanted = np.broadcast_to(np.arange(17) > np.arange(5, 16)[:, np.newaxis], data.shape)
+    assert slanted[..., -1].all()  # fixture check: no row reaches the last bin
+    for bad, mask in ((5000, slanted), (np.inf, None)):
+        data[slanted] = bad
+        cube = make_test_spectrogram_cube(data, wavelengths * u.AA, mask=mask)
+        np.testing.assert_allclose(_line_shifts(cube, wavelengths, *_LINES["O I"]), -0.02, atol=1e-6)
 
 
 def test_window_chosen_by_its_wavelengths():
