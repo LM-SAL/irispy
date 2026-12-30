@@ -29,7 +29,9 @@ MOFFAT_FILE = "moffat/iris_l2_20130902_182935_4000005156_raster_t000_r00000_moff
 C_KMS = constants.c.to_value(u.km / u.s)
 
 
-def _fit(model, data, sigma, wavelength=WAVELENGTH, unit=u.ct, *, fitter=None, fit_info=True, **kwargs):
+def _fit(
+    model, data, sigma, wavelength=WAVELENGTH, unit=u.ct, *, fitter=None, fit_info=True, fitting_axes=-1, **kwargs
+):
     fitter = TRFLSQFitter() if fitter is None else fitter
     fitted = parallel_fit_dask(
         model=model,
@@ -38,7 +40,7 @@ def _fit(model, data, sigma, wavelength=WAVELENGTH, unit=u.ct, *, fitter=None, f
         data_unit=unit,
         weights=1 / sigma,
         world=(wavelength,),
-        fitting_axes=data.ndim - 1,
+        fitting_axes=fitting_axes % data.ndim,
         scheduler="single-threaded",
         fit_info=fit_info,
         **kwargs,
@@ -861,6 +863,22 @@ def test_maps_from_fit_across_scans(si_iv_scans):
     assert (maps["mean_1"].time == cube.time).all()
     predicted = fitted(wavelength[:, None, None, None]).to_value(cube.unit)
     np.testing.assert_allclose(maps["residual"].data, cube.data - np.moveaxis(predicted, 0, -1), atol=1e-8)
+
+
+def test_maps_from_fit_with_the_wavelengths_on_another_axis():
+    _, cube = _si_iv_cube(np.random.default_rng(3))
+    cube = SpectrogramCube(cube.data.swapaxes(1, 2), cube.wcs.swapaxes(0, 1), unit=cube.unit)
+    fitted, fitter = _fit(
+        starts_from_model(line_model(["Si IV 1403"]), cube),
+        cube.data,
+        np.ones(cube.data.shape),
+        unit=cube.unit,
+        fitting_axes=cube.wavelength_axis,
+    )
+    maps = maps_from_fit(fitted, cube, fitter=fitter)
+    assert maps.aligned_axes["residual"] == (0, 2)
+    predicted = np.moveaxis(fitted(WAVELENGTH[:, None, None]).value, 0, 1)
+    np.testing.assert_allclose(maps["residual"].data, cube.data - predicted, atol=1e-8)
 
 
 def test_maps_from_fit_keeps_added_coordinates():

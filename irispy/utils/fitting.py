@@ -479,6 +479,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     # Parameter.value is a scalar for one spectrum; Parameter.shape keeps the spatial axes.
     shape = np.broadcast_shapes(*(getattr(fitted_model, name).shape for name in names))
     values = {name: np.broadcast_to(value, shape, subok=True) for name, value in values.items()}
+    cube = _in_memory(cube)
     usable = np.any(np.isfinite(cube.data) & ~_boolean_mask(cube), axis=cube.wavelength_axis)
     # A spectrum without usable pixels, given zero weights, "converges" at its start with a zero covariance.
     failed = ~usable | np.any([np.isnan(value.value) for value in values.values()], axis=0)
@@ -592,10 +593,13 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     quality[failed] = FitQualityFlag.NO_FIT
 
     cubes.append(("quality", make_map_cube(template, quality, u.dimensionless_unscaled)))
+    aligned_axes = [tuple(range(len(shape)))] * (len(cubes) + residual)
     if residual:
         model_values = fitted_model(_wavelength(cube).reshape((-1,) + (1,) * len(shape)))
-        cubes.append(("residual", cube - np.moveaxis(model_values, 0, -1)))
-    return RasterCollection(cubes, aligned_axes=(tuple(range(len(shape))),) * len(cubes))
+        cubes.append(("residual", cube - np.moveaxis(model_values, 0, cube.wavelength_axis)))
+        # A cube built by hand can have its wavelengths on another axis than the last
+        aligned_axes[-1] = tuple(axis for axis in range(cube.data.ndim) if axis != cube.wavelength_axis)
+    return RasterCollection(cubes, aligned_axes=tuple(aligned_axes))
 
 
 @u.quantity_input
