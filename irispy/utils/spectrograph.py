@@ -6,7 +6,6 @@ import numpy as np
 
 import astropy.units as u
 from astropy import constants
-from astropy.coordinates import SkyCoord
 from astropy.nddata import StdDevUncertainty
 from astropy.time import Time
 
@@ -47,7 +46,8 @@ def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     bottom_left, top_right : `astropy.coordinates.SkyCoord`
         Two scalar coordinates at opposite corners of the sky region. Pixels that touch the boundary are included.
     time_range : pair of `astropy.time.Time`, optional
-        Two scalar times or a two-element time array. Keep exposures that overlap this interval, including its endpoints.
+        Keep exposures that overlap this interval, including its endpoints. Anything `astropy.time.Time` reads
+        as two times works, such as two ISO strings.
 
     Returns
     -------
@@ -58,40 +58,23 @@ def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     Raises
     ------
     TypeError
-        If the input is not a spectral cube, a corner is not a scalar SkyCoord or the interval lacks two Time values.
+        If the input is not one spectral window of a raster.
     ValueError
-        If a coordinate is masked, a corner has no pointing or no exposure covers the region.
+        If a corner or time is masked, a corner has no pointing or no exposure covers the region.
     """
-    if not isinstance(cube, SpectrogramCube):
-        msg = "Select a spectral window first, for example raster['Si IV 1403']."
+    # A raster collection, a mosaic or a slit-jaw cube
+    if not getattr(cube, "_raster_binning", None):
+        msg = "Select a spectral window of a raster first, for example raster['Si IV 1403']."
         raise TypeError(msg)
-    if not cube._raster_binning:
-        msg = "Masking a sky region requires a raster with measured slit positions."
-        raise ValueError(msg)
-    if not all(isinstance(point, SkyCoord) and point.isscalar for point in (bottom_left, top_right)):
-        msg = "Give each corner as a scalar SkyCoord."
-        raise TypeError(msg)
-    if bottom_left.mask or top_right.mask:
-        msg = "Sky corners cannot be masked."
+    time_range = None if time_range is None else Time(time_range)
+    # Astropy would use the value under the mask
+    if any(limit is not None and np.any(limit.mask) for limit in (bottom_left, top_right, time_range)):
+        msg = "The corners and times of the region cannot be masked."
         raise ValueError(msg)
     frame = _celestial_frame_from_cube(cube)
     corners = [point.transform_to(frame) for point in (bottom_left, top_right)]
-    interval = (None, None)
-    if time_range is not None:
-        if (
-            isinstance(time_range, (tuple, list))
-            and len(time_range) == 2
-            and all(isinstance(t, Time) and t.isscalar for t in time_range)
-        ):
-            time_range = Time(time_range)
-        if not isinstance(time_range, Time) or time_range.shape != (2,):
-            msg = "Give time_range as two scalar Time values or a two-element Time array."
-            raise TypeError(msg)
-        if time_range.mask.any():
-            msg = "Exposure interval endpoints cannot be masked."
-            raise ValueError(msg)
-        interval = (time_range - _raster_epoch(cube)).sec
-    selected = cube._exposure_overlap(*interval, sky=True)
+    start, stop = (None, None) if time_range is None else (time_range - _raster_epoch(cube)).sec
+    selected = cube._exposure_overlap(start, stop, sky=True)
     covered = cube._slit_coverage(*[(p.Tx.arcsec, p.Ty.arcsec) for p in corners], selected)
     inside = np.zeros((*selected.shape, covered.shape[1]), dtype=bool)
     inside[selected] = covered

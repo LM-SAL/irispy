@@ -45,21 +45,9 @@ def test_raster_region_needs_two_finite_corners():
 def test_mask_raster_region_inputs(raster_sg_files):
     raster = read_raster(raster_sg_files, spectral_windows="Si IV 1403")
     cube = raster["Si IV 1403"]
-    sky = cube.wcs.pixel_to_world(0, 23, 3, 1)[1]
-    with pytest.raises(TypeError, match="Select a spectral window"):
-        mask_raster_region(raster, sky, sky)
-    for corner in ((sky.Tx, sky.Ty), sky.frame, sky.reshape(1)):
-        with pytest.raises(TypeError, match="scalar SkyCoord"):
-            mask_raster_region(cube, sky, corner)
-    times = cube.time[1]
-    for interval in (times[3], times[:1], times[:3], cube.time[:2, :2], times[:2].isot.tolist(), (times[:1], times[3])):
-        with pytest.raises(TypeError, match="two scalar Time"):
-            mask_raster_region(cube, sky, sky, time_range=interval)
-
-
-def test_mask_raster_region_missing_coordinates(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     sky = cube.wcs.pixel_to_world(0, [23, 25], 3, 1)[1]
+    with pytest.raises(TypeError, match="Select a spectral window"):
+        mask_raster_region(raster, sky[0], sky[1])
     sky[1] = np.ma.masked
     with pytest.raises(ValueError, match="masked"):
         mask_raster_region(cube, sky[0], sky[1])
@@ -94,7 +82,7 @@ def test_mask_raster_region(raster_sg_files):
     expected = np.ones(cube.shape, dtype=bool)
     expected[1, 3, 23:27] = before[1, 3, 23:27]
     np.testing.assert_array_equal(result.mask, expected)
-    row = mask_raster_region(cube[:, :, 24], lower, upper, time_range=time_range)
+    row = mask_raster_region(cube[:, :, 24], lower, upper, time_range=time_range.isot)
     np.testing.assert_array_equal(row.mask, expected[:, :, 24])
     np.testing.assert_array_equal(cube.mask, before)
     np.testing.assert_array_equal(np.argwhere(result.meta["saturated"]), [[1, 3, 25, 7]])
