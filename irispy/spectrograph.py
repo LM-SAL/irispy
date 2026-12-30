@@ -204,7 +204,7 @@ class SpectrogramCube(SpecCube):
         """
         Return the raster corners, or None for a crop handled by ndcube.
         """
-        if not self._raster_binning or (wcs is not None and wcs is not self.wcs) or self.wcs.world_n_dim < 2:
+        if not self._has_raster_wcs or (wcs is not None and wcs is not self.wcs) or self.wcs.world_n_dim < 2:
             return None
         if ncoords == 1:
             # ndcube also accepts a bare SkyCoord when it is the only world object.
@@ -294,6 +294,10 @@ class SpectrogramCube(SpecCube):
         selects the exposures. Use ``mask_raster_region`` to exclude pixels outside the
         box that the rectangular slice retains.
         """
+        if not self._raster_binning:
+            # ndcube would crop between the corner pixels and miss other exposures of the region
+            msg = "A sky or time crop needs the metadata of the raster. Pass meta=cube.meta when you build the cube."
+            raise ValueError(msg)
         low = self.wcs.low_level_wcs
         names = low.pixel_axis_names
         axes = low.world_axis_physical_types

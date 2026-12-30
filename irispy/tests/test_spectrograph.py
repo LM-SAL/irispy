@@ -467,6 +467,16 @@ def test_raster_pixel_scales(sns_sg_file):
     assert_quantity_allclose(window.solid_angle, header["CDELT2"] * u.arcsec * SLIT_WIDTH)
 
 
+def test_raster_crop_without_metadata(sns_sg_file):
+    cube = read_raster(sns_sg_file, spectral_windows="C II 1336")["C II 1336"]
+    by_hand = SpectrogramCube(cube.data, cube.wcs, unit=cube.unit)
+    wave, sky, time = cube.wcs.pixel_to_world(5, 40, 2, 0)
+    for point in ([wave, sky, time], [None, sky, None], [None, None, time]):
+        with pytest.raises(ValueError, match=r"Pass meta=cube\.meta"):
+            by_hand.crop(point)
+    assert by_hand.crop([wave, None, None]).shape == cube.crop([wave, None, None]).shape
+
+
 def test_length_one_step_axis(sns_sg_file):
     # The combined WCS of a length-1 step axis raises in ndcube
     cube = read_raster(sns_sg_file)["C II 1336"][0][0:1]
