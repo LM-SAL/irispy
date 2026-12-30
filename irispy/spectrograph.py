@@ -25,6 +25,11 @@ from irispy.visualization import IRISPlotter, _make_map
 __all__ = ["MosaicCube", "RasterCollection", "SpectrogramCube"]
 
 
+def _sky_axes(axes):
+    # The sky is one SkyCoord or two values between the optional wavelength and time.
+    return slice(1 if "em.wl" in axes else 0, -1 if "time" in axes else None)
+
+
 class _RasterSlice(SlicedLowLevelWCS):
     """
     Reject times outside the selected scan or step during coordinate inversion.
@@ -219,14 +224,12 @@ class SpectrogramCube(SpecCube):
                     msg = "Give a finite time for the selected point."
                     raise ValueError(msg)
                 return point, (limit[0], *point[1:])
-            spatial = [p[1:] for p in points]
-        else:
-            spatial = points
         timed = "time" in axes
         if timed and (points[0][-1] is None) != (points[-1][-1] is None):
             msg = "Give a time at both corners or omit it at both."
             raise ValueError(msg)
-        sky = [v is not None for p in spatial for v in (p[:-1] if timed else p)]
+        spatial = _sky_axes(axes)
+        sky = [v is not None for p in points for v in p[spatial]]
         if any(sky) and not all(sky):
             msg = "Give a complete sky position at each corner or omit it at both."
             raise ValueError(msg)
@@ -237,22 +240,19 @@ class SpectrogramCube(SpecCube):
         corners = self._raster_box(points, wcs, self.wcs.world_n_dim - 1)
         if corners is None:
             return super()._get_crop_item(*points, wcs=wcs, keepdims=keepdims)
-        # Astropy converts a complete coordinate. Restore the unconstrained axes afterwards.
-        reference = self.wcs.pixel_to_world(*([0] * self.data.ndim))
-        if self.wcs.world_n_dim == 2:
+        # Astropy needs complete objects. A missing SkyCoord leaves both sky axes unconstrained.
+        low = self.wcs.low_level_wcs
+        keys = [component[0] for component in low.world_axis_object_components]
+        object_keys = dict.fromkeys(keys)
+        reference = self.wcs.pixel_to_world(*([0] * low.pixel_n_dim))
+        if len(object_keys) == 1:
             reference = [reference]
         values = []
         for point in corners:
+            given = dict(zip(object_keys, point, strict=True))
             full = [ref if v is None else v for v, ref in zip(point, reference, strict=True)]
-            converted = high_level_objects_to_values(*full, low_level_wcs=self.wcs.low_level_wcs)
-            if "time" in self.wcs.world_axis_physical_types:
-                if point[-1] is None:
-                    converted[-1] = None
-                if point[-2] is None:
-                    converted[-3:-1] = [None, None]
-            if "em.wl" in self.wcs.world_axis_physical_types and point[0] is None:
-                converted[0] = None
-            values.append(converted)
+            converted = high_level_objects_to_values(*full, low_level_wcs=low)
+            values.append([None if given[key] is None else v for key, v in zip(keys, converted, strict=True)])
         return self._raster_crop(values, keepdims)
 
     @override
@@ -294,23 +294,23 @@ class SpectrogramCube(SpecCube):
         selects the exposures. Use ``mask_raster_region`` to exclude pixels outside the
         box that the rectangular slice retains.
         """
-        axes = self.wcs.world_axis_physical_types
+        low = self.wcs.low_level_wcs
+        names = low.pixel_axis_names
+        axes = low.world_axis_physical_types
+        spatial = _sky_axes(axes)
         for point in points:
-            sky = point[-3:-1] if "time" in axes else point[-2:]
-            if any(v is not None and not np.isfinite(v) for v in sky):
+            if any(v is not None and not np.isfinite(v) for v in point[spatial]):
                 msg = "A region requires finite sky coordinates at every corner."
                 raise ValueError(msg)
             if "time" in axes and point[-1] is not None and np.isnan(point[-1]):
                 msg = "A time limit cannot be NaN. Use infinity for an open end."
                 raise ValueError(msg)
-        low = self.wcs.low_level_wcs
-        names = low.pixel_axis_names
-        if "time" not in low.world_axis_physical_types:
-            points = [[*point, None] for point in points]
         lower, upper = points[0], points[-1]
-        sky = any(x is not None for point in (lower, upper) for x in point[-3:-1])
-        timed = lower[-1] is not None
-        selected = self._exposure_overlap(lower[-1], upper[-1], sky=sky)
+        # _raster_box requires complete sky coordinates at both corners or neither.
+        sky = lower[spatial][0] is not None
+        start, stop = (lower[-1], upper[-1]) if "time" in axes else (None, None)
+        timed = start is not None
+        selected = self._exposure_overlap(start, stop, sky=sky)
         if not selected.any():
             msg = "No exposure overlaps the requested time interval."
             raise ValueError(msg)
@@ -319,11 +319,11 @@ class SpectrogramCube(SpecCube):
         bounds = {name: [None, None] for name in names}
         rows = [np.nan, np.nan]
         for i, point in enumerate((lower, upper)):
-            spectral = len(point) == 4 and point[0] is not None
+            spectral = "em.wl" in axes and point[0] is not None
             if spectral or (sky and timed):
-                world = [0 if v is None else v for v in point[: low.world_n_dim]]
+                world = [0 if v is None else v for v in point]
                 # An open time limit selects exposures but has no inverse pixel.
-                if "time" in axes and np.isinf(world[-1]):
+                if timed and np.isinf(world[-1]):
                     world[-1] = np.nan
                 values = low.world_to_pixel_values(*world)
                 pixel = dict(zip(names, values if low.pixel_n_dim > 1 else [values], strict=True))
@@ -333,7 +333,7 @@ class SpectrogramCube(SpecCube):
                     rows[i] = pixel.get("slit row", np.nan)
 
         if sky:
-            covered = self._slit_coverage(lower[-3:-1], upper[-3:-1], selected)
+            covered = self._slit_coverage(lower[spatial], upper[spatial], selected)
             if not timed:
                 selected = covered.any(axis=1).reshape(selected.shape)
             if "slit row" in names:
