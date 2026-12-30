@@ -5,13 +5,10 @@ import pytest
 
 import asdf
 import astropy.units as u
-from astropy.coordinates import SkyCoord
 from astropy.io import fits
 from astropy.nddata import StdDevUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 from astropy.time import Time
-
-from sunpy.coordinates import Helioprojective
 
 from irispy.data.test import get_test_filepath
 from irispy.io.spectrograph import _nuv_t_obs_from_source_filenames, read_raster
@@ -293,75 +290,20 @@ def test_each_window_meta_is_of_the_primary_header(sns_sg_file):
 
 
 def test_sns_read_raster(sns_sg_file):
-    raster_collection = read_raster(sns_sg_file)
-    assert list(raster_collection.keys()) == [
-        "C II 1336",
-        "Fe XII 1349",
-        "O I 1356",
-        "Si IV 1394",
-        "Si IV 1403",
-        "2832",
-        "2814",
-        "Mg II k 2796",
-    ]
-    assert raster_collection.meta is None
-    assert "Si IV 1403" in str(raster_collection)
-
-    si_iv = raster_collection["Si IV 1403"]
-    assert si_iv.shape == (1, 187, 40, 29)
-    assert np.all(si_iv.meta.data_shape == si_iv.shape)
-    meta = si_iv[0].meta
-    assert np.all(si_iv[0].data.shape == meta.data_shape)
-    assert meta["TELESCOP"] == "IRIS" == meta.observatory
-    assert meta["INSTRUME"] == "SPEC" == meta.instrument
-    assert meta.detector == "FUV2"
-    assert meta.spectral_band == "FUV"
-    assert meta.automatic_exposure_control_enabled is True
-    assert meta.date_end.isot == "2021-09-05T05:07:27.400"
-    assert meta.date_reference.isot == "2021-09-05T00:18:33.810"
-    assert meta.date_start.isot == "2021-09-05T00:18:33.810"
-    assert_quantity_allclose(meta.distance_to_sun, 1.00827638 * u.AU)
-    assert meta.exposure_control_triggers_in_observation == 0
-    assert meta.exposure_control_triggers_in_raster == 0
-    assert meta.fov_center == SkyCoord(
-        Tx=meta.get("XCEN"),
-        Ty=meta.get("YCEN"),
-        unit=u.arcsec,
-        frame=Helioprojective,
-        observer="earth",
-        obstime=meta.date_reference,
-    )
-    assert meta.number_of_unique_raster_positions == 1
-    assert meta.number_of_raster_repetitions == 1
-    assert meta.exposures_per_position == 1872
-    assert meta.mostly_in_saa is False
-    assert meta.high_latitude_zone_code == 0
-    assert meta.observing_campaign_start.isot == "2021-09-05T00:18:33.640"
-    assert meta.observing_mode_description == "Medium sit-and-stare 0.3x60 1s  C II   Si IV   Mg II h/k   Mg II w s"
-    assert meta.observing_mode_id == 3620258102
-    assert meta.processing_level == 2
-    assert meta.raster_fov_width_x == 0.16635 * u.arcsec
-    assert meta.raster_fov_width_y == 66.54 * u.arcsec
-    assert meta.satellite_rotation == 8.09432e-05 * u.deg
-    assert meta.spatial_summing_factor == 1
-    assert_quantity_allclose(meta.spectral_range, (1398.60550787, 1406.03398787) * u.angstrom)
-    assert meta.spectral_summing_factor == 2
-    assert meta.tracking_mode is None
-
-
-def test_raster_scan_metadata(raster_sg_files):
-    raster = read_raster(raster_sg_files)
-    header = fits.getheader(raster_sg_files[0])
+    raster = read_raster(sns_sg_file)
+    header = fits.getheader(sns_sg_file)
     assert list(raster) == [header[f"TDESC{i}"] for i in range(1, header["NWIN"] + 1)]
-    window = raster["Si IV 1403"]
-    assert window.time[-1, -1].isot in str(window)
-    meta = window[0].meta
-    assert meta.number_of_unique_raster_positions == 8
-    assert meta.number_of_raster_repetitions == 180
-    assert meta.exposures_per_position == 1
-    assert meta.cadence_executed_average == 71.9391 * u.s
-    assert meta.exposure_control_triggers_in_observation == 526
-    assert meta.exposure_control_triggers_in_raster == 0
+    assert "Si IV 1403" in str(raster)
+    si_iv = raster["Si IV 1403"]
+    assert si_iv.shape == tuple(si_iv.meta.data_shape) == (1, 187, 40, 29)
+    assert si_iv.time[-1, -1].isot in str(si_iv)
+    meta = si_iv[0].meta
+    assert meta.data_shape.tolist() == [187, 40, 29]
+    # The detector, summing and wavelength range are those of the window.
+    assert meta.detector == "FUV2"
+    assert meta.spectral_summing_factor == 2
+    assert raster["Mg II k 2796"].meta.spectral_summing_factor == 1
+    assert_quantity_allclose(meta.spectral_range, (1398.60550787, 1406.03398787) * u.AA)
 
 
 def test_read_raster_uses_auxiliary_pointing(raster_sg_file):

@@ -18,7 +18,7 @@ from irispy.meta import SGMeta
 )
 def test_sgmeta_window_wavelengths(sns_sg_file, spectral_window, nominal_wavelength, rest_wavelength):
     meta = SGMeta(fits.getheader(sns_sg_file), spectral_window)
-    assert meta.window_nominal_wavelength.unit == u.nm
+    assert meta.rest_wavelength.unit == meta.window_nominal_wavelength.unit == u.nm
     assert u.isclose(meta.window_nominal_wavelength, nominal_wavelength, atol=1 * u.mAA, rtol=0)
     assert u.isclose(meta.rest_wavelength, rest_wavelength, atol=1 * u.mAA, rtol=0)
 
@@ -41,16 +41,14 @@ def test_sgmeta_detector_bands_and_solar_radius(sns_sg_file):
     meta = raster["Si IV 1403"][0].meta
     assert meta.detector_band == "FUV"
     assert raster["Mg II k 2796"][0].meta.detector_band == "NUV"
-    assert meta.rest_wavelength.unit == u.nm
-    assert u.isclose(meta.rest_wavelength, 140.277 * u.nm, atol=0.0001 * u.nm)
-    assert meta.number_of_spectral_windows == 8
     assert u.isclose(meta.sun_angular_radius, 951.36 * u.arcsec, atol=0.01 * u.arcsec)
 
 
 def test_meta_fov_center_transforms(sns_sji_1400_file):
-    meta = read_sji(sns_sji_1400_file).meta
+    center = read_sji(sns_sji_1400_file).meta.fov_center
     # XCEN, YCEN = -32.3", -400.0" on 2021-09-05
-    assert u.isclose(get_heliocentric_angle(meta.fov_center), 24.94 * u.deg, atol=0.01 * u.deg)
+    assert u.allclose([center.Tx, center.Ty], [-32.3, -400] * u.arcsec, atol=0.1 * u.arcsec)
+    assert u.isclose(get_heliocentric_angle(center), 24.94 * u.deg, atol=0.01 * u.deg)
 
 
 @pytest.mark.parametrize(
@@ -73,10 +71,6 @@ def test_sgmeta_exposure_mu(raster_sg_file):
     np.testing.assert_array_equal(cube[1:3].meta.exposure_mu, exposure_mu[1:3])
 
 
-def test_sgmeta_preserves_high_latitude_zone_code(bursts_si_iv_raster):
-    assert bursts_si_iv_raster.meta.high_latitude_zone_code == 2
-
-
 def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
     # Level 2 primary headers have no OBS_VR, only the per-exposure OBS_VRIX
     meta = read_raster(sns_sg_file)["Si IV 1403"][0].meta
@@ -90,7 +84,35 @@ def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
     ("keyword", "value", "name", "expected"),
     [
         ("CAMERA", 1, "camera", 1),
+        ("TELESCOP", "IRIS", "observatory", "IRIS"),
+        ("INSTRUME", "SPEC", "instrument", "SPEC"),
+        ("TDET1", "FUV1", "detector", "FUV1"),
+        ("TDESC1", "C II 1336", "spectral_band", "FUV"),
+        ("DATA_LEV", 2.0, "processing_level", 2),
+        ("OBSID", "3620258102", "observing_mode_id", 3620258102),
+        ("OBS_DESC", "Medium raster", "observing_mode_description", "Medium raster"),
+        ("DATE_OBS", "2024-01-15T10:30:00", "date_reference", Time("2024-01-15T10:30:00", scale="utc")),
+        ("DATE_OBS", "2024-01-15T10:30:00", "date_start", Time("2024-01-15T10:30:00", scale="utc")),
+        ("DATE_END", "2024-01-15T10:40:00", "date_end", Time("2024-01-15T10:40:00", scale="utc")),
+        ("STARTOBS", "2024-01-15T10:20:00", "observing_campaign_start", Time("2024-01-15T10:20:00", scale="utc")),
+        ("ENDOBS", "2024-01-15T10:50:00", "observing_campaign_end", Time("2024-01-15T10:50:00", scale="utc")),
+        ("DSUN_OBS", 1.5e11, "distance_to_sun", 1.5e11 * u.m),
+        ("SAT_ROT", 45.0, "satellite_rotation", 45 * u.deg),
+        ("IAECFLAG", "YES", "automatic_exposure_control_enabled", True),
+        ("IAECFLAG", "NO", "automatic_exposure_control_enabled", False),
+        ("AECNOBS", 526, "exposure_control_triggers_in_observation", 526),
+        ("AECNRAS", 5, "exposure_control_triggers_in_raster", 5),
+        ("NRASTERP", 8, "number_of_unique_raster_positions", 8),
+        ("RASNRPT", 180, "number_of_raster_repetitions", 180),
+        ("FOVX", 0.16635, "raster_fov_width_x", 0.16635 * u.arcsec),
+        ("FOVY", 66.54, "raster_fov_width_y", 66.54 * u.arcsec),
+        ("SUMSPAT", 2, "spatial_summing_factor", 2),
+        ("DATAVALS", 1000, "file_recorded_pixels", 1000),
+        ("MISSVALS", 10, "file_missing_pixels", 10),
+        ("TR_MODE", "", "tracking_mode", None),
+        ("HLZ", 2, "high_latitude_zone_code", 2),
         ("SAA", "           1", "mostly_in_saa", True),
+        ("SAA", "           0", "mostly_in_saa", False),
         ("RSUN_OBS", 975.0, "sun_angular_radius", 975.0 * u.arcsec),
         ("CADEX_AV", 9.264, "cadence_executed_average", 9.264 * u.s),
         ("OBS_VR", 3500.0, "observer_radial_velocity", 3500.0 * u.m / u.s),

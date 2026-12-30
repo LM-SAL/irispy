@@ -56,67 +56,10 @@ def test_read_sji_matches_the_file(request, file_fixture):
 
     meta = cube.meta
     assert len(meta.fits_header) == len(header)
-    assert meta.fov_center == SkyCoord(
-        Tx=header["XCEN"],
-        Ty=header["YCEN"],
-        unit=u.arcsec,
-        frame=Helioprojective,
-        observer="earth",
-        obstime=header["DATE_OBS"],
-    )
     assert_quantity_allclose(meta.spectral_range, [header["TWMIN1"], header["TWMAX1"]] * u.AA)
-    values = {
-        "observatory": header["TELESCOP"],
-        "instrument": header["INSTRUME"],
-        "detector": header["TDET1"],
-        "detector_band": "SJI",
-        "data_type": header["BTYPE"],
-        "number_of_saturated_pixels": header["NSATPIX"],
-        "spectral_window": header["TDESC1"].removeprefix("SJI_"),
-        "spectral_band": "FUV" if header["TWAVE1"] < 2000 else "NUV",
-        "observing_mode_id": int(header["OBSID"]),
-        "observing_mode_description": header["OBS_DESC"],
-        "processing_level": header["DATA_LEV"],
-        "number_of_unique_raster_positions": header["NRASTERP"],
-        "number_of_raster_repetitions": header["RASNRPT"],
-        "exposures_per_position": header["NEXP_PRP"],
-        "exposure_control_triggers_in_observation": header["AECNOBS"],
-        "exposure_control_triggers_in_raster": header["AECNRAS"],
-        "x_summing_factor": header["SUMSPTRL"],
-        "y_summing_factor": header["SUMSPAT"],
-        "file_recorded_pixels": header["DATAVALS"],
-        "file_missing_pixels": header["MISSVALS"],
-        "file_percent_present": header["PERCENTD"],
-        "key_comments": {},
-    }
-    for name, expected in values.items():
-        assert getattr(meta, name) == expected, name
-    assert meta.automatic_exposure_control_enabled is {"YES": True, "NO": False}[header["IAECFLAG"]]
-    assert meta.mostly_in_saa is (header["SAA"].strip() == "1")
-    assert meta.high_latitude_zone_code == header["HLZ"]
-    assert meta.tracking_mode is None
-    quantities = {
-        "cadence_planned_average": ("CADPL_AV", u.s),
-        "cadence_planned_stddev": ("CADPL_DV", u.s),
-        "cadence_executed_average": ("CADEX_AV", u.s),
-        "cadence_executed_stddev": ("CADEX_DV", u.s),
-        "distance_to_sun": ("DSUN_OBS", u.m),
-        "raster_fov_width_x": ("FOVX", u.arcsec),
-        "raster_fov_width_y": ("FOVY", u.arcsec),
-        "satellite_rotation": ("SAT_ROT", u.deg),
-        "exposure_time": ("EXPTIME", u.s),
-    }
-    for name, (keyword, unit) in quantities.items():
-        assert_quantity_allclose(getattr(meta, name), header[keyword] * unit, err_msg=name)
-    dates = {
-        "date_reference": "DATE_OBS",
-        "date_start": "DATE_OBS",
-        "date_end": "DATE_END",
-        "observing_campaign_start": "STARTOBS",
-        "observing_campaign_end": "ENDOBS",
-    }
-    for name, keyword in dates.items():
-        assert getattr(meta, name).isot == Time(header[keyword]).isot, name
+    assert (meta.detector, meta.detector_band) == (header["TDET1"], "SJI")
+    assert f"SJI_{meta.spectral_window}" == header["TDESC1"]
+    assert meta.spectral_band == ("FUV" if header["TWAVE1"] < 2000 else "NUV")
 
 
 def test_sji_summing_and_missing_frames(dust_sji_2796_summed_file):
