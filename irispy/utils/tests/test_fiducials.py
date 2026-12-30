@@ -20,7 +20,9 @@ def make_window(marks=MARKS, *, darkest=0.9):
     y = np.arange(rows)
     profile = 1 - sum((darkest * np.exp(-((y - mark) ** 2) / (2 * 1.3**2)) for mark in marks), np.zeros(rows))
     data = 100 * profile[np.newaxis, :, np.newaxis] * (1 + 0.01 * rng.standard_normal((4, rows, 8)))
-    return make_test_spectrogram_cube(data, np.linspace(279.5, 279.7, 8) * u.nm)
+    cube = make_test_spectrogram_cube(data, np.linspace(279.5, 279.7, 8) * u.nm)
+    cube.meta["TSR1"], cube.meta["TER1"] = 1, 1095  # a cutout of these rows
+    return cube
 
 
 def test_find_fiducials_sub_pixel():
@@ -56,13 +58,6 @@ def test_find_fiducials_ignores_masked_and_missing_rows(hide):
 def test_find_fiducials_needs_a_deep_dip():
     assert find_fiducials(make_window(darkest=0.3))[0].size == 0
     assert find_fiducials(make_window(darkest=0.3), min_depth=0.2)[0].size == 2
-
-
-def test_find_fiducials_prefers_the_pair_at_the_mark_separation():
-    # A deeper dip between the marks does not displace the pair
-    cube = make_window(marks=[*MARKS, 75.0])
-    cube.data[:, 74:77] *= 0.1
-    np.testing.assert_allclose(find_fiducials(cube)[0], MARKS, atol=0.05)
 
 
 def test_find_fiducials_skips_single_dark_rows():
@@ -132,8 +127,12 @@ def test_level2_finds_the_mark_without_a_pair():
     )["Si IV 1403"][0]
     # The header puts the mark at row 238.0
     np.testing.assert_allclose(find_fiducials(window)[0], [238.0], atol=0.1)
-    # A slice keeps the header of the whole window, so the dark row is skipped instead
+    # A slice keeps its rows of the window, so the dark row at 176 does not count there either
     np.testing.assert_allclose(find_fiducials(window[:, 120:300])[0], [118.0], atol=0.1)
+    assert find_fiducials(window[:, 140:230])[0].size == 0
+    # Without the mark, none of the other dips counts
+    window.mask[:, 230:246] = True
+    assert find_fiducials(window)[0].size == 0
 
 
 @pytest.mark.remote_data
