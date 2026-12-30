@@ -649,22 +649,16 @@ def test_maps_from_fit_takes_absolute_widths():
         )
 
 
-@pytest.mark.parametrize(
-    ("fitter_class", "expected"),
-    # LevMarLSQFitter's fit information has no success, so its fits are never flagged.
-    [(TRFLSQFitter, FitQualityFlag.NOT_CONVERGED), (LevMarLSQFitter, FitQualityFlag.OK)],
-)
-def test_maps_from_fit_flags_convergence(fitter_class, expected):
+def test_maps_from_fit_flags_convergence():
     _, cube = _si_iv_cube(np.random.default_rng(3))
     fitted, fitter = _fit(
         starts_from_model(line_model(["Si IV 1403"]), cube),
         cube.data,
         cube.uncertainty.array,
         unit=cube.unit,
-        fitter=fitter_class(),
         fitter_kwargs={"maxiter": 1},
     )
-    assert np.all(maps_from_fit(fitted, cube, fitter=fitter)["quality"].data == expected)
+    assert np.all(maps_from_fit(fitted, cube, fitter=fitter)["quality"].data == FitQualityFlag.NOT_CONVERGED)
 
 
 def test_maps_from_fit_bound_tolerance_is_relative():
@@ -825,6 +819,9 @@ def test_maps_from_fit_fixed_parameters_and_rest_wavelength():
         maps_from_fit(line_model(["Si IV 1403"]), cube, fitter=fitter)
     with pytest.raises(TypeError, match="fit_info=True"):
         maps_from_fit(fitted, cube, fitter=TRFLSQFitter())
+    fitted, fitter = _fit(model, cube.data, cube.uncertainty.array, unit=cube.unit, fitter=LevMarLSQFitter())
+    with pytest.raises(TypeError, match="LevMarLSQFitter"):
+        maps_from_fit(fitted, cube, fitter=fitter)
 
 
 def _fit_mg_ii(model):

@@ -10,7 +10,7 @@ from scipy.special import beta, digamma
 import astropy.units as u
 from astropy import constants
 from astropy.modeling import models
-from astropy.modeling.fitting import FitInfoArrayContainer
+from astropy.modeling.fitting import FitInfoArrayContainer, LevMarLSQFitter
 from astropy.nddata import StdDevUncertainty
 
 from irispy.spectrograph import RasterCollection
@@ -400,6 +400,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         ``"success"`` and ``"active_mask"`` for `FitQualityFlag.NOT_CONVERGED` and
         `FitQualityFlag.AT_BOUND`, which `~astropy.modeling.fitting.TRFLSQFitter` and the other
         fitters built on `scipy.optimize.least_squares` report.
+        `~astropy.modeling.fitting.LevMarLSQFitter` raises a `TypeError`, as it keeps only the last fit's information.
     rest_wavelength : `~astropy.units.Quantity` or `dict`, optional
         One positive, finite scalar wavelength for all lines or a `dict` giving one
         per named component, such as ``{"broad": 1402.77 * u.AA}``.
@@ -472,8 +473,9 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         msg = f"{', '.join(unitless)} have no unit; fit the model with data_unit or start it with units."
         raise ValueError(msg)
     fit_info = getattr(fitter, "fit_info", None)
-    if not isinstance(fit_info, FitInfoArrayContainer):
-        msg = "fitter has no per-spectrum fit information; pass fit_info=True to parallel_fit_dask."
+    # LevMarLSQFitter fills one dictionary for every spectrum, so all would get the last fit's covariance
+    if isinstance(fitter, LevMarLSQFitter) or not isinstance(fit_info, FitInfoArrayContainer):
+        msg = "fitter has no per-spectrum fit information; pass fit_info=True and a fitter other than LevMarLSQFitter."
         raise TypeError(msg)
     # Parameter.value is a scalar for one spectrum; Parameter.shape keeps the spatial axes.
     shape = np.broadcast_shapes(*(getattr(fitted_model, name).shape for name in names))
