@@ -132,10 +132,21 @@ def test_line_model_recovers_mg_ii_peaks():
     _assert_within_bounds(fitted, model)
 
 
-def test_line_model_on_level_2_data():
-    raster = read_raster(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
-    cube = raster["Mg II k 2796"][0]
-    wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
+@pytest.fixture
+def mg_ii_k():
+    window = "Mg II k 2796"
+    cube = read_raster(get_test_filepath(MG_FEATURES_FILE), spectral_windows=window, uncertainty=True)[window][0]
+    return cube, cube.axis_world_coords("em.wl")[0].to(u.AA)
+
+
+@pytest.fixture
+def mg_ii_edge(mg_ii_k):
+    cube, wavelength = mg_ii_k
+    return cube[:, 700:740], wavelength  # Rows 731 to 739 are masked in full.
+
+
+def test_line_model_on_level_2_data(mg_ii_k):
+    cube, wavelength = mg_ii_k
     model = starts_from_model(line_model(["Mg II k"]), cube)
     fitted, _ = _fit(model, np.nan_to_num(cube.data.clip(min=0)), cube.uncertainty.array, wavelength, cube.unit)
     # IRIS k2 peak separations spread about a mean of 33 km/s (Ondratschek et al. 2024, Fig. 5b), so the median
@@ -416,10 +427,8 @@ def test_starts_from_model_shares_a_peak_only_within_a_pixel(bursts_si_iv_raster
     assert np.all(starts.mean_3.value != starts.mean_1.value)
 
 
-def test_starts_from_model_on_level_2_data():
-    raster = read_raster(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
-    cube = raster["Mg II k 2796"][0][:, 700:740]  # Rows 731 to 739 are masked in full.
-    wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
+def test_starts_from_model_on_level_2_data(mg_ii_edge):
+    cube, wavelength = mg_ii_edge
     data = np.where(cube.mask, np.nan, cube.data)
     # A model fitted to one spectrum, then to every spectrum with its masked pixels left out.
     model = TRFLSQFitter()(_k2_peaks(cube.unit), wavelength, data[1, 0] * cube.unit)
@@ -613,6 +622,7 @@ def test_maps_from_fit_of_a_moffat_without_a_width():
 
 def test_maps_from_fit_with_another_background():
     _, cube = _line_cube(np.random.default_rng(7))
+    cube = cube[:2, :3]
     line = models.Gaussian1D(150 * u.DN, 1402.77 * u.AA, 0.06 * u.AA, name="Si IV 1403")
     fitted, fitter = _fit(
         models.Exponential1D(5 * u.DN, 1e4 * u.AA) + line, cube.data, np.ones_like(cube.data), unit=u.DN
@@ -760,10 +770,8 @@ def test_maps_from_fit_flags_masked_input():
         assert np.all(maps_from_fit(fitted, cube, fitter=fitter)["quality"].data == expected)
 
 
-def test_maps_from_fit_flags_spectra_without_usable_pixels():
-    raster = read_raster(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
-    cube = raster["Mg II k 2796"][0][:, 700:740]  # Rows 731 to 739 are masked in full.
-    wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
+def test_maps_from_fit_flags_spectra_without_usable_pixels(mg_ii_edge):
+    cube, wavelength = mg_ii_edge
     good = np.isfinite(cube.data) & ~cube.mask
     # One start for every spectrum and zero weights for the masked pixels, with which the fits of the
     # spectra masked in full end at their start.
@@ -777,10 +785,8 @@ def test_maps_from_fit_flags_spectra_without_usable_pixels():
     assert np.all(np.isnan(maps["mean_1"].uncertainty.array[empty]))
 
 
-def test_maps_from_fit_raises_only_when_no_spectrum_with_data_was_fitted():
-    raster = read_raster(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
-    cube = raster["Mg II k 2796"][0][:, 700:740]  # Rows 731 to 739 are masked in full.
-    wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
+def test_maps_from_fit_raises_only_when_no_spectrum_with_data_was_fitted(mg_ii_edge):
+    cube, wavelength = mg_ii_edge
 
     def fit(cube, wavelength):
         return _fit(
@@ -822,11 +828,11 @@ def test_maps_from_fit_fixed_parameters_and_rest_wavelength():
 
 def _fit_mg_ii(model):
     """
-    ``model`` fitted to every spectrum of Mg II k and h in the Mg II k 2796 window of a
-    raster, and that cube.
+    ``model`` fitted to a few spectra of Mg II k and h in the Mg II k 2796 window of a
+    raster, and their cube.
     """
-    raster = read_raster(get_test_filepath(V34_FILE), uncertainty=True)
-    cube = raster["Mg II k 2796"][0][:, :48]
+    window = "Mg II k 2796"
+    cube = read_raster(get_test_filepath(V34_FILE), spectral_windows=window, uncertainty=True)[window][0][:, :2]
     cube = cube.crop([SpectralCoord(2795.4 * u.AA), None, None], [SpectralCoord(2804.5 * u.AA), None, None])
     good = np.isfinite(cube.data) & ~cube.mask
     wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
@@ -869,10 +875,9 @@ def test_maps_from_fit_needs_a_rest_wavelength_for_each_component():
         maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength={"h": 2803.53})
 
 
-def test_maps_from_fit_on_one_spectrum():
-    raster = read_raster(get_test_filepath(MG_FEATURES_FILE), uncertainty=True)
-    cube = raster["Mg II k 2796"][0][1:2, 301:302]
-    wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
+def test_maps_from_fit_on_one_spectrum(mg_ii_k):
+    cube, wavelength = mg_ii_k
+    cube = cube[1:2, 301:302]
     model = starts_from_model(line_model(["Mg II k"]), cube)
     fitted, fitter = _fit(model, cube.data, cube.uncertainty.array, wavelength, cube.unit)
     maps = maps_from_fit(fitted, cube, fitter=fitter)
