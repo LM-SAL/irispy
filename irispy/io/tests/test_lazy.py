@@ -97,7 +97,7 @@ def test_memmap_rasters_have_the_values_of_a_normal_read(
     if compressed:
         filename = tmp_path / f"{filename.name}.gz"
         filename.write_bytes(gzip.compress(Path(v34_sg_file).read_bytes(), compresslevel=1))
-    lazy, loaded = (read_raster(filename, memmap=memmap, uncertainty=True) for memmap in (True, False))
+    lazy, loaded = read_raster(filename, memmap=True, uncertainty=True), read_raster(v34_sg_file, uncertainty=True)
     assert reads == []
     for window, cube in loaded.items():
         assert_same_cube(lazy[window], cube)
