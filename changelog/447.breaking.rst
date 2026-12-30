@@ -1,0 +1,1 @@
+``calculate_red_blue_asymmetry`` now averages the measured pixels in each wing instead of interpolating the profile, so remove ``dv`` and ``degree`` from your calls. A profile with a missing pixel in a wing is flagged ``INCOMPLETE_WINGS``, ``NO_POSITIVE_PEAK`` replaces ``PEAK_IS_ZERO``, and ``TOO_FEW_POINTS`` and ``INTERP_FAILED`` are removed.

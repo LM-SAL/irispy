@@ -19,7 +19,6 @@ from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import assert_frame_matches, figure_test, make_test_spectrogram_cube
 from irispy.utils.constants import SLIT_WIDTH
 from irispy.utils.moments import average_window
-from irispy.utils.red_blue import calculate_red_blue_asymmetry
 from irispy.utils.spectrograph import mask_raster_region
 from irispy.visualization import _registered_colormap
 
@@ -570,13 +569,6 @@ def test_spectral_properties_require_wavelength_axis(sns_sg_file):
         for name in ("wavelength_axis", "spectral_dispersion"):
             with pytest.raises(ValueError, match="wavelength axis"):
                 getattr(image, name)
-
-
-def test_velocity_profile_has_no_solid_angle(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    profile = calculate_red_blue_asymmetry(cube[1, 2:4, 20:24], velocity_range=(10, 30) * u.km / u.s)
-    with pytest.raises(ValueError, match="no HPLT ctype"):
-        _ = profile["interpolated_profile"].solid_angle
 
 
 @pytest.mark.parametrize("count", [2, 3])

@@ -1,1 +1,1 @@
-In ``calculate_red_blue_asymmetry``, replace ``continuum_windows`` with a separate call to ``irispy.utils.spectrograph.subtract_background`` before analysis. Rename ``degree`` to ``spline_degree`` and the metadata key ``rba_interpolation_degree`` to ``rba_spline_degree``.
+In ``calculate_red_blue_asymmetry``, replace ``continuum_windows`` with a separate call to ``irispy.utils.spectrograph.subtract_background`` before analysis.

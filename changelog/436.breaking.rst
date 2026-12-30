@@ -1,1 +1,1 @@
-``calculate_red_blue_asymmetry`` no longer returns ``red_blue_asymmetry_error`` or uncertainties on ``interpolated_profile`` because the estimates ignored correlations between interpolated samples. See the red-blue asymmetry example to test how noise affects a measurement.
+``calculate_red_blue_asymmetry`` no longer returns ``red_blue_asymmetry_error`` because the estimates ignored correlations between interpolated samples. See the red-blue asymmetry example to test how noise affects a measurement.

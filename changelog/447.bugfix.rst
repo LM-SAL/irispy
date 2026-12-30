@@ -1,0 +1,1 @@
+``calculate_red_blue_asymmetry`` now keeps negative pixels. Leaving them out made faint wings too bright.

@@ -12,7 +12,6 @@ from irispy.io.spectrograph import read_raster
 from irispy.tests.helpers import mark_saturated
 from irispy.utils.constants import SATURATION_LIMIT
 from irispy.utils.cosmic_rays import remove_cosmic_rays
-from irispy.utils.red_blue import calculate_red_blue_asymmetry
 
 
 def test_remove_cosmic_rays_rsliding(sns_sjicube_1330):
@@ -35,8 +34,7 @@ def test_remove_cosmic_rays_rsliding(sns_sjicube_1330):
 def test_remove_cosmic_rays_keeps_scans_separate(raster_sg_files):
     pytest.importorskip("rsliding")
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    profile = calculate_red_blue_asymmetry(cube, velocity_range=(10, 30) * u.km / u.s)["interpolated_profile"]
-    for view in (cube, cube[:, 3], profile):
+    for view in (cube, cube[:, 3]):
         expected = np.stack([remove_cosmic_rays(scan).data for scan in view])
         np.testing.assert_array_equal(remove_cosmic_rays(view).data, expected)
 

@@ -51,11 +51,10 @@ selected_pixel_index = (
 )
 
 ###############################################################################
-# Each wing extends 25 to 75 km/s from the line peak, covering five full bins
-# on the default 10 km/s grid. irispy weights each interpolated bin by its
-# overlap with the wing, so a bin centered on a boundary would get half weight.
-# SolarSoft's ``gen_rb_profile`` gives equal weight to all pixels in the range,
-# including those on the boundaries.
+# Each wing extends 25 to 75 km/s from the line peak. irispy averages the pixels
+# in each wing and weights a pixel at a boundary by the part inside.
+# SolarSoft's ``gen_rb_profile`` interpolates the profile first and gives equal
+# weight to all samples in the range, including those on the boundaries.
 
 velocity_range = (25, 75) * u.km / u.s
 # Ignore pixels where the line peak is too weak for a useful wing comparison.
@@ -81,13 +80,14 @@ print({key: value for key, value in asymmetry.meta.items() if key.startswith("rb
 ###############################################################################
 # We select a spectrum with stronger emission in the blue wing (negative RBA).
 # We convert wavelengths to Doppler velocities relative to the rest wavelength.
-# As in the RBA calculation, we exclude masked pixels and negative intensities.
+# As in the RBA calculation, we exclude masked pixels. We keep negative intensities, which
+# are noise about zero: without them, a wing with no emission would look bright.
 
 spectrum = si_iv[selected_pixel_index]
 velocities = spectrum.axis_world_coords(0)[0].to(
     u.km / u.s, doppler_rest=si_iv.meta.rest_wavelength, doppler_convention="optical"
 )
-profile = np.where((spectrum.data < 0) | spectrum.mask, np.nan, spectrum.data)
+profile = np.where(spectrum.mask, np.nan, spectrum.data)
 
 ###############################################################################
 # We plot the RBA map and the raw profile in velocity space for the
@@ -149,7 +149,6 @@ ax.set_title(f"RBA = {float(asymmetry.data[selected_pixel_index]):.2f}   Quality
 ax.set_xlabel("Velocity [km/s]")
 ax.set_ylabel(f"Intensity [{si_iv.unit.to_string()}]")
 ax.set_xlim(-150, 150)
-ax.set_ylim(bottom=0)
 
 fig.tight_layout()
 
@@ -161,9 +160,8 @@ plt.show()
 # How noise affects the asymmetry
 # -------------------------------
 #
-# Noise can change which pixel is brightest and shift both wings. Interpolated
-# samples also share the same measured pixels. In this Monte Carlo experiment,
-# we repeat the full measurement on noisy copies of the selected Si IV spectrum.
+# Noise can change which pixel is brightest and shift both wings. In this Monte Carlo
+# experiment, we repeat the full measurement on noisy copies of the selected Si IV spectrum.
 #
 # As in :cite:t:`kerr2024`, we estimate the mean photon count from the observed
 # intensity. We use zero for negative values and keep the original mask.
@@ -174,7 +172,7 @@ plt.show()
 step, row = selected_pixel_index
 trial = deepcopy(si_iv[step, row : row + 1])
 photons_per_dn = spectrum.unit.to(u.photon)
-mean_photons = np.where(np.isfinite(profile), profile, 0) * photons_per_dn
+mean_photons = np.clip(np.nan_to_num(profile), 0, None) * photons_per_dn
 read_noise = READOUT_NOISE["FUV"].to_value(spectrum.unit)
 
 rng = np.random.default_rng(42)
@@ -183,9 +181,7 @@ samples = []
 for _ in range(n_trials):
     signal = rng.poisson(mean_photons) / photons_per_dn
     trial.data[0] = signal + rng.normal(0, read_noise, spectrum.shape)
-    result = calculate_red_blue_asymmetry(
-        trial, velocity_range=velocity_range, min_intensity=min_intensity, return_profiles=False
-    )
+    result = calculate_red_blue_asymmetry(trial, velocity_range=velocity_range, min_intensity=min_intensity)
     if result["quality"].data[0] == RBAQualityFlag.OK:
         samples.append(result["red_blue_asymmetry"].data[0])
 
@@ -215,41 +211,19 @@ plt.show()
 # ---------------------------
 #
 # We measure the asymmetry in overlapping 20 km/s bands centered at 10, 20, ..., 150 km/s.
-# We find each pixel's peak once because changing the upper velocity for each band
-# could select a different peak.
-# We use an 8 km/s grid so that some bins straddle the band boundaries.
+# irispy looks for the peak within the upper velocity, so we keep that at 160 km/s to
+# measure every band from the same peak. The mean over a wing times its width is its
+# total, and the total of a band is the difference between those of two wings.
+# We normalize by the peak as in :cite:t:`tian2011`. :cite:t:`depontieu2009` use the
+# unnormalized difference.
 
-dv = 8 * u.km / u.s
-rba = calculate_red_blue_asymmetry(si_iv, velocity_range=(0, 160) * u.km / u.s, dv=dv)
-ok = rba["quality"].data == RBAQualityFlag.OK
-interpolated = rba["interpolated_profile"]
-profiles = interpolated.data[ok]
-velocity = interpolated.axis_world_coords(-1)[0].to_value(u.km / u.s)
-half_bin = (velocity[1] - velocity[0]) / 2
-peak = profiles[:, np.argmin(np.abs(velocity))]
-
-###############################################################################
-# We weight each bin by its overlap with the band and divide the difference
-# between the red and blue means by the peak as in :cite:t:`tian2011`.
-# :cite:t:`depontieu2009` use the unnormalized difference.
-
-
-def wing(center):
-    left = np.maximum(velocity - half_bin, center - 10)
-    right = np.minimum(velocity + half_bin, center + 10)
-    inside = right > left
-    return np.average(profiles[:, inside], axis=-1, weights=(right - left)[inside])
-
-
-centers = np.arange(10, 160, 10)
-rb_v = np.column_stack([(wing(v) - wing(-v)) / peak for v in centers])
+totals = [
+    (160 - low) * calculate_red_blue_asymmetry(si_iv, velocity_range=(low, 160) * u.km / u.s)["red_blue_asymmetry"].data
+    for low in range(0, 160, 10)
+]
+totals = np.stack([*totals, np.zeros_like(totals[0])])
 
 ###############################################################################
-# Each row of ``rb_v`` represents a pixel with OK quality and each column a band.
-# A missing pixel in either wing gives NaN for that band.
-#
-# We can check the last band with a separate call because both searches extend
-# to 160 km/s and find the same peak. All selected profiles cover this band.
+# The first axis of ``rb_v`` is the band. A pixel whose quality is not OK for a wing is NaN.
 
-outer = calculate_red_blue_asymmetry(si_iv, velocity_range=(140, 160) * u.km / u.s, dv=dv, return_profiles=False)
-np.testing.assert_allclose(rb_v[:, -1], outer["red_blue_asymmetry"].data[ok])
+rb_v = (totals[:-2] - totals[2:]) / 20
