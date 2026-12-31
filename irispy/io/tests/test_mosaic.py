@@ -131,7 +131,7 @@ def test_read_mosaic_archive_cut():
     assert_quantity_allclose(coord.observer.radius, get_earth("2015-02-22T20:47:42.140").radius)
     assert_quantity_allclose(cube.meta.rest_wavelength, 2796.352 * u.AA)
     assert cube.meta.fov_center is None
-    assert "279.6352 nm" in str(cube.meta)
+    assert "2796.352 Angstrom" in str(cube.meta)
 
 
 def test_mosaic_to_map_after_slicing():

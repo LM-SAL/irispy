@@ -64,7 +64,7 @@ mg_ii_k = mg_ii_k[:, :n_rows].rebin((1, 2, 1), propagate_uncertainties=True)
 # We start and fit them in every spectrum, as :ref:`irispy-tutorial-fitting` explains.
 
 model = starts_from_model(line_model(["Mg II k"]), mg_ii_k)
-wavelength = mg_ii_k.axis_world_coords("em.wl")[0].to(u.AA)
+wavelength = mg_ii_k.spectral_axis
 good = np.isfinite(mg_ii_k.data) & ~mg_ii_k.mask
 sigma = mg_ii_k.uncertainty.array
 fitter = TRFLSQFitter()

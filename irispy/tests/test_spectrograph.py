@@ -574,16 +574,16 @@ def test_spectrogram_cube_plot_defaults(sns_sg_file):
 
 @pytest.mark.parametrize(
     ("kwargs", "labels"),
-    [({}, ["283.20", "283.35"]), ({"aspect": "auto"}, ["283.20", "283.25", "283.30", "283.35", "283.40"])],
+    [({}, ["2832.0", "2833.5"]), ({"aspect": "auto"}, ["2832.0", "2832.5", "2833.0", "2833.5", "2834.0"])],
 )
 def test_spectrogram_plot_labels_narrow_window(sns_sg_file, kwargs, labels):
-    # The 2832 window spans 0.23 nm, which the default equal aspect draws 92 pixels wide
+    # The 2832 window is 2.3 Å wide, and only 92 pixels wide in a plot with the default aspect
     ax = read_raster(sns_sg_file)["2832"][0][0].plot(**kwargs)
     svg = io.StringIO()
     with mpl.rc_context({"svg.fonttype": "none"}):
         ax.figure.savefig(svg, format="svg")
     plt.close(ax.figure)
-    assert re.findall(r">(283\.\d+)</text>", svg.getvalue()) == labels
+    assert re.findall(r">(283\d\.\d+)</text>", svg.getvalue()) == labels
 
 
 @pytest.mark.parametrize(
@@ -638,7 +638,7 @@ def test_line_slider_can_return_from_a_masked_spectrum(cube):
     for row in (1, 0, 1):
         animator.sliders[0]._slider.set_val(row)
         assert_frame_matches(animator.im.get_ydata(), spectra[row])
-        assert animator.axes.coords[0].get_format_unit() == u.nm
+        assert animator.axes.coords[0].get_format_unit() == u.AA
     plt.close("all")
 
 

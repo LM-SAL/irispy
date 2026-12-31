@@ -63,9 +63,9 @@ def set_axis_properties(ax, units=()):
         if i < len(units) and units[i] is not None:
             continue
         if axis.default_label.lower() in WAVELENGTH_LABELS:
-            axis.set_format_unit(u.nm)
-            axis.set_major_formatter("x.xx")
-            axis.set_axislabel("Wavelength [$\\mathrm{nm}$]")
+            axis.set_format_unit(u.AA)
+            axis.set_major_formatter("x.x")
+            axis.set_axislabel("Wavelength [$\\mathrm{\\AA}$]")
         elif axis.default_label in _RASTER_LABELS:
             axis.set_major_formatter("x")
             axis.set_axislabel(_RASTER_LABELS[axis.default_label])

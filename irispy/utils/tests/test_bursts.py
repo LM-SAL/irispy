@@ -212,8 +212,8 @@ def test_bright_spectral_events_on_mg_ii_h(raster_sg_files):
     labels, events = find_bright_spectral_events(h, threshold=100 * u.DN / u.s)
     expected, _ = find_bright_spectral_events(h, threshold=100 * u.DN / u.s, rest_wavelength=2803.53 * u.AA)
     assert len(events) > 0
-    assert events.meta["rest_wavelength"].unit == u.nm
-    assert u.allclose(events.meta["rest_wavelength"], 280.353 * u.nm)
+    assert events.meta["rest_wavelength"].unit == u.AA
+    assert u.allclose(events.meta["rest_wavelength"], 2803.53 * u.AA)
     np.testing.assert_array_equal(labels.data, expected.data)
 
 

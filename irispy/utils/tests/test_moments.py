@@ -32,8 +32,8 @@ def test_calculate_moments_maps(si_iv_scans):
     maps = calculate_moments(si_iv_scans, velocity_range=None)
     units = {
         "intensity": si_iv_scans.unit,
-        "centroid": u.nm,
-        "width": u.nm,
+        "centroid": u.AA,
+        "width": u.AA,
         "velocity": u.km / u.s,
         "velocity_width": u.km / u.s,
     }
@@ -336,11 +336,11 @@ def test_calculate_moments_masks_spectra_without_pixels():
 
 
 def test_calculate_moments_uncertainty_by_hand():
-    # Intensity 7, centroid 501 3/7 nm, offsets (-10, -3, 4)/7 nm, variance 26/49 nm^2
+    # Intensity 7, centroid 501 3/7 Å, offsets (-10, -3, 4)/7 Å, variance 26/49 Å^2
     cube = make_test_spectrogram_cube(
-        [[[1.0, 2.0, 4.0]]], [500.0, 501.0, 502.0] * u.nm, uncertainty=StdDevUncertainty([[[0.1, 0.2, 0.3]]])
+        [[[1.0, 2.0, 4.0]]], [500.0, 501.0, 502.0] * u.AA, uncertainty=StdDevUncertainty([[[0.1, 0.2, 0.3]]])
     )
-    moments = calculate_moments(cube, rest_wavelength=500.5 * u.nm, velocity_range=None)
+    moments = calculate_moments(cube, rest_wavelength=500.5 * u.AA, velocity_range=None)
     centroid_error = np.sqrt(2.8) / 49
     width_error = np.sqrt(75.32) / 98 / np.sqrt(26)
     speed = constants.c.to_value(u.km / u.s) / 500.5
@@ -376,12 +376,12 @@ def test_calculate_moments_uncertainty_monte_carlo(background, peak, low, high):
 
 
 def test_calculate_moments_uncertainty_nan_where_undefined():
-    # One pixel left, none left, and a width of 0 from exact zeros, which rounds to about 1e-14 nm
+    # One pixel left, none left, and a width of 0 from exact zeros, which rounds to about 1e-14 Å
     data = [[[33.9, -0.9, -2.0], [-1.0, -2.0, np.nan], [0.0, 33.9, 0.0]]]
     cube = make_test_spectrogram_cube(
-        data, [500.0, 501.0, 502.0] * u.nm, uncertainty=StdDevUncertainty(np.full((1, 3, 3), 0.1))
+        data, [500.0, 501.0, 502.0] * u.AA, uncertainty=StdDevUncertainty(np.full((1, 3, 3), 0.1))
     )
-    moments = calculate_moments(cube, rest_wavelength=501 * u.nm, velocity_range=None)
+    moments = calculate_moments(cube, rest_wavelength=501 * u.AA, velocity_range=None)
     np.testing.assert_array_equal(moments["intensity"].data[0], [33.9, 0, 33.9])
     assert np.isnan(moments["centroid"].data[0, 1])
     assert np.isnan(moments["width"].data[0, 1])

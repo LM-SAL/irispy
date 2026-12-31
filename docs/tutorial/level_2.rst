@@ -225,7 +225,7 @@ The default Si IV threshold uses the date of the first selected scan.
 Both ``cube.time`` and ``cube.exposure_time`` have shape (scan, step).
 For the first five exposure midpoints in one scan, use ``cube.time[0, :5]``.
 All scans share one wavelength grid.
-Use ``cube.spectral_axis.to_value(u.nm)`` and ``cube.spectral_dispersion.to_value(u.nm)`` to get numerical values in nanometers.
+``cube.spectral_axis`` and ``cube.spectral_dispersion`` are in Å, while the WCS counts in nm.
 The old reader used meters for both.
 
 **Check the order and units of numerical coordinates.**

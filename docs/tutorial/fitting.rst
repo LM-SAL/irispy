@@ -64,7 +64,7 @@ Now fit every spectrum:
 
 .. code-block:: python
 
-    >>> wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)  # doctest: +REMOTE_DATA
+    >>> wavelength = cube.spectral_axis  # doctest: +REMOTE_DATA
     >>> good = np.isfinite(cube.data) & ~cube.mask  # doctest: +REMOTE_DATA
     >>> fitter = TRFLSQFitter()
     >>> fitted = parallel_fit_dask(
@@ -106,7 +106,7 @@ Here the line is Si IV.
 .. code-block:: python
 
     >>> maps["velocity_1"].meta["fit_rest_wavelength"]  # doctest: +REMOTE_DATA
-    <Quantity 139.376 nm>
+    <Quantity 1393.76 Angstrom>
 
 A component without the name of a documented line needs ``rest_wavelength``: a dictionary by component name, such as ``rest_wavelength={"broad": si_iv}``, or a single wavelength, which then applies to every component, named lines included.
 

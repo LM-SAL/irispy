@@ -43,13 +43,6 @@ _MG_II_PEAKS = {"Mg II k": "Mg II 2796", "Mg II h": "Mg II 2803"}
 _NAMED_LINES = _MG_II_PEAKS | {f"{line[-1]}2{side}": name for line, name in _MG_II_PEAKS.items() for side in "vr"}
 
 
-def _wavelength(cube):
-    """
-    The wavelengths of ``cube`` in Å.
-    """
-    return cube.axis_world_coords(cube.wavelength_axis)[0].to(u.AA)
-
-
 def _rest_wavelength(line):
     """
     The catalog rest wavelength in Å of the documented line named by its ion and a
@@ -250,7 +243,7 @@ def starts_from_model(model, cube):
     components = _components(seeded)
     lines = [(leaf, names) for leaf, names in components if type(leaf) not in _BACKGROUNDS]
     line_names = [_height_and_center(leaf, names) for leaf, names in lines]
-    wavelength = _wavelength(cube).value
+    wavelength = cube.spectral_axis.value
     values = dict(zip(seeded.param_names, seeded.parameters, strict=True))
     adjustable = [name for name in values if not (seeded.fixed[name] or seeded.tied[name])]
     # Keep the original centers and amplitudes for locating peaks and splitting blends.
@@ -423,7 +416,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
           half maximum in Å, ``"fwhm_velocity_i"``, that width in km/s, and
           ``"integrated_intensity_i"``, its integral in the unit of ``cube`` times Å;
           ``"velocity_i"`` and ``"fwhm_velocity_i"`` hold the rest wavelength they are
-          against in ``meta["fit_rest_wavelength"]``, in nm;
+          against in ``meta["fit_rest_wavelength"]``, in Å;
         * ``"quality"``, a `FitQualityFlag` for each spectrum, the most severe that applies;
         * ``"residual"``, unless ``residual`` is `False`, ``cube`` minus the fitted model,
           retaining its WCS, uncertainty, mask and coordinates.
@@ -550,7 +543,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     for index, rest in rests.items():
         leaf, parameters = components[index]
         amplitude, center = _height_and_center(leaf, parameters)
-        speed, reference = (_SPEED_OF_LIGHT / rest).to_value(u.km / u.s / u.AA), {"fit_rest_wavelength": rest.to(u.nm)}
+        speed, reference = (_SPEED_OF_LIGHT / rest).to_value(u.km / u.s / u.AA), {"fit_rest_wavelength": rest.to(u.AA)}
         shift = (values[center] - rest).to_value(u.AA)
         add_map(f"velocity_{index}", shift, u.km / u.s, {center: values[center].unit.to(u.AA)}, speed, **reference)
         if not isinstance(leaf, _LINE_PROFILES):
@@ -602,7 +595,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     cubes.append(("quality", make_map_cube(template, quality, u.dimensionless_unscaled)))
     aligned_axes = [tuple(range(len(shape)))] * len(cubes)
     if residual:
-        model_values = fitted_model(_wavelength(cube).reshape((-1,) + (1,) * len(shape)))
+        model_values = fitted_model(cube.spectral_axis.reshape((-1,) + (1,) * len(shape)))
         cubes.append(("residual", cube - np.moveaxis(model_values, 0, cube.wavelength_axis)))
         # A cube built by hand can have its wavelengths on another axis than the last
         aligned_axes.append(tuple(axis for axis in range(cube.data.ndim) if axis != cube.wavelength_axis))
