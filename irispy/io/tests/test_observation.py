@@ -87,11 +87,13 @@ def test_fits_info_short_terminal(capsys, monkeypatch, raster_sg_files):
         assert len(capsys.readouterr().out.splitlines()) == 5 + len(hdulist)
 
 
-def test_read_observation_keep_v34_order(v34_sg_file):
-    flipped = read_observation(v34_sg_file)["raster"]["C II 1336"][0]
-    observed = read_observation(v34_sg_file, keep_v34_order=True)["raster"]["C II 1336"][0]
-    assert observed.time[0] < observed.time[-1]
-    np.testing.assert_array_equal(flipped.data, observed.data[::-1])
+def test_read_observation_keep_v34_order(tmp_path, raster_sg_files):
+    files = [shutil.copy(file, tmp_path) for file in raster_sg_files]
+    for file in files:
+        fits.setval(file, "STEPS_AV", value=-2)  # as in a V34 observation
+    flipped, observed = (read_observation(files, keep_v34_order=keep)["raster"]["C II 1336"] for keep in (False, True))
+    assert (observed.time[:, 0] < observed.time[:, -1]).all()
+    np.testing.assert_array_equal(flipped.data, observed.data[:, ::-1])
 
 
 def test_read_observation_options(sns_sg_file, sns_sji_1400_file):
