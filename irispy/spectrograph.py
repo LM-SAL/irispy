@@ -26,8 +26,9 @@ __all__ = ["SpectrogramCube"]
 
 class _RasterSlice(SlicedLowLevelWCS):
     """
-    WCS of a sliced raster, which gives NaN pixels for times outside the selected scan
-    or step.
+    WCS of a sliced cube.
+
+    In a raster, times outside the selected scan or step give NaN pixels.
     """
 
     def __init__(self, cube, item):
@@ -333,7 +334,7 @@ class SpectrogramCube(_IRISCube):
         wcs = unwrap_wcs_to_fitswcs(self.wcs)[0].wcs
         mask = np.array(["HPLT" in ctype for ctype in wcs.ctype])
         if not mask.any():
-            msg = "Cannot determine latitude axis (no HPLT ctype in WCS) for solid_angle computation"
+            msg = "The WCS of this cube has no helioprojective latitude, which solid_angle needs."
             raise ValueError(msg)
         lat_idx = np.argmax(mask)
         return wcs.cdelt[lat_idx] * u.Unit(wcs.cunit[lat_idx]) * SLIT_WIDTH
@@ -376,5 +377,5 @@ class SpectrogramCube(_IRISCube):
                 if physical_types and "em.wl" in physical_types
             )
         except StopIteration:
-            msg = "Could not identify a spectral wavelength axis on the cube"
+            msg = "This cube has no wavelength axis."
             raise ValueError(msg) from None

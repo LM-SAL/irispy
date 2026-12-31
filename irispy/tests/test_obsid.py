@@ -62,8 +62,8 @@ def test_decoded_values(obsid, expected):
     ("obsid", "message"),
     [
         (4204700138, "calibration and special sequences"),
-        (4100000010, "no combination"),
-        (3880903650, "no combination"),
+        (4100000010, "does not exist"),
+        (3880903650, "does not exist"),
     ],
 )
 def test_obsid_without_a_table_entry(obsid, message):

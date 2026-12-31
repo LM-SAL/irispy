@@ -84,7 +84,7 @@ def calculate_red_blue_asymmetry(
         Rest wavelength of the line. Pass it if the :ref:`default rest wavelength <irispy-default-rest-wavelength>`
         is ambiguous or unavailable.
     velocity_range : `astropy.units.Quantity`, optional
-        Two positive velocities, measured from the peak of each spectrum. The red wing lies between
+        Two velocities of 0 or more, measured from the peak of each spectrum. The red wing lies between
         them, and the blue wing between their negatives. The peak is searched for within the upper
         velocity of ``rest_wavelength`` (see Notes).
     min_intensity : `astropy.units.Quantity`, optional
@@ -152,7 +152,7 @@ def calculate_red_blue_asymmetry(
     rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength).to(u.AA)
     check_velocity_range(velocity_range)
     if velocity_range[0] < 0:
-        msg = f"velocity_range must be positive, not {velocity_range}"
+        msg = f"velocity_range must not contain negative velocities, but it is {velocity_range}"
         raise ValueError(msg)
 
     wavelength_axis = cube.wavelength_axis

@@ -244,7 +244,7 @@ def test_subtract_background_float32(sns_sg_file):
     ("wavelength_ranges", "match"),
     [
         ([1333, 1334, 1335] * u.AA, r"shape \(2,\) or \(n, 2\)"),
-        ([[1340, 1341], [1350, 1351]] * u.AA, "No wavelengths in any"),
+        ([[1340, 1341], [1350, 1351]] * u.AA, "no wavelength in any"),
         ([1333, 1334], "wavelength_ranges must be wavelengths"),
     ],
 )
@@ -313,7 +313,7 @@ def test_radiometric_calibration_unsupported_cube(sns_sg_file, aia_1700_file):
 
 def test_radiometric_calibration_line_for_spectra(sns_sg_file):
     cube = read_raster(sns_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
-    with pytest.raises(ValueError, match="line is for slit-jaw cubes"):
+    with pytest.raises(ValueError, match="line is only for slit-jaw cubes"):
         radiometric_calibration(cube, line=1336 * u.AA)
 
 

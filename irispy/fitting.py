@@ -154,8 +154,8 @@ def _height_and_center(leaf, names):
     center = [name for own, name in zip(leaf.param_names, names, strict=True) if own in ("mean", "x_0")]
     if len(height) != 1 or len(center) != 1:
         msg = (
-            f"{type(leaf).__name__} is not a Const1D, Linear1D or Polynomial1D background, nor a line: a line has one "
-            "parameter for its height, whose name starts with 'amplitude', and one for its center, 'mean' or 'x_0'."
+            f"{type(leaf).__name__} is not supported. Use Const1D, Linear1D or Polynomial1D for a background. A line "
+            "needs one parameter whose name starts with 'amplitude', and one named 'mean' or 'x_0'."
         )
         raise TypeError(msg)
     return height[0], center[0]
@@ -230,7 +230,7 @@ def starts_from_model(model, cube):
     with no usable pixels gets a NaN background estimate.
     """
     if any(np.ndim(getattr(model, name).value) for name in model.param_names):
-        msg = "model has array parameters; pass one with a value per parameter, such as one fitted to one spectrum."
+        msg = "Each parameter of the model must have one value, not an array, as in a model fitted to one spectrum."
         raise ValueError(msg)
     nodes = model.traverse_postorder(include_operator=True) if model.n_submodels > 1 else []
     if operators := sorted({node for node in nodes if isinstance(node, str)} - {"+"}):
@@ -268,8 +268,9 @@ def starts_from_model(model, cube):
     centers = [fitted[line[1]] for line in line_names]
     if outside := [center for center in centers if not wavelength.min() <= center <= wavelength.max()]:
         msg = (
-            f"model has lines at {', '.join(f'{center:.2f}' for center in outside)} Å, outside the cube's "
-            f"{wavelength.min():.2f}-{wavelength.max():.2f} Å; leave them out of the model or crop the cube to them."
+            f"The model has lines at {', '.join(f'{center:.2f}' for center in outside)} Å, but the cube covers "
+            f"{wavelength.min():.2f}-{wavelength.max():.2f} Å. Remove these lines, correct their centers or use "
+            "another cube."
         )
         raise ValueError(msg)
     spectra = _spectra(cube)
@@ -472,7 +473,10 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
             for name in parameters:
                 values[name] = u.Quantity(getattr(fitted_model, name).value) if values[name] is None else values[name]
     if unitless := [name for name, value in values.items() if value is None]:
-        msg = f"{', '.join(unitless)} have no unit; fit the model with data_unit or start it with units."
+        msg = (
+            f"These parameters have no unit: {', '.join(unitless)}. Pass data_unit=cube.unit and "
+            "world=(cube.spectral_axis,) to parallel_fit_dask."
+        )
         raise ValueError(msg)
     fit_info = getattr(fitter, "fit_info", None)
     # LevMarLSQFitter reuses one dictionary for all spectra, so all of them would get the covariance of the last fit
@@ -505,8 +509,9 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     # A cube without any usable pixels, such as a slice of missing steps, still gives maps.
     if usable.any() and failed.all():
         msg = (
-            "Every fit failed. Missing pixels need a number in place of their NaN, and a model with bounds needs "
-            "wavelengths in Å. The fitting tutorial shows how to see why."
+            "Every fit failed. Give missing pixels a finite value and a weight of 0. Bounds have no unit, so use "
+            "wavelengths in the unit of the bounds, which is Å for line_model. The fitting tutorial shows how to find "
+            "the cause."
         )
         raise ValueError(msg)
     values = {name: np.where(failed, np.nan, value.value) * value.unit for name, value in values.items()}

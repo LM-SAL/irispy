@@ -86,7 +86,7 @@ def radiometric_calibration(
     if isinstance(cube, SJICube):
         return _calibrate_sji(cube, line)
     if line is not None:
-        msg = "line is for slit-jaw cubes; spectra are calibrated at each of their wavelengths"
+        msg = "line is only for slit-jaw cubes. Do not pass it for spectra."
         raise ValueError(msg)
     solid_angle = cube.solid_angle
     if factors := cube._raster_binning:
@@ -332,7 +332,7 @@ def _in_ranges(wavelengths, wavelength_ranges):
     for limits in wavelength_ranges:
         inside[_wavelength_indices(wavelengths, limits, allow_empty=True)] = True
     if not inside.any():
-        msg = f"No wavelengths in any of the ranges: {wavelength_ranges}"
+        msg = f"The cube has no wavelength in any of the ranges {wavelength_ranges}"
         raise ValueError(msg)
     return inside
 
