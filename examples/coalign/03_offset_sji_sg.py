@@ -56,11 +56,11 @@ print(time_stamp_2796, "\n", time_target, "\n", time_idx_2796)
 
 ###############################################################################
 # We need the slit location from the SJI auxiliary data later on.
-# The cube carries it as the ``slit x position`` and ``slit y position`` extra
-# coordinates, in the 0-based pixels that ``pixel_to_world`` expects.
+# The metadata has it as ``slit x position`` and ``slit y position``, in the
+# 0-based pixels that ``pixel_to_world`` expects.
 
-sji_slit_location_pixel_x = sji_2796.axis_world_coords(wcs=sji_2796.extra_coords["slit x position"])[0][time_idx_2796]
-sji_slit_location_pixel_y = sji_2796.axis_world_coords(wcs=sji_2796.extra_coords["slit y position"])[0][time_idx_2796]
+sji_slit_location_pixel_x = sji_2796.meta["slit x position"][time_idx_2796]
+sji_slit_location_pixel_y = sji_2796.meta["slit y position"][time_idx_2796]
 
 ###############################################################################
 # We use each raster WCS to locate the slit on the sky.

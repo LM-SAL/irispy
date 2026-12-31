@@ -75,10 +75,8 @@ def calculate_dust_mask(cube):
     cpx1, cpx2, cdelt, roll = pointing[channel]
     sum_x, sum_y = cube.meta.x_summing_factor, cube.meta.y_summing_factor
 
-    def per_frame(name, unit=u.pix):
-        if cube.data.ndim == 2:
-            return np.atleast_1d(cube.global_coords[name].to_value(unit))
-        return cube.axis_world_coords(wcs=cube.extra_coords[name])[0].to_value(unit)
+    def per_frame(name):
+        return np.atleast_1d(cube.meta[name].to_value(u.pix))
 
     def to_level2(dx, dy):
         # From detector pixels to the cube's: rotated by the detector's roll against the slit, scaled from the
@@ -96,7 +94,7 @@ def calculate_dust_mask(cube):
     # iris_prep shifted each image to bring the slit to its target, and the bad pixels it had zeroed moved along.
     # The recorded shift, in summed pixels, also holds the nominal one, from the passband's slit center to the target,
     # when it came from the fiducial trend (bit 32) and that did not fail in x (bit 4) or in y (bit 64): iris_prep.pro
-    flag = per_frame("pofffsji", u.one).astype(int)
+    flag = np.atleast_1d(cube.meta["pofffsji"]).astype(int)
     shift_x, shift_y = to_level2(
         per_frame("poffxsji") * sum_x - ((flag & 36) == 32) * (_TARGET_SLIT[0] - cpx1),
         per_frame("poffysji") * sum_y - ((flag & 96) == 32) * (_TARGET_SLIT[1] - cpx2),
