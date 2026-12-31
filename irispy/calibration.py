@@ -126,7 +126,6 @@ def _calibrate(cube, factor, unit):
     cube = _in_memory(cube)
     sigma = standard_deviation(cube, dtype=None)
     uncertainty = None if sigma is None else StdDevUncertainty(sigma * factor)
-    # NDCube arithmetic would deep-copy the meta and, through the coordinates, the whole cube
     return make_map_cube(cube, cube.data * factor, unit, uncertainty=uncertainty)
 
 

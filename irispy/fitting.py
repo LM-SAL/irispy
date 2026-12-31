@@ -238,7 +238,7 @@ def estimate_starting_values(model, cube):
     if operators := sorted({node for node in nodes if isinstance(node, str)} - {"+"}):
         msg = f"model joins its components with {', '.join(map(repr, operators))}; pass a sum of backgrounds and lines."
         raise ValueError(msg)
-    # The fitter works in these units, so the bounds and ties are in them too.
+    # The fitter works in these units, so the bounds and ties are in them too (astropy/astropy#18705).
     units = {"x": 1 * u.AA, "y": 1 * cube.unit}
     has_units = any(getattr(model, name).unit is not None for name in model.param_names)
     # Some models without units, such as those from astropy's custom_model, cannot be converted.
