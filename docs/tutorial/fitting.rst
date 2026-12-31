@@ -89,7 +89,7 @@ This example uses the ``"single-threaded"`` scheduler to keep it simple. The def
 Maps from the fit
 =================
 
-`~irispy.utils.fitting.maps_from_fit` turns the fitted model into a `~irispy.spectrograph.RasterCollection` of maps with the spatial coordinates of the cube.
+`~irispy.utils.fitting.maps_from_fit` turns the fitted model into a `~ndcube.NDCollection` of maps with the spatial coordinates of the cube.
 Pass it the fitter that you used with ``fit_info=True``.
 The parameter maps then have the 1σ uncertainties of the fit, and the uncertainties of the other maps are calculated from the covariance of the parameters.
 The uncertainty is NaN for a fixed or tied parameter, and for every map that is calculated from one:

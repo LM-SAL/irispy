@@ -8,7 +8,9 @@ import astropy.units as u
 from astropy import constants
 from astropy.nddata import NDDataArray, StdDevUncertainty
 
-from irispy.spectrograph import RasterCollection, _wavelength_indices
+from ndcube import NDCollection
+
+from irispy.spectrograph import _wavelength_indices
 from irispy.utils._spectral import (
     _to_unit,
     check_velocity_range,
@@ -50,7 +52,7 @@ def calculate_moments(
 
     Returns
     -------
-    `irispy.spectrograph.RasterCollection`
+    `ndcube.NDCollection`
         `~irispy.spectrograph.SpectrogramCube` maps with the spatial WCS of ``cube``:
 
         * ``"intensity"``: 0th moment, in ``cube.unit``
@@ -180,7 +182,7 @@ def calculate_moments(
 
     cubes = [(name, _make_cube(name, values, unit)) for name, values, unit in maps]
     cubes.append(("saturated", make_map_cube(template, saturated, u.dimensionless_unscaled, mask=used_mask)))
-    return RasterCollection(cubes, aligned_axes=tuple(range(len(template.shape))))
+    return NDCollection(cubes, aligned_axes=tuple(range(len(template.shape))))
 
 
 @u.quantity_input

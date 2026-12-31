@@ -7,9 +7,10 @@ import astropy.units as u
 from astropy.nddata import VarianceUncertainty
 from astropy.table import QTable
 
+from ndcube import NDCollection
+
 from irispy.data.test import get_test_filepath
 from irispy.io.spectrograph import read_raster
-from irispy.spectrograph import RasterCollection
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
 from irispy.utils.calibration import mask_raster_region
 from irispy.utils.wavelength_drift import (
@@ -259,7 +260,7 @@ def test_drift_cropped_window():
     raster = read_raster(CROP)
     cut = raster["Mg II k 2796"][..., :5]
     assert cut.meta.spectral_range[1] > _LINES["Ni I"][0] * u.AA  # fixture check: the header still covers Ni I
-    first_cut = RasterCollection([("cut", cut), *raster.items()], aligned_axes=(0, 1, 2))
+    first_cut = NDCollection([("cut", cut), *raster.items()], aligned_axes=(0, 1, 2))
     np.testing.assert_array_equal(
         calculate_wavelength_drift(first_cut)["Ni I"], calculate_wavelength_drift(raster)["Ni I"]
     )
@@ -273,7 +274,7 @@ def test_drift_masked_region():
         lower = cube.wcs.pixel_to_world(0, 0, 0, 0)[1]
         upper = cube.wcs.pixel_to_world(0, cube.shape[2] - 1, 0, 0)[1]
         region = mask_raster_region(cube, lower, upper, time_range=[cube.time[0, 0]] * 2)
-        raster = RasterCollection([(key, region)], aligned_axes=(0, 1, 2))
+        raster = NDCollection([(key, region)], aligned_axes=(0, 1, 2))
         with pytest.warns(UserWarning, match="Too few shifts to fit the NUV drift"):
             shifts.append(calculate_wavelength_drift(raster)["Ni I"])
         assert np.isfinite(shifts[-1][0])

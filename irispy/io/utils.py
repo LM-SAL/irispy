@@ -169,7 +169,7 @@ def read_observation(
     -------
     `ndcube.NDCollection`
         The cubes of the observation. The ``"raster"`` entry holds a
-        `~irispy.spectrograph.RasterCollection` keyed by spectral window.
+        `~ndcube.NDCollection` keyed by spectral window.
         The key of an image is its passband or measured quantity. If several images
         have the same key, the filename is added to all but the first.
 

@@ -7,7 +7,9 @@ import numpy as np
 import astropy.units as u
 from astropy import constants
 
-from irispy.spectrograph import RasterCollection, _wavelength_indices
+from ndcube import NDCollection
+
+from irispy.spectrograph import _wavelength_indices
 from irispy.utils._spectral import (
     _QualityFlag,
     _to_unit,
@@ -92,7 +94,7 @@ def calculate_red_blue_asymmetry(
 
     Returns
     -------
-    `irispy.spectrograph.RasterCollection`
+    `ndcube.NDCollection`
         The ``"red_blue_asymmetry"`` and ``"quality"`` maps retain all axes except wavelength.
         The asymmetry is NaN and masked wherever ``"quality"`` is not
         `~irispy.utils.red_blue.RBAQualityFlag.OK`.
@@ -248,4 +250,4 @@ def calculate_red_blue_asymmetry(
         ("quality", make_map_cube(template, quality, u.dimensionless_unscaled)),
     ]
 
-    return RasterCollection(result_cubes, aligned_axes=(tuple(range(len(output_shape))),) * 2)
+    return NDCollection(result_cubes, aligned_axes=(tuple(range(len(output_shape))),) * 2)

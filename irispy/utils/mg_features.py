@@ -8,7 +8,9 @@ from scipy.ndimage import gaussian_filter1d
 
 import astropy.units as u
 
-from irispy.spectrograph import RasterCollection, SpectrogramCube
+from ndcube import NDCollection
+
+from irispy.spectrograph import SpectrogramCube
 from irispy.utils._spectral import check_velocity_range, make_map_cube, make_spatial_template
 from irispy.utils.utils import _boolean_mask, _in_memory, _saturated_pixels
 
@@ -46,7 +48,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
 
     Returns
     -------
-    `~irispy.spectrograph.RasterCollection`
+    `~ndcube.NDCollection`
         (step, slit) or (raster, slit) maps keyed ``"{feature}_velocity"`` (km/s) and ``"{feature}_intensity"`` (the
         unit of ``cube``) for the blue peak, line center and red peak of each measured line:
         ``"k2v"``, ``"k3"``, ``"k2r"`` and ``"h2v"``, ``"h3"``, ``"h2r"``. Features that are not
@@ -143,7 +145,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
             for part, (kind, unit) in enumerate([("velocity", u.km / u.s), ("intensity", cube.unit)])
         ]
         maps.append((f"{line}_saturated", make_map_cube(template, saturated, u.dimensionless_unscaled)))
-    return RasterCollection(maps, aligned_axes=(0, 1))
+    return NDCollection(maps, aligned_axes=(0, 1))
 
 
 def _slit_features(grid, spectra, valid):

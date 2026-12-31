@@ -9,9 +9,11 @@ from astropy.coordinates import SpectralCoord
 from astropy.nddata import StdDevUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 
+from ndcube import NDCollection
+
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
-from irispy.spectrograph import RasterCollection, SpectrogramCube
+from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
 from irispy.utils.calibration import radiometric_calibration, subtract_background
 from irispy.utils.red_blue import RBAQualityFlag, calculate_red_blue_asymmetry
@@ -43,7 +45,7 @@ def test_calculate_red_blue_asymmetry_sign():
 
     result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH)
 
-    assert isinstance(result, RasterCollection)
+    assert isinstance(result, NDCollection)
     assert set(result.keys()) == {"red_blue_asymmetry", "quality"}
     assert_quantity_allclose(result["red_blue_asymmetry"].data[0, 0] * u.one, 0.2 * u.one)
     assert_quantity_allclose(result["red_blue_asymmetry"].data[0, 1] * u.one, -0.3 * u.one)

@@ -66,7 +66,7 @@ moments = calculate_moments(
     velocity_range=(-100, 100) * u.km / u.s,
     min_intensity=200 * u.DN,
 )
-# The result is a `~irispy.spectrograph.RasterCollection` of 2D maps with the spatial
+# The result is a `~ndcube.NDCollection` of 2D maps with the spatial
 # WCS of the input, one per moment. It also has the "centroid" and "width" in wavelength units.
 intensity = moments["intensity"]
 velocity = moments["velocity"]

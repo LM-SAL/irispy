@@ -10,7 +10,6 @@ from astropy.coordinates import SkyCoord
 from astropy.wcs import WCS
 from astropy.wcs.wcsapi import HighLevelWCSWrapper, SlicedLowLevelWCS
 
-from ndcube import NDCollection
 from ndcube.utils.cube import get_crop_item_from_points, sanitize_crop_inputs
 from ndcube.visualization import PlotterDescriptor
 from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
@@ -22,7 +21,7 @@ from irispy._wcs import _celestial_frame_from_cube, _raster_epoch, _root_wcs, _w
 from irispy.meta import SGMeta
 from irispy.utils.constants import SLIT_WIDTH
 
-__all__ = ["RasterCollection", "SpectrogramCube"]
+__all__ = ["SpectrogramCube"]
 
 
 class _RasterSlice(SlicedLowLevelWCS):
@@ -400,23 +399,3 @@ def _wavelength_indices(wavelengths, wavelength_range, *, allow_empty=False):
         msg = f"No wavelengths between {wavelength_range[0]} and {wavelength_range[1]}"
         raise ValueError(msg)
     return indices
-
-
-class RasterCollection(NDCollection):
-    """
-    A collection of spectral windows keyed by name.
-
-    The raster reader returns one `.SpectrogramCube` per window.
-    """
-
-    def __str__(self) -> str:
-        return textwrap.dedent(
-            f"""
-            Raster Collection
-            -----------------
-            Spectral Windows (cube keys): {tuple(self.keys())}
-            Number of Cubes: {len(self)}
-            Aligned dimensions: {self.aligned_dimensions}
-            Aligned physical types: {self.aligned_axis_physical_types}
-            """,
-        )

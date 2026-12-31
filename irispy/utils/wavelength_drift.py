@@ -52,7 +52,7 @@ def calculate_wavelength_drift(raster):
 
     Parameters
     ----------
-    raster : `~irispy.spectrograph.RasterCollection`
+    raster : `~ndcube.NDCollection`
         The full Level 2 raster collection returned by `irispy.io.read_raster`.
         Keep all four axes. For one scan, use ``raster[:1]``.
         To exclude rows with strong flows from the slit average, slice the collection
@@ -147,7 +147,7 @@ def remove_wavelength_drift(raster, drift=None):
 
     Parameters
     ----------
-    raster : `~irispy.spectrograph.RasterCollection`
+    raster : `~ndcube.NDCollection`
         The raster to correct.
     drift : `~astropy.table.QTable`, optional
         The table from `calculate_wavelength_drift`. By default, it is calculated from ``raster``.
@@ -155,7 +155,7 @@ def remove_wavelength_drift(raster, drift=None):
 
     Returns
     -------
-    `~irispy.spectrograph.RasterCollection`
+    `~ndcube.NDCollection`
         A new collection, in memory. Pixels interpolated from a masked pixel, or from outside the
         window, are masked and NaN. The drift removed from each exposure is stored in
         ``meta["wavelength drift"]`` of each corrected window. If the drift of a detector is not known

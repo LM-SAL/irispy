@@ -9,8 +9,9 @@ from astropy.modeling.models import Gaussian1D
 from astropy.nddata import StdDevUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 
+from ndcube import NDCollection
+
 from irispy.io import read_raster
-from irispy.spectrograph import RasterCollection
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
 from irispy.utils import calculate_uncertainty
 from irispy.utils.calibration import subtract_background
@@ -37,7 +38,7 @@ def test_calculate_moments_maps(si_iv_scans):
         "velocity": u.km / u.s,
         "velocity_width": u.km / u.s,
     }
-    assert isinstance(maps, RasterCollection)
+    assert isinstance(maps, NDCollection)
     assert set(maps) == {*units, "saturated"}
     for name, unit in units.items():
         result = maps[name]

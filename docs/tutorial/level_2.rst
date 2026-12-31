@@ -161,15 +161,13 @@ The raster collection lists the spectral windows and their shared dimensions.
 .. code-block:: python
 
     >>> raster  # doctest: +REMOTE_DATA
-    <irispy.spectrograph.RasterCollection object at ...>
-    <BLANKLINE>
-    Raster Collection
-    -----------------
-    Spectral Windows (cube keys): ('C II 1336', 'Si IV 1394', 'Mg II k 2796')
+    <ndcube.ndcollection.NDCollection object at ...>
+    NDCollection
+    ------------
+    Cube keys: ('C II 1336', 'Si IV 1394', 'Mg II k 2796')
     Number of Cubes: 3
     Aligned dimensions: [5 16 548]
     Aligned physical types: [('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat', 'time'), ...]
-    <BLANKLINE>
 
 Selecting a raster or a fixed step
 ----------------------------------

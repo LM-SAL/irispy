@@ -13,7 +13,8 @@ from astropy.modeling import models
 from astropy.modeling.fitting import FitInfoArrayContainer, LevMarLSQFitter
 from astropy.nddata import StdDevUncertainty
 
-from irispy.spectrograph import RasterCollection
+from ndcube import NDCollection
+
 from irispy.utils._spectral import (
     _QualityFlag,
     _to_unit,
@@ -412,7 +413,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
 
     Returns
     -------
-    `~irispy.spectrograph.RasterCollection`
+    `~ndcube.NDCollection`
         Maps with the spatial WCS of ``cube``:
 
         * One map per model parameter, with the name of the parameter, such as ``"mean_1"``.
@@ -608,7 +609,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         cubes.append(("residual", cube - np.moveaxis(model_values, 0, cube.wavelength_axis)))
         # A cube built by hand can have its wavelengths on another axis than the last
         aligned_axes.append(tuple(axis for axis in range(cube.data.ndim) if axis != cube.wavelength_axis))
-    return RasterCollection(cubes, aligned_axes=tuple(aligned_axes))
+    return NDCollection(cubes, aligned_axes=tuple(aligned_axes))
 
 
 @u.quantity_input
