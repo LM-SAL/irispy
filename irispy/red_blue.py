@@ -32,17 +32,17 @@ class RedBlueQualityFlag(_QualityFlag):
     """
 
     OK = (0, "ok")
-    NO_FINITE_DATA = (1, "no finite pixel within velocity_range[1] of rest_wavelength")
+    NO_FINITE_DATA = (1, "no finite pixel within wing_range[1] of rest_wavelength")
     PEAK_AT_EDGE = (
         2,
         (
-            "peak at the first or last pixel within velocity_range[1] of rest_wavelength, "
+            "peak at the first or last pixel within wing_range[1] of rest_wavelength, "
             "with the profile still rising beyond it"
         ),
     )
-    NO_POSITIVE_PEAK = (5, "no pixel above zero within velocity_range[1] of rest_wavelength")
+    NO_POSITIVE_PEAK = (5, "no pixel above zero within wing_range[1] of rest_wavelength")
     INCOMPLETE_WINGS = (6, "incomplete red or blue wing coverage")
-    LOW_SIGNAL = (7, "below min_intensity")
+    LOW_SIGNAL = (7, "below min_peak_intensity")
     SATURATED = (8, "saturated")
 
 
@@ -65,8 +65,8 @@ def calculate_red_blue_asymmetry(
     cube,
     *,
     rest_wavelength: u.AA = None,
-    velocity_range: u.km / u.s = (50, 150) * u.km / u.s,
-    min_intensity=None,
+    wing_range: u.km / u.s = (50, 150) * u.km / u.s,
+    min_peak_intensity=None,
 ):
     """
     Calculate red-blue asymmetry maps from a spectrogram cube.
@@ -83,11 +83,11 @@ def calculate_red_blue_asymmetry(
     rest_wavelength : `astropy.units.Quantity`, optional
         Rest wavelength of the line. Pass it if the :ref:`default rest wavelength <irispy-default-rest-wavelength>`
         is ambiguous or unavailable.
-    velocity_range : `astropy.units.Quantity`, optional
+    wing_range : `astropy.units.Quantity`, optional
         Two velocities of 0 or more, measured from the peak of each spectrum. The red wing lies between
         them, and the blue wing between their negatives. The peak is searched for within the upper
         velocity of ``rest_wavelength`` (see Notes).
-    min_intensity : `astropy.units.Quantity`, optional
+    min_peak_intensity : `astropy.units.Quantity`, optional
         Minimum intensity of the peak pixel (see Notes). Weaker spectra are flagged as
         `~irispy.red_blue.RedBlueQualityFlag.LOW_SIGNAL`. By default there is no intensity cutoff.
         ``u.DN`` means the DN of the data.
@@ -98,7 +98,8 @@ def calculate_red_blue_asymmetry(
         The ``"red_blue_asymmetry"`` and ``"quality"`` maps retain all axes except wavelength.
         The asymmetry is NaN and masked wherever ``"quality"`` is not
         `~irispy.red_blue.RedBlueQualityFlag.OK`.
-        ``meta["rest wavelength"]`` of each map is the rest wavelength that was used.
+        ``meta["rest wavelength"]`` of each map is the rest wavelength that was used, and
+        ``meta["wing range"]`` is ``wing_range`` as two numbers in km/s.
 
         The maps have no uncertainty. See :ref:`irispy-red-blue-noise` for an example of how to
         test the effect of noise.
@@ -106,7 +107,7 @@ def calculate_red_blue_asymmetry(
     Raises
     ------
     ValueError
-        If the cube has no wavelength within ``velocity_range[1]`` of ``rest_wavelength``.
+        If the cube has no wavelength within ``wing_range[1]`` of ``rest_wavelength``.
 
     Notes
     -----
@@ -117,7 +118,7 @@ def calculate_red_blue_asymmetry(
 
     The asymmetry of each spectrum is calculated in these steps:
 
-    * The peak pixel is the brightest pixel within ``velocity_range[1]`` of ``rest_wavelength``.
+    * The peak pixel is the brightest pixel within ``wing_range[1]`` of ``rest_wavelength``.
       The spectrum is flagged `~irispy.red_blue.RedBlueQualityFlag.NO_FINITE_DATA` if it has no finite
       pixel there, and `~irispy.red_blue.RedBlueQualityFlag.NO_POSITIVE_PEAK` if the peak pixel is not
       above zero.
@@ -127,7 +128,7 @@ def calculate_red_blue_asymmetry(
     * The peak is the vertex of the parabola through the peak pixel and its two neighbors, or the peak
       pixel itself if a neighbor is missing. ``I_p`` is the height of the peak, limited to 1.125 times the
       peak pixel.
-    * ``I_R`` and ``I_B`` are the means over ``velocity_range`` on the red and blue side of the peak. Each
+    * ``I_R`` and ``I_B`` are the means over ``wing_range`` on the red and blue side of the peak. Each
       pixel is weighted by the part of it inside the range. If only a part is inside, its intensity is
       corrected with the slope between the neighboring pixels. Negative pixels are kept, because noise around
       zero averages to zero. The spectrum is flagged
@@ -138,7 +139,7 @@ def calculate_red_blue_asymmetry(
     change which peak is the brightest, and with it the sign of the asymmetry.
 
     Spectra with a saturated pixel (see :ref:`irispy-tutorial-saturated-data`) within
-    ``velocity_range[1]`` of ``rest_wavelength`` or of the peak are flagged
+    ``wing_range[1]`` of ``rest_wavelength`` or of the peak are flagged
     `~irispy.red_blue.RedBlueQualityFlag.SATURATED`.
 
     If the spectrum has a background, subtract it first with
@@ -147,19 +148,19 @@ def calculate_red_blue_asymmetry(
     To compare several bands using the same peak for each profile, see
     :ref:`irispy-red-blue-velocity-bands`.
     """
-    if min_intensity is not None:
-        min_intensity = _to_unit(min_intensity, cube.unit, "min_intensity")
+    if min_peak_intensity is not None:
+        min_peak_intensity = _to_unit(min_peak_intensity, cube.unit, "min_peak_intensity")
     rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength).to(u.AA)
-    check_velocity_range(velocity_range)
-    if velocity_range[0] < 0:
-        msg = f"velocity_range must not contain negative velocities, but it is {velocity_range}"
+    check_velocity_range(wing_range, "wing_range")
+    if wing_range[0] < 0:
+        msg = f"wing_range must not contain negative velocities, but it is {wing_range}"
         raise ValueError(msg)
 
     wavelength_axis = cube.wavelength_axis
     wavelengths = cube.spectral_axis
     velocity = ((wavelengths - rest_wavelength) / rest_wavelength * constants.c).to_value(u.km / u.s)
-    velocity_range_kms = tuple(velocity_range.to_value(u.km / u.s))
-    low, high = velocity_range_kms
+    wing_range_kms = tuple(wing_range.to_value(u.km / u.s))
+    low, high = wing_range_kms
     step = (cube.spectral_dispersion / rest_wavelength * constants.c).to_value(u.km / u.s)
     # The peak is at most high from the rest wavelength and a wing ends at most high from the peak. The last
     # pixel of the wing also needs its neighbor.
@@ -172,7 +173,7 @@ def calculate_red_blue_asymmetry(
         covered = np.sort(wavelengths.to_value(u.AA)[[0, -1]])
         msg = (
             f"No wavelength of the cube ({covered[0]:.2f} to {covered[1]:.2f} Å) lies within "
-            f"velocity_range[1]={high} km/s of rest_wavelength={rest_wavelength.to_value(u.AA):.3f} Å"
+            f"wing_range[1]={high} km/s of rest_wavelength={rest_wavelength.to_value(u.AA):.3f} Å"
         )
         raise ValueError(msg)
     first, last = searched[0], searched[-1]
@@ -229,7 +230,7 @@ def calculate_red_blue_asymmetry(
         # The first flag that applies is used
         flags = {
             RedBlueQualityFlag.SATURATED: (saturated[rows] & near).any(axis=-1),
-            RedBlueQualityFlag.LOW_SIGNAL: top < (-np.inf if min_intensity is None else min_intensity.value),
+            RedBlueQualityFlag.LOW_SIGNAL: top < (-np.inf if min_peak_intensity is None else min_peak_intensity.value),
             RedBlueQualityFlag.NO_FINITE_DATA: np.isnan(top),
             RedBlueQualityFlag.PEAK_AT_EDGE: rising,
             RedBlueQualityFlag.NO_POSITIVE_PEAK: top <= 0,
@@ -244,7 +245,7 @@ def calculate_red_blue_asymmetry(
     template = make_spatial_template(cube, wavelength_axis)
     # Each map copies the template's meta
     template.meta["rest wavelength"] = rest_wavelength
-    template.meta["rba_velocity_range"] = velocity_range_kms
+    template.meta["wing range"] = wing_range_kms
     result_cubes = [
         ("red_blue_asymmetry", make_map_cube(template, red_blue, u.dimensionless_unscaled, mask_invalid=True)),
         ("quality", make_map_cube(template, quality, u.dimensionless_unscaled)),

@@ -184,7 +184,7 @@ def arrays(result):
 RASTER_ANALYSES = {
     "intensity": lambda cube: intensity_map(cube, [1402.6, 1402.9] * u.AA),
     "moments": lambda cube: calculate_moments(cube, velocity_range=(-100, 100) * u.km / u.s, **SI_IV),
-    "red-blue": lambda cube: calculate_red_blue_asymmetry(cube, velocity_range=(20, 60) * u.km / u.s, **SI_IV),
+    "red-blue": lambda cube: calculate_red_blue_asymmetry(cube, wing_range=(20, 60) * u.km / u.s, **SI_IV),
     "bursts": lambda cube: find_bright_spectral_events(cube, threshold=20 * u.DN / u.s, **SI_IV),
     "background": lambda cube: subtract_background(cube, [1402.5, 1402.6] * u.AA),
     "exposure": lambda cube: cube.apply_exposure_time_correction(),

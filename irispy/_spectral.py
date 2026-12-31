@@ -52,12 +52,12 @@ def _to_unit(value, unit, name):
         raise u.UnitConversionError(msg) from None
 
 
-def check_velocity_range(velocity_range):
+def check_velocity_range(velocity_range, name="velocity_range"):
     """
     Raise a `ValueError` unless ``velocity_range`` is two increasing velocities.
     """
     if velocity_range.shape != (2,) or not velocity_range[0] < velocity_range[1]:
-        msg = f"velocity_range must be two increasing velocities, (lower, upper), not {velocity_range}"
+        msg = f"{name} must be two increasing velocities, (lower, upper), not {velocity_range}"
         raise ValueError(msg)
 
 
