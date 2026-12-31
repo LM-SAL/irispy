@@ -55,7 +55,6 @@ def test_read_observation_not_level_2(tmp_path, level3_file, kind):
 @pytest.mark.parametrize(
     ("reader", "product", "wrong_fixture"),
     [(read_sji, "SJI", "sns_sg_file"), (read_raster, "raster", "sns_sji_1330_file")],
-    ids=["sji-reader", "spectrograph-reader"],
 )
 def test_readers_other_products_and_levels(request, level3_file, reader, product, wrong_fixture):
     wrong_file = request.getfixturevalue(wrong_fixture)
@@ -76,14 +75,11 @@ def test_readers_not_a_path(request, reader, file_fixture):
         for source in (hdus, stream, data):
             with pytest.raises(TypeError, match=f"path.*{type(source).__name__}"):
                 reader(source)
+        if reader is not read_sji:  # The other readers also take a list of paths.
+            with pytest.raises(TypeError, match=r"path.*HDUList"):
+                reader([filename, hdus])
         assert stream.tell() == 0
         assert not hdus.fileinfo(0)["file"].closed
-
-
-@pytest.mark.parametrize("reader", [read_raster, read_observation])
-def test_readers_open_file_in_list(reader, raster_sg_files):
-    with fits.open(raster_sg_files[1]) as hdus, pytest.raises(TypeError, match=r"path.*HDUList"):
-        reader([raster_sg_files[0], hdus])
 
 
 def test_read_raster_empty_list():
@@ -100,13 +96,6 @@ def test_read_raster_empty_list():
         (read_sji, "SJI file", "text file"),
         (read_raster, "raster file", "directory"),
         (read_raster, "raster file", "text file"),
-    ],
-    ids=[
-        "read-observation-text file",
-        "sji-reader-directory",
-        "sji-reader-text file",
-        "spectrograph-reader-directory",
-        "spectrograph-reader-text file",
     ],
 )
 def test_readers_not_fits(tmp_path, sns_sg_file, reader, product, kind):
