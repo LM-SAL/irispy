@@ -61,13 +61,6 @@ def test_generate_wobble_movie(sns_sjicube_2832, tmp_path, figures, trim, spatia
     assert (ax.get_xlabel(), ax.get_ylabel()) == ("X (pixels)", "Y (pixels)")
 
 
-def test_generate_wobble_movie_one_frame(sns_sjicube_2832, tmp_path, figures):
-    assert generate_wobble_movie(sns_sjicube_2832[:1], outdir=tmp_path).exists()
-    # matplotlib warns when more than 20 figures are open, so each movie must close its figure.
-    assert not plt.get_fignums()
-    np.testing.assert_array_equal(figures[0].axes[0].images[0].get_array(), sns_sjicube_2832[0].data)
-
-
 def test_generate_wobble_movie_same_observation(sns_sjicube_2832, tmp_path):
     # The fourth frame was taken at 01:53:35, but the observation began at 00:18:33.
     movie = generate_wobble_movie(sns_sjicube_2832[3:4], outdir=tmp_path)
@@ -77,6 +70,8 @@ def test_generate_wobble_movie_same_observation(sns_sjicube_2832, tmp_path):
     second = generate_wobble_movie(sns_sjicube_2832[:2], outdir=tmp_path, wobble_cadence=1 * u.s)
     assert second == movie
     assert count_frames(movie) == 2
+    # matplotlib warns when more than 20 figures are open, so each movie must close its figure.
+    assert not plt.get_fignums()
 
 
 def test_generate_wobble_movie_without_ffmpeg(sns_sjicube_2832, tmp_path):
