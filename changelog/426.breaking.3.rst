@@ -1,2 +1,2 @@
-In ``cube.meta``, ``mostly_in_saa``, ``tracking_mode`` and ``high_latitude_zone_code`` replace ``observation_includes_saa``, ``tracking_mode_enabled`` and ``observatory_at_high_latitude``.
-In 0.9.1, ``observation_includes_saa`` and ``automatic_exposure_control_enabled`` were ``True`` even if the header said the opposite.
+In ``cube.meta``, ``mostly_in_saa`` replaces ``observation_includes_saa``, which was ``True`` even if the header said the opposite.
+``tracking_mode`` and ``high_latitude_zone_code`` replace ``tracking_mode_enabled`` and ``observatory_at_high_latitude``, and return the text in the header in place of ``True`` or ``False``.

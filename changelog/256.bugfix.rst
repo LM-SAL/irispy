@@ -1,2 +1,1 @@
-``irispy.utils.dust.remove_dust`` no longer changes faint pixels that have no dust, so clean your slit-jaw images again.
-In a faint 1330 Å observation, 0.9.1 replaced 24% of all pixels.
+``irispy.utils.dust.remove_dust`` no longer treats every faint pixel as dust, so clean your slit-jaw images again.

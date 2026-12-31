@@ -1,2 +1,2 @@
-The default rest wavelength now comes from the line catalog and no longer from ``TWAVE`` in the file header, which changes Doppler velocities by -16.3 km/s for Mg II k, +6.7 km/s for Fe XII 1349 and +4.3 km/s for Si IV 1394.
+The default rest wavelength of a spectral line now comes from the line catalog and no longer from ``TWAVE`` in the file header, which changes Doppler velocities.
 If you cut a spectral window down to another line, such as Mg II h, the default is now the wavelength of that line.

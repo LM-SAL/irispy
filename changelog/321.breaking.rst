@@ -1,2 +1,2 @@
 ``irispy.obsid.ObsID`` now gives ``raster_step`` in arcsec and ``spec_cadence`` in seconds as quantities.
-Use ``ObsID(...)["obsid"]`` in place of ``ObsID(...).obsid``.
+Use ``ObsID(...)["obsid"]`` in place of ``ObsID(...).obsid``, as the attributes ``obsid`` and ``options`` are gone.

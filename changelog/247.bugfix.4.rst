@@ -1,2 +1,2 @@
 ``SJICube.to_maps`` now returns ``SJIMap`` and ``AIAMap`` objects with the unit, mask, uncertainty and exposure time of each frame.
-In 0.9.1, all maps of a cube had the mean exposure time, and the positions in AIA maps were wrong by half a pixel, or 0.3 arcsec, in both directions.
+In 0.9.1, all maps of a cube had the mean exposure time, and the positions in AIA maps were wrong by half a pixel.

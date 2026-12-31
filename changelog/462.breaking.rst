@@ -1,2 +1,2 @@
 Per-exposure values of slit-jaw cubes moved from ``cube.extra_coords`` to ``cube.meta``, for example ``cube.meta["slit x position"]``.
-Use ``"observer radial velocity"`` for ``obs_vrix``, ``"orbital phase"`` for ``ophaseix``, and ``"exposure FOV center"`` for ``xcenix`` and ``ycenix``.
+Use ``"observer radial velocity"`` for ``obs_vrix``, ``"orbital phase"`` for ``ophaseix``, and the ``SkyCoord`` in ``"exposure FOV center"`` for ``xcenix`` and ``ycenix``.

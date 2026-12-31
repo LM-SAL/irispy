@@ -1,2 +1,2 @@
 Missing pixels are now NaN in all cubes, and no longer -200 DN in rasters and AIA cutouts, so find them with ``np.isnan(cube.data)``.
-Before you fit, replace the NaN with a number and give these pixels a weight of zero, because the Astropy fitters cannot use spectra with NaN.
+Before you fit, replace the NaN with a number and give all masked pixels a weight of zero, because the Astropy fitters cannot use spectra with NaN.

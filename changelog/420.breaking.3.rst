@@ -1,2 +1,2 @@
 ``scan.wcs.low_level_wcs.pixel_to_world_values`` of a raster now gives the wavelength in nm, the longitude and latitude in arcsec, and the time in seconds.
-In 0.9.1, the WCS of a raster gave the wavelength in m, and the latitude and longitude in degrees.
+In 0.9.1, it gave the wavelength in m, and the latitude before the longitude, both in degrees.

@@ -1,2 +1,2 @@
-Positions off the limb that use ``SJICube.celestial_frame`` no longer become NaN in ``world_to_pixel`` and ``crop``.
+An off-limb ``SkyCoord`` in ``SJICube.celestial_frame`` no longer becomes NaN in ``world_to_pixel`` and ``crop``.
 ``celestial_frame`` also works after you cut the cube to one row or column.

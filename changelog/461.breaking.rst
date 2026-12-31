@@ -1,2 +1,2 @@
-The option ``memmap`` of the Level 2 readers is now called ``lazy``, and the cubes hold Dask arrays in DN with the same mask as a normal read.
+The option ``memmap`` of the Level 2 readers is now called ``lazy``, and ``lazy=True`` gives Dask arrays with the same unit and mask as a normal read.
 Remove your own scaling with ``BSCALE`` and ``BZERO``, and use ``cube.data.compute()`` where you need a NumPy array.
