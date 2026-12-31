@@ -61,10 +61,11 @@ class _RasterSlice(SlicedLowLevelWCS):
 
     @override
     def world_to_pixel_values(self, *world_arrays):
+        # A mosaic has no scans. If the cube was sliced and then rebinned, the inner slice already makes this check.
+        if tuple(self._wcs.pixel_axis_names[-2:]) != ("step", "raster"):
+            return super().world_to_pixel_values(*world_arrays)
         raster, step = self._slices_array[:2]
-        # If the cube was sliced and then rebinned, the inner slice already makes this check.
-        nested = tuple(self._wcs.pixel_axis_names[-2:]) != ("step", "raster")
-        if nested or isinstance(raster, slice) == isinstance(step, slice):
+        if isinstance(raster, slice) == isinstance(step, slice):
             return super().world_to_pixel_values(*world_arrays)
         *pixels, at_step, at_raster = self._all_exposures.world_to_pixel_values(*world_arrays)
         if isinstance(step, slice):
@@ -170,8 +171,6 @@ class SpectrogramCube(_IRISCube):
     def _slice_wcs(self, item):
         if self.wcs is None:
             return None
-        if not self._has_raster_wcs:
-            return super()._slice_wcs(item)
         try:
             # A plain Astropy slice would flatten nested slices and bypass the time check.
             return HighLevelWCSWrapper(_RasterSlice(self, item))
