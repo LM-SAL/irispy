@@ -34,9 +34,9 @@ def _to_unit(value, unit, name):
     """
     Convert the `~astropy.units.Quantity` ``value`` to ``unit``.
 
-    ``u.DN`` is read as the DN of ``unit``, such as ``DN_IRIS_FUV``. Errors call the
-    value ``name``: a `TypeError` if it is not a Quantity, and a
-    `~astropy.units.UnitConversionError` if it cannot be converted.
+    Read ``u.DN`` as the DN of ``unit``, such as ``DN_IRIS_FUV``. ``name`` is the name
+    of the argument in the error messages. Raise a `TypeError` if ``value`` is not a
+    Quantity, and a `~astropy.units.UnitConversionError` if it cannot be converted.
     """
     target = unit.to_string() or "dimensionless"
     if not isinstance(value, u.Quantity):

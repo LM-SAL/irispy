@@ -419,7 +419,7 @@ def test_crop_time_outside_cube(sns_sjicube_1400):
 
 
 def test_celestial_frame_off_limb(raster_sji_1400_file):
-    # sunpy cannot transform a position off the limb to another frame, so celestial_frame must be that of the gWCS.
+    # sunpy needs a distance to transform a position off the limb, so celestial_frame must be the frame of the gWCS.
     cube = read_sji(raster_sji_1400_file)
     (lower, first_time), (upper, last_time) = cube.wcs.pixel_to_world(0, 10, 0), cube.wcs.pixel_to_world(10, 108, 1)
     assert upper.Ty > 1000 * u.arcsec

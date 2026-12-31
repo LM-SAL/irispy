@@ -103,8 +103,8 @@ mg_ii = remove_wavelength_drift(raster, drift)["Mg II k 2796"][0]
 ###############################################################################
 # Before the correction, the Mn I intensity shows a regular bright-dark pattern
 # along the raster steps. Because of the wavelength shifts, each step shows a
-# different position in the line. After the correction, the map is uniform along
-# the solar disk. The two images share one gray scale. Their difference has its own
+# different position in the line. After the correction, this pattern is
+# nearly gone. The two images share one gray scale. Their difference has its own
 # scale centered on zero.
 
 mg_crop = mg_ii.crop([mn_core, None, None])

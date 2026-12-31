@@ -227,7 +227,7 @@ def test_calculate_moments_known_gaussian_figure():
 
 def test_calculate_moments_min_intensity():
     """
-    ``min_intensity`` masks every map of the spectra below it, and only those.
+    In every moment map, only spectra below ``min_intensity`` are masked.
     """
     wvls = np.linspace(1402.0, 1403.5, 100) * u.Angstrom
     spectrum = Gaussian1D(amplitude=10.0, mean=1402.77, stddev=0.05)(wvls.value)

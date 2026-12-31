@@ -97,9 +97,9 @@ plot_before_after(mg_ii_k_2796, calibrated_mg_ii_k_2796, "Mg II k 2796 Spectrum"
 ###############################################################################
 # We plot the same spatial pixel for the Si IV 1394 (FUV) window.
 #
-# The response file defines the effective area only over the nominal FUV range
-# (~1389-1408 Å), and this window starts at shorter wavelengths. The calibrated (blue)
-# curve therefore stops at ~1389 Å, while the DN (red) curve continues to the edge of the window.
+# The response file has no effective area between 1359 and 1388 Å, and this window starts at
+# 1381 Å. The calibrated (blue) curve therefore starts at 1388 Å, while the DN (red) curve shows
+# the whole window.
 
 plot_before_after(si_iv_1394, calibrated_si_iv_1394, "Si IV 1394 Spectrum")
 

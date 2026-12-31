@@ -221,9 +221,10 @@ def _create_sji_gwcs(pc_table, crval_table, crpix, cdelt, t_obs):
     **Pixel to sky**, in three steps:
 
     1. Find the point of the pixel on the projection plane, which touches the sky
-       sphere, of radius 1, at the pointing. ``X`` and ``Y`` are its distances east and
-       north of the pointing (toward greater longitude and latitude), in radians. FITS
-       multiplies row i of ``PC`` by ``CDELT`` i, here converted from arcsec::
+       sphere, of radius 1, at the pointing. ``X`` and ``Y`` are its distances from the
+       pointing toward greater longitude (solar west, although the vector below is named
+       ``east``) and greater latitude, in radians. FITS multiplies row i of ``PC`` by
+       ``CDELT`` i, here converted from arcsec::
 
            (X, Y) = to_plane[frame] @ (pixel - crpix)
 
@@ -268,10 +269,10 @@ def _create_sji_gwcs(pc_table, crval_table, crpix, cdelt, t_obs):
         Y = (d @ north[frame]) / (d @ toward[frame])
         pixel = crpix + inverse(to_plane[frame]) @ (X, Y)
 
-    Between frames, the result is within 1e-4 pixel of the exact inverse, because the
-    two transforms interpolate different tables. A time outside the cube gives a frame
-    outside the cube and uses the tables of the nearest frame, so that a crop with such
-    a bound is clipped to the data.
+    Between frames, the result is approximate, to about 1e-4 pixel in the test files,
+    because the two transforms interpolate different tables. A time outside the cube
+    gives a frame outside the cube and uses the tables of the nearest frame, so that a
+    crop with such a bound is clipped to the data.
     """
     # Step 2: the unit vectors at the pointing of each frame, each (frame, 3)
     toward, east_north = _tangent_basis(*crval_table.T)

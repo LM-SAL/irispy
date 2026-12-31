@@ -7,7 +7,7 @@ Acquiring Data
 IRIS data are kept in the `IRIS archive <https://iris.lmsal.com/data.html>`__ at LMSAL.
 ``irispy`` searches the archive and downloads its files with sunpy's `~sunpy.net.Fido`.
 You can also browse the archive on the `IRIS data search webpage <https://iris.lmsal.com/search/>`__, which shows images of each observation.
-See the second part of this page.
+See `IRIS data search website`_ for how to use it.
 
 Searching and downloading with ``Fido``
 =======================================

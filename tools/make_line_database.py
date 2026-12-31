@@ -49,7 +49,7 @@ MODELS = {
     "flare_1e16": ("flare", 1e16),
 }
 ABUNDANCES = {"coronal": "sun_coronal_2021_chianti", "photospheric": "sun_photospheric_2021_asplund"}
-# Lines of neutral and singly ionized ions are ranked like the others, but get this caveat.
+# Lines of neutral atoms and singly charged ions are ranked like the others, but get this caveat.
 COOL_ION_CAVEAT = "optically thin estimate for a neutral or singly ionized ion"
 # Ion, vacuum wavelength (Å), and docs/references.bib key.
 DOCUMENTED = [

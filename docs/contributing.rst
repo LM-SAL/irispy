@@ -68,7 +68,7 @@ The Linux ``py313-figure`` tox environment generates ``figure_hashes_mpl_3112_ft
 It pins Matplotlib 3.11.2 (which bundles FreeType 2.14.3) and astropy 8.0.3 because the hashes depend on these versions and the platform.
 The same versions on macOS or Windows render slightly differently and fail the hash comparison, so compare figures on Linux or read the image comparison page that CircleCI makes.
 
-CircleCI runs ``py313-figure`` on every pull request.
+CircleCI runs ``py313-figure`` on pull requests.
 A status check from the Giles bot links to the comparison page, which shows the baseline, the new figure and their difference for every failure.
 On ``main`` CircleCI also uploads the new figures and the hash library to the public repository `LM-SAL/figure-test-images <https://github.com/LM-SAL/figure-test-images>`__.
 The tox environment downloads the baseline images from there, so you can run it without any secret.

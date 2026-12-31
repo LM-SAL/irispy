@@ -77,7 +77,7 @@ For example, ``TIME`` has the value 0, meaning that ``data[:, 0]`` gives an arra
     The following parameters are not separate for FUV and NUV: ``TIME``, ``PZTX``, ``PZTY``, ``XCENIX``, ``YCENIX``, ``OBS_VRIX``, ``OPHASEIX``, ``PC1_1IX``, ``PC1_2IX``, ``PC2_1IX``, ``PC2_2IX``, ``PC3_1IX``, ``PC3_2IX``, ``PC3_3IX``, ``PC2_3IX``.
 
 You usually do not need the technical metadata in the last extension.
-They contain details such as the FRM, FDB, and CRS IDs and the names of the Level 1 files, which are only useful to reproduce the exact steps of the data calibration.
+They contain details such as the FRM, FDB, and CRS IDs and the names of the Level 1 files, which are mostly useful to reproduce the exact steps of the data calibration.
 
 Exposure timestamps
 -------------------
@@ -89,6 +89,7 @@ A spectrograph file has only one ``TIME`` for both detectors, which is the start
 The cubes keep it as ``meta["auxiliary times"]``.
 For the FUV windows, the midpoint is this time plus half of the FUV exposure time.
 NUV exposures can start at a different time, so irispy reads their midpoints from the names of the Level 1 files listed in the last extension.
+To get the start of an exposure, subtract half of ``cube.exposure_time`` from ``cube.time``.
 
 Full-disk mosaics
 -----------------
@@ -152,7 +153,7 @@ This section uses sample files from `an observation of active region NOAA 12880
     The readers load the data into memory in DN.
     Set ``uncertainty=True`` to compute uncertainties for IRIS pixels.
 
-    With ``lazy=True``, they read the pixels from the file only when you use them.
+    With ``lazy=True``, they read the pixels of uncompressed files only when you use them.
     See :ref:`irispy-known-issues-memory` for ways to reduce memory use.
 
 The raster collection lists the spectral windows and their shared dimensions.

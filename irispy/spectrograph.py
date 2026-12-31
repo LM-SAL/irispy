@@ -103,10 +103,9 @@ class SpectrogramCube(_IRISCube):
     meta : `dict`, optional
         Metadata for this window, such as `~irispy.meta.SGMeta` for a raster.
     mask : any type, optional
-        ``True`` marks invalid pixels. The mask can have only the last axes of the
-        data, such as wavelength, and then applies to every scan and step. Slices of
-        such a raster have a read-only mask. Use ``cut.mask = cut.mask.copy()`` before
-        editing it.
+        ``True`` marks invalid pixels. A mask with only the last axes of the data, such
+        as wavelength, applies to every scan and step. Slices of such a raster have a
+        read-only mask. Use ``cut.mask = cut.mask.copy()`` before editing it.
     copy : `bool`, optional
         If ``True``, copy the inputs. The default (``False``) reuses them where possible.
 

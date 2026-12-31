@@ -91,7 +91,7 @@ Maps from the fit
 
 `~irispy.utils.fitting.maps_from_fit` turns the fitted model into a `~irispy.spectrograph.RasterCollection` of maps with the spatial coordinates of the cube.
 Pass it the fitter that you used with ``fit_info=True``.
-The parameter maps then have the 1σ uncertainties of the fit, and the uncertainties of the other maps are propagated from them.
+The parameter maps then have the 1σ uncertainties of the fit, and the uncertainties of the other maps are calculated from the covariance of the parameters.
 The uncertainty is NaN for a fixed or tied parameter, and for every map that is calculated from one:
 
 .. code-block:: python
@@ -241,10 +241,10 @@ Things to know
   If you build a compound model with array parameters, every fit gives NaN without an error (`astropy#20554 <https://github.com/astropy/astropy/issues/20554>`__).
 * **Pass the wavelengths in Å**
   The starting models are in Å, and so is ``cube.spectral_axis``, but the WCS of the cube uses nm.
-  Pass ``cube.spectral_axis`` as ``world``, as above, instead of the cube or its WCS.
+  Pass ``world=(cube.spectral_axis,)``, as above, instead of the cube or its WCS.
 
   With wavelengths in another unit, astropy converts the parameters of the model but not their bounds.
-  Every fit of a model with bounds, such as that of Mg II k, then gives NaN, and `~irispy.utils.fitting.maps_from_fit` raises a `ValueError`.
+  If this puts a parameter outside its bounds, as for the line centers of Mg II k, every fit gives NaN and `~irispy.utils.fitting.maps_from_fit` raises a `ValueError`.
   Without bounds, `~astropy.modeling.fitting.TRFLSQFitter` can stop before the line center and width converge, because it does not rescale the parameters.
 * **Masked and missing pixels**
   The fitters do not accept NaN, so replace bad pixels with any number and give them zero weight, as above.
@@ -273,7 +273,7 @@ Things to know
   `~astropy.modeling.fitting.TRFLSQFitter` keeps the parameters within their bounds while it fits.
   `~astropy.modeling.fitting.LMLSQFitter` is faster, but it clips the parameters to their bounds at each step.
 * **Faint lines**
-  If a line is not much brighter than the noise, better starting values do not improve its fit.
+  If a line is not much brighter than the noise, its fitted parameters are uncertain even with good starting values.
   Average pairs of slit rows in each exposure with ``cube.rebin((1, 2, 1))``.
   Trim the slit to an even number of rows first, as in the gallery examples.
 * **Two Gaussians can swap**

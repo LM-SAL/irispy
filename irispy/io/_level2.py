@@ -109,7 +109,7 @@ def _classify(header):
     if instrume == "SPEC":
         product = "raster"
     elif instrume in ("SJI", "IRIS") or instrume.startswith(("AIA", "SOT")):
-        # Level 3 files also have INSTRUME="IRIS". Only their level is different.
+        # Level 3 files also have INSTRUME="IRIS", so the caller must check the level too.
         product = "SJI"
     else:
         product = None

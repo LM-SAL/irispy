@@ -104,8 +104,9 @@ def calculate_rgb(
         Intensity mapped to full brightness. Defaults to the 99.9th percentile of the
         finite data of all spectra in ``cube``. ``u.DN`` means the DN of the data.
     stretch : `callable`, optional
-        Function applied to the intensity after it is scaled to [0, 1], for example
-        `numpy.sqrt` to brighten faint structures.
+        Function applied to the intensity after it is scaled so that ``vmin`` is 0 and
+        ``vmax`` is 1, for example `numpy.sqrt` to brighten faint structures. Pixels
+        brighter than ``vmax`` are above 1.
 
     Returns
     -------
@@ -204,7 +205,7 @@ def plot_rgb(
     vmin, vmax : `astropy.units.Quantity`, optional
         Intensities mapped to black and to full brightness, as in `calculate_rgb`.
     stretch : `callable`, optional
-        Function applied to the intensity after it is scaled to [0, 1], for example `numpy.sqrt`.
+        Function applied to the scaled intensity, as in `calculate_rgb`, for example `numpy.sqrt`.
     aspect : `str` or `float`, optional
         Aspect ratio of the image axes. Defaults to ``"equal"`` for a raster and ``"auto"`` for a
         sit-and-stare; use ``"auto"`` for a raster with few steps too.

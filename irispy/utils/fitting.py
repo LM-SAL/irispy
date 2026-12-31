@@ -626,7 +626,7 @@ def non_thermal_velocity(
 
     The observed width :math:`W` is assumed to be the instrumental, thermal and non-thermal widths
     added in quadrature, as in ``eis_width2velocity`` :cite:p:`warren_eis_width2velocity`.
-    This definition makes :math:`v_\mathrm{nt}` and the thermal speed
+    For non-thermal or thermal broadening alone, this definition makes :math:`v_\mathrm{nt}` and the thermal speed
     :math:`\sqrt{2k_\mathrm{B}T/m}` the speeds at which the profile falls to :math:`1/e`:
 
     .. math::

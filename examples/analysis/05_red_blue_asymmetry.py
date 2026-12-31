@@ -212,9 +212,9 @@ plt.show()
 #
 # We measure the asymmetry in overlapping 20 km/s bands centered at 10, 20, ..., 150 km/s.
 # irispy looks for the peak within the upper velocity of the range. We keep that at
-# 160 km/s, so that every band is measured from the same peak. The mean over a wing
-# times its width gives the total of the wing. The total of a band is then the
-# difference between the totals of two wings.
+# 160 km/s, so that every band is measured from the same peak. The asymmetry
+# is a mean over the velocity range, so we multiply it by the width of the range to get a
+# total. The total of a band is then the difference between the totals of two ranges.
 # We normalize by the peak as in :cite:t:`tian2011`. :cite:t:`depontieu2009` use the
 # unnormalized difference.
 

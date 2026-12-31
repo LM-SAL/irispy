@@ -100,7 +100,7 @@ def calculate_wavelength_drift(raster):
       Fits to faint spectra, and to the weak Fe II line, can differ by tens of mÅ.
     * A fit range of fewer than 5 pixels is extended to 5 from its first pixel, as in IDL. If the window
       ends before that, IDL repeats the edge pixel. Here only the existing pixels are used, and the shift is
-      NaN if there are fewer than 4, the number of parameters of the Gaussian.
+      NaN if there are fewer than 4, the number of parameters of a Gaussian on a constant background.
     * Masked pixels are left out of the slit average. IDL counts bad pixels as zero, so exposures with many
       bad pixels can be too faint to measure. It also moves the O I line by a few mÅ in windows that end
       near 1355.85 Å, where the edge is slanted along the slit.

@@ -5,7 +5,7 @@ IRIS spectral line database
 ***************************
 
 ``irispy`` includes a catalog of the atomic lines in the three IRIS spectrograph passbands, taken from the NIST Atomic Spectra Database and CHIANTI.
-It also gives the predicted strength of each line in a few reference solar atmospheres.
+For lines in CHIANTI, it also gives the predicted strength in a few reference solar atmospheres.
 Query it with `irispy.utils.lines.get_lines`.
 
 These are the five strongest predicted FUV2 lines in the quiet Sun with coronal abundances:
@@ -30,7 +30,8 @@ To find the window that holds a line, compare its wavelength with ``raster[windo
 A wavelength range can be given in any spectral unit, and both ends are included.
 Without ``region`` and ``abundance``, lines come in wavelength order.
 With them, lines are sorted by passband (FUV1, FUV2, then NUV) and, within each passband, from strongest to weakest.
-The result then has only the documented lines, and the lines of doubly or more highly ionized atoms (stage III and higher) with at least 2% of the strength of the strongest such line in the passband.
+The result then has the documented lines, even weak ones.
+It also has other lines from stage III and higher (at least doubly ionized atoms) with at least 2% of the strength of the strongest such line in the passband.
 Pass ``minimum_strength=0`` to get every line. Lines without a predicted strength come last.
 ``main_only=True`` returns only the :ref:`documented IRIS lines <documented-lines>`.
 To keep one :ref:`category <line-categories>`, filter on the ``category`` column, as in ``lines[lines["category"] == "cool_metal"]``.
@@ -161,12 +162,12 @@ Use the strengths to compare the integrated emission of lines within one passban
 Before you identify a line, check it against the observed spectrum and published identifications.
 
 * **Neutral and singly ionized ions:** the optically thin model does not work for them.
-  It predicts Mg II k to be 10\ :sup:`5` to 10\ :sup:`7` times stronger than the strongest NUV coronal line, and Cr II to be stronger than Si IV in active regions.
-  For this reason, ranked queries keep only the documented lines of these ions.
+  For the quiet Sun and active regions, it predicts Mg II k to be more than 10\ :sup:`6` times stronger than the strongest NUV coronal line. For active regions, it also predicts Cr II to be stronger than Si IV.
+  For this reason, ranked queries keep only the documented lines of these ions by default.
   Mg II h and k and C II need optically thick radiative transfer :cite:p:`leenaarts2013,rathore_carlsson2015`, and O I 1355.6 depends on recombination and charge exchange with hydrogen :cite:p:`lin2015`.
 * **Opacity and equilibrium:** Si IV can become optically thick in flares :cite:p:`kerr2019`, and dynamic plasma can be out of ionization equilibrium.
-* **Density:** at :math:`10^5` K the flare model has :math:`n_e=10^{11}` cm\ :sup:`-3`, but the density measured in IRIS flare ribbons is about :math:`10^{13}` cm\ :sup:`-3`.
-  This changes the intensities and ratios of O IV and S IV :cite:p:`polito2016`.
+* **Density:** at :math:`10^5` K the ``flare`` model has :math:`n_e=3\times10^{10}` cm\ :sup:`-3` and ``flare_1e16`` has :math:`n_e=10^{11}` cm\ :sup:`-3`, but a flare ribbon observed with IRIS had about :math:`10^{13}` cm\ :sup:`-3`.
+  A higher density changes the intensities and ratios of O IV and S IV :cite:p:`polito2016`.
 * **DEMs:** they are averages from the 1970s, derived with older coronal abundances, and are least certain at low temperatures.
   The same DEM is used with both abundance sets, so the two strengths show the effect of the abundance but not the accuracy of the prediction.
 * **Not modeled:** absorption, photoexcitation, sunspots, and molecular lines such as H\ :sub:`2` and CO.

@@ -6,8 +6,8 @@ Make a False-Color RGB Raster
 In this example we render each spectrum as one RGB pixel.
 
 The spectrum of a pixel is treated as a spectral power distribution and
-converted to a single sRGB color. Its brightness is the total intensity of the
-spectral window and its hue shows the wavelength within the window. Plasma moving
+converted to a single sRGB color. A brighter line gives a brighter color, and the
+hue shows how its light is spread over a range of Doppler velocities. Plasma moving
 toward us is blue-shifted and appears bluer, and plasma moving away appears redder.
 A line with asymmetric wings has a different color from a symmetric line.
 

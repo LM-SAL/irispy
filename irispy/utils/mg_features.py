@@ -65,7 +65,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
       for each number of maxima. If there are more than four, it uses only the middle four, and it can choose
       both peaks on the same side of the center. Noise adds maxima, so these rules often miss the peaks in faint
       spectra. In simulated spectra of lines at rest with 10 DN, they found 34 to 61% of the peaks to within
-      5 km/s, and the highest maxima found 82 to 95%. For bright lines, both methods agree in almost all spectra
+      5 km/s, and the method used here found 82 to 95%. For bright lines, both methods agree in almost all spectra
       summed by 2 and in 85 to 98% of unsummed spectra.
     * Each peak is refined with the parabola through its highest grid point and the two neighbors.
       IDL evaluates a spline at decreasing velocities, which ``SPLINE`` does not support. It then

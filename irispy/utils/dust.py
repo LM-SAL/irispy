@@ -93,8 +93,8 @@ def calculate_dust_mask(cube):
         detector_y // sum_y * sum_y + (sum_y - 1) / 2 - (cpx2 - 1),
     )
     # iris_prep.pro shifted each image, with its bad pixels, to bring the slit to its target. The shift is recorded in
-    # summed pixels. It includes the nominal shift, from the slit center of the passband to the target, if it came from
-    # the fiducial trend (bit 32) and the trend did not fail in x (bit 4) or in y (bit 64).
+    # summed pixels. If it came from the fiducial trend (bit 32), it includes the nominal shift, from the slit center of
+    # the passband to the target, along each axis where the trend did not fail (bit 4 for x, bit 64 for y).
     flag = np.atleast_1d(cube.meta["pofffsji"]).astype(int)
     shift_x, shift_y = to_level2(
         per_frame("poffxsji") * sum_x - ((flag & 36) == 32) * (_TARGET_SLIT[0] - cpx1),
@@ -149,8 +149,8 @@ def remove_dust(cube, *, temporal_window=2, spatial_box=5):
     `~irispy.utils.dust.calculate_dust_mask` is replaced by the median of the same pixel in the
     neighboring frames. If the dust covers it in those frames too, it is replaced by the median of the
     pixels around it in its own frame. The dust moves with the slit, so the neighboring frames help
-    only if the slit moves between them, as in a raster. In a sit-and-stare, only the pixels around the
-    dust are used. Dust pixels that cannot be replaced keep their value and are masked.
+    only if the slit moves between them, as in a raster. Dust pixels that cannot be replaced keep their
+    value and are masked.
     To mask the dust without replacing it, use ``cube.mask | calculate_dust_mask(cube)``.
 
     Parameters

@@ -93,8 +93,8 @@ Memory use when reading data
 ============================
 
 IRIS Level 2 files store 16-bit integers with a scale and offset (``BSCALE`` and ``BZERO``).
-`irispy.io.read_observation` loads the scaled values into memory as 32-bit floats, so the data take twice the size of the file.
-The mask takes another half of the file size.
+`irispy.io.read_observation` loads the scaled values into memory as 32-bit floats, so the data take twice the size of the uncompressed file.
+The mask takes another half of that size.
 For example, reading every spectral window of a 630 MB raster file takes about 1.6 GB of memory, and for a short time about 1.9 GB.
 If any pixel saturates, the saturation mask takes one more byte per pixel across the whole spectral window.
 

@@ -51,8 +51,8 @@ The ``DN2PHOT_*`` tags give the conversion from DN to photons.
 
 .. warning::
 
-   ``get_latest_response`` always uses the latest version of the calibration data.
-   You can choose the time of the observation, but not the version.
+   ``get_latest_response`` uses the version of the calibration data that is included in irispy.
+   You can choose the time of the observation, but not this version.
 
 The spectral radiance :math:`I_\lambda` at each wavelength is
 

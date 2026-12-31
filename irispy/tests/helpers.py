@@ -73,8 +73,8 @@ def make_test_spectrogram_cube(data, wavelengths, *, uncertainty=None, unit=u.DN
     """
     Build a cube with ``data`` on a linear wavelength grid.
 
-    It has no pointing, detector metadata or exposure times. Tests that need them read a
-    test file.
+    The first pixel is at disk center, the detector is FUV and there are no exposure
+    times. Tests that need real values read a test file.
     """
     data = np.asarray(data)
     header = fits.Header()

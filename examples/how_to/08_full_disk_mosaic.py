@@ -24,8 +24,8 @@ mosaic_file = pooch.retrieve(
 )
 
 ###############################################################################
-# A whole mosaic takes 2.4 GB in memory. We use ``wavelength_range`` to read only the blue
-# half of the window.
+# With all 101 wavelengths, the mosaic takes 3 GB in memory. We use ``wavelength_range`` to
+# read only the blue half of the window.
 
 mosaic = read_mosaic(mosaic_file, wavelength_range=[2794.6, 2796.4] * u.AA)
 print(mosaic)

@@ -67,7 +67,7 @@ def _assert_recovered(fitted, truth, error, data, sigma, wavelength=WAVELENGTH, 
     def chi2(model):
         return np.sum(((data - np.moveaxis(model(wavelength[:, None, None]).value, 0, -1)) / sigma) ** 2, axis=-1)
 
-    # A fit with a larger chi-squared than the true parameters ended in a local minimum.
+    # A fit with a larger chi-squared than the true parameters is not the best fit.
     found = chi2(fitted) <= chi2(truth) * (1 + 1e-6)
     assert np.mean(~found) <= max_local_minima
     for index, name in enumerate(fitted.param_names):

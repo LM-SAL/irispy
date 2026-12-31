@@ -1,2 +1,3 @@
 Replace ``cube.to_maps(index)`` with ``cube[index].to_maps()`` for slit-jaw and AIA cubes.
+For a list of indices, use ``[cube[i].to_maps() for i in indices]``.
 Use ``cube[index].to_maps().wcs`` in place of ``SJICube.fits_wcs``.

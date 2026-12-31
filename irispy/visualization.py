@@ -96,8 +96,8 @@ def _set_axis_properties(axis, label, color):
 
 def _scan_plot_wcs(cube, plot_axes):
     """
-    Return a WCS of pixel indices for a plot with scans along an axis, or ``None`` for
-    other plots.
+    Return a WCS of pixel indices, and of wavelength if the cube has it, for a plot with
+    scans along an axis, or ``None`` for other plots.
     """
     names = cube.wcs.low_level_wcs.pixel_axis_names
     axes, _, _ = prep_plot_kwargs(len(names), cube.wcs.low_level_wcs, plot_axes, None, None)

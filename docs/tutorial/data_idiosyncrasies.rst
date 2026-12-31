@@ -17,7 +17,7 @@ This background has been characterized and is automatically removed by ``iris_pr
 A background or continuum left under a line can be removed with `~irispy.utils.spectrograph.subtract_background`.
 You choose the wavelength windows that it fits.
 Look at the spectra of your observation, and choose windows that contain no line, line wing or weaker line.
-For example, for the C II 1334.53 and 1335.71 Å lines you could use windows 150 to 300 km/s beyond each line.
+For the C II 1334.53 and 1335.71 Å lines, the plot below uses windows 150 to 300 km/s blueward of the first line and redward of the second.
 
 The plot compares one spectrum from the first raster step before and after a straight-line background is subtracted.
 The shaded regions on either side of the C II lines are the background fit windows.

@@ -1,2 +1,2 @@
-You can now search for and download IRIS data with ``sunpy.net.Fido``.
+You can now search the IRIS archive at LMSAL with ``sunpy.net.Fido``, for example by OBS ID or target, and download the files.
 Install ``irispy-lmsal[net]`` and run ``import irispy.net`` first.

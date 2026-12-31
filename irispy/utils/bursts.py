@@ -46,7 +46,7 @@ def find_bright_spectral_events(
     Find compact bright events, such as UV bursts, in the spectra of one line.
 
     A step and slit row is part of an event if the mean intensity within ``velocity_range`` is
-    at least ``threshold`` and less than ``median_factor`` times the median intensity.
+    at least ``threshold`` and less than ``median_factor`` times the median of the same pixels.
     The second condition rejects particle hits.
 
     Neighboring pixels, including diagonal neighbors, form one event within a scan.
@@ -61,8 +61,8 @@ def find_bright_spectral_events(
         or (raster, step, slit, wavelength). To select one step across all rasters,
         keep the step axis with a slice such as ``cube[:, 5:6]``.
     threshold : `~astropy.units.Quantity`, optional
-        Threshold for the mean intensity per wavelength pixel, such as ``80 * u.DN / u.s``. It is not
-        scaled for summing. ``u.DN`` means the DN of the data. Any other unit must be convertible to
+        Threshold for the mean intensity per wavelength pixel, such as ``80 * u.DN / u.s``. Only the
+        default is scaled for summing. ``u.DN`` means the DN of the data. Any other unit must be convertible to
         ``DN_UNIT[band] / u.s``, with ``DN_UNIT`` from `irispy.utils.constants`.
         Only Si IV 1402.77 Å has a default, which comes from ``iris_burst_check.pro``: 500 DN/s for data
         of 2013-10-22 21:00 that are summed by 2 in wavelength and not along the slit. The default is
@@ -72,7 +72,7 @@ def find_bright_spectral_events(
         is ambiguous or unavailable.
     velocity_range : `~astropy.units.Quantity`, optional
         ``(lower, upper)`` Doppler velocities relative to ``rest_wavelength``. The pixels between them,
-        ends included, are averaged.
+        ends included, are averaged, except those below -10 DN, as in IDL.
     median_factor : `float` or `None`, optional
         Factor for the particle-hit test. `None` turns the test off.
 
@@ -233,8 +233,8 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
     * Labels are unique in the whole cube. IDL numbers the events of each frame from 1, in bytes
       that overflow after 255.
 
-    The default of 10 standard deviations is only a quick look, as it finds events in every frame of
-    active-region data. :cite:t:`young2018` recommend a threshold chosen for each dataset.
+    The default of 10 standard deviations is only for a quick look, as it can find events in every frame
+    of active-region data. :cite:t:`young2018` recommend a threshold chosen for each dataset.
 
     References
     ----------

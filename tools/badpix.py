@@ -2,12 +2,12 @@
 Convert the IRIS pipeline's bad-pixel tables into
 ``irispy/data/iris_sji_badpix_<date>.fits``.
 
-The pipeline keeps the dust and dead pixels of each slit-jaw channel as a list
+The pipeline keeps the dust and dead pixels of each slit-jaw passband as a list
 of detector addresses in ``<stamp>_badpix.geny`` (an IDL save file) indexed by
 the flat-field table ``<stamp>_flat.genx``. Both are in the SolarSoft database
 ``$SSWDB/iris/data``, with a public copy at ``SRC_URL``. ``IRIS_PREP_GET_BADPIX``
-uses the record nearest the observation time. All records of a channel have had
-the same pixel list since 2014, so this script writes one table per channel. It
+uses the record nearest the observation time. All records of a passband have had
+the same pixel list since 2014, so this script writes one table per passband. It
 stops if the records of a new file differ.
 
 Run by hand when a new pair of files appears on the server:

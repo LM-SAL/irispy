@@ -160,7 +160,7 @@ def test_lazy_changed_file(raster_sg_file, tmp_path, monkeypatch, added_bytes, a
 
 def arrays(result):
     """
-    Return every array in the result of an analysis step.
+    Return the data and mask of each cube and the Quantity columns of each table.
     """
     if isinstance(result, tuple):
         return [array for part in result for array in arrays(part)]

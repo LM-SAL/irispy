@@ -129,7 +129,8 @@ def calculate_red_blue_asymmetry(
       pixel is weighted by the part of it inside the range. If only a part is inside, its intensity is
       corrected with the slope between the neighboring pixels. Negative pixels are kept, because noise around
       zero averages to zero. The spectrum is flagged
-      `~irispy.utils.red_blue.RBAQualityFlag.INCOMPLETE_WINGS` if a pixel in a wing is missing.
+      `~irispy.utils.red_blue.RBAQualityFlag.INCOMPLETE_WINGS` if a pixel in a wing is missing
+      or outside the spectral window.
 
     In a line with two peaks of similar brightness, such as Mg II k, noise or spectral binning can
     change which peak is the brightest, and with it the sign of the asymmetry.

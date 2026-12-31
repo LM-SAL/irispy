@@ -164,7 +164,7 @@ fig.tight_layout()
 
 ###############################################################################
 # We calculate the non-thermal velocity from the fitted width, as :ref:`irispy-tutorial-fitting`
-# explains. The line catalog gives the thermal width at log T = 4.9, where Si IV peaks in
+# explains. The thermal width is calculated at log T = 4.9, where Si IV peaks in
 # CHIANTI's ionization equilibrium :cite:p:`dere2023`.
 
 non_thermal = non_thermal_velocity(maps["fwhm_1"], si_iv_core, ion="Si IV")

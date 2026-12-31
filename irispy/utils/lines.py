@@ -16,7 +16,7 @@ __all__ = ["get_lines"]
 _REGIONS = ("quiet_sun", "active_region", "flare", "flare_1e16")
 _ABUNDANCES = ("coronal", "photospheric")
 _PASSBANDS = ("FUV1", "FUV2", "NUV")
-# A ranked query leaves out lines weaker than this fraction of the strongest predicted line in the passband
+# Default of ``minimum_strength`` in `get_lines`
 _MINIMUM_STRENGTH = 0.02
 # Documented lines closer than this count as one blended line. The blends in the catalog (C II 1335.66 and 1335.71,
 # O IV and S IV 1404.81, and the Mg II triplet lines at 2798.75 and 2798.82) are at most 0.07 Å wide. Other documented
@@ -103,8 +103,8 @@ def get_lines(
         return table[selected].copy()
     strength = table[f"intensity_{region}_{abundance}"]
     if minimum_strength > 0:
-        # The models do not apply to cool ions (they make Mg II k 1e5 times stronger than the strongest NUV coronal
-        # line), so keep only the documented lines of these ions
+        # The models do not apply to cool ions. For the quiet Sun, they make Mg II k 2e6 times stronger than the
+        # strongest NUV coronal line. So keep only the documented lines of these ions.
         hot = (table["ion_stage"] >= 3) & np.isfinite(strength) & (strength >= minimum_strength)
         selected &= table["main"] | hot
 
