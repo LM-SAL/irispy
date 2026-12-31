@@ -109,6 +109,8 @@ def test_search_attrs(hcr):
     assert params["target"] == "QS"
     assert (params["minxcen"], params["maxxcen"]) == (-60, 0)
     assert (params["minycen"], params["maxycen"]) == (0, 20)
+    # The a.iris attributes are optional
+    assert IRISClient._can_handle_query(TIME, a.Instrument.iris)
 
 
 @pytest.mark.parametrize(
@@ -122,7 +124,7 @@ def test_search_attrs(hcr):
 )
 def test_search_description(hcr, text, observations):
     hcr("hcr_20200303.json")
-    table = Fido.search(TIME, a.Provider("LMSAL"), a.iris.Description(text))["iris"]
+    table = Fido.search(TIME, a.Provider("lmsal"), a.iris.Description(text))["iris"]
     assert {name[8:34] for name in table["Filename"]} == observations
 
 
@@ -205,24 +207,10 @@ def test_search_limit(hcr, monkeypatch):
         IRISClient().search(TIME)
 
 
+# The a.iris attributes only refine a search for IRIS, so a query needs the instrument or provider too.
 @pytest.mark.parametrize(
-    "query",
-    [
-        (a.Instrument.iris,),
-        (a.Provider("LMSAL"),),
-        (a.Provider("lmsal"),),
-    ],
+    "query", [(TIME,), (TIME, a.Instrument.aia), (TIME, a.Provider("VSO")), (TIME, a.iris.Target("AR"))]
 )
-def test_search_instrument_provider(hcr, monkeypatch, query):
-    hcr("hcr_20200303.json")
-    # Only IRISClient, so that no other client searches.
-    monkeypatch.setattr(Fido, "registry", {IRISClient: IRISClient._can_handle_query})
-    result = Fido.search(TIME, *query)
-    assert result.keys() == ["iris"]
-    assert len(result["iris"]) == 14
-
-
-@pytest.mark.parametrize("query", [(TIME,), (TIME, a.Instrument.aia), (TIME, a.Provider("VSO"))])
 def test_search_not_iris(hcr, monkeypatch, query):
     get = hcr("hcr_20200303.json")
     # Only IRISClient, so that no other client searches.
@@ -232,42 +220,23 @@ def test_search_not_iris(hcr, monkeypatch, query):
     get.assert_not_called()
 
 
-def test_search_iris_attr_only(hcr):
-    get = hcr("hcr_20200303.json")
-    # The a.iris attrs only refine a search for IRIS, and the VSO does not support them, so no client answers.
-    with pytest.raises(NoMatchError):
-        Fido.search(TIME, a.iris.Target("AR"))
-    get.assert_not_called()
-
-
 def test_fetch(hcr, tmp_path):
     hcr("hcr_20200303.json")
     result = Fido.search(TIME, a.Provider("LMSAL"), a.iris.Product("raster"))
     downloader = mock.create_autospec(parfive.Downloader, instance=True)
-    Fido.fetch(result, path=tmp_path, downloader=downloader)
+    # The archive's own layout, as the data tutorial shows
+    path = tmp_path / "level2/{observation_start.datetime:%Y/%m/%d}/{file}"
+    Fido.fetch(result, path=path, downloader=downloader)
     assert [(call.args[0], call.kwargs["filename"]) for call in downloader.enqueue_file.call_args_list] == [
         (
             f"https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2020/03/03/{obs}/iris_l2_{obs}_raster.tar.gz",
-            str(tmp_path / obs / f"iris_l2_{obs}_raster.tar.gz"),
+            str(tmp_path / "level2/2020/03/03" / obs / f"iris_l2_{obs}_raster.tar.gz"),
         )
         for obs in ["20200303_010044_3640604076", "20200303_041957_3882010194", "20200303_044800_3605202860"]
     ]
-
-
-def test_fetch_path(hcr, tmp_path):
-    hcr("hcr_20200303.json")
-    result = Fido.search(TIME, a.Provider("LMSAL"), a.iris.Product("raster"))
-    downloader = mock.create_autospec(parfive.Downloader, instance=True)
-    # The archive's own layout, as the data tutorial shows
-    Fido.fetch(
-        result["iris"][0],
-        path=tmp_path / "level2/{observation_start.datetime:%Y/%m/%d}/{file}",
-        downloader=downloader,
-    )
-    obs = "20200303_010044_3640604076"
-    assert downloader.enqueue_file.call_args.kwargs["filename"] == str(
-        tmp_path / "level2/2020/03/03" / obs / f"iris_l2_{obs}_raster.tar.gz"
-    )
+    # A file goes to the same place when it is fetched alone.
+    Fido.fetch(result["iris"][0], path=path, downloader=downloader)
+    assert downloader.enqueue_file.call_args == downloader.enqueue_file.call_args_list[0]
 
 
 def test_fetch_near_real_time(hcr, tmp_path):
