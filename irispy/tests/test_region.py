@@ -59,7 +59,8 @@ def test_mask_outside_region(raster_sg_files):
     expected = np.ones(cube.shape, dtype=bool)
     expected[1, 3, 23:27] = before[1, 3, 23:27]
     np.testing.assert_array_equal(result.mask, expected)
-    row = mask_outside_region(cube[:, :, 24], lower, upper, time_range=time_range.isot)
+    # The times of a V34 raster decrease along the steps, so the range can be reversed
+    row = mask_outside_region(cube[:, :, 24], lower, upper, time_range=time_range.isot[::-1])
     np.testing.assert_array_equal(row.mask, expected[:, :, 24])
     np.testing.assert_array_equal(cube.mask, before)
     np.testing.assert_array_equal(np.argwhere(result.meta["saturated"]), [[1, 3, 25, 7]])
