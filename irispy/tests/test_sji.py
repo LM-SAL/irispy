@@ -11,13 +11,13 @@ from astropy.tests.helper import assert_quantity_allclose
 import sunpy.map
 from sunpy.coordinates import Helioprojective
 
+from irispy._visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
+from irispy.bursts import find_bright_image_events
+from irispy.calibration import radiometric_calibration
+from irispy.constants import RADIANCE_UNIT
 from irispy.io import read_raster, read_sji
 from irispy.sji import SJICube
 from irispy.tests.helpers import assert_frame_matches, figure_test
-from irispy.utils.bursts import find_bright_image_events
-from irispy.utils.constants import RADIANCE_UNIT
-from irispy.utils.spectrograph import radiometric_calibration
-from irispy.visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
 
 
 def test_sjicube_str(sns_sjicube_1330, sot_fg_file):

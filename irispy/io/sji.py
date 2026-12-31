@@ -9,13 +9,13 @@ from astropy.wcs.utils import celestial_frame_to_wcs
 from sunpy.util import MetaDict
 
 from irispy._gwcs import _create_sji_gwcs
+from irispy.calibration import calculate_uncertainty
+from irispy.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
 from irispy.io._archive import _download_error
 from irispy.io._lazy import _lazy_images, _stored_image
 from irispy.io._level2 import _file_path, _open_level2
 from irispy.meta import SJIMeta
 from irispy.sji import AIACube, SJICube, SOTCube
-from irispy.utils import calculate_uncertainty
-from irispy.utils.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
 
 __all__ = ["read_sji"]
 
@@ -163,7 +163,7 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
         The data cube, with a gWCS. An AIA file gives an `irispy.sji.AIACube` and a
         Hinode/SOT file an `irispy.sji.SOTCube`.
         Missing pixels (the ``-200`` DN fill value and the ``-199`` DN lower clipping limit)
-        are masked and NaN. IRIS pixels at or above `irispy.utils.constants.SATURATION_LIMIT`
+        are masked and NaN. IRIS pixels at or above `irispy.constants.SATURATION_LIMIT`
         are masked and keep their value. If there are any, ``meta["saturated"]`` flags them
         (see :ref:`irispy-tutorial-saturated-data`).
         Hinode/SOT data keep their units, and only their NaN pixels are masked.

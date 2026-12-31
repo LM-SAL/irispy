@@ -1,1 +1,1 @@
-``irispy.utils.rgb.calculate_rgb`` now accepts cubes with any number of spatial and time axes, such as one exposure or several scans.
+``irispy.rgb.calculate_rgb`` now accepts cubes with any number of spatial and time axes, such as one exposure or several scans.

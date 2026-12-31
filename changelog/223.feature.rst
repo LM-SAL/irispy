@@ -1,1 +1,1 @@
-``irispy.utils.moments.average_window`` averages or sums a cube over a range of wavelengths to make an intensity map.
+``irispy.moments.intensity_map`` averages or sums a cube over a range of wavelengths to make an intensity map.

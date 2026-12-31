@@ -37,7 +37,7 @@ times = mosaic.meta["time"]
 print(times.min().isot, times.max().isot)
 
 ###############################################################################
-# `~irispy.spectrograph.MosaicCube.to_map` gives a `sunpy.map.Map` at the nearest
+# `~irispy.mosaic.MosaicCube.to_map` gives a `sunpy.map.Map` at the nearest
 # wavelength (here ``LAMREF``, the window center) or the mean over a range (here the
 # bluest 0.4 Å).
 

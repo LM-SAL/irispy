@@ -1,4 +1,4 @@
-Test data for irispy/utils/tests/test_wavelength_drift.py. The whole Level 2 files are in
+Test data for irispy/tests/test_wavelength_drift.py. The whole Level 2 files are in
 https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/
 
 iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift_test.fits

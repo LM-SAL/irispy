@@ -115,15 +115,15 @@ The header keeps only a few Level 2 keywords (``DATE_OBS``, ``DATE_END``, ``OBSI
 The axes are named ``'Solar X'``, ``'Solar Y'`` and ``'Wavelength'``, and the header does not give the position of the observer.
 Positions that no raster covered are 0 in the data, NaN in the time extension and -1 in ``Y_MASK``.
 
-`~irispy.io.read_mosaic` reads a mosaic into a `~irispy.spectrograph.MosaicCube`.
+`~irispy.io.read_mosaic` reads a mosaic into a `~irispy.mosaic.MosaicCube`.
 It masks the positions that no raster covered, and places the observer at Earth at ``DATE_OBS``, the start of the mosaic.
 The array axes are solar X, solar Y and wavelength, as in a Level 2 raster.
-The page of `~irispy.spectrograph.MosaicCube` lists the analysis functions that accept a mosaic.
+The page of `~irispy.mosaic.MosaicCube` lists the analysis functions that accept a mosaic.
 
 The mosaic is not corrected for solar rotation.
 Use ``mosaic.time`` for the observation time at each position.
 You can average wavelength pixels with ``rebin``, but not spatial pixels, because they were observed at different times.
-To make a `sunpy.map.Map`, use `~irispy.spectrograph.MosaicCube.to_map`, as in :ref:`sphx_glr_generated_gallery_how_to_08_full_disk_mosaic.py`.
+To make a `sunpy.map.Map`, use `~irispy.mosaic.MosaicCube.to_map`, as in :ref:`sphx_glr_generated_gallery_how_to_08_full_disk_mosaic.py`.
 
 ``AllSDOMaps.tar.gz`` contains SDO images to compare with the mosaic: AIA 171, 193, 304, 1600 and 1700 Å and an HMI magnetogram.
 Each part of the disk in these images was observed at about the same time as in the IRIS mosaic.
@@ -161,15 +161,13 @@ The raster collection lists the spectral windows and their shared dimensions.
 .. code-block:: python
 
     >>> raster  # doctest: +REMOTE_DATA
-    <irispy.spectrograph.RasterCollection object at ...>
-    <BLANKLINE>
-    Raster Collection
-    -----------------
-    Spectral Windows (cube keys): ('C II 1336', 'Si IV 1394', 'Mg II k 2796')
+    <ndcube.ndcollection.NDCollection object at ...>
+    NDCollection
+    ------------
+    Cube keys: ('C II 1336', 'Si IV 1394', 'Mg II k 2796')
     Number of Cubes: 3
     Aligned dimensions: [5 16 548]
     Aligned physical types: [('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat', 'time'), ...]
-    <BLANKLINE>
 
 Selecting a raster or a fixed step
 ----------------------------------
@@ -211,6 +209,9 @@ The default Si IV threshold uses the date of the first selected scan.
    * - Select a scan's pixel values
      - ``window.data[i].data``
      - ``cube.data[i]``
+   * - Select exposure ``n``, counting from zero in scan order
+     - ``window.index_as_cube[n]``
+     - ``cube[divmod(n, cube.shape[1])]``
    * - Get the exposure midpoints in one scan
      - ``scan.axis_world_coords("time", wcs=scan.extra_coords)[0]``
      - ``scan.time``
@@ -266,7 +267,7 @@ This example takes the corners of a box from two positions in the first scan, an
 
 .. code-block:: python
 
-    >>> from irispy.utils.spectrograph import mask_raster_region
+    >>> from irispy.region import mask_raster_region
     >>> _, lower, _ = scan.wcs.pixel_to_world(0, 200, 3)  # doctest: +REMOTE_DATA
     >>> _, upper, _ = scan.wcs.pixel_to_world(0, 220, 5)  # doctest: +REMOTE_DATA
     >>> cutout = cube.crop([None, lower, None], [None, upper, None], keepdims=True)  # doctest: +REMOTE_DATA
@@ -275,14 +276,14 @@ This example takes the corners of a box from two positions in the first scan, an
     True
 
 The result of ``crop`` is rectangular, so it can include spectra outside the box.
-`~irispy.utils.spectrograph.mask_raster_region` masks these spectra. Use ``region.mask`` to leave them out of a fit.
+`~irispy.region.mask_raster_region` masks these spectra. Use ``region.mask`` to leave them out of a fit.
 Pixels that touch the edge of the box are included.
 If no exposure covers the box, both functions raise a ``ValueError``.
 
 If the corners include times, ``crop`` selects the exposures whose shutters were open during any part of the interval, including its endpoints.
 Times match to within 1 ms, because printed times are rounded.
 The result can still include steps outside the sky box.
-To mask them, pass the same interval as ``time_range=(start, stop)`` to `~irispy.utils.spectrograph.mask_raster_region`.
+To mask them, pass the same interval as ``time_range=(start, stop)`` to `~irispy.region.mask_raster_region`.
 
 Pass times to ``crop`` as `astropy.time.Time`.
 To set only a lower limit, use ``Time.now()`` as the upper one. To set only an upper limit, use any time before the observation as the lower one.
@@ -358,7 +359,6 @@ Select a spectral window and a scan to inspect the metadata of one cube.
     Detector:        FUV1
     Spectral Window: C II 1336
     Spectral Range:  [1331.70275015 1358.28579039] Angstrom
-    Spectral Band:   FUV
     Dimensions:      [ 16 548 513]
     Date:            2021-10-01T06:09:25.090
     OBS ID:          3683602040

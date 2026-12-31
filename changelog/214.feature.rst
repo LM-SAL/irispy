@@ -1,1 +1,1 @@
-``irispy.utils.spectrograph.radiation_temperature`` converts calibrated spectra to radiation temperature.
+``irispy.calibration.radiation_temperature`` converts calibrated spectra to radiation temperature.

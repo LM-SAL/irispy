@@ -16,9 +16,9 @@ import pooch
 import astropy.units as u
 from astropy.stats import mad_std
 
+from irispy.calibration import subtract_background
 from irispy.io import read_raster
 from irispy.spectrograph import SpectrogramCube
-from irispy.utils.spectrograph import subtract_background
 
 ###############################################################################
 # We use `an observation from 4 September 2016 <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20160904_074446_3625503135_2016-09-04T07%3A44%3A462016-09-04T07%3A44%3A46.xml>`__.
@@ -36,17 +36,17 @@ rasters = list(read_raster(raster_filename, spectral_windows="Si IV 1403")["Si I
 wavelengths = rasters[0].spectral_axis.value
 
 ###############################################################################
-# We choose two windows free of emission lines and their wings, on either
+# We choose two ranges free of emission lines and their wings, on either
 # side of O IV 1401.16 Å and Si IV 1402.77 Å. We reserve a third line-free
-# window to check the correction at wavelengths excluded from both fits.
+# range to check the correction at wavelengths excluded from both fits.
 
-windows = [[1400.2, 1400.9], [1403.9, 1404.5]] * u.AA
+wavelength_ranges = [[1400.2, 1400.9], [1403.9, 1404.5]] * u.AA
 check = (wavelengths >= 1403.35) & (wavelengths <= 1403.85)
 
 ###############################################################################
 # We model the residual background as a stable pattern along the slit plus an
 # offset that varies between exposures. We fit both components with
-# `~irispy.utils.spectrograph.subtract_background`.
+# `~irispy.calibration.subtract_background`.
 
 
 def valid(cube):
@@ -58,7 +58,7 @@ def fitted_background(spectra, like, degree):
     # Fill masked pixels so we can recover the fitted background there by subtraction.
     # The mask keeps these pixels out of the fit.
     cube = SpectrogramCube(spectra.filled(0), like.wcs, mask=np.ma.getmaskarray(spectra), unit=like.unit)
-    return (cube.data - subtract_background(cube, windows, degree=degree).data) * cube.unit
+    return (cube.data - subtract_background(cube, wavelength_ranges, degree=degree).data) * cube.unit
 
 
 ###############################################################################
@@ -109,14 +109,14 @@ plt.show()
 # ------------------------------------------------
 #
 # We take the median over exposures and average along the slit.
-# The gray bands mark the fit windows. We use the green band to check the correction.
+# The gray bands mark the fitted ranges. We use the green band to check the correction.
 
 median_corrected = np.ma.median(np.ma.concatenate([valid(raster) for raster in corrected]), axis=0)
 
 fig, ax = plt.subplots(figsize=(8, 4), layout="constrained")
 ax.plot(wavelengths, median[0].mean(axis=0), label="Original")
 ax.plot(wavelengths, median_corrected.mean(axis=0), label="Background subtracted")
-for low, high in windows.to_value(u.AA):
+for low, high in wavelength_ranges.to_value(u.AA):
     ax.axvspan(low, high, color="gray", alpha=0.2)
     ax.text((low + high) / 2, 1.5, "Fit", ha="center")
 ax.axvspan(wavelengths[check][0], wavelengths[check][-1], color="tab:green", alpha=0.2)
@@ -133,15 +133,15 @@ plt.show()
 # In this spectrum, the peak intensity of O IV 1401.16 Å rises from -0.35 DN
 # to 0.31 DN after background subtraction.
 #
-# Check the correction in a line-free window
-# ------------------------------------------
+# Check the correction in a line-free range
+# -----------------------------------------
 #
 # For comparison, we also fit a straight line to each spectrum.
 
-each = [subtract_background(raster, windows) for raster in rasters]
+each = [subtract_background(raster, wavelength_ranges) for raster in rasters]
 
 ###############################################################################
-# We sum the signal over the ten pixels in the green window, excluding spectra
+# We sum the signal over the ten pixels in the green range, excluding spectra
 # with missing values there. A good correction brings the median sum close to
 # zero without increasing the scatter between spectra.
 #
@@ -150,14 +150,14 @@ each = [subtract_background(raster, windows) for raster in rasters]
 
 
 def check_sums(cubes):
-    window = np.ma.concatenate([valid(cube)[..., check] for cube in cubes])
-    complete = window.count(axis=-1) == window.shape[-1]
-    return window.data[complete].sum(axis=-1)
+    values = np.ma.concatenate([valid(cube)[..., check] for cube in cubes])
+    complete = values.count(axis=-1) == values.shape[-1]
+    return values.data[complete].sum(axis=-1)
 
 
 ###############################################################################
-# The histogram shows the central range of sums. We calculate the median
-# and scatter using all complete windows.
+# The histogram shows the central range of sums. We calculate the median and
+# scatter from all spectra that have no missing value in the green range.
 
 fig, ax = plt.subplots(figsize=(8, 4), layout="constrained")
 bins = np.linspace(-60, 60, 81)
@@ -165,7 +165,7 @@ for label, cubes in (("No fit", rasters), ("Per spectrum", each), ("Across expos
     sums = check_sums(cubes)
     ax.hist(sums, bins=bins, histtype="step", label=f"{label}  {mad_std(sums):.1f} DN")
 ax.axvline(0, color="black", linewidth=0.5)
-ax.set(xlabel=f"Sum over {check.sum()} pixels [DN]", ylabel="Spectra", title="Line-free window")
+ax.set(xlabel=f"Sum over {check.sum()} pixels [DN]", ylabel="Spectra", title="Line-free range")
 ax.legend(title="Scatter")
 plt.show()
 
@@ -188,7 +188,7 @@ plt.show()
 # * A short, localized brightening can leave a continuum in individual spectra.
 #   Fit those spectra separately if needed.
 #
-# The fit applies at every wavelength. Use the result near the fit windows,
+# The fit applies at every wavelength. Use the result near the fitted ranges,
 # where extrapolation is small. The linear fit needs at least two valid
 # wavelengths and the constant fit needs one. Otherwise the fit returns NaN.
 

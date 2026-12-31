@@ -1,1 +1,1 @@
-You can now slice the result of ``irispy.utils.red_blue.calculate_red_blue_asymmetry``, which selects the same region in both maps.
+You can now slice the result of ``irispy.red_blue.calculate_red_blue_asymmetry``, which selects the same region in both maps.

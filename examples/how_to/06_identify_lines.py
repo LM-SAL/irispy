@@ -14,7 +14,7 @@ from matplotlib.lines import Line2D
 import astropy.units as u
 
 from irispy.io import read_raster
-from irispy.utils.lines import get_lines
+from irispy.lines import get_lines
 
 ###############################################################################
 # This `raster of active region 12268 <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20150130_055150_3893010094_2015-01-30T05%3A51%3A502015-01-30T05%3A51%3A50.xml>`__
@@ -28,7 +28,7 @@ raster_filename = pooch.retrieve(
 raster = read_raster(raster_filename)
 
 ###############################################################################
-# `~irispy.utils.lines.get_lines` ranks candidates in the C II window using the
+# `~irispy.lines.get_lines` ranks candidates in the C II window using the
 # flare reference atmosphere and coronal abundances. C II comes first, but its
 # strength is only a rough optically thin estimate, as for all neutral and singly
 # ionized ions.
@@ -54,7 +54,7 @@ for ax, window in zip(axes, raster.keys(), strict=True):
     spectrum = np.full(len(wavelength), np.nan)
     spectrum[valid] = np.nanpercentile(data[..., valid], 99, axis=(0, 1))
     ax.plot(wavelength.value, spectrum, color="black", linewidth=0.8)
-    lines = get_lines(wavelength[[0, -1]], region="flare", abundance="coronal", minimum_strength=0.01)
+    lines = get_lines(wavelength[[0, -1]], region="flare", abundance="coronal", min_strength=0.01)
     lines.sort("wavelength")
     for i, line in enumerate(lines):
         position = line["wavelength"].value

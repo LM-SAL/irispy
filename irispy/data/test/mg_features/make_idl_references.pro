@@ -1,4 +1,4 @@
-; Creates the IDL references for irispy/utils/tests/test_mg_features.py (see overview.txt).
+; Creates the IDL references for irispy/tests/test_mg_features.py (see overview.txt).
 ; Needs SolarSoft with this path:
 ;   !path = expand_path('+~/ssw/iris/idl') + ':' + expand_path('+~/ssw/gen/idl') + ':' + !path
 ; Run it in the directory holding iris_l2_20130902_182935_4000005156_raster_t000_r00000_mg_features_test.fits.

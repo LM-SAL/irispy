@@ -19,8 +19,8 @@ from scipy.stats import gaussian_kde
 import astropy.units as u
 
 from irispy.io import read_raster
+from irispy.mg_features import calculate_mg_features
 from irispy.spectrograph import SpectrogramCube
-from irispy.utils.mg_features import calculate_mg_features
 
 ###############################################################################
 # We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20200402_224709_3610108077_2020-04-02T22%3A47%3A092020-04-02T22%3A47%3A09.xml>`__
@@ -34,7 +34,7 @@ raster_filename = pooch.retrieve(
 mg_ii = read_raster(raster_filename)["Mg II k 2796"][0]
 
 ###############################################################################
-# `~irispy.utils.mg_features.calculate_mg_features` finds the velocity and
+# `~irispy.mg_features.calculate_mg_features` finds the velocity and
 # intensity of the blue peak, line center and red peak of both lines, within
 # 40 km/s of their rest wavelengths. Each is a map with the spatial WCS of the raster.
 # With ``lines=("k",)``, it measures only the k line, in half the time.

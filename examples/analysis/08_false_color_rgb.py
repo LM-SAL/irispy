@@ -24,7 +24,7 @@ import pooch
 import astropy.units as u
 
 from irispy.io import read_raster
-from irispy.utils.rgb import calculate_rgb, plot_rgb
+from irispy.rgb import calculate_rgb, plot_rgb
 
 ###############################################################################
 # We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20130902_182935_4000005156_2013-09-02T18%3A29%3A352013-09-02T18%3A29%3A35.xml>`__
@@ -77,7 +77,7 @@ for ax, window in zip(axes, raster, strict=True):
     ax.set_title(window)
 
 ###############################################################################
-# To make our own figure, we use `~irispy.utils.rgb.calculate_rgb`, which returns the colors of an array of spectra
+# To make our own figure, we use `~irispy.rgb.calculate_rgb`, which returns the colors of an array of spectra
 # of any shape. Here we calculate the colors of one exposure and plot them beside its spectra.
 
 exposure = si_iv[32]

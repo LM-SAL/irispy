@@ -1,1 +1,1 @@
-You can now change the mask or metadata of a cube from ``irispy.utils.spectrograph.radiometric_calibration`` or ``irispy.utils.cosmic_rays.remove_cosmic_rays`` without changing the input cube.
+You can now change the mask or metadata of a cube from ``irispy.calibration.radiometric_calibration`` or ``irispy.cosmic_rays.remove_cosmic_rays`` without changing the input cube.

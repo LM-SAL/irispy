@@ -1,0 +1,2 @@
+``irispy.utils.response.get_interpolated_effective_area`` is removed.
+To get the effective area at your own wavelengths, take ``response["AREA_SG"][0]`` (FUV) or ``response["AREA_SG"][1]`` (NUV) from ``irispy.response.get_latest_response``, set its zeros to NaN, and interpolate it from ``response["LAMBDA"]`` to your wavelengths with ``np.interp``.

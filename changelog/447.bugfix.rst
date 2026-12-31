@@ -1,2 +1,2 @@
-Calculate your maps from ``irispy.utils.red_blue.calculate_red_blue_asymmetry`` again, as 0.9.1 gave wrong values.
+Calculate your maps from ``irispy.red_blue.calculate_red_blue_asymmetry`` again, as 0.9.1 gave wrong values.
 A symmetric line could have an asymmetry of several percent, faint wings were too bright because negative pixels were left out, and a brighter line elsewhere in the window was taken as the peak.

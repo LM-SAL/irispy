@@ -1,1 +1,1 @@
-``irispy.utils.dust.remove_dust`` no longer treats every faint pixel as dust, so clean your slit-jaw images again.
+``irispy.dust.remove_dust`` no longer treats every faint pixel as dust, so clean your slit-jaw images again.

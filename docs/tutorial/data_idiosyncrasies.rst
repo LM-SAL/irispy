@@ -14,14 +14,14 @@ This means that the light leak is absorbed at a different CCD depth than the FUV
 The light leak effectively acts as an extra "dark current", although it appears to have varying intensity levels for different pointings on the Sun.
 This background has been characterized and is automatically removed by ``iris_prep.pro``, so it is subtracted in Level 1.5 and Level 2 data.
 
-A background or continuum left under a line can be removed with `~irispy.utils.spectrograph.subtract_background`.
-You choose the wavelength windows that it fits.
-Look at the spectra of your observation, and choose windows that contain no line, line wing or weaker line.
-For the C II 1334.53 and 1335.71 Å lines, the plot below uses windows 150 to 300 km/s blueward of the first line and redward of the second.
+A background or continuum left under a line can be removed with `~irispy.calibration.subtract_background`.
+You choose the wavelength ranges in which it fits the background.
+Look at the spectra of your observation, and choose ranges that contain no line, line wing or weaker line.
+For the C II 1334.53 and 1335.71 Å lines, the plot below uses the ranges 150 to 300 km/s blueward of the first line and redward of the second.
 
 The plot compares one spectrum from the first raster step before and after a straight-line background is subtracted.
-The shaded regions on either side of the C II lines are the background fit windows.
-Only unmasked, finite pixels in these windows determine the straight-line background.
+The shaded regions on either side of the C II lines are the ranges used for the fit.
+Only unmasked, finite pixels in these ranges determine the straight-line background.
 The fitted background is then evaluated and subtracted at every wavelength, including the C II lines.
 
 .. plot::
@@ -33,29 +33,29 @@ The fitted background is then evaluated and subtracted at every wavelength, incl
 
     import irispy.data.sample as sample_data
     from irispy.io import read_raster
-    from irispy.utils.spectrograph import subtract_background
+    from irispy.calibration import subtract_background
 
     blue = ([-300, -150] * u.km / u.s).to(u.AA, equivalencies=u.doppler_optical(1334.53 * u.AA))
     red = ([150, 300] * u.km / u.s).to(u.AA, equivalencies=u.doppler_optical(1335.71 * u.AA))
-    windows = u.Quantity([blue, red])
+    wavelength_ranges = u.Quantity([blue, red])
 
     c_ii = read_raster(sample_data.RASTER_FITS, spectral_windows="C II 1336")["C II 1336"][0]
     spectrum = c_ii[0, 150]
-    corrected = subtract_background(spectrum, windows)
+    corrected = subtract_background(spectrum, wavelength_ranges)
 
     wavelengths = spectrum.spectral_axis.to_value(u.AA)
     shown = (wavelengths >= blue[0].value) & (wavelengths <= red[1].value)
     fig, ax = plt.subplots(figsize=(7, 4), layout="constrained")
     ax.plot(wavelengths[shown], spectrum.data[shown], label="Original")
     ax.plot(wavelengths[shown], corrected.data[shown], label="Background subtracted")
-    for low, high in windows.to_value(u.AA):
+    for low, high in wavelength_ranges.to_value(u.AA):
         ax.axvspan(low, high, color="gray", alpha=0.2)
     ax.axhline(0, color="black", linewidth=0.5)
     ax.set(xlabel="Wavelength [Å]", ylabel=f"Intensity [{spectrum.unit}]")
     ax.legend()
     plt.show()
 
-`~irispy.utils.spectrograph.subtract_background` fits each spectrum separately.
+`~irispy.calibration.subtract_background` fits each spectrum separately.
 Errors in the fitted background are correlated across wavelengths and can add up when you integrate a faint line.
 
 If the background pattern along the slit is stable, fitting it across many exposures can reduce this source of noise.
@@ -112,7 +112,7 @@ To avoid introducing artifacts, the Level 2 pipeline leaves these spikes in the 
 ``cube.meta.mostly_in_saa`` tells you whether IRIS spent most of the observation in the SAA :cite:p:`nelson2022`.
 Even if it is ``False``, IRIS may have taken some of the exposures in the SAA.
 
-Use `~irispy.utils.cosmic_rays.remove_cosmic_rays` to clean a raster or slit-jaw cube.
+Use `~irispy.cosmic_rays.remove_cosmic_rays` to clean a raster or slit-jaw cube.
 The :ref:`spectrograph example <sphx_glr_generated_gallery_calibration_01_remove_spikes_sg.py>` uses sliding sigma clipping with `rsliding <https://git.ias.u-psud.fr/avoyeux/rsliding>`__.
 The :ref:`slit-jaw example <sphx_glr_generated_gallery_calibration_02_remove_spikes_sji.py>` uses `astroscrappy <https://astroscrappy.readthedocs.io/>`__.
 
@@ -125,7 +125,7 @@ In Level 2 data, the center of a dust spot is therefore zero or close to zero, a
 
 The particles stay fixed on the detector.
 However, ``iris_prep`` also shifts each image by up to a few pixels to keep the slit at the same place, so the distance between the dust and the slit differs between observations.
-Faint images also have zeros outside the dust, so use `~irispy.utils.dust.calculate_dust_mask` to find the dust.
+Faint images also have zeros outside the dust, so use `~irispy.dust.calculate_dust_mask` to find the dust.
 The particles are most prominent in the FUV images (1400 Å and 1330 Å) and much less visible in the NUV images (2796 Å and 2832 Å).
 
 CCD camera readout noise
@@ -145,7 +145,7 @@ How to interpret the saturation mask
 ====================================
 
 Strong signals can saturate the CCD or the analog-to-digital converter, especially when data are summed.
-A saturated pixel and a bright unsaturated pixel can both be stored at the Level 2 clipping ceiling of 16182 DN (`irispy.utils.constants.SATURATION_LIMIT`).
+A saturated pixel and a bright unsaturated pixel can both be stored at the Level 2 clipping ceiling of 16182 DN (`irispy.constants.SATURATION_LIMIT`).
 The stored value alone cannot tell them apart.
 
 The readers mask slit-jaw, raster and mosaic pixels at or above this ceiling and keep their values.
@@ -153,12 +153,12 @@ If there are any such pixels, ``cube.meta["saturated"]`` is `True` for them.
 Use it to distinguish them from missing pixels, which are also masked but are NaN.
 With ``lazy=True``, it is always present, because the reader would have to load the data to look for these pixels.
 
-Slicing, `~irispy.utils.spectrograph.subtract_background`, exposure time correction and calibration keep these flags.
+Slicing, `~irispy.calibration.subtract_background`, exposure time correction and calibration keep these flags.
 After ``rebin``, a bin is flagged if any of its pixels was flagged.
 The effect of a pixel that is both masked and flagged as saturated depends on the analysis.
 
-* `~irispy.utils.moments.calculate_moments`, `~irispy.utils.mg_features.calculate_mg_features` and `~irispy.utils.red_blue.calculate_red_blue_asymmetry` flag the spectrum and return no measurement if the pixel falls in the range they use.
-* `~irispy.utils.moments.average_window` masks the result if the pixel falls in the selected window.
+* `~irispy.moments.calculate_moments` and `~irispy.red_blue.calculate_red_blue_asymmetry` flag the spectrum and return no measurement if the pixel falls in the range they use. `~irispy.mg_features.calculate_mg_features` does this for each line separately.
+* `~irispy.moments.intensity_map` masks the result if the pixel falls in the selected range.
 * The burst finders use the stored value of a saturated pixel, as IDL does. In a binned cube, they skip the bins that contain one.
 
 To include these values, unmask the pixels before binning.
@@ -220,7 +220,7 @@ This limits the effect of very bright or dark pixels on the displayed contrast.
 Cleaning Up
 -----------
 
-To make slit-jaw images and movies look better, you can fill the dust spots described in `Particles on slit-jaw images`_ with `irispy.utils.dust.remove_dust`.
+To make slit-jaw images and movies look better, you can fill the dust spots described in `Particles on slit-jaw images`_ with `irispy.dust.remove_dust`.
 It takes the positions of the dust from the bad-pixel table of the IRIS pipeline.
 It replaces the dust with the median of the neighboring frames or, where the dust covers those too, with a local median of the same image.
 To mask the dust and keep its values, use ``cube.mask | calculate_dust_mask(cube)`` as the cube's mask.

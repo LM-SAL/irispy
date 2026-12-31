@@ -6,14 +6,14 @@ IRIS spectral line database
 
 ``irispy`` includes a catalog of the atomic lines in the three IRIS spectrograph passbands, taken from the NIST Atomic Spectra Database and CHIANTI.
 For lines in CHIANTI, it also gives the predicted strength in a few reference solar atmospheres.
-Query it with `irispy.utils.lines.get_lines`.
+Query it with `irispy.lines.get_lines`.
 
 These are the five strongest predicted FUV2 lines in the quiet Sun with coronal abundances:
 
 .. code-block:: python
 
     >>> import astropy.units as u
-    >>> from irispy.utils.lines import get_lines
+    >>> from irispy.lines import get_lines
 
     >>> fuv2 = get_lines([1389, 1407] * u.angstrom, region="quiet_sun", abundance="coronal")
     >>> for line in fuv2[:5]:
@@ -32,7 +32,7 @@ Without ``region`` and ``abundance``, lines come in wavelength order.
 With them, lines are sorted by passband (FUV1, FUV2, then NUV) and, within each passband, from strongest to weakest.
 The result then has the documented lines, even weak ones.
 It also has other lines from stage III and higher (at least doubly ionized atoms) with at least 2% of the strength of the strongest such line in the passband.
-Pass ``minimum_strength=0`` to get every line. Lines without a predicted strength come last.
+Pass ``min_strength=0`` to get every line. Lines without a predicted strength come last.
 ``main_only=True`` returns only the :ref:`documented IRIS lines <documented-lines>`.
 To keep one :ref:`category <line-categories>`, filter on the ``category`` column, as in ``lines[lines["category"] == "cool_metal"]``.
 For several categories, use `numpy.isin`, as in ``lines[np.isin(lines["category"], ["flare", "coronal"])]``.
@@ -120,14 +120,14 @@ If a crop excludes this wavelength, the default depends on which :ref:`documente
 * With no documented lines, irispy uses the rest wavelength of the window.
 * If the lines span more than 0.1 Å, functions that need a velocity raise `ValueError` unless you specify the reference.
 
-`~irispy.utils.fitting.maps_from_fit` does not use this default.
+`~irispy.fitting.maps_from_fit` does not use this default.
 It uses the wavelength of the line that a component is named after, or ``rest_wavelength`` if you pass it.
 
 Pass a positive, finite scalar ``rest_wavelength`` to select a line explicitly.
 For example, a crop from 1393.1 to 1393.5 Å contains Ni II at 1393.33 Å.
 To measure the blue wing of Si IV instead, pass ``rest_wavelength=1393.76 * u.AA``.
 
-If the reference is ambiguous, `~irispy.utils.moments.calculate_moments` with ``velocity_range=None`` returns the intensity, centroid, width and saturation mask.
+If the reference is ambiguous, `~irispy.moments.calculate_moments` with ``velocity_range=None`` returns the intensity, centroid, width and saturation mask.
 To plot the entire wavelength range without a velocity axis, use ``plot_rgb(cube, velocity_range=None, rest_wavelength=False)``.
 
 .. _line-strengths:

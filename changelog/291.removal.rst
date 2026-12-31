@@ -1,2 +1,2 @@
-In place of ``irispy.utils.spectrograph.convert_photons_per_sec_to_radiance``, multiply the photon rate by the factor from ``irispy.utils.spectrograph.calculate_dn_to_radiance_factor``.
+Replace ``irispy.utils.spectrograph.convert_photons_per_sec_to_radiance`` with ``(photon_rate * factor).to(irispy.constants.RADIANCE_UNIT)`` for each of your quantities, where ``factor`` comes from ``irispy.calibration.calculate_dn_to_radiance_factor``.
 ``reshape_1d_wavelength_dimensions_for_broadcast`` is also gone, because NumPy already applies such a factor along the last axis.

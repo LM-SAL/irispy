@@ -1,4 +1,4 @@
-; Creates the IDL reference table for the Moffat test in irispy/utils/tests/test_fitting.py (see overview.txt).
+; Creates the IDL reference table for the Moffat test in irispy/tests/test_fitting.py (see overview.txt).
 ; Needs SolarSoft with this path:
 ;   !path = expand_path('+~/ssw/iris/idl') + ':' + expand_path('+~/ssw/gen/idl') + ':' + !path
 ; Run it in the directory holding iris_l2_20130902_182935_4000005156_raster_t000_r00000_moffat_test.fits.

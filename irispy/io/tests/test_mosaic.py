@@ -9,13 +9,13 @@ from astropy.time import Time
 
 from sunpy.coordinates import get_earth
 
+from irispy.bursts import find_bright_spectral_events
+from irispy.constants import DN_UNIT
 from irispy.data.test import get_test_filepath
 from irispy.io import read_mosaic, read_observation
-from irispy.spectrograph import MosaicCube
-from irispy.utils.bursts import find_bright_spectral_events
-from irispy.utils.constants import DN_UNIT
-from irispy.utils.mg_features import calculate_mg_features
-from irispy.utils.moments import calculate_moments
+from irispy.mg_features import calculate_mg_features
+from irispy.moments import calculate_moments
+from irispy.mosaic import MosaicCube
 
 # The primary header of IRISMosaic_20150222_MgIIk.fits.gz, with the axes shrunk to 5 x 4 x 3.
 HEADER = {
@@ -199,7 +199,7 @@ def test_mosaic_to_map(mosaic_file):
     assert np.isnan(band.data[0, 0])
     assert (cube / (2 * u.s)).to_map([2796.30, 2796.40] * u.AA).unit == u.DN / u.s
     np.testing.assert_array_equal(band.mask, np.isnan(band.data))
-    # A position with a saturated pixel is NaN, as in average_window.
+    # A position with a saturated pixel is NaN, as in intensity_map.
     assert np.isnan(cube.to_map([2796.38, 2796.43] * u.AA).data[1, 2])
     with pytest.raises(ValueError, match="No wavelengths between"):
         cube.to_map([2700, 2701] * u.AA)

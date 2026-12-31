@@ -1,2 +1,2 @@
 If you add your own uncertainties to a cube, give their type, for example ``astropy.nddata.StdDevUncertainty(array)``.
-``irispy.utils.spectrograph.radiometric_calibration``, ``irispy.utils.moments.calculate_moments`` and ``SJICube.to_maps`` now raise a ``TypeError`` for a plain array.
+``irispy.calibration.radiometric_calibration``, ``irispy.moments.calculate_moments`` and ``SJICube.to_maps`` now raise a ``TypeError`` for a plain array.

@@ -14,8 +14,8 @@ import pooch
 
 from astropy.visualization import quantity_support
 
+from irispy.cosmic_rays import remove_cosmic_rays
 from irispy.io import read_sji
-from irispy.utils.cosmic_rays import remove_cosmic_rays
 
 quantity_support()
 
@@ -35,7 +35,7 @@ sji_frame = sji_2832[5]
 del sji_2832
 
 ###############################################################################
-# We use `~irispy.utils.cosmic_rays.remove_cosmic_rays` with the ``astroscrappy`` backend, a
+# We use `~irispy.cosmic_rays.remove_cosmic_rays` with the ``astroscrappy`` backend, a
 # general-purpose algorithm widely used for imaging data, instead of the default ``rsliding``.
 # Its defaults are not tuned for IRIS either, so read its documentation and try different settings.
 # On spectra, it does not remove the small negative dips that often flank positive spikes,

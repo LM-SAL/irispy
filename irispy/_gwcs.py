@@ -50,7 +50,7 @@ from gwcs.geometry import CartesianToSpherical, SphericalToCartesian
 
 from sunpy.coordinates.frames import Helioprojective
 
-from irispy.utils.constants import SLIT_WIDTH
+from irispy.constants import SLIT_WIDTH
 
 # Match the pixel rounding in ndcube.utils.cube.get_crop_item_from_points.
 _PIXEL_TOLERANCE = 5e-7

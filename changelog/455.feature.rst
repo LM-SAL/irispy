@@ -1,2 +1,2 @@
-``irispy.utils.wavelength_drift.calculate_wavelength_drift`` measures how the wavelengths of a raster drift during the observation, and ``irispy.utils.wavelength_drift.remove_wavelength_drift`` corrects the raster for it.
+``irispy.wavelength_drift.calculate_wavelength_drift`` measures how the wavelengths of a raster drift during the observation, and ``irispy.wavelength_drift.remove_wavelength_drift`` corrects the raster for it.
 The Mg II Dopplergram example now uses both.

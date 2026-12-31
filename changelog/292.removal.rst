@@ -1,1 +1,1 @@
-Use ``cube.plot()`` in place of the plotting classes in ``irispy.visualization``, which are now private or removed.
+The module ``irispy.visualization`` is removed, so plot your cubes with ``cube.plot()``.
