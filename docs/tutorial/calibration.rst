@@ -60,7 +60,7 @@ The spectral radiance :math:`I_\lambda` at each wavelength is
 
    I_\lambda = \mathrm{DN} \frac{E_\lambda \cdot \mathrm{DN2PHOT\_SG}}{A_\mathrm{eff} \cdot \mathrm{Pix}_{xy} \cdot \mathrm{Pix}_{\lambda} \cdot t_\mathrm{exp} \cdot W_\mathrm{slit}},
 
-where :math:`E_\lambda \equiv h \cdot c / \lambda` is the photon energy (in erg), :math:`\mathrm{DN2PHOT\_SG}` is the number of photons per DN (``response["DN2PHOT_SG"]`` from `~irispy.response.get_latest_response`), :math:`A_\mathrm{eff}` is the effective area (in cm\ :sup:`2`), :math:`\mathrm{Pix}_{xy}` is the size of the spatial pixels in radians (for example, multiply the spatial binning factor by :math:`\pi/(180\cdot 3600 \cdot 6)`), :math:`\mathrm{Pix}_{\lambda}` is the size of the spectral pixels in Å, :math:`t_\mathrm{exp}` is the exposure time in seconds and :math:`W_\mathrm{slit}` is the slit width in radians (:math:`W_\mathrm{slit}\equiv \pi/(180\cdot 3600 \cdot 3)`).
+where :math:`E_\lambda \equiv h \cdot c / \lambda` is the photon energy (in erg), :math:`\mathrm{DN2PHOT\_SG}` is the number of photons per DN (``response["DN2PHOT_SG"]`` from `~irispy.response.get_latest_response`), :math:`A_\mathrm{eff}` is the effective area (in cm\ :sup:`2`), :math:`\mathrm{Pix}_{xy}` is the size of the spatial pixels in radians (``CDELT2`` in the header of the spectral window, converted from arcsec), :math:`\mathrm{Pix}_{\lambda}` is the size of the spectral pixels in Å, :math:`t_\mathrm{exp}` is the exposure time in seconds and :math:`W_\mathrm{slit}` is the slit width in radians (:math:`W_\mathrm{slit}\equiv 0.33 \cdot \pi/(180\cdot 3600)`).
 
 IRIS Technical Note 24 :cite:p:`itn24` discusses in detail the radiometric calibration steps for IRIS and how to use them on data.
 

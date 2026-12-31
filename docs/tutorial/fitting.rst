@@ -7,10 +7,10 @@ Fitting spectral lines
 You fit spectral lines with astropy.
 The functions in `irispy.fitting` make starting models for IRIS lines and maps of the results:
 
-* `~irispy.fitting.line_model` makes a model with a constant background and a Gaussian for each documented line that you name. Mg II k and h get two Gaussians each, for their two emission peaks.
+* `~irispy.fitting.line_model` makes a model with a constant background and a Gaussian for each documented line that you name. ``"Mg II k"`` and ``"Mg II h"`` get two Gaussians each, for their two emission peaks.
 * `~irispy.fitting.starts_from_model` estimates the starting values of a model for each spectrum of a cube.
-* `~irispy.fitting.maps_from_fit` makes maps of the fitted parameters, velocities, widths and intensities, with their uncertainties.
-* `~irispy.fitting.non_thermal_velocity` calculates the non-thermal velocity from a map of the fitted width.
+* `~irispy.fitting.maps_from_fit` makes maps of the fitted parameters, velocities, widths and intensities, with their uncertainties if the fit information includes the covariance.
+* `~irispy.fitting.non_thermal_velocity` calculates the non-thermal velocity from a map of the full width at half maximum of a Gaussian profile.
 
 This page explains how to use them on the sample raster.
 The gallery examples :ref:`sphx_glr_generated_gallery_analysis_01_spectral_fitting.py` and :ref:`sphx_glr_generated_gallery_analysis_07_mg_ii_two_gaussian_fitting.py` apply them to Si IV and Mg II k and plot the maps.
@@ -35,6 +35,7 @@ The file contains one scan, which ``[0]`` selects.
     >>> cube = raster["Si IV 1394"][0]  # doctest: +REMOTE_DATA
 
 To name a line for `~irispy.fitting.line_model`, give its ion and its wavelength in Å, as in the :doc:`line catalog </line_database>`.
+The names ``"Mg II k"`` and ``"Mg II h"`` give two Gaussians each.
 The model contains only the lines that you name, so crop the cube to these lines.
 The Si IV 1394 window also contains Fe II, Ni II and O IV lines, which the catalog lists.
 This example crops the cube halfway between Si IV and the Ni II and O IV lines on either side:
@@ -121,8 +122,8 @@ The flag shows if the fit failed, did not converge or stopped at a bound, and if
 Judging the fits
 ----------------
 
-`~irispy.fitting.FitQualityFlag.OK` means the fit converged without reaching a parameter bound and the spectrum had no masked pixels.
-A fit to noise can also converge.
+`~irispy.fitting.FitQualityFlag.OK` means that the fitter reported no failure, no parameter stopped at a bound and the spectrum had no masked pixels.
+A fit to noise can also get this flag.
 
 To estimate the signal-to-noise ratio of the line peak, divide the fitted amplitude by its 1σ uncertainty.
 
@@ -248,7 +249,7 @@ Things to know
   Without bounds, `~astropy.modeling.fitting.TRFLSQFitter` can stop before the line center and width converge, because it does not rescale the parameters.
 * **Masked and missing pixels**
   By default, the fitters do not accept NaN, so replace bad pixels with any number and give them zero weight, as above.
-  `~irispy.fitting.maps_from_fit` uses the flag `~irispy.fitting.FitQualityFlag.NO_FIT` for a spectrum whose fit raised an error, and for one with only masked pixels or only NaN.
+  `~irispy.fitting.maps_from_fit` uses the flag `~irispy.fitting.FitQualityFlag.NO_FIT` for a spectrum whose fit raised an error, and for one in which every pixel is masked or not finite.
 
   In the results of astropy, a fit with an error has NaN parameters and a zero covariance.
   A spectrum with only masked pixels keeps its starting values, and one with only NaN makes ``fit_info.get_property_as_array`` fail.
@@ -266,7 +267,9 @@ Things to know
 
   If you need the background level itself, fit a second time.
   Start from ``fitted``, and calculate the uncertainty from the fitted model instead of the data.
-  The model is ``cube.data - maps["residual"].data``. Pass it to `~irispy.calibration.calculate_uncertainty` with the `~irispy.constants.READOUT_NOISE` of the detector.
+  The model is ``cube.data - maps["residual"].data``.
+  Pass the model, the readout noise of the detector and ``cube.unit`` to `~irispy.calibration.calculate_uncertainty`.
+  Here the readout noise is ``READOUT_NOISE["FUV"]``, from `~irispy.constants.READOUT_NOISE`.
   This works only for a cube in DN.
   If you averaged n pixels with ``rebin``, divide the result by √n.
 * **Bounds**
@@ -281,7 +284,7 @@ Things to know
   The fitted k2v Gaussian can therefore end up at the red peak, and the k2r Gaussian at the blue one.
   Sort the components by velocity before you combine their maps, as in the :ref:`Mg II k gallery example <sphx_glr_generated_gallery_analysis_07_mg_ii_two_gaussian_fitting.py>`.
 * **Several components**
-  `~irispy.fitting.line_model` uses one Gaussian for every line except Mg II k and h.
+  `~irispy.fitting.line_model` uses one Gaussian for every line except ``"Mg II k"`` and ``"Mg II h"``.
   Some spectra need more components for each line, such as a narrow and a broad Gaussian with the same centroid in active-region loops :cite:p:`dudik2017`, a static and a redshifted component in flare ribbons :cite:p:`yu2020`, and components tens of km/s from the line center in UV bursts :cite:p:`peter2014,young2018`.
   Build such a model with astropy and pass it to `~irispy.fitting.starts_from_model`.
 * **Other line profiles**

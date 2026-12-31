@@ -1,2 +1,2 @@
-Remove ``dust_mask``, ``exposure_normalize`` and ``fallback`` from your calls of ``irispy.dust.remove_dust``, which now always repairs the pixels of ``irispy.dust.calculate_dust_mask``.
+Remove ``dust_mask``, ``exposure_normalize`` and ``fallback`` from your calls of ``irispy.dust.remove_dust``, which now finds the dust with ``irispy.dust.calculate_dust_mask``.
 Use ``spatial_box=1`` in place of ``fallback=None``.
