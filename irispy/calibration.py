@@ -12,21 +12,21 @@ from irispy._pixels import _boolean_mask, _in_memory, _saturated_pixels
 from irispy._spectral import check_positive_scalar, make_map_cube, standard_deviation
 from irispy._wcs import _wavelength_indices
 from irispy.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
-from irispy.response import _interpolated_effective_area, get_latest_response
+from irispy.response import _interpolated_effective_area, get_response
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube
 
 __all__ = [
+    "apply_radiometric_calibration",
     "calculate_dn_to_radiance_factor",
+    "calculate_radiation_temperature",
     "calculate_uncertainty",
-    "radiation_temperature",
-    "radiometric_calibration",
     "subtract_background",
 ]
 
 
 @u.quantity_input
-def radiometric_calibration(
+def apply_radiometric_calibration(
     cube: SpectrogramCube | SJICube,
     *,
     line: u.AA = None,
@@ -35,7 +35,7 @@ def radiometric_calibration(
     Convert a cube from DN to radiance.
 
     The data are divided by their exposure times and converted with the effective areas at the
-    observation time (`~irispy.response.get_latest_response`).
+    observation time (`~irispy.response.get_response`).
     Calibrate spectra before binning wavelengths. Slit rows, or the pixels of slit-jaw images, can be
     averaged before or after calibration.
 
@@ -99,7 +99,7 @@ def radiometric_calibration(
 
     def conversion(date):
         return calculate_dn_to_radiance_factor(
-            iris_response=get_latest_response(date),
+            iris_response=get_response(date),
             wavelength=wavelength,
             detector_band=cube.meta.detector_band,
             spectral_dispersion=cube.spectral_dispersion,
@@ -131,7 +131,7 @@ def _calibrate(cube, factor, unit):
 
 
 def _calibrate_sji(cube, line):
-    response = get_latest_response(cube.meta.date_reference)
+    response = get_response(cube.meta.date_reference)
     # NAME_SJI holds the first three digits of each passband, "133" to "283"
     names = [name.decode() for name in response["NAME_SJI"]]
     if cube.meta.spectral_window[:3] not in names:
@@ -157,7 +157,7 @@ def _calibrate_sji(cube, line):
     return _calibrate(cube, per_photon / u.photon / solid_angle, unit)
 
 
-def radiation_temperature(cube: SpectrogramCube) -> SpectrogramCube:
+def calculate_radiation_temperature(cube: SpectrogramCube) -> SpectrogramCube:
     r"""
     Convert a radiometrically calibrated cube to radiation temperature.
 
@@ -176,7 +176,7 @@ def radiation_temperature(cube: SpectrogramCube) -> SpectrogramCube:
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
         Cube in radiance per unit wavelength or frequency, such as the output of
-        `~irispy.calibration.radiometric_calibration`.
+        `~irispy.calibration.apply_radiometric_calibration`.
 
     Returns
     -------
@@ -201,7 +201,7 @@ def radiation_temperature(cube: SpectrogramCube) -> SpectrogramCube:
     except u.UnitConversionError:
         msg = (
             f"The cube must be in radiance per unit wavelength or frequency, not {cube.unit}; "
-            "convert it with radiometric_calibration first"
+            "convert it with apply_radiometric_calibration first"
         )
         raise ValueError(msg) from None
     frequency = wavelength.to(u.Hz, equivalencies=u.spectral())
@@ -237,7 +237,7 @@ def calculate_dn_to_radiance_factor(
     Parameters
     ----------
     iris_response: dict
-        The IRIS response data loaded from `irispy.response.get_latest_response`.
+        The IRIS response data loaded from `irispy.response.get_response`.
     wavelength: `astropy.units.Quantity`
         Wavelengths for which the factor is to be calculated.
     detector_band: `str`

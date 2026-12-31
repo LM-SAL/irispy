@@ -14,7 +14,7 @@ from irispy.constants import DN_UNIT
 from irispy.data.test import get_test_filepath
 from irispy.io import fits_info, read_mosaic, read_observation
 from irispy.mg_features import calculate_mg_features
-from irispy.moments import calculate_moments, intensity_map
+from irispy.moments import calculate_intensity, calculate_moments
 from irispy.mosaic import MosaicCube
 
 # The primary header of IRISMosaic_20150222_MgIIk.fits.gz, with the axes shrunk to 5 x 4 x 3.
@@ -207,7 +207,7 @@ def test_mosaic_to_map(mosaic_file):
     assert np.isnan(band.data[0, 0])
     assert (cube / (2 * u.s)).to_map([2796.30, 2796.40] * u.AA).unit == u.DN / u.s
     np.testing.assert_array_equal(band.mask, np.isnan(band.data))
-    # A position with a saturated pixel is NaN, as in intensity_map.
+    # A position with a saturated pixel is NaN, as in calculate_intensity.
     assert np.isnan(cube.to_map([2796.38, 2796.43] * u.AA).data[1, 2])
     with pytest.raises(ValueError, match="No wavelengths between"):
         cube.to_map([2700, 2701] * u.AA)
@@ -257,9 +257,9 @@ def test_mosaic_moments_give_the_rest_wavelength_used(mosaic_file):
     assert cube.meta.rest_wavelength == 2796.352 * u.AA
 
 
-def test_intensity_map_sliced_mosaic(mosaic_file):
+def test_calculate_intensity_sliced_mosaic(mosaic_file):
     cube = read_mosaic(mosaic_file)[1:3]
-    window = intensity_map(cube, cube.spectral_axis[[0, -1]])
+    window = calculate_intensity(cube, cube.spectral_axis[[0, -1]])
     # The map averages all wavelengths, so it has no wavelength of its own.
     assert not window.global_coords
     assert not window[0].global_coords

@@ -10,16 +10,16 @@ from astropy.tests.helper import assert_quantity_allclose
 
 from irispy.calibration import (
     _in_ranges,
+    apply_radiometric_calibration,
     calculate_dn_to_radiance_factor,
+    calculate_radiation_temperature,
     calculate_uncertainty,
-    radiation_temperature,
-    radiometric_calibration,
     subtract_background,
 )
 from irispy.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ, READOUT_NOISE, SLIT_WIDTH
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster, read_sji
-from irispy.response import get_latest_response
+from irispy.response import get_response
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import make_test_spectrogram_cube
@@ -29,7 +29,7 @@ from irispy.tests.helpers import make_test_spectrogram_cube
 def test_radiance_factor_invalid_pixel_size(si_iv_scans, name):
     cube = si_iv_scans[0]
     inputs = {
-        "iris_response": get_latest_response(cube.meta.date_reference),
+        "iris_response": get_response(cube.meta.date_reference),
         "wavelength": cube.spectral_axis,
         "detector_band": cube.meta.detector_band,
         "spectral_dispersion": cube.spectral_dispersion,
@@ -49,7 +49,7 @@ def test_radiance_factor_against_solarsoft():
 
     # get_cali_test_data.pro ran on 2025-08-25 with the unbinned FUV1 defaults in iris_calib_spectrum.pro.
     factor = calculate_dn_to_radiance_factor(
-        iris_response=get_latest_response("2025-08-25"),
+        iris_response=get_response("2025-08-25"),
         wavelength=wavelength,
         detector_band="FUV1",
         spectral_dispersion=0.0129 * u.AA,
@@ -60,27 +60,27 @@ def test_radiance_factor_against_solarsoft():
 
 
 @pytest.mark.parametrize("raster", ["r00066", "r00067"])
-def test_radiometric_calibration_data_gap(raster):
+def test_apply_radiometric_calibration_data_gap(raster):
     filename = get_test_filepath(f"data_gap/iris_l2_20140329_140938_3860258481_raster_t000_{raster}_test.fits")
     cube = read_raster(filename, uncertainty=True)["C II 1336"][0]
     missing = cube.exposure_time == 0 * u.s
-    calibrated = radiometric_calibration(cube)
+    calibrated = apply_radiometric_calibration(cube)
     assert calibrated.data.dtype == calibrated.uncertainty.array.dtype == np.float32
     np.testing.assert_array_equal(calibrated.mask, cube.mask)
     assert np.isnan(calibrated.data[missing]).all()
     assert np.isnan(calibrated.uncertainty.array[missing]).all()
     for step in np.flatnonzero(~missing):
-        np.testing.assert_array_equal(calibrated.data[step], radiometric_calibration(cube[step]).data)
+        np.testing.assert_array_equal(calibrated.data[step], apply_radiometric_calibration(cube[step]).data)
 
 
-def test_radiometric_calibration_after_slit_binning(sns_sg_file):
+def test_apply_radiometric_calibration_after_slit_binning(sns_sg_file):
     cube = read_raster(sns_sg_file, spectral_windows="C II 1336", uncertainty=True)["C II 1336"][0]
     cube.mask = cube.mask.astype(np.uint8)
     cube.uncertainty = cube.uncertainty.represent_as(VarianceUncertainty)
     binned = cube.rebin((1, 2, 1) * u.pix)
     assert_quantity_allclose(binned.solid_angle, 2 * cube.solid_angle)
-    actual = radiometric_calibration(binned[0])
-    calibrated = radiometric_calibration(cube[0])
+    actual = apply_radiometric_calibration(binned[0])
+    calibrated = apply_radiometric_calibration(cube[0])
     pairs = calibrated.data.reshape(actual.shape[0], 2, -1)
     expected_mask = calibrated.mask.reshape(pairs.shape).any(axis=1)
     assert expected_mask.any()
@@ -94,34 +94,34 @@ def test_radiometric_calibration_after_slit_binning(sns_sg_file):
     np.testing.assert_allclose(actual.uncertainty.array[valid], expected_sigma[valid], rtol=1e-6)
 
 
-def test_radiometric_calibration_wavelength_binning(raster_sg_files):
+def test_apply_radiometric_calibration_wavelength_binning(raster_sg_files):
     window = "Si IV 1403"
     cube = read_raster(raster_sg_files, spectral_windows=window)[window][..., :28]
     bins = (1, 1, 1, 2)
     binned = cube.rebin(bins)
     for spectra in (binned, cube[0, 1].rebin((1, 2)), binned[0, 1].rebin((1, 2))):
         with pytest.raises(ValueError, match="Calibrate spectra before binning"):
-            radiometric_calibration(spectra)
-    calibrated = radiometric_calibration(cube)
+            apply_radiometric_calibration(spectra)
+    calibrated = apply_radiometric_calibration(cube)
     averaged = calibrated.rebin(bins)
     expected = calibrated.data.reshape(*binned.shape, 2).mean(axis=-1)
     np.testing.assert_array_equal(averaged.mask, calibrated.mask.reshape(*binned.shape, 2).any(axis=-1))
     np.testing.assert_allclose(averaged.data[~averaged.mask], expected[~averaged.mask])
 
 
-def test_radiometric_calibration_several_scans(si_iv_scans):
-    calibrated = radiometric_calibration(si_iv_scans)
+def test_apply_radiometric_calibration_several_scans(si_iv_scans):
+    calibrated = apply_radiometric_calibration(si_iv_scans)
     assert calibrated.meta is not si_iv_scans.meta
     assert not np.shares_memory(calibrated.mask, si_iv_scans.mask)
-    temperature = radiation_temperature(calibrated)
+    temperature = calculate_radiation_temperature(calibrated)
     for i, scan in enumerate(si_iv_scans):
-        expected = radiometric_calibration(scan)
+        expected = apply_radiometric_calibration(scan)
         assert expected.meta is not scan.meta
         assert expected.extra_coords is not scan.extra_coords
         np.testing.assert_array_equal(expected.mask, scan.mask)
         assert not np.shares_memory(expected.mask, scan.mask)
         np.testing.assert_array_equal(calibrated.data[i], expected.data)
-        np.testing.assert_allclose(temperature.data[i], radiation_temperature(expected).data, rtol=1e-12)
+        np.testing.assert_allclose(temperature.data[i], calculate_radiation_temperature(expected).data, rtol=1e-12)
 
 
 def test_calculate_dn_to_radiance_factor_iris_calib():
@@ -133,7 +133,7 @@ def test_calculate_dn_to_radiance_factor_iris_calib():
     # Intensity:          43.6270027 erg cm^-2 s^-1 sr^-1
     dispersion = 0.0254 * u.AA  # does not change the result, as it cancels below
     factor = calculate_dn_to_radiance_factor(
-        iris_response=get_latest_response("2014-09-10"),
+        iris_response=get_response("2014-09-10"),
         wavelength=1402.77 * u.AA,
         detector_band="FUV2",
         spectral_dispersion=dispersion,
@@ -157,17 +157,19 @@ def make_radiance_cube(radiance, *, unit=RADIANCE_UNIT, uncertainty=None, mask=N
 
 
 @pytest.mark.parametrize("unit", [RADIANCE_UNIT_PER_HZ, RADIANCE_UNIT])
-def test_radiation_temperature(unit):
+def test_calculate_radiation_temperature(unit):
     radiance = BlackBody(5000 * u.K)(WAVELENGTHS)[np.newaxis, np.newaxis]
-    temperature = radiation_temperature(make_radiance_cube(radiance, unit=unit))
+    temperature = calculate_radiation_temperature(make_radiance_cube(radiance, unit=unit))
     assert temperature.unit == u.K
     np.testing.assert_allclose(temperature.data, 5000, rtol=1e-6)
 
 
-def test_radiation_temperature_uncertainty_and_mask():
+def test_calculate_radiation_temperature_uncertainty_and_mask():
     radiance = [[[1e-6, 2e-6, 0, -1e-6]], [[1e-9, 1e-9, 1e-9, 1e-9]]] * RADIANCE_UNIT_PER_HZ
     mask = np.array([[[False, True, False, False]], [[False] * 4]])
-    temperature = radiation_temperature(make_radiance_cube(radiance, uncertainty=1e-8 * radiance.unit, mask=mask))
+    temperature = calculate_radiation_temperature(
+        make_radiance_cube(radiance, uncertainty=1e-8 * radiance.unit, mask=mask)
+    )
     # A radiance fainter than its uncertainty still gives a temperature
     assert not temperature.mask[1].any()
     assert np.isfinite(temperature.data[1]).all()
@@ -178,15 +180,15 @@ def test_radiation_temperature_uncertainty_and_mask():
     # First-order uncertainty against a central difference
     step = 1e-12 * RADIANCE_UNIT_PER_HZ
     finite_difference = (
-        radiation_temperature(make_radiance_cube(radiance + step)).data[:, 0, 0]
-        - radiation_temperature(make_radiance_cube(radiance - step)).data[:, 0, 0]
+        calculate_radiation_temperature(make_radiance_cube(radiance + step)).data[:, 0, 0]
+        - calculate_radiation_temperature(make_radiance_cube(radiance - step)).data[:, 0, 0]
     ) / 2e-12
     np.testing.assert_allclose(temperature.uncertainty.array[:, 0, 0], finite_difference * 1e-8, rtol=1e-6)
 
 
-def test_radiation_temperature_uncalibrated_cube(si_iv_scans):
-    with pytest.raises(ValueError, match="radiometric_calibration"):
-        radiation_temperature(si_iv_scans)
+def test_calculate_radiation_temperature_uncalibrated_cube(si_iv_scans):
+    with pytest.raises(ValueError, match="apply_radiometric_calibration"):
+        calculate_radiation_temperature(si_iv_scans)
 
 
 @pytest.mark.parametrize("degree", [0, 1, 2])
@@ -254,17 +256,17 @@ def test_subtract_background_invalid_ranges(wavelength_ranges, match):
         subtract_background(cube, wavelength_ranges)
 
 
-def test_radiometric_calibration_binned_sji(sns_sjicube_1330):
+def test_apply_radiometric_calibration_binned_sji(sns_sjicube_1330):
     cube = sns_sjicube_1330[:4, :, :36]
-    binned = radiometric_calibration(cube.rebin((1, 2, 2)))
-    expected = radiometric_calibration(cube).rebin((1, 2, 2))
+    binned = apply_radiometric_calibration(cube.rebin((1, 2, 2)))
+    expected = apply_radiometric_calibration(cube).rebin((1, 2, 2))
     assert binned.unit == expected.unit
     np.testing.assert_allclose(binned.data, expected.data, rtol=1e-5)
 
 
-def test_radiometric_calibration_sji(sns_sji_1330_file):
+def test_apply_radiometric_calibration_sji(sns_sji_1330_file):
     cube = read_sji(sns_sji_1330_file, uncertainty=True)
-    response = get_latest_response(cube.meta.date_reference)
+    response = get_response(cube.meta.date_reference)
     wavelength, area = response["LAMBDA"], response["AREA_SJI"][0]
     # 12 photons per DN in the FUV slit-jaw passbands
     photon_rate = (
@@ -276,8 +278,8 @@ def test_radiometric_calibration_sji(sns_sji_1330_file):
     hc = constants.h * constants.c
     line = 1336 * u.AA
     for calibrated, expected in (
-        (radiometric_calibration(cube, line=line), photon_rate * hc / line / np.interp(line, wavelength, area)),
-        (radiometric_calibration(cube), photon_rate * hc / np.trapezoid(area * wavelength, wavelength)),
+        (apply_radiometric_calibration(cube, line=line), photon_rate * hc / line / np.interp(line, wavelength, area)),
+        (apply_radiometric_calibration(cube), photon_rate * hc / np.trapezoid(area * wavelength, wavelength)),
     ):
         assert isinstance(calibrated, SJICube)
         assert calibrated.data.dtype == calibrated.uncertainty.array.dtype == np.float32
@@ -295,26 +297,26 @@ def test_radiometric_calibration_sji(sns_sji_1330_file):
         ([1335, 1336] * u.AA, "line must be one wavelength"),
     ],
 )
-def test_radiometric_calibration_invalid_line(sns_sjicube_1330, line, match):
+def test_apply_radiometric_calibration_invalid_line(sns_sjicube_1330, line, match):
     with pytest.raises(ValueError, match=match):
-        radiometric_calibration(sns_sjicube_1330, line=line)
+        apply_radiometric_calibration(sns_sjicube_1330, line=line)
 
 
-def test_radiometric_calibration_unsupported_cube(sns_sg_file, aia_1700_file):
+def test_apply_radiometric_calibration_unsupported_cube(sns_sg_file, aia_1700_file):
     cube = read_raster(sns_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
-    for done in (cube.apply_exposure_time_correction(), radiometric_calibration(cube)):
+    for done in (cube.apply_exposure_time_correction(), apply_radiometric_calibration(cube)):
         with pytest.raises(ValueError, match="must be in DN"):
-            radiometric_calibration(done)
+            apply_radiometric_calibration(done)
     aia = read_sji(aia_1700_file)
     for cube in (aia, aia.rebin((1, 2, 2))):
         with pytest.raises(ValueError, match="no IRIS slit-jaw response for 1700"):
-            radiometric_calibration(cube)
+            apply_radiometric_calibration(cube)
 
 
-def test_radiometric_calibration_line_for_spectra(sns_sg_file):
+def test_apply_radiometric_calibration_line_for_spectra(sns_sg_file):
     cube = read_raster(sns_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
     with pytest.raises(ValueError, match="line is only for slit-jaw cubes"):
-        radiometric_calibration(cube, line=1336 * u.AA)
+        apply_radiometric_calibration(cube, line=1336 * u.AA)
 
 
 @pytest.mark.parametrize("wavelength_ranges", [[[1, 2], [10, 11]], [[10, 11], [1, 2]]])

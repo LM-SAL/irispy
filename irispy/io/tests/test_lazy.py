@@ -16,15 +16,15 @@ from astropy.table import Table
 from ndcube import NDCollection
 
 from irispy.bursts import find_bright_image_events, find_bright_spectral_events
-from irispy.calibration import radiometric_calibration, subtract_background
+from irispy.calibration import apply_radiometric_calibration, subtract_background
 from irispy.cosmic_rays import remove_cosmic_rays
 from irispy.data.test import get_test_filepath
 from irispy.dust import remove_dust
-from irispy.fitting import line_model, maps_from_fit, starts_from_model
+from irispy.fitting import estimate_starting_values, make_fit_maps, make_line_model
 from irispy.io import read_raster, read_sji
 from irispy.io._lazy import _StoredImage
 from irispy.mg_features import calculate_mg_features
-from irispy.moments import calculate_moments, intensity_map
+from irispy.moments import calculate_intensity, calculate_moments
 from irispy.red_blue import calculate_red_blue_asymmetry
 from irispy.rgb import calculate_rgb
 from irispy.wavelength_drift import calculate_wavelength_drift
@@ -182,13 +182,13 @@ def arrays(result):
 
 
 RASTER_ANALYSES = {
-    "intensity": lambda cube: intensity_map(cube, [1402.6, 1402.9] * u.AA),
+    "intensity": lambda cube: calculate_intensity(cube, [1402.6, 1402.9] * u.AA),
     "moments": lambda cube: calculate_moments(cube, velocity_range=(-100, 100) * u.km / u.s, **SI_IV),
     "red-blue": lambda cube: calculate_red_blue_asymmetry(cube, wing_range=(20, 60) * u.km / u.s, **SI_IV),
     "bursts": lambda cube: find_bright_spectral_events(cube, threshold=20 * u.DN / u.s, **SI_IV),
     "background": lambda cube: subtract_background(cube, [1402.5, 1402.6] * u.AA),
     "exposure": lambda cube: cube.apply_exposure_time_correction(),
-    "calibration": radiometric_calibration,
+    "calibration": apply_radiometric_calibration,
     "rebin": lambda cube: cube.rebin((1, 1, -1)),
     "cosmic-rays": pytest.param(remove_cosmic_rays, marks=needs("rsliding")),
     "rgb": pytest.param(calculate_rgb, marks=needs("colorsynth")),
@@ -213,7 +213,7 @@ def test_raster_analysis_lazy(bursts_si_iv_file, reads, analyze):
         lambda raster: find_bright_spectral_events(raster["C II 1336"]),
         lambda raster: calculate_mg_features(raster["Mg II k 2796"][0], velocity_range=(-0.1, 0.1) * u.km / u.s),
         lambda raster: subtract_background(raster["Si IV 1403"], [500, 501] * u.AA),
-        lambda raster: starts_from_model(line_model(["Si IV 1394"]), raster["Si IV 1403"]),
+        lambda raster: estimate_starting_values(make_line_model(["Si IV 1394"]), raster["Si IV 1403"]),
         pytest.param(lambda raster: calculate_rgb(raster["Si IV 1403"], vmax=3 * u.K), marks=needs("colorsynth")),
     ],
     ids=["moments", "bursts", "mg-features", "background", "fit-starts", "rgb"],
@@ -235,11 +235,11 @@ def test_wavelength_drift_lazy(raster_sg_files, reads):
     assert len(reads) == len(set(reads)) > 0
 
 
-def test_maps_from_fit_lazy(bursts_si_iv_file, reads):
+def test_make_fit_maps_lazy(bursts_si_iv_file, reads):
     lazy, loaded = (read_raster(bursts_si_iv_file, lazy=lazy)["Si IV 1403"][0, :2, 40:43] for lazy in (True, False))
     fitter = TRFLSQFitter()
     fitted = parallel_fit_dask(
-        model=starts_from_model(line_model(["Si IV 1403"]), loaded),
+        model=estimate_starting_values(make_line_model(["Si IV 1403"]), loaded),
         fitter=fitter,
         data=loaded.data,
         data_unit=loaded.unit,
@@ -249,9 +249,9 @@ def test_maps_from_fit_lazy(bursts_si_iv_file, reads):
         fit_info=True,
     )
     with pytest.raises(ValueError, match="no line named"):
-        maps_from_fit(fitted, lazy, fitter=fitter, rest_wavelength={"Si IV 1394": 1393.76 * u.AA})
+        make_fit_maps(fitted, lazy, fitter=fitter, rest_wavelength={"Si IV 1394": 1393.76 * u.AA})
     assert reads == []
-    maps, expected = (maps_from_fit(fitted, cube, fitter=fitter) for cube in (lazy, loaded))
+    maps, expected = (make_fit_maps(fitted, cube, fitter=fitter) for cube in (lazy, loaded))
     assert [step for *_, step in sorted(reads)] == [0, 1]
     np.testing.assert_array_equal(maps["residual"].data, expected["residual"].data)
 
@@ -269,7 +269,7 @@ def test_wobble_movie_lazy(bursts_sji_1400_file, reads, tmp_path):
     assert len(reads) == len(set(reads)) > 0
 
 
-@pytest.mark.parametrize("analyze", [find_bright_image_events, remove_dust, radiometric_calibration])
+@pytest.mark.parametrize("analyze", [find_bright_image_events, remove_dust, apply_radiometric_calibration])
 def test_sji_analysis_lazy(bursts_sji_1400_file, reads, analyze):
     lazy, loaded = (read_sji(bursts_sji_1400_file, lazy=lazy) for lazy in (True, False))
     result = dask.compute(*arrays(analyze(lazy)))

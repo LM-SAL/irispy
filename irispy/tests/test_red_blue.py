@@ -11,7 +11,7 @@ from astropy.tests.helper import assert_quantity_allclose
 
 from ndcube import NDCollection
 
-from irispy.calibration import radiometric_calibration, subtract_background
+from irispy.calibration import apply_radiometric_calibration, subtract_background
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
 from irispy.red_blue import RedBlueQualityFlag, calculate_red_blue_asymmetry
@@ -201,7 +201,7 @@ def test_calculate_red_blue_asymmetry_zero_peak():
 def test_calculate_red_blue_asymmetry_radiance_units(v34_sg_file):
     cube = read_raster(v34_sg_file, spectral_windows="Mg II k 2796")["Mg II k 2796"]
     # Most peaks in this observation are below 1e-8 in SI units.
-    radiance = radiometric_calibration(cube).to(
+    radiance = apply_radiometric_calibration(cube).to(
         u.W / u.m**2 / u.Hz / u.sr, equivalencies=u.spectral_density(cube.spectral_axis)
     )
     si = calculate_red_blue_asymmetry(radiance)

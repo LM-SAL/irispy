@@ -13,7 +13,7 @@ from sunpy.coordinates import Helioprojective
 
 from irispy._visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
 from irispy.bursts import find_bright_image_events
-from irispy.calibration import radiometric_calibration
+from irispy.calibration import apply_radiometric_calibration
 from irispy.constants import RADIANCE_UNIT
 from irispy.io import read_raster, read_sji
 from irispy.sji import SJICube
@@ -83,7 +83,7 @@ def test_to_maps_unit_mask_uncertainty(bursts_sji_1400_file):
     for cube, unit in (
         (sji, u.DN),
         (sji.apply_exposure_time_correction(), u.DN / u.s),
-        (radiometric_calibration(sji), RADIANCE_UNIT),
+        (apply_radiometric_calibration(sji), RADIANCE_UNIT),
     ):
         for sji_map in (cube.to_maps()[1], cube[1].to_maps()):
             assert sji_map.unit == unit

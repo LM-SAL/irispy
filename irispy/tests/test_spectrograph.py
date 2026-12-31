@@ -17,7 +17,7 @@ from astropy.wcs import WCS
 from irispy.constants import SLIT_WIDTH
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
-from irispy.moments import intensity_map
+from irispy.moments import calculate_intensity
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import assert_frame_matches, figure_test, make_test_spectrogram_cube
@@ -465,7 +465,7 @@ def test_spectral_properties_without_wavelength_axis(sns_sg_file):
     cube = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"]
     step = cube.spectral_axis[1] - cube.spectral_axis[0]
     assert_quantity_allclose(cube[..., 3:4].spectral_dispersion, step)
-    for image in (cube[..., 3], intensity_map(cube, [1402, 1404] * u.AA)):
+    for image in (cube[..., 3], calculate_intensity(cube, [1402, 1404] * u.AA)):
         for name in ("wavelength_axis", "spectral_dispersion"):
             with pytest.raises(ValueError, match="wavelength axis"):
                 getattr(image, name)

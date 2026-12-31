@@ -3,7 +3,7 @@
 Fit Spectral Models to Spectra
 ==============================
 
-We use `~irispy.fitting.line_model` to build a Gaussian model for Si IV 1403.
+We use `~irispy.fitting.make_line_model` to build a Gaussian model for Si IV 1403.
 We fit each spectrum and map the integrated intensity, Doppler velocity, width and non-thermal velocity.
 We then compare Gaussian, Moffat and Voigt fits to one spectrum with broad wings.
 
@@ -24,7 +24,7 @@ from astropy.coordinates import SkyCoord, SpectralCoord
 from astropy.modeling import models
 from astropy.modeling.fitting import TRFLSQFitter, parallel_fit_dask
 
-from irispy.fitting import line_model, maps_from_fit, non_thermal_velocity, starts_from_model
+from irispy.fitting import calculate_non_thermal_velocity, estimate_starting_values, make_fit_maps, make_line_model
 from irispy.io import read_raster
 from irispy.lines import get_lines
 
@@ -79,7 +79,7 @@ si_iv_spec_crop = si_iv_1403.crop([SpectralCoord(si_iv_core), None, None])
 # We set the starting values of a Gaussian at Si IV for every spectrum and fit all of
 # them, as :ref:`irispy-tutorial-fitting` explains.
 
-model = starts_from_model(line_model(["Si IV 1403"]), si_iv_1403)
+model = estimate_starting_values(make_line_model(["Si IV 1403"]), si_iv_1403)
 wavelength = si_iv_1403.spectral_axis
 good = np.isfinite(si_iv_1403.data) & ~si_iv_1403.mask
 sigma = si_iv_1403.uncertainty.array
@@ -99,7 +99,7 @@ iris_model_fit = parallel_fit_dask(
 ###############################################################################
 # We turn the fit into maps, with Doppler velocities relative to the Si IV rest wavelength.
 
-maps = maps_from_fit(iris_model_fit, si_iv_1403, fitter=fitter)
+maps = make_fit_maps(iris_model_fit, si_iv_1403, fitter=fitter)
 print(list(maps.keys()))
 
 ###############################################################################
@@ -167,7 +167,7 @@ fig.tight_layout()
 # explains. The thermal width is calculated at log T = 4.9, where Si IV peaks in
 # CHIANTI's ionization equilibrium :cite:p:`dere2023`.
 
-non_thermal = non_thermal_velocity(maps["fwhm_1"], si_iv_core, ion="Si IV")
+non_thermal = calculate_non_thermal_velocity(maps["fwhm_1"], si_iv_core, ion="Si IV")
 
 fig = plt.figure()
 ax = fig.add_subplot(projection=non_thermal.wcs)
@@ -183,7 +183,7 @@ label_axes(ax)
 # We select a bright spectrum where the Gaussian underestimates the intensity in both wings.
 # We also fit a `~astropy.modeling.functional_models.Moffat1D` and a
 # `~astropy.modeling.functional_models.Voigt1D` with the same weights and a free constant background.
-# `~irispy.fitting.starts_from_model` sets the starting values for these profiles too.
+# `~irispy.fitting.estimate_starting_values` sets the starting values for these profiles too.
 # We start their widths from the full width at half maximum (FWHM) of the fitted Gaussian.
 # A Voigt fit can fail at a width of zero, so we keep both of its widths above zero.
 
@@ -199,7 +199,7 @@ for name, profile in {
     "Moffat": models.Moffat1D(x_0=center, gamma=fwhm / 2, alpha=1),
     "Voigt": models.Voigt1D(x_0=center, fwhm_L=fwhm / 2, fwhm_G=fwhm / 2, bounds=bounds),
 }.items():
-    start = starts_from_model(models.Const1D() + profile, spectrum)
+    start = estimate_starting_values(models.Const1D() + profile, spectrum)
     fit = fitter(start, wavelength, spectrum.data * spectrum.unit, weights=1 / sigma)
     predictions[name] = fit(wavelength).to_value(spectrum.unit)
 

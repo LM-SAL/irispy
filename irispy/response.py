@@ -20,10 +20,10 @@ from sunpy.time import parse_time
 
 from irispy.data import ROOTDIR
 
-__all__ = ["get_latest_response"]
+__all__ = ["get_response"]
 
 
-def get_latest_response(observation_time):
+def get_response(observation_time):
     """
     Return the IRIS response for the observation time.
 
@@ -76,8 +76,8 @@ def get_latest_response(observation_time):
 
     Examples
     --------
-    >>> from irispy.response import get_latest_response
-    >>> response = get_latest_response("2020-01-01")
+    >>> from irispy.response import get_response
+    >>> response = get_response("2020-01-01")
     >>> response["AREA_SG"].shape
     (2, 3601)
     >>> response["VERSION"]
@@ -291,7 +291,7 @@ def _interpolated_effective_area(iris_response, detector_band, obs_wavelength: u
     Parameters
     ----------
     iris_response : dict
-        The IRIS response from `irispy.response.get_latest_response` for the time of the observation.
+        The IRIS response from `irispy.response.get_response` for the time of the observation.
     detector_band : `str`
         The detector band: ``"FUV"`` or ``"NUV"``.
     obs_wavelength : `astropy.units.Quantity`

@@ -24,7 +24,7 @@ from irispy._spectral import (
 from irispy._wcs import _wavelength_indices
 from irispy.constants import DN_UNIT
 from irispy.mosaic import MosaicCube
-from irispy.response import _interpolated_effective_area, get_latest_response
+from irispy.response import _interpolated_effective_area, get_response
 
 __all__ = ["find_bright_image_events", "find_bright_spectral_events"]
 
@@ -129,7 +129,7 @@ def find_bright_spectral_events(
             msg = f"Pass a threshold for the line at {rest_wavelength.to(u.AA):.3f}; only Si IV 1402.77 Å has a default"
             raise ValueError(msg)
         now, then = (
-            _interpolated_effective_area(get_latest_response(time), "FUV", _SI_IV)
+            _interpolated_effective_area(get_response(time), "FUV", _SI_IV)
             for time in (meta.date_reference, _REFERENCE_TIME)
         )
         summing = meta.spatial_summing_factor * meta.spectral_summing_factor / 2

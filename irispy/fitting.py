@@ -29,10 +29,10 @@ from irispy.lines import _BLEND_WIDTH, _load_lines, get_lines
 
 __all__ = [
     "FitQualityFlag",
-    "line_model",
-    "maps_from_fit",
-    "non_thermal_velocity",
-    "starts_from_model",
+    "calculate_non_thermal_velocity",
+    "estimate_starting_values",
+    "make_fit_maps",
+    "make_line_model",
 ]
 
 _SPEED_OF_LIGHT = constants.c.to(u.km / u.s)
@@ -58,7 +58,7 @@ def _rest_wavelength(line):
     if not close.size or np.ptp(close) > _BLEND_WIDTH.to_value(u.AA):
         msg = (
             f"No single documented line {line!r}; name one by its ion and wavelength in Å, such as "
-            "'Si IV 1403' or 'C II 1335.71', or pass rest_wavelength to maps_from_fit."
+            "'Si IV 1403' or 'C II 1335.71', or pass rest_wavelength to make_fit_maps."
         )
         raise ValueError(msg)
     return wavelength[np.argmin(distance)]
@@ -84,12 +84,12 @@ def _background_level(spectra, percentile):
         return np.nanpercentile(spectra, percentile, axis=-1)
 
 
-def line_model(lines):
+def make_line_model(lines):
     """
     Make a starting model for documented IRIS lines, with a Gaussian for each line on a
     constant background.
 
-    Use `starts_from_model` to estimate its starting values for every spectrum of a cube.
+    Use `estimate_starting_values` to estimate its starting values for every spectrum of a cube.
 
     Parameters
     ----------
@@ -168,7 +168,7 @@ def _moffat_fwhm(alpha):
     return 2 * np.sqrt(np.expm1(np.log(2) / alpha))
 
 
-def starts_from_model(model, cube):
+def estimate_starting_values(model, cube):
     """
     Estimate starting values for fitting a model to each spectrum in a cube.
 
@@ -176,7 +176,7 @@ def starts_from_model(model, cube):
     ----------
     model : `~astropy.modeling.Model`
         A line, or a sum of lines and constant, linear or polynomial backgrounds, with one
-        value per parameter. Use `line_model` or a model fitted to one spectrum.
+        value per parameter. Use `make_line_model` or a model fitted to one spectrum.
         A line can be any profile that peaks at a parameter called ``mean`` or ``x_0`` and has one
         height parameter, called ``amplitude`` or, as in
         `~astropy.modeling.functional_models.Voigt1D`, ``amplitude_L``.
@@ -354,7 +354,7 @@ def starts_from_model(model, cube):
 
 class FitQualityFlag(_QualityFlag):
     """
-    Quality flags for the fit of each spectrum in `maps_from_fit`.
+    Quality flags for the fit of each spectrum in `make_fit_maps`.
 
     If several flags apply, a spectrum gets the most severe one, which has the lowest
     number. `OK` only means that the fitter converged within the bounds. A fit to noise
@@ -386,7 +386,7 @@ def _fit_property(fit_info, name, fill):
     return np.reshape(np.asarray(values, dtype=float), fit_info.shape + template.shape)
 
 
-def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=True):
+def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=True):
     r"""
     Make maps from a model that was fitted to every spectrum of a cube.
 
@@ -408,7 +408,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     rest_wavelength : `~astropy.units.Quantity` or `dict`, optional
         One wavelength for all lines, or a `dict` with one for each named component, such as
         ``{"broad": 1402.77 * u.AA}``. Components named after a documented line, such as the
-        ``"Si IV 1403"`` or ``"k2v"`` of `line_model`, use the wavelength of that line by default.
+        ``"Si IV 1403"`` or ``"k2v"`` of `make_line_model`, use the wavelength of that line by default.
     residual : `bool`, optional
         Whether to return the ``"residual"`` cube. `False` saves memory and time. Defaults to `True`.
 
@@ -510,7 +510,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     if usable.any() and failed.all():
         msg = (
             "Every fit failed. Give missing pixels a finite value and a weight of 0. Bounds have no unit, so use "
-            "wavelengths in the unit of the bounds, which is Å for line_model. The fitting tutorial shows how to find "
+            "wavelengths in the unit of the bounds, which is Å for make_line_model. The fitting tutorial shows how to find "
             "the cause."
         )
         raise ValueError(msg)
@@ -622,7 +622,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
 
 
 @u.quantity_input
-def non_thermal_velocity(
+def calculate_non_thermal_velocity(
     fwhm,
     rest_wavelength: u.AA,
     *,
@@ -649,7 +649,7 @@ def non_thermal_velocity(
     ----------
     fwhm : `~irispy.spectrograph.SpectrogramCube`
         A map of the Gaussian full width at half maximum, such as ``"fwhm_1"`` from a Gaussian
-        fit processed by `maps_from_fit`. The ``"width"`` map of
+        fit processed by `make_fit_maps`. The ``"width"`` map of
         `~irispy.moments.calculate_moments` is a standard deviation, not a full width at half
         maximum: multiply it by :math:`\sqrt{8 \ln 2} \approx 2.355` first.
     rest_wavelength : `~astropy.units.Quantity`
@@ -676,7 +676,7 @@ def non_thermal_velocity(
     Notes
     -----
     Quadrature subtraction assumes Gaussian observed, instrumental and thermal profiles.
-    A Lorentzian or Moffat full width at half maximum from `maps_from_fit` cannot be used here.
+    A Lorentzian or Moffat full width at half maximum from `make_fit_maps` cannot be used here.
 
     A temperature of maximum abundance from an ionization equilibrium, such as CHIANTI's
     :cite:p:`dere2023`, assumes optically thin lines and does not suit chromospheric lines such as

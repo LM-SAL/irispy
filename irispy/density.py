@@ -7,10 +7,10 @@ import numpy as np
 import astropy.units as u
 from astropy.nddata import NDDataRef, StdDevUncertainty
 
-__all__ = ["density_diagnostic"]
+__all__ = ["calculate_density"]
 
 
-def density_diagnostic(intensity_numerator, intensity_denominator, density_grid, theoretical_ratio):
+def calculate_density(intensity_numerator, intensity_denominator, density_grid, theoretical_ratio):
     """
     Calculate the density from an observed line ratio and a theoretical curve.
 

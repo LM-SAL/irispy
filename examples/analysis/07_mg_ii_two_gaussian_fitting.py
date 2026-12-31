@@ -3,7 +3,7 @@
 Fit Spectral Models to Spectra - Double Gaussian Fitting
 ========================================================
 
-We fit two Gaussians to the Mg II k line core with `~irispy.fitting.line_model`.
+We fit two Gaussians to the Mg II k line core with `~irispy.fitting.make_line_model`.
 We map their combined integrated intensity, the intensity asymmetry and the peak separation.
 
 :ref:`irispy-tutorial-fitting` explains the fitting call and what to watch out for, and
@@ -20,7 +20,7 @@ import astropy.units as u
 from astropy.coordinates import SkyCoord, SpectralCoord
 from astropy.modeling.fitting import TRFLSQFitter, parallel_fit_dask
 
-from irispy.fitting import FitQualityFlag, line_model, maps_from_fit, starts_from_model
+from irispy.fitting import FitQualityFlag, estimate_starting_values, make_fit_maps, make_line_model
 from irispy.io import read_raster
 from irispy.spectrograph import SpectrogramCube
 
@@ -58,13 +58,13 @@ n_rows = mg_ii_k.shape[1] // 2 * 2
 mg_ii_k = mg_ii_k[:, :n_rows].rebin((1, 2, 1))
 
 ###############################################################################
-# For Mg II k, `~irispy.fitting.line_model` gives two Gaussians. One starts 0.15 Å
+# For Mg II k, `~irispy.fitting.make_line_model` gives two Gaussians. One starts 0.15 Å
 # blueward of the rest wavelength, for the k2v peak, and the other 0.15 Å redward of it, for
 # the k2r peak. Their centers must stay within 40 km/s of the rest wavelength and their
 # amplitudes cannot be negative. We set the starting values for every spectrum and fit all
 # of them, as :ref:`irispy-tutorial-fitting` explains.
 
-model = starts_from_model(line_model(["Mg II k"]), mg_ii_k)
+model = estimate_starting_values(make_line_model(["Mg II k"]), mg_ii_k)
 wavelength = mg_ii_k.spectral_axis
 good = np.isfinite(mg_ii_k.data) & ~mg_ii_k.mask
 sigma = mg_ii_k.uncertainty.array
@@ -105,7 +105,7 @@ mg_ii_core = mg_ii_k.meta.rest_wavelength
 line_core = mg_ii_k.crop([SpectralCoord(mg_ii_core), None, None])
 
 # We turn the fit into maps, with Doppler velocities relative to the Mg II k rest wavelength.
-maps = maps_from_fit(mg_ii_model_fit, mg_ii_k, fitter=fitter)
+maps = make_fit_maps(mg_ii_model_fit, mg_ii_k, fitter=fitter)
 intensities = maps["integrated_intensity_1"].data, maps["integrated_intensity_2"].data
 velocities = maps["velocity_1"].data, maps["velocity_2"].data
 # The blue component is the one at the lower velocity.

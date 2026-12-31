@@ -120,14 +120,14 @@ If a crop excludes this wavelength, the default depends on which :ref:`documente
 * With no documented lines, irispy uses the rest wavelength of the window.
 * If the lines span more than 0.1 Å, functions that need a velocity raise `ValueError` unless you specify the reference.
 
-`~irispy.fitting.maps_from_fit` does not use this default.
+`~irispy.fitting.make_fit_maps` does not use this default.
 It uses the wavelength of the line that a component is named after, or ``rest_wavelength`` if you pass it.
 
 Pass a positive, finite scalar ``rest_wavelength`` to select a line explicitly.
 For example, a crop from 1393.1 to 1393.5 Å contains Ni II at 1393.33 Å.
 To measure the blue wing of Si IV instead, pass ``rest_wavelength=1393.76 * u.AA``.
 
-If you only need the intensity, use `~irispy.moments.intensity_map` with ``method="sum"``.
+If you only need the intensity, use `~irispy.moments.calculate_intensity` with ``method="sum"``.
 It takes a wavelength range and needs no rest wavelength.
 To plot the entire wavelength range without a velocity axis, use ``plot_rgb(cube, velocity_range=None, rest_wavelength=False)``.
 

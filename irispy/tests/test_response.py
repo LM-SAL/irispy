@@ -12,7 +12,7 @@ from astropy.time import Time
 from sunpy.time import parse_time
 
 from irispy.data.test import get_test_filepath
-from irispy.response import _fit_xput_lite, _interpolated_effective_area, get_latest_response
+from irispy.response import _fit_xput_lite, _interpolated_effective_area, get_response
 from irispy.tests.helpers import figure_test
 
 
@@ -59,8 +59,8 @@ def test_fit_xput_lite_old_response(band, expected):
     np_test.assert_almost_equal(fits, expected, decimal=6)
 
 
-def test_get_latest_response_to_idl(idl_response):
-    iris_response = get_latest_response(parse_time("2025-08-05T22:25:04.723"))
+def test_get_response_to_idl(idl_response):
+    iris_response = get_response(parse_time("2025-08-05T22:25:04.723"))
 
     np_test.assert_equal(iris_response["VERSION"], int(idl_response["VERSION"]))
     np_test.assert_equal(iris_response["DATE_OBS"], idl_response["DATE_OBS"].decode())
@@ -70,50 +70,50 @@ def test_get_latest_response_to_idl(idl_response):
         np_test.assert_almost_equal(iris_response[key].to_value(u.cm**2), idl_response[key], decimal=4, err_msg=key)
 
 
-def test_get_latest_response_independent_results():
-    first = get_latest_response("2014-03-29")
+def test_get_response_independent_results():
+    first = get_response("2014-03-29")
     first["LAMBDA"][0] = np.nan * u.AA
     first["ELEMENTS"].trans[0] = None
 
-    second = get_latest_response("2014-03-29")
+    second = get_response("2014-03-29")
     assert np.isfinite(second["LAMBDA"][0])
     assert not second["COEFFS_FUV"].flags.writeable
     assert not second["ELEMENTS"].trans[0].flags.writeable
 
 
-def test_get_latest_response_datetime_input():
-    assert get_latest_response(datetime(2014, 1, 1, tzinfo=UTC))["DATE_OBS"] == "2014-01-01T00:00:00.000"
+def test_get_response_datetime_input():
+    assert get_response(datetime(2014, 1, 1, tzinfo=UTC))["DATE_OBS"] == "2014-01-01T00:00:00.000"
 
 
 @pytest.mark.parametrize("observation_time", [Time(["2014-01-01"]), ["2014-01-01", "2024-01-01"]])
-def test_get_latest_response_several_times(observation_time):
+def test_get_response_several_times(observation_time):
     with pytest.raises(ValueError, match="observation_time must be a single time"):
-        get_latest_response(observation_time)
+        get_response(observation_time)
 
 
-def test_get_latest_response_without_time():
+def test_get_response_without_time():
     with pytest.raises(ValueError, match="observation_time"):
-        get_latest_response(None)
-    assert abs(Time(get_latest_response("now")["DATE_OBS"]) - Time.now()) < 1 * u.min
+        get_response(None)
+    assert abs(Time(get_response("now")["DATE_OBS"]) - Time.now()) < 1 * u.min
 
 
 @pytest.mark.filterwarnings("ignore:.*dubious year")  # Past ERFA's leap-second table
-def test_get_latest_response_end_of_calibration():
+def test_get_response_end_of_calibration():
     # The last calibration interval ends at 2049-12-31T00:00. IDL 9.2 iris_get_response gives these
     # largest FUV, NUV SG and four SJI areas then, and zero areas a second later.
-    at_end = get_latest_response("2049-12-31T00:00")
+    at_end = get_response("2049-12-31T00:00")
     np_test.assert_almost_equal(at_end["AREA_SG"].max(axis=1).to_value(u.cm**2), [0.3410465, 0.1108608], decimal=4)
     np_test.assert_almost_equal(
         at_end["AREA_SJI"].max(axis=1).to_value(u.cm**2), [0.0121178, 0.0264849, 0.0020466, 0.0021704]
     )
-    after = get_latest_response("2049-12-31T00:00:01")
+    after = get_response("2049-12-31T00:00:01")
     assert not after["AREA_SG"].value.any()
     assert not after["AREA_SJI"].value.any()
 
 
 def test_interpolated_effective_area_uncovered_wavelengths():
     # Wavelengths without a response must give NaN. An area near zero would make the calibrated intensity too large.
-    iris_response = get_latest_response("2025-08-05T22:25:04.723")
+    iris_response = get_response("2025-08-05T22:25:04.723")
     # 1385 Å is in the FUV1/FUV2 gap; 1394 Å and 2796 Å are covered.
     fuv_area = _interpolated_effective_area(iris_response, "FUV", [1385, 1394] * u.AA)
     assert np.isnan(fuv_area[0])
@@ -122,7 +122,7 @@ def test_interpolated_effective_area_uncovered_wavelengths():
 
 
 def test_interpolated_effective_area_other_detector():
-    iris_response = get_latest_response("2025-08-05")
+    iris_response = get_response("2025-08-05")
     with pytest.raises(ValueError, match="detector_band must be 'FUV' or 'NUV', not 'SJI'"):
         _interpolated_effective_area(iris_response, "SJI", [1394, 1403] * u.AA)
 
@@ -130,7 +130,7 @@ def test_interpolated_effective_area_other_detector():
 @figure_test
 def test_plot_interpolated_effective_area():
     start_obs = parse_time("2025-08-05T22:25:04.723")
-    iris_response = get_latest_response(start_obs)
+    iris_response = get_response(start_obs)
     obs_wavelength = np.linspace(1400.5, 1404.9915000926703, num=692, endpoint=True) * u.Angstrom
     effective_area = _interpolated_effective_area(
         iris_response,

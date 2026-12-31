@@ -14,7 +14,7 @@ from ndcube import NDCollection
 from irispy.calibration import calculate_uncertainty, subtract_background
 from irispy.constants import DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
 from irispy.io import read_raster
-from irispy.moments import calculate_moments, intensity_map
+from irispy.moments import calculate_intensity, calculate_moments
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
 
 SI_IV_WAVELENGTHS = np.linspace(1401, 1405, 161) * u.AA
@@ -357,7 +357,7 @@ def test_calculate_moments_uncertainty_by_hand():
     ("method", "values", "errors"),
     [("mean", [3, 4, np.nan], [np.sqrt(0.13) / 2, 0.3, np.nan]), ("sum", [6, 4, np.nan], [np.sqrt(0.13), 0.3, np.nan])],
 )
-def test_intensity_map_by_hand(method, values, errors):
+def test_calculate_intensity_by_hand(method, values, errors):
     # The window holds the pixels at 501 and 502 nm; NaN and masked pixels are left out
     mask = np.zeros((1, 3, 4), dtype=bool)
     mask[0, 2, 1:3] = True
@@ -367,22 +367,22 @@ def test_intensity_map_by_hand(method, values, errors):
         uncertainty=StdDevUncertainty(np.broadcast_to([0.1, 0.2, 0.3, 0.4], (1, 3, 4))),
         mask=mask,
     )
-    window = intensity_map(cube, [5005, 5025] * u.AA, method=method)
+    window = calculate_intensity(cube, [5005, 5025] * u.AA, method=method)
     assert window.unit == cube.unit
     assert isinstance(window.uncertainty, StdDevUncertainty)
     np.testing.assert_allclose(window.data[0], values)
     np.testing.assert_allclose(window.uncertainty.array[0], errors)
     np.testing.assert_array_equal(window.mask[0], [False, False, True])
-    np.testing.assert_array_equal(intensity_map(cube, [5025, 5005] * u.AA, method=method).data, window.data)
+    np.testing.assert_array_equal(calculate_intensity(cube, [5025, 5005] * u.AA, method=method).data, window.data)
 
 
-def test_intensity_map_global_coords(raster_sg_files):
+def test_calculate_intensity_global_coords(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     for spectra in (cube, cube[:, :, :10].rebin((1, 1, 2, 1)), cube[1, :, :10].rebin((1, 2, 1))):
-        result = intensity_map(spectra, [1402, 1404] * u.AA)
+        result = calculate_intensity(spectra, [1402, 1404] * u.AA)
         assert "wavelength" not in result.global_coords
         assert "wavelength" not in result[1].global_coords
-    result = intensity_map(cube, [1402, 1404] * u.AA)
+    result = calculate_intensity(cube, [1402, 1404] * u.AA)
     assert result.uncertainty is None  # The raster was read without an uncertainty
     assert "wavelength" not in result[1, 2].global_coords
     assert result[1, 2].time == cube.time[1, 2]
@@ -397,7 +397,7 @@ def test_intensity_map_global_coords(raster_sg_files):
         ([501] * u.nm, {}, "two wavelengths"),
     ],
 )
-def test_intensity_map_invalid_input(wavelength_range, kwargs, match):
+def test_calculate_intensity_invalid_input(wavelength_range, kwargs, match):
     cube = make_test_spectrogram_cube(np.ones((1, 1, 3)), [500.0, 501.0, 502.0] * u.nm)
     with pytest.raises(ValueError, match=match):
-        intensity_map(cube, wavelength_range, **kwargs)
+        calculate_intensity(cube, wavelength_range, **kwargs)

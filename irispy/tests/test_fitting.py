@@ -16,7 +16,13 @@ from astropy.time import Time
 
 from irispy.constants import INSTRUMENTAL_FWHM
 from irispy.data.test import get_test_filepath
-from irispy.fitting import FitQualityFlag, line_model, maps_from_fit, non_thermal_velocity, starts_from_model
+from irispy.fitting import (
+    FitQualityFlag,
+    calculate_non_thermal_velocity,
+    estimate_starting_values,
+    make_fit_maps,
+    make_line_model,
+)
 from irispy.io.spectrograph import read_raster
 from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import make_test_spectrogram_cube
@@ -63,8 +69,8 @@ def _observe(model, rng):
     return clean + rng.normal(size=clean.shape) * sigma, sigma
 
 
-def test_line_model():
-    model = line_model(["Si IV 1394", "C II 1336", "Mg II k", "Mg II h"])
+def test_make_line_model():
+    model = make_line_model(["Si IV 1394", "C II 1336", "Mg II k", "Mg II h"])
     assert model.submodel_names == ("background", "Si IV 1394", "C II 1336", "k2v", "k2r", "h2v", "h2r")
     k, h = 2796.352, 2803.53
     means = [1393.76, 1335.7079, k - 0.15, k + 0.15, h - 0.15, h + 0.15]
@@ -82,9 +88,9 @@ def test_line_model():
 
 
 @pytest.mark.parametrize("line", ["Si IV", "Si IV 1500", "Xx IV 1403", "C II 1335"])
-def test_line_model_unknown_line(line):
+def test_make_line_model_unknown_line(line):
     with pytest.raises(ValueError, match="No single documented line"):
-        line_model([line])
+        make_line_model([line])
 
 
 @pytest.fixture
@@ -100,9 +106,9 @@ def mg_ii_edge(mg_ii_k):
     return cube[:, 700:740], wavelength  # Rows 731 to 739 are masked in full.
 
 
-def test_line_model_on_level_2_data(mg_ii_k):
+def test_make_line_model_on_level_2_data(mg_ii_k):
     cube, wavelength = mg_ii_k
-    model = starts_from_model(line_model(["Mg II k"]), cube)
+    model = estimate_starting_values(make_line_model(["Mg II k"]), cube)
     fitted, _ = _fit(model, np.nan_to_num(cube.data.clip(min=0)), cube.uncertainty.array, wavelength, cube.unit)
     # IRIS k2 peak separations spread about a mean of 33 km/s (Ondratschek et al. 2024, Fig. 5b), so the median
     # of this disk-center raster should fall well inside 20-50 km/s.
@@ -144,12 +150,12 @@ def _line_cube(rng, *, amplitudes=(100, 300), background_level=5, profile=models
         (partial(models.Moffat1D, alpha=2.5), 0.06),
     ],
 )
-def test_starts_from_model(background, profile, width):
+def test_estimate_starting_values(background, profile, width):
     truth, cube = _line_cube(np.random.default_rng(12), profile=profile)
     level, peak = np.percentile(cube.data, 10, axis=-1), cube.data.max(axis=-1)
     cube.data += background(WAVELENGTH.value) - background(WAVELENGTH.mean().value)
     model = background + profile(150, 1402.75, width)
-    starts = starts_from_model(model, cube)
+    starts = estimate_starting_values(model, cube)
     assert starts.param_names == model.param_names
     assert all(getattr(starts, name).shape == SHAPE for name in starts.param_names)
     # In the middle of the window, the background is the 10th percentile of each spectrum.
@@ -163,20 +169,22 @@ def test_starts_from_model(background, profile, width):
         np.testing.assert_array_equal(getattr(starts, f"{name}_1").value, getattr(model, f"{name}_1").value)
 
 
-def test_starts_from_model_two_absorption_lines():
+def test_estimate_starting_values_two_absorption_lines():
     truth = models.Const1D(100) + models.Gaussian1D(-80, 1402.4, 0.1) + models.Gaussian1D(-10, 1403.2, 0.06)
     cube = make_test_spectrogram_cube(np.tile(truth(WAVELENGTH.value), (2, 3, 1)), WAVELENGTH)
     model = truth.copy()
     model.amplitude_1, model.amplitude_2 = -30, -30
-    starts = starts_from_model(model, cube)
+    starts = estimate_starting_values(model, cube)
     np.testing.assert_allclose(starts.amplitude_1.value, -80, rtol=0.05)
     np.testing.assert_allclose(starts.amplitude_2.value, -10, rtol=0.05)
 
 
-def test_starts_from_model_line_without_peak():
+def test_estimate_starting_values_line_without_peak():
     # No pixel of a flat spectrum lies below its background, so the line keeps its start.
     model = models.Const1D(100) + models.Gaussian1D(-10, 1403.2, 0.06)
-    starts = starts_from_model(model, make_test_spectrogram_cube(np.full((2, 3, WAVELENGTH.size), 100.0), WAVELENGTH))
+    starts = estimate_starting_values(
+        model, make_test_spectrogram_cube(np.full((2, 3, WAVELENGTH.size), 100.0), WAVELENGTH)
+    )
     np.testing.assert_array_equal(starts.amplitude_1.value, -10)
     np.testing.assert_array_equal(starts.mean_1.value, 1403.2)
 
@@ -208,19 +216,19 @@ def test_starts_from_model_line_without_peak():
         ),
     ],
 )
-def test_starts_from_model_invalid_model(model, error, message):
+def test_estimate_starting_values_invalid_model(model, error, message):
     _, cube = _line_cube(np.random.default_rng(13))
     with pytest.raises(error, match=message):
-        starts_from_model(model, cube)
+        estimate_starting_values(model, cube)
 
 
 @pytest.mark.parametrize(("amplitude", "upper"), [(-40, None), (40, 0), (40, -1)])
-def test_starts_from_model_absorption_line(amplitude, upper):
+def test_estimate_starting_values_absorption_line(amplitude, upper):
     truth, cube = _line_cube(np.random.default_rng(6), amplitudes=(-60, -20), background_level=100)
     cube.data[..., 0] = 200  # one bright pixel does not set the background
     model = models.Const1D(100 * u.DN) + models.Gaussian1D(amplitude * u.DN, 1402.75 * u.AA, 0.06 * u.AA)
     model.amplitude_1.bounds = (None, upper)
-    starts = starts_from_model(model, cube)
+    starts = estimate_starting_values(model, cube)
     assert np.all(np.abs(starts.mean_1.value - truth.mean_1.value) < np.diff(WAVELENGTH.value)[0] / 2)
     background = np.percentile(cube.data, 90, axis=-1)
     np.testing.assert_allclose(starts.amplitude_0.value, background)
@@ -228,7 +236,7 @@ def test_starts_from_model_absorption_line(amplitude, upper):
     assert np.all(starts.amplitude_1.value < 0)
 
 
-def test_starts_from_model_constraints():
+def test_estimate_starting_values_constraints():
     _, cube = _line_cube(np.random.default_rng(7))
     bounds = {"amplitude": (0, 200), "mean": (1402.76, 1402.78), "stddev": (0.08, None)}
     model = (
@@ -239,7 +247,7 @@ def test_starts_from_model_constraints():
         )
     )
     model.mean_2.tied = lambda model: model.mean_1 + 0.43
-    starts = starts_from_model(model, cube)
+    starts = estimate_starting_values(model, cube)
     assert model.slope_0.value == 1
     assert starts.fixed == model.fixed
     assert starts.tied == model.tied
@@ -268,34 +276,34 @@ def test_starts_from_model_constraints():
         ),
     ],
 )
-def test_starts_from_model_constrained_background(background, level):
+def test_estimate_starting_values_constrained_background(background, level):
     _, cube = _line_cube(np.random.default_rng(11))
     line = models.Gaussian1D(150, 1402.77, 0.06)
-    starts = starts_from_model(background + line, cube)
+    starts = estimate_starting_values(background + line, cube)
     np.testing.assert_allclose(starts.amplitude_1.value, (cube.data - level).max(axis=-1))
 
 
-def test_starts_from_model_fixed_and_free_background():
+def test_estimate_starting_values_fixed_and_free_background():
     _, cube = _line_cube(np.random.default_rng(7))
     background = models.Const1D(3, fixed={"amplitude": True}) + models.Const1D(2)
-    starts = starts_from_model(background + models.Gaussian1D(150, 1402.77, 0.06), cube)
+    starts = estimate_starting_values(background + models.Gaussian1D(150, 1402.77, 0.06), cube)
     level = np.percentile(cube.data, 10, axis=-1)
     np.testing.assert_allclose(starts.amplitude_1.value, level - 3)
     np.testing.assert_allclose(starts.amplitude_2.value, cube.data.max(axis=-1) - level)
 
 
-def test_starts_from_model_missing_pixels():
+def test_estimate_starting_values_missing_pixels():
     _, cube = _line_cube(np.random.default_rng(8))
     # Without units, the model is in Å and the unit of the cube.
     model = models.Const1D(5) + models.Gaussian1D(150, 1402.77, 0.06)
-    expected = starts_from_model(model, cube)
+    expected = estimate_starting_values(model, cube)
     peak = np.argmax(cube.data[0, 1])
     cube.mask = np.zeros(cube.data.shape, dtype=bool)
     cube.mask[0, 0] = True
     cube.mask[0, 1, peak] = True
     cube.data[0, 2, 25:40] = np.nan
     cube.data[0, 3, np.argmax(cube.data[0, 3])] = np.inf
-    starts = starts_from_model(model, cube)
+    starts = estimate_starting_values(model, cube)
     assert starts.amplitude_0.unit is None
     # A fully masked spectrum gets a NaN background, so parallel_fit_dask skips it. Its line keeps its start.
     assert np.isnan(starts.amplitude_0.value[0, 0])
@@ -311,20 +319,20 @@ def test_starts_from_model_missing_pixels():
         np.testing.assert_array_equal(getattr(starts, name).value[1:], getattr(expected, name).value[1:])
 
 
-def test_starts_from_model_bounded_width():
+def test_estimate_starting_values_bounded_width():
     _, cube = _line_cube(np.random.default_rng(7))
     # The peak lies outside the initial search window but inside the one set by the lower bound.
     line = models.Gaussian1D(150, 1402.65, 0.01, bounds={"stddev": (0.15, None)})
-    starts = starts_from_model(models.Const1D(5) + line, cube)
+    starts = estimate_starting_values(models.Const1D(5) + line, cube)
     np.testing.assert_array_equal(starts.stddev_1.value, 0.15)
     np.testing.assert_allclose(starts.mean_1.value, WAVELENGTH.value[cube.data.argmax(axis=-1)])
 
 
-def test_starts_from_model_units():
+def test_estimate_starting_values_units():
     _, cube = _line_cube(np.random.default_rng(9))
     in_angstrom = models.Const1D(5 * u.DN) + models.Gaussian1D(150 * u.DN, 1402.75 * u.AA, 0.06 * u.AA)
     in_nm = models.Const1D(5 * u.DN) + models.Gaussian1D(150 * u.DN, 140.275 * u.nm, 0.006 * u.nm)
-    expected, starts = starts_from_model(in_angstrom, cube), starts_from_model(in_nm, cube)
+    expected, starts = estimate_starting_values(in_angstrom, cube), estimate_starting_values(in_nm, cube)
     assert starts.mean_1.unit == u.AA
     for name in in_nm.param_names:
         assert u.allclose(getattr(starts, name).quantity, getattr(expected, name).quantity), name
@@ -332,11 +340,11 @@ def test_starts_from_model_units():
     bell = models.custom_model(
         lambda x, amplitude=150, mean=1402.75, stddev=0.06: models.Gaussian1D.evaluate(x, amplitude, mean, stddev)
     )
-    starts = starts_from_model(models.Const1D(5) + bell(), cube)
+    starts = estimate_starting_values(models.Const1D(5) + bell(), cube)
     assert starts.mean_1.unit is None
     np.testing.assert_allclose(starts.amplitude_0.value, expected.amplitude_0.value)
     with pytest.raises(ValueError, match="not an array"):
-        starts_from_model(expected, cube)
+        estimate_starting_values(expected, cube)
 
 
 def _k2_peaks(unit):
@@ -351,43 +359,43 @@ def _k2_peaks(unit):
     )
 
 
-def test_starts_from_model_tied_centers(bursts_si_iv_raster):
+def test_estimate_starting_values_tied_centers(bursts_si_iv_raster):
     cube = bursts_si_iv_raster[0]
-    one_line = starts_from_model(models.Const1D(0) + models.Gaussian1D(1, 1402.77, 0.1), cube)
+    one_line = estimate_starting_values(models.Const1D(0) + models.Gaussian1D(1, 1402.77, 0.1), cube)
     # The center of the broad line is tied to that of the core, but starts 3 pixels off.
     core, broad = models.Gaussian1D(3, 1402.77, 0.03), models.Gaussian1D(1, 1402.77 + 3 * 0.01272, 0.1)
     model = models.Const1D(0) + core + broad
     model.mean_2.tied = lambda model: model.mean_1
-    starts = starts_from_model(model, cube)
+    starts = estimate_starting_values(model, cube)
     # Both lines share the peak that the broad line finds alone, in the ratio of their amplitudes.
     np.testing.assert_array_equal(starts.mean_1.value, one_line.mean_1.value)
     np.testing.assert_allclose(starts.amplitude_1.value, 0.75 * one_line.amplitude_1.value)
     np.testing.assert_allclose(starts.amplitude_2.value, 0.25 * one_line.amplitude_1.value)
     # If the broad amplitude is fixed, the core gets the rest of the peak, or keeps its amplitude if nothing is left.
     model.amplitude_2.fixed = True
-    starts = starts_from_model(model, cube)
+    starts = estimate_starting_values(model, cube)
     left = one_line.amplitude_1.value - 1
     np.testing.assert_allclose(starts.amplitude_1.value, np.where(left > 0, left, 3))
     np.testing.assert_array_equal(starts.amplitude_2.value, 1)
 
 
-def test_starts_from_model_nearby_centers(bursts_si_iv_raster):
+def test_estimate_starting_values_nearby_centers(bursts_si_iv_raster):
     cube = bursts_si_iv_raster[0]
     # The second and third lines are 0.75 and 1.5 pixels from the first. Only lines within one pixel share a peak.
     model = models.Const1D(0 * cube.unit)
     for offset in (0, 0.75, 1.5):
         model += models.Gaussian1D(1 * cube.unit, (1402.77 + offset * 0.01272) * u.AA, 0.05 * u.AA)
-    starts = starts_from_model(model, cube)
+    starts = estimate_starting_values(model, cube)
     np.testing.assert_array_equal(starts.mean_1.value, starts.mean_2.value)
     assert np.all(starts.mean_3.value != starts.mean_1.value)
 
 
-def test_starts_from_model_on_level_2_data(mg_ii_edge):
+def test_estimate_starting_values_on_level_2_data(mg_ii_edge):
     cube, wavelength = mg_ii_edge
     data = np.where(cube.mask, np.nan, cube.data)
     # Fit the model to one spectrum first, and then to all spectra without their masked pixels.
     model = TRFLSQFitter()(_k2_peaks(cube.unit), wavelength, data[1, 0] * cube.unit)
-    starts = starts_from_model(model, cube)
+    starts = estimate_starting_values(model, cube)
     # k2v and k2r are within two widths of each other, but must not start at the same peak.
     assert np.all(starts.mean_1.value < starts.mean_2.value)
     fitted, fitter = _fit(
@@ -399,7 +407,7 @@ def test_starts_from_model_on_level_2_data(mg_ii_edge):
         fit_info=("param_cov", "success", "active_mask"),
         fitter_kwargs={"filter_non_finite": True},
     )
-    maps = maps_from_fit(fitted, cube, fitter=fitter)
+    maps = make_fit_maps(fitted, cube, fitter=fitter)
     quality = maps["quality"].data
     masked = np.all(cube.mask, axis=-1)
     assert np.all(quality[masked] == FitQualityFlag.NO_FIT)
@@ -417,14 +425,14 @@ def _si_iv_cube(rng):
 
 
 def _fit_si_iv(cube, **kwargs):
-    model = starts_from_model(line_model(["Si IV 1403"]), cube)
+    model = estimate_starting_values(make_line_model(["Si IV 1403"]), cube)
     return _fit(model, cube.data, cube.uncertainty.array, **kwargs)
 
 
-def test_maps_from_fit_si_iv():
+def test_make_fit_maps_si_iv():
     truth, cube = _si_iv_cube(np.random.default_rng(7))
     fitted, fitter = _fit_si_iv(cube)
-    maps = maps_from_fit(fitted, cube, fitter=fitter)
+    maps = make_fit_maps(fitted, cube, fitter=fitter)
     derived = ["velocity_1", "fwhm_1", "fwhm_velocity_1", "integrated_intensity_1"]
     assert list(maps.keys()) == [*fitted.param_names, *derived, "quality", "residual"]
     for index, name in enumerate(fitted.param_names):
@@ -448,7 +456,7 @@ def test_maps_from_fit_si_iv():
         assert 0.6 < np.mean(np.abs(z) < 1) < 0.76, name
         assert np.mean(np.abs(z) < 3) > 0.98, name
     assert np.all(maps["quality"].data == FitQualityFlag.OK)
-    without = maps_from_fit(fitted, cube, fitter=fitter, residual=False)
+    without = make_fit_maps(fitted, cube, fitter=fitter, residual=False)
     assert [*without.keys(), "residual"] == list(maps.keys())
 
 
@@ -460,13 +468,13 @@ def test_maps_from_fit_si_iv():
         (models.Lorentz1D, -0.2, 0.2, np.pi * 0.2 * 50 / 2),
     ],
 )
-def test_maps_from_fit_formulas(profile, width, fwhm, area):
+def test_make_fit_maps_formulas(profile, width, fwhm, area):
     model = models.Const1D(0 * u.DN) + profile(
         np.full((2, 3), 50) * u.DN, np.full((2, 3), 1402.77) * u.AA, np.full((2, 3), width) * u.AA
     )
     data = np.moveaxis(model(WAVELENGTH[:, None, None]).to_value(u.DN), 0, -1)
     fitted, fitter = _fit(model, data, np.ones_like(data), unit=u.DN)
-    maps = maps_from_fit(
+    maps = make_fit_maps(
         fitted, make_test_spectrogram_cube(data, WAVELENGTH), fitter=fitter, rest_wavelength=1402.77 * u.AA
     )
     np.testing.assert_allclose(maps["velocity_1"].data, 0, atol=1e-9)
@@ -478,7 +486,7 @@ def test_maps_from_fit_formulas(profile, width, fwhm, area):
     np.testing.assert_allclose(maps["integrated_intensity_1"].uncertainty.array, np.sqrt(variance))
 
 
-def test_maps_from_fit_moffat():
+def test_make_fit_maps_moffat():
     alpha = np.array([[0.4, 1, 1.5], [2.5, 4, 8]])
     gamma = [[0.3, -0.1, 0.1], [0.1, -0.15, 0.2]] * u.AA
     truth = models.Const1D(5 * u.DN) + models.Moffat1D(
@@ -486,7 +494,7 @@ def test_maps_from_fit_moffat():
     )
     data, sigma = _observe(truth, np.random.default_rng(11))
     fitted, fitter = _fit(truth, data, sigma, unit=u.DN)
-    maps = maps_from_fit(
+    maps = make_fit_maps(
         fitted, make_test_spectrogram_cube(data, WAVELENGTH), fitter=fitter, rest_wavelength=1402.77 * u.AA
     )
     assert maps["alpha_1"].unit == u.dimensionless_unscaled
@@ -530,12 +538,12 @@ def test_moffat_fit_matches_iris_mpfitpeak():
     profile = models.Const1D(idl["background"]) + models.Moffat1D(*(idl[name].value for name in idl.colnames[1:5]))
     residual = cube.data[0] - profile(wavelength.value[:, np.newaxis]).T
     np.testing.assert_allclose(np.sum(residual**2, axis=-1), idl["chisq"], rtol=1e-9)
-    start = starts_from_model(
+    start = estimate_starting_values(
         models.Const1D(0 * cube.unit) + models.Moffat1D(50 * cube.unit, 1402.77 * u.AA, 0.08 * u.AA, 1), cube
     )
     # iris_mpfitpeak uses equal weights by default.
     fitted, fitter = _fit(start, cube.data, np.ones(cube.data.shape), wavelength, cube.unit)
-    maps = maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength=1402.77 * u.AA)
+    maps = make_fit_maps(fitted, cube, fitter=fitter, rest_wavelength=1402.77 * u.AA)
     assert np.all(maps["quality"].data == FitQualityFlag.OK)
     # A relative tolerance on the wavelength would accept any center in the window.
     np.testing.assert_allclose(maps["x_0_1"].data[0], idl["center"].value, rtol=0, atol=1e-5)
@@ -550,11 +558,11 @@ def test_starts_and_maps_voigt(amplitude):
     wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
     bounds = {"fwhm_L": (1e-4, None), "fwhm_G": (1e-4, None)}
     voigt = models.Voigt1D(1402.77 * u.AA, amplitude * cube.unit, 0.08 * u.AA, 0.08 * u.AA, bounds=bounds)
-    start = starts_from_model(models.Const1D(0 * cube.unit) + voigt, cube)
+    start = estimate_starting_values(models.Const1D(0 * cube.unit) + voigt, cube)
     # The peak of a Voigt profile differs from its amplitude.
     np.testing.assert_allclose(start(start.x_0_1.quantity).value, cube.data.max(axis=-1))
     fitted, fitter = _fit(start, cube.data, np.ones(cube.data.shape), wavelength, cube.unit)
-    maps = maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength=1402.77 * u.AA)
+    maps = make_fit_maps(fitted, cube, fitter=fitter, rest_wavelength=1402.77 * u.AA)
     # Without a Gaussian part, the width of that part ends at its bound.
     assert np.all(np.isin(maps["quality"].data, [FitQualityFlag.OK, FitQualityFlag.AT_BOUND]))
     center = QTable.read(get_test_filepath("moffat/iris_mpfitpeak_moffat.ecsv"))["center"]
@@ -563,43 +571,43 @@ def test_starts_and_maps_voigt(amplitude):
     assert "fwhm_1" not in maps
 
 
-def test_starts_from_model_fixed_voigt():
+def test_estimate_starting_values_fixed_voigt():
     cube = read_raster(get_test_filepath(MOFFAT_FILE))["Si IV 1403"][0]
     fixed = models.Voigt1D(1402.77, 20, 0.08, 0.08, fixed={"amplitude_L": True})
-    start = starts_from_model(models.Const1D(0) + models.Gaussian1D(1, 1402.77, 0.05) + fixed, cube)
+    start = estimate_starting_values(models.Const1D(0) + models.Gaussian1D(1, 1402.77, 0.05) + fixed, cube)
     np.testing.assert_allclose(start(start.x_0_2.value), cube.data.max(axis=-1))
 
 
-def test_maps_from_fit_moffat_without_width():
+def test_make_fit_maps_moffat_without_width():
     _, cube = _line_cube(np.random.default_rng(7))
-    start = starts_from_model(models.Moffat1D(100, 1402.77, 0.1, 2), cube)
+    start = estimate_starting_values(models.Moffat1D(100, 1402.77, 0.1, 2), cube)
     fitted, fitter = _fit(start, cube.data, np.ones_like(cube.data), unit=cube.unit)
     fitted.alpha.value[0, :3] = [-0.1, 0, 1e-4]  # Fits to faint spectra can give such values.
-    maps = maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength=1402.77 * u.AA)
+    maps = make_fit_maps(fitted, cube, fitter=fitter, rest_wavelength=1402.77 * u.AA)
     assert np.isnan(maps["fwhm_0"].data[0, :3]).all()
     # A model of one component keeps its own parameter names, such as x_0
     assert maps["x_0"].meta["rest wavelength"] == 1402.77 * u.AA
 
 
-def test_maps_from_fit_exponential_background():
+def test_make_fit_maps_exponential_background():
     _, cube = _line_cube(np.random.default_rng(7))
     cube = cube[:2, :3]
     line = models.Gaussian1D(150 * u.DN, 1402.77 * u.AA, 0.06 * u.AA, name="Si IV 1403")
     fitted, fitter = _fit(
         models.Exponential1D(5 * u.DN, 1e4 * u.AA) + line, cube.data, np.ones_like(cube.data), unit=u.DN
     )
-    maps = maps_from_fit(fitted, cube, fitter=fitter)
+    maps = make_fit_maps(fitted, cube, fitter=fitter)
     assert "velocity_1" in maps
     assert "velocity_0" not in maps
 
 
-def test_maps_from_fit_not_converged():
+def test_make_fit_maps_not_converged():
     _, cube = _si_iv_cube(np.random.default_rng(3))
     fitted, fitter = _fit_si_iv(cube, fitter_kwargs={"maxiter": 1})
-    assert np.all(maps_from_fit(fitted, cube, fitter=fitter)["quality"].data == FitQualityFlag.NOT_CONVERGED)
+    assert np.all(make_fit_maps(fitted, cube, fitter=fitter)["quality"].data == FitQualityFlag.NOT_CONVERGED)
 
 
-def test_maps_from_fit_bound_tolerance():
+def test_make_fit_maps_bound_tolerance():
     # In meters, the center is only 1e-11 from its bounds, so the tolerance must be relative. LMLSQFitter
     # reports no active bounds. TRFLSQFitter would report some here.
     model = models.Const1D(5 * u.DN) + models.Gaussian1D(
@@ -610,7 +618,7 @@ def test_maps_from_fit_bound_tolerance():
     )
     data = np.moveaxis(model(WAVELENGTH[:, None, None]).to_value(u.DN), 0, -1)
     fitted, fitter = _fit(model, data, np.ones_like(data), WAVELENGTH.to(u.m), u.DN, fitter=LMLSQFitter())
-    maps = maps_from_fit(
+    maps = make_fit_maps(
         fitted, make_test_spectrogram_cube(data, WAVELENGTH), fitter=fitter, rest_wavelength=1402.77 * u.AA
     )
     assert np.all(maps["quality"].data == FitQualityFlag.OK)
@@ -618,7 +626,7 @@ def test_maps_from_fit_bound_tolerance():
 
 # TRFLSQFitter stops just inside a bound and LMLSQFitter beyond it.
 @pytest.mark.parametrize("fitter_class", [TRFLSQFitter, LMLSQFitter])
-def test_maps_from_fit_quality(fitter_class):
+def test_make_fit_maps_quality(fitter_class):
     truth, cube = _si_iv_cube(np.random.default_rng(3))
     background = truth.amplitude_0.value
     expected = np.full(SHAPE, FitQualityFlag.OK)
@@ -631,24 +639,24 @@ def test_maps_from_fit_quality(fitter_class):
     # A fit to a spectrum with a missing pixel fails.
     expected[0, 1] = FitQualityFlag.NO_FIT
     cube.data[0, 1, 5] = np.nan
-    model = starts_from_model(line_model(["Si IV 1403"]), cube)
+    model = estimate_starting_values(make_line_model(["Si IV 1403"]), cube)
     for name in ("mean_1", "stddev_1"):
         setattr(model, name, getattr(truth, name).quantity)
         model.fixed[name] = True
     model.amplitude_1.bounds = (0, 3e10)
     model.amplitude_1 = model.amplitude_1.quantity.clip(max=3e10 * cube.unit)
     fitted, fitter = _fit(model, cube.data, cube.uncertainty.array, unit=cube.unit, fitter=fitter_class())
-    maps = maps_from_fit(fitted, cube, fitter=fitter)
+    maps = make_fit_maps(fitted, cube, fitter=fitter)
     np.testing.assert_array_equal(maps["quality"].data, expected)
     assert np.isnan(maps["amplitude_1"].uncertainty.array[0, 1])
 
 
-def test_maps_from_fit_several_scans(si_iv_scans):
+def test_make_fit_maps_several_scans(si_iv_scans):
     cube = si_iv_scans
     wavelength = cube.spectral_axis.to(u.AA)
-    model = starts_from_model(line_model(["Si IV 1403"]), cube)
+    model = estimate_starting_values(make_line_model(["Si IV 1403"]), cube)
     fitted, fitter = _fit(model, cube.data, cube.uncertainty.array, wavelength, cube.unit)
-    maps = maps_from_fit(fitted, cube, fitter=fitter)
+    maps = make_fit_maps(fitted, cube, fitter=fitter)
     assert (maps["quality"].data == FitQualityFlag.OK).all()
     assert maps.aligned_axes["mean_1"] == maps.aligned_axes["residual"] == (0, 1, 2)
     assert (maps["mean_1"].time == cube.time).all()
@@ -657,42 +665,42 @@ def test_maps_from_fit_several_scans(si_iv_scans):
     np.testing.assert_array_equal(maps["residual"].uncertainty.array, cube.uncertainty.array)
 
 
-def test_maps_from_fit_other_wavelength_axis():
+def test_make_fit_maps_other_wavelength_axis():
     _, cube = _si_iv_cube(np.random.default_rng(3))
     cube = SpectrogramCube(cube.data.swapaxes(1, 2), cube.wcs.swapaxes(0, 1), unit=cube.unit)
     fitted, fitter = _fit(
-        starts_from_model(line_model(["Si IV 1403"]), cube),
+        estimate_starting_values(make_line_model(["Si IV 1403"]), cube),
         cube.data,
         np.ones(cube.data.shape),
         unit=cube.unit,
         fitting_axes=cube.wavelength_axis,
     )
-    maps = maps_from_fit(fitted, cube, fitter=fitter)
+    maps = make_fit_maps(fitted, cube, fitter=fitter)
     assert maps.aligned_axes["residual"] == (0, 2)
     predicted = np.moveaxis(fitted(WAVELENGTH[:, None, None]).value, 0, 1)
     np.testing.assert_allclose(maps["residual"].data, cube.data - predicted, atol=1e-8)
 
 
-def test_maps_from_fit_extra_coords():
+def test_make_fit_maps_extra_coords():
     _, cube = _si_iv_cube(np.random.default_rng(3))
     times = Time("2020-01-01") + np.arange(SHAPE[0]) * u.s
     cube.extra_coords.add("time", 0, times, physical_types="time")
     fitted, fitter = _fit_si_iv(cube)
-    maps = maps_from_fit(fitted, cube, fitter=fitter)
+    maps = make_fit_maps(fitted, cube, fitter=fitter)
     for name in ("mean_1", "residual"):
         np.testing.assert_array_equal(maps[name].axis_world_coords("time", wcs=maps[name].extra_coords)[0], times)
     for name in maps:
         assert ("rest wavelength" in maps[name].meta) == name.endswith("_1")
 
 
-def test_maps_from_fit_masked_input():
+def test_make_fit_maps_masked_input():
     _, cube = _si_iv_cube(np.random.default_rng(3))
     fitted, fitter = _fit_si_iv(cube)
     cube.mask = np.zeros(cube.data.shape, dtype=bool)
     cube.mask[0, 1, 5] = True
     # This spectrum was fitted, but it is now fully masked, so it must get NO_FIT and NaN.
     cube.mask[0, 2] = True
-    maps = maps_from_fit(fitted, cube, fitter=fitter)
+    maps = make_fit_maps(fitted, cube, fitter=fitter)
     flags = [FitQualityFlag.OK, FitQualityFlag.MASKED_INPUT, FitQualityFlag.NO_FIT]
     assert maps["quality"].data[0, :3].tolist() == flags
     for name in ("mean_1", "integrated_intensity_1"):
@@ -701,29 +709,29 @@ def test_maps_from_fit_masked_input():
     # The mask can be one value for the whole cube.
     for mask, expected in ((False, FitQualityFlag.OK), (True, FitQualityFlag.NO_FIT)):
         cube.mask = mask
-        assert np.all(maps_from_fit(fitted, cube, fitter=fitter)["quality"].data == expected)
+        assert np.all(make_fit_maps(fitted, cube, fitter=fitter)["quality"].data == expected)
 
 
-def test_maps_from_fit_line_outside_window():
+def test_make_fit_maps_line_outside_window():
     _, cube = _si_iv_cube(np.random.default_rng(3))
     cube = cube[:1, :1]
     start = models.Const1D(5 * cube.unit) + models.Gaussian1D(
         150 * cube.unit, 1450 * u.AA, 0.1 * u.AA, name="Si IV 1403"
     )
     fitted, fitter = _fit(start, cube.data, cube.uncertainty.array, unit=cube.unit)
-    maps = maps_from_fit(fitted, cube, fitter=fitter)
+    maps = make_fit_maps(fitted, cube, fitter=fitter)
     assert maps["amplitude_0"].uncertainty.array[0, 0] > 0
     for name in maps:
         if name.endswith("_1"):
             assert np.isnan(maps[name].uncertainty.array[0, 0]), name
 
 
-def test_maps_from_fit_all_fits_failed(mg_ii_edge):
+def test_make_fit_maps_all_fits_failed(mg_ii_edge):
     cube, wavelength = mg_ii_edge
 
     def fit(cube, wavelength):
         return _fit(
-            starts_from_model(line_model(["Mg II k"]), cube),
+            estimate_starting_values(make_line_model(["Mg II k"]), cube),
             np.where(cube.mask, np.nan, cube.data),
             cube.uncertainty.array,
             wavelength,
@@ -734,32 +742,32 @@ def test_maps_from_fit_all_fits_failed(mg_ii_edge):
     # astropy converts the means to nm but not their bounds, so every fit fails.
     fitted, fitter = fit(cube, wavelength.to(u.nm))
     with pytest.raises(ValueError, match="unit of the bounds"):
-        maps_from_fit(fitted, cube, fitter=fitter)
+        make_fit_maps(fitted, cube, fitter=fitter)
     missing = cube[:, 31:]
     fitted, fitter = fit(missing, wavelength)
-    maps = maps_from_fit(fitted, missing, fitter=fitter)
+    maps = make_fit_maps(fitted, missing, fitter=fitter)
     assert np.all(maps["quality"].data == FitQualityFlag.NO_FIT)
     assert maps["mean_1"].uncertainty is None
 
 
-def test_maps_from_fit_fixed_parameters_and_rest_wavelength():
+def test_make_fit_maps_fixed_parameters_and_rest_wavelength():
     rng = np.random.default_rng(4)
     _, cube = _si_iv_cube(rng)
-    model = starts_from_model(line_model(["Si IV 1403"]), cube)
+    model = estimate_starting_values(make_line_model(["Si IV 1403"]), cube)
     model.amplitude_0.fixed = True
     fitted, fitter = _fit(model, cube.data, cube.uncertainty.array, unit=cube.unit)
-    maps = maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength=1402.0 * u.AA)
+    maps = make_fit_maps(fitted, cube, fitter=fitter, rest_wavelength=1402.0 * u.AA)
     assert np.all(np.isnan(maps["amplitude_0"].uncertainty.array))
     assert np.all(np.isfinite(maps["mean_1"].uncertainty.array))
     # The velocity is relative to 1402.0 Å and not to the documented 1402.77 Å.
     np.testing.assert_allclose(np.median(maps["velocity_1"].data), 0.77 / 1402.0 * C_KMS, rtol=0.01)
     with pytest.raises(ValueError, match="no unit"):
-        maps_from_fit(line_model(["Si IV 1403"]), cube, fitter=fitter)
+        make_fit_maps(make_line_model(["Si IV 1403"]), cube, fitter=fitter)
     with pytest.raises(TypeError, match="fit_info=True"):
-        maps_from_fit(fitted, cube, fitter=TRFLSQFitter())
+        make_fit_maps(fitted, cube, fitter=TRFLSQFitter())
     fitted, fitter = _fit(model, cube.data, cube.uncertainty.array, unit=cube.unit, fitter=LevMarLSQFitter())
     with pytest.raises(TypeError, match="LevMarLSQFitter"):
-        maps_from_fit(fitted, cube, fitter=fitter)
+        make_fit_maps(fitted, cube, fitter=fitter)
 
 
 def _fit_mg_ii(model):
@@ -773,12 +781,15 @@ def _fit_mg_ii(model):
     good = np.isfinite(cube.data) & ~cube.mask
     wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
     sigma = np.where(good, cube.uncertainty.array, np.inf)
-    return (*_fit(starts_from_model(model, cube), np.where(good, cube.data, 0), sigma, wavelength, cube.unit), cube)
+    return (
+        *_fit(estimate_starting_values(model, cube), np.where(good, cube.data, 0), sigma, wavelength, cube.unit),
+        cube,
+    )
 
 
-def test_maps_from_fit_velocities_of_several_lines():
-    fitted, fitter, cube = _fit_mg_ii(line_model(["Mg II k", "Mg II h"]))
-    maps = maps_from_fit(fitted, cube, fitter=fitter, residual=False)
+def test_make_fit_maps_velocities_of_several_lines():
+    fitted, fitter, cube = _fit_mg_ii(make_line_model(["Mg II k", "Mg II h"]))
+    maps = make_fit_maps(fitted, cube, fitter=fitter, residual=False)
     for index, rest in zip((1, 2, 3, 4), (2796.352, 2796.352, 2803.53, 2803.53), strict=True):
         speed = C_KMS / rest
         np.testing.assert_allclose(maps[f"velocity_{index}"].data, speed * (maps[f"mean_{index}"].data - rest))
@@ -786,20 +797,20 @@ def test_maps_from_fit_velocities_of_several_lines():
         for name in ("mean", "velocity", "fwhm", "fwhm_velocity", "integrated_intensity"):
             assert maps[f"{name}_{index}"].meta.rest_wavelength == rest * u.AA
     # A rest wavelength for one component does not change those of the others.
-    k2v = maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength={"k2v": 279.6 * u.nm}, residual=False)
+    k2v = make_fit_maps(fitted, cube, fitter=fitter, rest_wavelength={"k2v": 279.6 * u.nm}, residual=False)
     assert k2v["mean_1"].meta.rest_wavelength.unit == u.AA
     assert u.isclose(k2v["mean_1"].meta.rest_wavelength, 2796 * u.AA)
     np.testing.assert_allclose(k2v["velocity_1"].data, (maps["mean_1"].data / 2796.0 - 1) * C_KMS)
     np.testing.assert_array_equal(k2v["velocity_3"].data, maps["velocity_3"].data)
     for rest in ({"k2v": 0 * u.AA}, [2796.352, 2803.53] * u.AA):
         with pytest.raises(ValueError, match="positive finite scalar"):
-            maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength=rest, residual=False)
+            make_fit_maps(fitted, cube, fitter=fitter, rest_wavelength=rest, residual=False)
 
 
-def test_maps_from_fit_missing_rest_wavelength():
+def test_make_fit_maps_missing_rest_wavelength():
     # For Mg II h, one Gaussian has a name that is not in the line catalog and the other has no name.
     model = (
-        line_model(["Mg II k"])
+        make_line_model(["Mg II k"])
         + models.Gaussian1D(1, 2803.53 * u.AA, 0.1 * u.AA, name="h")
         + models.Gaussian1D(1, 2803.53 * u.AA, 0.3 * u.AA)
     )
@@ -807,19 +818,19 @@ def test_maps_from_fit_missing_rest_wavelength():
     # Relative to Mg II k, the line of the window, their velocities would be wrong by 770 km/s.
     for rest_wavelength, name in ((None, "'h'"), ({"h": 2803.53 * u.AA}, "None")):
         with pytest.raises(ValueError, match=f"No single documented line {name}"):
-            maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength=rest_wavelength)
+            make_fit_maps(fitted, cube, fitter=fitter, rest_wavelength=rest_wavelength)
     with pytest.raises(ValueError, match="no line named 'H'"):
-        maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength={"H": 2803.53 * u.AA})
+        make_fit_maps(fitted, cube, fitter=fitter, rest_wavelength={"H": 2803.53 * u.AA})
     with pytest.raises(TypeError, match="rest_wavelength must be an astropy Quantity"):
-        maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength={"h": 2803.53})
+        make_fit_maps(fitted, cube, fitter=fitter, rest_wavelength={"h": 2803.53})
 
 
-def test_maps_from_fit_one_spectrum(mg_ii_k):
+def test_make_fit_maps_one_spectrum(mg_ii_k):
     cube, wavelength = mg_ii_k
     cube = cube[1:2, 301:302]
-    model = starts_from_model(line_model(["Mg II k"]), cube)
+    model = estimate_starting_values(make_line_model(["Mg II k"]), cube)
     fitted, fitter = _fit(model, cube.data, cube.uncertainty.array, wavelength, cube.unit)
-    maps = maps_from_fit(fitted, cube, fitter=fitter)
+    maps = make_fit_maps(fitted, cube, fitter=fitter)
     for name in fitted.param_names:
         np.testing.assert_array_equal(maps[name].data, [[getattr(fitted, name).value]], strict=True)
     assert maps["quality"].data.tolist() == [[FitQualityFlag.OK]]
@@ -838,13 +849,13 @@ def _width_map(sigmas, *, error=None, mask=None):
     return SpectrogramCube(fwhm, template.wcs, uncertainty=uncertainty, unit=u.AA, mask=mask)
 
 
-def test_non_thermal_velocity_formula():
+def test_calculate_non_thermal_velocity_formula():
     # The third width equals the instrumental width.
     sigma = np.array([[0.05, 0.01, 0.02]])
     widths = 2 * np.sqrt(2 * np.log(2)) * sigma
     # At 0 K, there is no thermal width. The comparison with IDL covers the thermal width.
     keywords = {"ion": "Si IV", "temperature": 0 * u.K, "instrumental_fwhm": widths[0, 2] * u.AA}
-    velocity = non_thermal_velocity(_width_map(sigma, error=1e-3), 1402.77 * u.AA, **keywords)
+    velocity = calculate_non_thermal_velocity(_width_map(sigma, error=1e-3), 1402.77 * u.AA, **keywords)
     assert velocity.unit == u.km / u.s
     assert velocity.meta["rest wavelength"] == 1402.77 * u.AA
     radicand = widths**2 - widths[0, 2] ** 2
@@ -853,7 +864,8 @@ def test_non_thermal_velocity_formula():
     # Compare the uncertainty with a central difference dv/dW times the FWHM uncertainty of 1e-3 Å.
     step = 1e-6
     shifted = [
-        non_thermal_velocity(_width_map(sigma + sign * step), 1402.77 * u.AA, **keywords).data for sign in (1, -1)
+        calculate_non_thermal_velocity(_width_map(sigma + sign * step), 1402.77 * u.AA, **keywords).data
+        for sign in (1, -1)
     ]
     # The step is in the standard deviation, so convert it to a step in FWHM.
     derivative = (shifted[0] - shifted[1]) / (2 * step * 2 * np.sqrt(2 * np.log(2)))
@@ -862,24 +874,24 @@ def test_non_thermal_velocity_formula():
     assert np.isnan(velocity.data[0, 1])
 
 
-def test_non_thermal_velocity_defaults():
+def test_calculate_non_thermal_velocity_defaults():
     sigma = np.array([[0.05, np.nan]])
-    result = non_thermal_velocity(_width_map(sigma), 1402.77 * u.AA, ion="Si IV")
+    result = calculate_non_thermal_velocity(_width_map(sigma), 1402.77 * u.AA, ion="Si IV")
     # Si IV peaks at log T = 4.9 in CHIANTI's ionization equilibrium.
     keywords = {"ion": "Si IV", "instrumental_fwhm": INSTRUMENTAL_FWHM["FUV2"]}
-    expected = non_thermal_velocity(_width_map(sigma), 1402.77 * u.AA, temperature=10**4.9 * u.K, **keywords)
+    expected = calculate_non_thermal_velocity(_width_map(sigma), 1402.77 * u.AA, temperature=10**4.9 * u.K, **keywords)
     np.testing.assert_allclose(result.data, expected.data)
     assert result.mask[0, 1]
     # A hotter ion leaves less width for the non-thermal velocity.
-    hotter = non_thermal_velocity(_width_map(sigma), 1402.77 * u.AA, temperature=2e5 * u.K, **keywords)
+    hotter = calculate_non_thermal_velocity(_width_map(sigma), 1402.77 * u.AA, temperature=2e5 * u.K, **keywords)
     assert hotter.data[0, 0] < result.data[0, 0]
 
 
-def test_non_thermal_velocity_non_positive_widths():
+def test_calculate_non_thermal_velocity_non_positive_widths():
     widths = _width_map(
         [[0.05, -0.05, 0, np.nan, -0.05]], error=1e-3, mask=np.array([[False, False, False, False, True]])
     )
-    velocity = non_thermal_velocity(widths, 1402.77 * u.AA, ion="Si IV")
+    velocity = calculate_non_thermal_velocity(widths, 1402.77 * u.AA, ion="Si IV")
     assert np.isfinite(velocity.data[0, 0])
     assert np.isfinite(velocity.uncertainty.array[0, 0])
     assert np.all(np.isnan(velocity.data[0, 1:]))
@@ -902,9 +914,11 @@ def test_non_thermal_velocity_non_positive_widths():
         ({"rest_wavelength": 140.277, "instrumental_fwhm": 0.026 * u.AA}, TypeError, "rest_wavelength"),
     ],
 )
-def test_non_thermal_velocity_errors(keywords, error, message):
+def test_calculate_non_thermal_velocity_errors(keywords, error, message):
     with pytest.raises(error, match=message):
-        non_thermal_velocity(_width_map([[0.05]]), **{"rest_wavelength": 1402.77 * u.AA, "ion": "Si IV", **keywords})
+        calculate_non_thermal_velocity(
+            _width_map([[0.05]]), **{"rest_wavelength": 1402.77 * u.AA, "ion": "Si IV", **keywords}
+        )
 
 
 @pytest.fixture
@@ -912,12 +926,12 @@ def nonthermal_widths():
     return QTable.read(get_test_filepath("nonthermal_width/iris_nonthermalwidth_formula.ecsv"))
 
 
-def test_non_thermal_velocity_matches_iris_nonthermalwidth(nonthermal_widths):
+def test_calculate_non_thermal_velocity_matches_iris_nonthermalwidth(nonthermal_widths):
     _assert_non_thermal_velocity(nonthermal_widths, nonthermal_widths["velocity"].to_value(u.km / u.s))
 
 
 @pytest.mark.timeout(180)
-def test_non_thermal_velocity_matches_live_idl(idl_environment, nonthermal_widths):
+def test_calculate_non_thermal_velocity_matches_live_idl(idl_environment, nonthermal_widths):
     calls = [f"velocity = dblarr({len(nonthermal_widths)})"]
     for i, row in enumerate(nonthermal_widths):
         element, ion = row["ion"].split()
@@ -933,7 +947,7 @@ def test_non_thermal_velocity_matches_live_idl(idl_environment, nonthermal_width
 
 def _assert_non_thermal_velocity(widths, velocities):
     for row, velocity in zip(widths, velocities, strict=True):
-        result = non_thermal_velocity(
+        result = calculate_non_thermal_velocity(
             _width_map([[row["fwhm"].to_value(u.AA) / (2 * np.sqrt(2 * np.log(2)))]]),
             row["wavelength"],
             instrumental_fwhm=row["instrumental_fwhm"],

@@ -30,13 +30,13 @@ Radiometric Calibration
 
 IRIS Level 2 files store the detector signal in data numbers (DN).
 For spectra, radiometric calibration converts DN to spectral radiance in erg s\ :sup:`-1` sr\ :sup:`-1` cm\ :sup:`-2` Å\ :sup:`-1`.
-Use ``get_latest_response`` to get the instrument response for the time of the observation.
+Use ``get_response`` to get the instrument response for the time of the observation.
 
 .. code-block:: python
 
-   >>> from irispy.response import get_latest_response
+   >>> from irispy.response import get_response
 
-   >>> response = get_latest_response(observation_time="2020-01-01T00:00:00")
+   >>> response = get_response(observation_time="2020-01-01T00:00:00")
 
 ``observation_time`` is a single time, in any format that `sunpy.time.parse_time` accepts.
 The output is a dictionary with the following keys:
@@ -51,7 +51,7 @@ The ``DN2PHOT_*`` tags give the conversion from DN to photons.
 
 .. warning::
 
-   ``get_latest_response`` uses the version of the calibration data that is included in irispy.
+   ``get_response`` uses the version of the calibration data that is included in irispy.
    You can choose the time of the observation, but not this version.
 
 The spectral radiance :math:`I_\lambda` at each wavelength is
@@ -60,7 +60,7 @@ The spectral radiance :math:`I_\lambda` at each wavelength is
 
    I_\lambda = \mathrm{DN} \frac{E_\lambda \cdot \mathrm{DN2PHOT\_SG}}{A_\mathrm{eff} \cdot \mathrm{Pix}_{xy} \cdot \mathrm{Pix}_{\lambda} \cdot t_\mathrm{exp} \cdot W_\mathrm{slit}},
 
-where :math:`E_\lambda \equiv h \cdot c / \lambda` is the photon energy (in erg), :math:`\mathrm{DN2PHOT\_SG}` is the number of photons per DN (``response["DN2PHOT_SG"]`` from `~irispy.response.get_latest_response`), :math:`A_\mathrm{eff}` is the effective area (in cm\ :sup:`2`), :math:`\mathrm{Pix}_{xy}` is the size of the spatial pixels in radians (``CDELT2`` in the header of the spectral window, converted from arcsec), :math:`\mathrm{Pix}_{\lambda}` is the size of the spectral pixels in Å, :math:`t_\mathrm{exp}` is the exposure time in seconds and :math:`W_\mathrm{slit}` is the slit width in radians (:math:`W_\mathrm{slit}\equiv 0.33 \cdot \pi/(180\cdot 3600)`).
+where :math:`E_\lambda \equiv h \cdot c / \lambda` is the photon energy (in erg), :math:`\mathrm{DN2PHOT\_SG}` is the number of photons per DN (``response["DN2PHOT_SG"]`` from `~irispy.response.get_response`), :math:`A_\mathrm{eff}` is the effective area (in cm\ :sup:`2`), :math:`\mathrm{Pix}_{xy}` is the size of the spatial pixels in radians (``CDELT2`` in the header of the spectral window, converted from arcsec), :math:`\mathrm{Pix}_{\lambda}` is the size of the spectral pixels in Å, :math:`t_\mathrm{exp}` is the exposure time in seconds and :math:`W_\mathrm{slit}` is the slit width in radians (:math:`W_\mathrm{slit}\equiv 0.33 \cdot \pi/(180\cdot 3600)`).
 
 IRIS Technical Note 24 :cite:p:`itn24` discusses in detail the radiometric calibration steps for IRIS and how to use them on data.
 
@@ -71,14 +71,14 @@ IRIS Technical Note 24 :cite:p:`itn24` discusses in detail the radiometric calib
 
 Calibrate spectra before you average wavelength pixels.
 The effective area changes with wavelength, so the spectral radiance can be too low if you average the counts first.
-For a 4D raster with an even number of wavelength pixels, use ``radiometric_calibration(cube).rebin((1, 1, 1, 2))`` to average adjacent pairs.
+For a 4D raster with an even number of wavelength pixels, use ``apply_radiometric_calibration(cube).rebin((1, 1, 1, 2))`` to average adjacent pairs.
 
 See :ref:`sphx_glr_generated_gallery_calibration_03_radiometric_calibration.py` and IRIS Technical Note 26 :cite:p:`itn26` for details.
 
 Other units
 -----------
 
-`~irispy.calibration.radiometric_calibration` gives radiance per unit wavelength.
+`~irispy.calibration.apply_radiometric_calibration` gives radiance per unit wavelength.
 Use ``cube.to`` to convert the data and the uncertainty to another unit.
 To convert to radiance per unit frequency, or to photons, also pass `astropy.units.spectral_density` with the wavelengths of the cube, as in :ref:`sphx_glr_generated_gallery_calibration_03_radiometric_calibration.py`:
 
@@ -89,11 +89,11 @@ To convert to radiance per unit frequency, or to photons, also pass `astropy.uni
 
    >>> import irispy.data.sample as sample_data  # doctest: +REMOTE_DATA
    >>> from irispy.io import read_raster
-   >>> from irispy.calibration import radiometric_calibration
+   >>> from irispy.calibration import apply_radiometric_calibration
 
    >>> raster = read_raster(sample_data.RASTER_FITS, spectral_windows="Mg II k 2796", uncertainty=True)  # doctest: +REMOTE_DATA
    >>> cube = raster["Mg II k 2796"][0]  # doctest: +REMOTE_DATA
-   >>> calibrated = radiometric_calibration(cube)  # doctest: +REMOTE_DATA
+   >>> calibrated = apply_radiometric_calibration(cube)  # doctest: +REMOTE_DATA
    >>> wavelength = calibrated.axis_world_coords("em.wl")[0]  # doctest: +REMOTE_DATA
    >>> per_hz = calibrated.to(u.erg / (u.s * u.sr * u.cm**2 * u.Hz), equivalencies=u.spectral_density(wavelength))  # doctest: +REMOTE_DATA
    >>> per_hz.unit, per_hz.uncertainty.unit  # doctest: +REMOTE_DATA
@@ -110,11 +110,11 @@ The result is NaN where the effective area is zero.
 
 .. code-block:: python
 
-   >>> from irispy.response import get_latest_response
+   >>> from irispy.response import get_response
    >>> from irispy.calibration import calculate_dn_to_radiance_factor
 
    >>> factor = calculate_dn_to_radiance_factor(
-   ...     iris_response=get_latest_response(cube.meta.date_reference),
+   ...     iris_response=get_response(cube.meta.date_reference),
    ...     wavelength=wavelength,
    ...     detector_band=cube.meta.detector_band,
    ...     spectral_dispersion=cube.spectral_dispersion,
@@ -130,7 +130,7 @@ The result is NaN where the effective area is zero.
 Slit-jaw images
 ---------------
 
-`~irispy.calibration.radiometric_calibration` also calibrates a `~irispy.sji.SJICube`.
+`~irispy.calibration.apply_radiometric_calibration` also calibrates a `~irispy.sji.SJICube`.
 You can average spatial pixels with ``rebin`` before or after calibration.
 
 A slit-jaw pixel records the photons of a whole passband, so you have to assume a spectrum within the passband:
@@ -156,31 +156,31 @@ Here :math:`A_\mathrm{eff}` is the passband's effective area (``response["AREA_S
    >>> import irispy.data.sample as sample_data  # doctest: +REMOTE_DATA
    >>> from irispy.io import read_sji
    >>> from irispy.lines import get_lines
-   >>> from irispy.calibration import radiometric_calibration
+   >>> from irispy.calibration import apply_radiometric_calibration
 
    >>> sji = read_sji(sample_data.SJI_2796)  # doctest: +REMOTE_DATA
    >>> mg_ii_k = get_lines([2796, 2797] * u.AA, main_only=True)["wavelength"][0]
-   >>> radiometric_calibration(sji, line=mg_ii_k).unit  # doctest: +REMOTE_DATA
+   >>> apply_radiometric_calibration(sji, line=mg_ii_k).unit  # doctest: +REMOTE_DATA
    Unit("erg / (s sr cm2)")
 
 Neither assumption is exact. For example, the 2796 passband also includes the wings of Mg II k.
 The FUV passbands overlap, so the intensity of a single line from an FUV image is approximate.
 In late 2021, the response of the 1330 passband at Si IV 1394 and 1403 Å was 33% and 48% of its peak.
-`~irispy.response.get_latest_response` gives the response of each passband at any date.
+`~irispy.response.get_response` gives the response of each passband at any date.
 
 Averaging 2 × 2 blocks requires an even number of rows and columns.
 The sample has 555 columns, so trim the last column before binning.
 
 .. code-block:: python
 
-   >>> calibrated = radiometric_calibration(sji[:, :, :-1])  # doctest: +REMOTE_DATA
+   >>> calibrated = apply_radiometric_calibration(sji[:, :, :-1])  # doctest: +REMOTE_DATA
    >>> calibrated.rebin((1, 2, 2)).shape  # doctest: +REMOTE_DATA
    (20, 274, 277)
 
 Radiation Temperature
 =====================
 
-`irispy.calibration.radiation_temperature` converts a radiometrically calibrated cube to radiation temperature by inverting the Planck function.
+`irispy.calibration.calculate_radiation_temperature` converts a radiometrically calibrated cube to radiation temperature by inverting the Planck function.
 See its documentation for the formula and its limitations.
 The function does not accept a cube in DN, so calibrate the cube first:
 
@@ -190,11 +190,11 @@ The function does not accept a cube in DN, so calibrate the cube first:
 
    >>> import irispy.data.sample as sample_data  # doctest: +REMOTE_DATA
    >>> from irispy.io import read_raster
-   >>> from irispy.calibration import radiation_temperature, radiometric_calibration
+   >>> from irispy.calibration import calculate_radiation_temperature, apply_radiometric_calibration
 
    >>> raster = read_raster(sample_data.RASTER_FITS, spectral_windows="Mg II k 2796")  # doctest: +REMOTE_DATA
-   >>> calibrated = radiometric_calibration(raster["Mg II k 2796"][0])  # doctest: +REMOTE_DATA
-   >>> temperature = radiation_temperature(calibrated)  # doctest: +REMOTE_DATA
+   >>> calibrated = apply_radiometric_calibration(raster["Mg II k 2796"][0])  # doctest: +REMOTE_DATA
+   >>> temperature = calculate_radiation_temperature(calibrated)  # doctest: +REMOTE_DATA
    >>> temperature.unit  # doctest: +REMOTE_DATA
    Unit("K")
    >>> int(np.median(temperature.data[~temperature.mask]))  # doctest: +REMOTE_DATA
