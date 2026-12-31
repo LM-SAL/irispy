@@ -1,1 +1,2 @@
-Replace ``irispy.utils.density.map_ratio_to_quantity`` with ``density_diagnostic`` for line intensities, or ``numpy.interp`` for ratios on an increasing curve.
+Replace ``irispy.utils.density.map_ratio_to_quantity(ratio, density, curve)`` with ``np.interp(ratio, curve, density, left=np.nan, right=np.nan)``.
+The curve must increase, so reverse both arrays if it decreases.

@@ -1,1 +1,0 @@
-The API reference now groups utilities by task, lists constant values and includes dedicated pages for ``irispy.obsid`` and ``irispy.data.sample``.

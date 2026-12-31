@@ -1,1 +1,0 @@
-The ``SJICube`` summary now shows the passband or AIA filter, the correct end time after spatial slicing and only the WCS axes. The empty ``Total Frames in Obs`` field is gone.

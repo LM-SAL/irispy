@@ -1,1 +1,2 @@
-``radiometric_calibration`` takes slit-jaw images, binned or not. It assumes a flat continuum by default, or you can pass a wavelength with ``line`` to estimate the intensity of a single line.
+``irispy.utils.spectrograph.radiometric_calibration`` now also calibrates slit-jaw images.
+It assumes a flat spectrum in the passband, or a single line if you pass its wavelength as ``line``.

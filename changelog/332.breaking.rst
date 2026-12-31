@@ -1,1 +1,0 @@
-``calculate_red_blue_asymmetry`` now returns only maps. Remove ``return_profiles`` and plot the original spectrum against Doppler velocity instead, excluding masked pixels.

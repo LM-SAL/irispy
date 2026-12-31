@@ -1,1 +1,0 @@
-The spectral window keys in ``RasterCollection`` are now Python strings, so ``raster.keys()`` displays names such as ``'C II 1336'`` directly.

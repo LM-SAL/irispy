@@ -1,1 +1,0 @@
-``import irispy`` is faster because analysis modules and ``sunpy.map`` load on first use.

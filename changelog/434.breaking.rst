@@ -1,1 +1,3 @@
-``rebin`` now averages pixels within one exposure and sets masked bins to NaN. Keep frame, scan, step and mosaic position bin sizes at 1 and pass only ``bin_shape`` and optionally ``propagate_uncertainties=True`` for standard deviations.
+``cube.rebin`` now only averages, and its only arguments are ``bin_shape`` and ``propagate_uncertainties``.
+A bin with a masked pixel is now NaN and masked.
+Exposures can no longer be combined, so use a bin size of 1 for the scan, step and frame axes, or average ``cube.data`` with NumPy.

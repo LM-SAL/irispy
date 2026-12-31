@@ -1,1 +1,0 @@
-``cube.meta.automatic_exposure_control_enabled`` now returns ``False`` when automatic exposure control was disabled. For a missing flag, check for ``None`` instead of ``False``.

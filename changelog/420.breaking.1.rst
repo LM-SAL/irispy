@@ -1,1 +1,4 @@
-Raster times have moved from ``extra_coords`` to the WCS. Use ``scan.time`` for exposure midpoints and ``scan.crop([wave, None, None])`` to select a wavelength.
+The WCS of a raster now includes the time of each exposure, which was in ``extra_coords`` before.
+Use ``scan.time`` for the midpoints of the exposures.
+Give ``crop`` a wavelength, a sky position and a time for each corner, with ``None`` for what you do not want to limit, such as ``scan.crop([wavelength, None, None])``.
+``crop_by_values`` no longer works for rasters.

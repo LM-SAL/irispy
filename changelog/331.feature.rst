@@ -1,1 +1,0 @@
-``remove_dust`` used about half the memory and ran in 2 seconds, down from 17, on a 374-frame 1330 Å slit-jaw cube.

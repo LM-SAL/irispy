@@ -1,1 +1,2 @@
-Call ``radiometric_calibration`` before combining wavelength pixels with ``rebin``. Calibrating afterward now raises ``ValueError`` because it can give incorrect spectral radiance.
+Call ``irispy.utils.spectrograph.radiometric_calibration`` before you average over wavelengths with ``rebin``.
+The opposite order now raises a ``ValueError``.

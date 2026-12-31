@@ -1,1 +1,1 @@
-``SpectrogramCube.plot`` now uses the IRIS colormap for the detector band, ``irissjiFUV`` or ``irissjiNUV``.
+Plots now use the IRIS colormaps ``irissjiFUV`` and ``irissjiNUV`` for spectra, and the SunPy colormap of the channel for AIA cutouts.

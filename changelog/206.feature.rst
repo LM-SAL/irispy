@@ -1,1 +1,0 @@
-Import ``read_sji`` and ``read_raster`` directly from ``irispy.io``.

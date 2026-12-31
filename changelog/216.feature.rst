@@ -1,1 +1,2 @@
-``irispy.io.read_mosaic`` reads full-disk IRIS mosaics into a ``MosaicCube``. Keep both spatial axes when using ``MosaicCube.to_map`` to make a SunPy map at one wavelength or averaged over a range.
+``irispy.io.read_mosaic`` reads full-disk IRIS mosaics into a ``MosaicCube``.
+``MosaicCube.to_map`` makes a SunPy map at one wavelength or averaged over a range of wavelengths.

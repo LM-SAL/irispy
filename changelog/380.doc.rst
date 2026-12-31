@@ -1,1 +1,0 @@
-The red-blue asymmetry example now compares wing weighting in ``irispy`` and SolarSoft and shows how to compare velocity bands.

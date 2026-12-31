@@ -1,1 +1,0 @@
-The calibration tutorial now gives effective area in cm². The guide to data issues now points to ``remove_dust`` for slit-jaw images.

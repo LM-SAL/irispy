@@ -1,1 +1,3 @@
-Pass an ``SJICube`` to ``irispy.utils.wobble.generate_wobble_movie`` in place of FITS filenames. The function returns the path to the saved movie.
+``irispy.utils.wobble.generate_wobble_movie`` now takes a cube from ``irispy.io.read_sji`` in place of file names, and returns the path of the movie.
+Give ``wobble_cadence`` with a unit, such as ``180 * u.s``.
+The file name of the movie now contains the start time, OBS ID and passband.

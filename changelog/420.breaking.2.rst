@@ -1,1 +1,2 @@
-Scans with different step counts or detector grids must now be read separately. By default, the reader raises an error if it cannot build a window’s WCS.
+``irispy.io.read_raster`` raises a ``ValueError`` if the scans have different numbers of steps, slit rows or wavelengths.
+Read such files separately.

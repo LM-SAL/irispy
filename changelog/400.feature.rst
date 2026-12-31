@@ -1,1 +1,0 @@
-Slit-jaw cubes now include each image’s alignment shifts in pixels (``poffxsji`` and ``poffysji``) and the corresponding flag (``pofffsji``) as extra coordinates.

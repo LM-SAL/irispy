@@ -1,1 +1,0 @@
-``read_observation`` accepts strings and ``pathlib.Path`` objects together and ignores repeated paths. ``read_raster`` sorts scans by observation time.

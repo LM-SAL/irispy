@@ -1,1 +1,1 @@
-The 1330 and 1400 Å slit-jaw passbands now use 12 photons per DN, down from 18, increasing uncertainties by up to 22%. The 2796 and 2832 Å passbands still use 18.
+The uncertainties of 1330 and 1400 Å slit-jaw images are now up to 22% larger, because these passbands have 12 photons per DN, and 0.9.1 used 18.

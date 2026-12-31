@@ -1,1 +1,0 @@
-Level 2 readers now mask both the -199 DN clipping floor and the -200 DN fill value.

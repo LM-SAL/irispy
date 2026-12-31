@@ -1,1 +1,2 @@
-``SpectrogramCube`` and ``MosaicCube`` now require keywords after ``data`` and ``wcs``. For example, replace ``SpectrogramCube(data, wcs, None, unit)`` with ``SpectrogramCube(data, wcs, unit=unit)``.
+``irispy.spectrograph.SpectrogramCube`` now only takes ``data`` and ``wcs`` by position, so write ``SpectrogramCube(data, wcs, unit=unit)`` in place of ``SpectrogramCube(data, wcs, None, unit)``.
+``irispy.meta.SGMeta`` now needs the full name of the spectral window, such as ``"Si IV 1403"``.

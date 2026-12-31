@@ -1,1 +1,0 @@
-``SGMeta`` now requires the full spectral window name, as ``read_raster`` does. For example, use ``SGMeta(header, "Si IV 1403")`` in place of ``SGMeta(header, "Si IV")``.

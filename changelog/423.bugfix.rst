@@ -1,1 +1,0 @@
-Reading many raster files with ``memmap=True`` no longer exceeds the limit on open files.

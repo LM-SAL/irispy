@@ -1,1 +1,2 @@
-``radiometric_calibration`` now returns the same mean radiance whether you calibrate before or after averaging slit rows with ``rebin``.
+``irispy.utils.spectrograph.radiometric_calibration`` now gives the right radiance after you average slit rows with ``rebin``.
+In 0.9.1, the radiance of a cube that was averaged along the slit or in wavelength before the calibration was too low by the bin size, so a factor of 2 for bins of 2 pixels.

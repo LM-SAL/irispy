@@ -1,1 +1,1 @@
-``BaseMeta.fov_center`` and ``meta["exposure FOV center"]`` now include the observer at Earth and the observation time, so SunPy can transform the coordinates.
+SunPy can now transform the coordinates in ``cube.meta.fov_center`` and ``cube.meta["exposure FOV center"]`` to other frames, because they include the observer and the time.

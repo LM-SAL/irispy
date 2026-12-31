@@ -1,1 +1,0 @@
-``remove_dust`` can now fill the centers of wide dust spots by searching farther for valid pixels in the same image.

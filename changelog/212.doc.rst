@@ -1,1 +1,0 @@
-The radiometric calibration example now shows how to convert a calibrated cube to other units with ``NDCube.to`` and ``astropy.units.spectral_density``.

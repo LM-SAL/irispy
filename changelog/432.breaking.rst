@@ -1,1 +1,0 @@
-Removed ``SpectrogramCubeSequence``. Use the 4D cube from ``read_raster(files)[window_name]`` and select each scan separately if you need different step ranges.

@@ -1,1 +1,3 @@
-``remove_dust`` now preserves missing pixels at image edges.
+``irispy.utils.dust.remove_dust`` no longer changes faint pixels that have no dust.
+0.9.1 replaced all pixels below 0.5 DN and their neighbors, for example 24% of all pixels in a faint 1330 Å observation.
+Clean your 1330 and 1400 Å images again.

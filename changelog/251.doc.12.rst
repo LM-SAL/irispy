@@ -1,1 +1,0 @@
-The red-blue asymmetry documentation now explains where the method differs from De Pontieu et al. (2009) and Tian et al. (2011).

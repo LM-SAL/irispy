@@ -1,1 +1,3 @@
-Remove ``cax``, ``coordinates``, ``cbar_fraction``, ``cbar_pad`` and the extra ``pcolormesh`` keywords from ``plot_rgb``. For another layout, draw the colors from ``calculate_rgb``.
+Remove ``cax``, ``coordinates``, ``cbar_fraction``, ``cbar_pad`` and the ``pcolormesh`` keywords from your calls of ``irispy.utils.rgb.plot_rgb``.
+It now plots sit-and-stare observations against time and scanning rasters against solar longitude.
+For another layout, plot the colors from ``irispy.utils.rgb.calculate_rgb`` yourself.

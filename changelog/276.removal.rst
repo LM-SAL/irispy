@@ -1,1 +1,1 @@
-Replace ``irispy.utils.get_detector_type(meta)`` with ``cube.meta.detector_band``. Both FUV detectors report ``"FUV"``.
+Replace ``irispy.utils.get_detector_type(meta)`` with ``cube.meta.detector_band``.

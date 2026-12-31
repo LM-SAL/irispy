@@ -1,1 +1,0 @@
-A new example maps Mg II h and k features to explore the results in Figure 3 of Long et al. (2024).

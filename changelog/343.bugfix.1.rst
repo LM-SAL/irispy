@@ -1,1 +1,0 @@
-``clip_interval`` now sets the color scale for 2D images, including individual slit-jaw frames.

@@ -1,1 +1,2 @@
-Replace ``cube.remove_dust()``, ``cube.remove_cosmic_rays()`` and ``cube.plotter.plot_rgb()`` with ``irispy.utils.dust.remove_dust(cube)``, ``irispy.utils.cosmic_rays.remove_cosmic_rays(cube)`` and ``irispy.utils.rgb.plot_rgb(cube)``. To replace ``SJICube.apply_dust_mask`` and ``dust_masked``, use ``cube.mask = cube.mask | irispy.utils.dust.calculate_dust_mask(cube)``.
+Replace the methods ``cube.remove_dust()``, ``cube.remove_cosmic_rays()`` and ``cube.plotter.plot_rgb()`` with the functions ``irispy.utils.dust.remove_dust(cube)``, ``irispy.utils.cosmic_rays.remove_cosmic_rays(cube)`` and ``irispy.utils.rgb.plot_rgb(cube)``.
+In place of ``SJICube.apply_dust_mask()``, use ``cube.mask = cube.mask | irispy.utils.dust.calculate_dust_mask(cube)``.

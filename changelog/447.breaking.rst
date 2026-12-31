@@ -1,1 +1,3 @@
-``calculate_red_blue_asymmetry`` now averages the measured pixels in each wing instead of interpolating the profile, so remove ``dv`` and ``degree`` from your calls. A profile with a missing pixel in a wing is flagged ``INCOMPLETE_WINGS``, ``NO_POSITIVE_PEAK`` replaces ``PEAK_IS_ZERO``, and ``TOO_FEW_POINTS`` and ``INTERP_FAILED`` are removed.
+``irispy.utils.red_blue.calculate_red_blue_asymmetry`` now averages the measured pixels in each wing and no longer interpolates the profile, so its values differ from those of 0.9.1.
+Remove ``dv``, ``degree`` and ``continuum_windows`` from your calls. If the line has a continuum, subtract it first with ``irispy.utils.spectrograph.subtract_background``.
+Give ``velocity_range`` as one quantity, such as ``(25, 75) * u.km / u.s``.

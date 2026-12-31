@@ -1,1 +1,0 @@
-Raster crops now raise ``ValueError`` for another ``wcs``, for corners that give different coordinates, for a masked position or time, and for any position or time in a cube without metadata. Leave out ``wcs``, build the cube with ``meta=cube.meta``, and give the same coordinates at every corner; only a corner with just a wavelength can be paired with a complete point.

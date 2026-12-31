@@ -1,1 +1,1 @@
-The ``time`` property now works for a single raster step or an individual slit-jaw or AIA frame.
+``time``, ``exposure_time``, ``wavelength_axis`` and ``print`` now also work for one raster step or one image, such as ``cube[0].time``.

@@ -1,1 +1,0 @@
-With ``memmap=True``, the Level 2 readers now give the same data, mask, uncertainties and saturation flags as a normal read, and the analysis functions and ``SJICube.to_maps`` accept these cubes. Keep the files unchanged while you use a cube, as reading from a file with a new size or modification time raises ``OSError``.

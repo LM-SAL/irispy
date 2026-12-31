@@ -1,1 +1,3 @@
-The axes of the movies from ``irispy.utils.wobble.generate_wobble_movie`` are now in pixels. They showed the solar coordinates of the first image, which were wrong for all the others.
+The axes of the movies from ``irispy.utils.wobble.generate_wobble_movie`` are now in pixels.
+They showed the solar coordinates of the first image, which were wrong for all later images.
+``trim=True`` no longer cuts off the last row and column.

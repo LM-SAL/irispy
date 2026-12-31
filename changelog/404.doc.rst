@@ -1,2 +1,0 @@
-The O IV example uses a finer electron density grid to reduce interpolation errors.
-Lighter error bars make the theoretical curves easier to see.

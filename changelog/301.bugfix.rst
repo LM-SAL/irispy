@@ -1,1 +1,2 @@
-Raster readers now accept files with no data or no NUV exposure. Empty rasters have all pixels masked and report NaN for pointing and roll.
+You can now read raster files that have no data or no NUV exposure.
+The missing exposures are masked and their pointing is NaN.

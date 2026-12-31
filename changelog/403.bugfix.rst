@@ -1,1 +1,0 @@
-``generate_wobble_movie`` now skips empty slit-jaw frames, so they no longer prevent trimming.

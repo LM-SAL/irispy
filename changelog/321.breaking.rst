@@ -1,1 +1,3 @@
-``ObsID`` now returns ``raster_step`` in arcseconds and ``spec_cadence`` in seconds as Astropy quantities, and ``obsid`` as an integer. Sparse/dense/sparse rasters have one step size per sub-raster.
+``irispy.obsid.ObsID`` now gives ``raster_step`` in arcsec and ``spec_cadence`` in seconds as quantities.
+Use ``ObsID(...)["obsid"]`` in place of ``ObsID(...).obsid``.
+The attribute ``options`` is gone.

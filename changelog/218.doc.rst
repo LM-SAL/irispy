@@ -1,1 +1,0 @@
-A new example locates slit fiducials in FUV and NUV spectra. The tutorial covers alignment and explains that the marks can be hard to see in the FUV.

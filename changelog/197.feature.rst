@@ -1,1 +1,3 @@
-The new ``irispy.utils.bursts`` module finds compact brightenings in spectra (``find_bright_spectral_events``) and slit-jaw or IRIS-aligned AIA images (``find_bright_image_events``). For UV bursts in Si IV spectra, the first has the default threshold of SolarSoft.
+``irispy.utils.bursts.find_bright_spectral_events`` finds compact brightenings, such as UV bursts, in the spectra of a line, and ``irispy.utils.bursts.find_bright_image_events`` finds them in slit-jaw images and AIA cutouts.
+The default threshold for Si IV spectra is the one of SolarSoft.
+A new example finds UV bursts in a raster.

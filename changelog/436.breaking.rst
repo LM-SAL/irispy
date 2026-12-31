@@ -1,1 +1,4 @@
-``calculate_red_blue_asymmetry`` no longer returns ``red_blue_asymmetry_error`` because the estimates ignored correlations between interpolated samples. See the red-blue asymmetry example to test how noise affects a measurement.
+``irispy.utils.red_blue.calculate_red_blue_asymmetry`` now returns only the asymmetry and quality maps.
+Remove ``return_profiles`` and take the profiles from the input cube.
+The error map is gone because it ignored that interpolated samples depend on each other. The red-blue asymmetry example shows how to test the effect of noise.
+In ``RBAQualityFlag``, ``NO_POSITIVE_PEAK`` replaces ``PEAK_IS_ZERO``, and ``TOO_FEW_POINTS`` and ``INTERP_FAILED`` are removed.

@@ -1,1 +1,3 @@
-For slit-jaw passbands at 1330, 1400, 2796 and 2832 Å, replace ``DN_IRIS_SJI`` and the ``"SJI"`` key with passband-specific names such as ``DN_IRIS_SJI_1330`` and ``"SJI_1330"``. Update lookups in ``DN_UNIT``, ``DETECTOR_GAIN``, ``DETECTOR_YIELD`` and ``READOUT_NOISE``.
+The constants of the slit-jaw images are now given for each passband.
+In ``DN_UNIT``, ``DETECTOR_GAIN``, ``DETECTOR_YIELD`` and ``READOUT_NOISE`` of ``irispy.utils.constants``, replace the key ``"SJI"`` with ``"SJI_1330"``, ``"SJI_1400"``, ``"SJI_2796"`` or ``"SJI_2832"``.
+The unit of a 1400 Å cube, for example, is now ``DN_IRIS_SJI_1400``.

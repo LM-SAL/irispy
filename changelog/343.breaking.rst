@@ -1,1 +1,0 @@
-``plot_rgb`` now uses time in place of longitude for sit-and-stare observations.

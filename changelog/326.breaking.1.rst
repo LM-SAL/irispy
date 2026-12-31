@@ -1,1 +1,0 @@
-Pass ``velocity_range`` to ``calculate_red_blue_asymmetry`` as one quantity, such as ``(25, 75) * u.km / u.s``. A tuple of two quantities raises ``TypeError``.

@@ -1,1 +1,3 @@
-``irispy.io.read_observation`` reads IRIS, AIA and Hinode/SOT data from one observation folder. It uses extracted files when available and reads any missing files from the archives.
+``irispy.io.read_observation`` can read a folder with all files of one observation, including the raster, AIA and Hinode/SOT archives.
+It extracts the archives into the cache of ``irispy``, or into the folder that you give as ``extract_dir``, so the folder with the data can be read-only.
+The known issues page explains how to free the disk space.

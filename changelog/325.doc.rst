@@ -1,1 +1,2 @@
-The density example uses the O IV 1399.78/1401.16 Å intensity ratio from a flare raster. It excludes O IV 1404.81 Å because it blends with S IV.
+The density example now uses the O IV 1399.78 and 1401.16 Å lines of a flare raster.
+If you used the ratios with O IV 1404.81 Å from the old example, note that a S IV line is blended with it.

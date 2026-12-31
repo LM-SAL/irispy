@@ -1,1 +1,2 @@
-``BaseMeta.mu`` gives the cosine of the heliocentric angle at the field center and ``SGMeta.exposure_mu`` gives it at each raster step. Both return NaN off the solar disk.
+``cube.meta.mu`` gives the cosine of the heliocentric angle at the center of the field of view, and ``cube.meta.exposure_mu`` gives it for each raster step.
+Both are NaN off the solar disk.

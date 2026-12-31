@@ -1,1 +1,2 @@
-Set ``matplotlib.rcParams["animation.ffmpeg_path"]`` in place of ``ffmpeg_path``. Remove extra ``FuncAnimation`` keywords from ``generate_wobble_movie`` calls.
+``irispy.utils.wobble.generate_wobble_movie`` no longer takes ``ffmpeg_path`` and the keywords of ``FuncAnimation``.
+Set the path of FFmpeg with ``matplotlib.rcParams["animation.ffmpeg_path"]``.

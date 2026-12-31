@@ -1,1 +1,3 @@
-``SGMeta.rest_wavelength`` now uses catalog wavelengths for spectral lines and retains ``TWAVE`` for continuum windows. Default Doppler velocities shift by -16.3 km/s for Mg II k, +6.7 km/s for Fe XII 1349 and +4.3 km/s for Si IV 1394.
+The default rest wavelength is now the wavelength of the line in the catalog, and no longer ``TWAVE`` from the file header.
+Doppler velocities change by -16.3 km/s for Mg II k, +6.7 km/s for Fe XII 1349 and +4.3 km/s for Si IV 1394.
+If you cut a spectral window down to another line, velocities are now relative to that line. In 0.9.1 they were relative to the main line of the window, which made them 786 km/s too high for Mg II h.

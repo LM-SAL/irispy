@@ -1,1 +1,2 @@
-The slit-jaw coordinates ``slit x position`` and ``slit y position`` now count from zero. Pass them directly to ``pixel_to_world`` without subtracting one.
+The ``slit x position`` and ``slit y position`` coordinates of slit-jaw cubes now count pixels from zero.
+Pass them directly to ``pixel_to_world``, without subtracting one.

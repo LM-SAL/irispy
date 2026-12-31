@@ -1,1 +1,0 @@
-The slit-jaw dust example now compares the original and corrected sample images and shows their difference.

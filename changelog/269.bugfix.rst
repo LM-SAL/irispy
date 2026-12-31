@@ -1,1 +1,0 @@
-``calculate_red_blue_asymmetry`` now estimates the line peak between spectral pixels, reducing spurious asymmetry in symmetric lines.

@@ -1,1 +1,2 @@
-``SJICube.to_maps`` now returns slit-jaw and AIA frames as ``SJIMap`` and ``AIAMap`` objects in cube order, with each frame’s time, exposure and unit.
+``SJICube.to_maps`` now returns ``SJIMap`` and ``AIAMap`` objects with the unit, mask, uncertainty and exposure time of each frame.
+In 0.9.1, all maps of a cube had the mean exposure time, and the positions in AIA maps were wrong by half a pixel, or 0.3 arcsec, in both directions.

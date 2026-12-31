@@ -1,1 +1,3 @@
-To download all sample data, replace ``irispy.data.download_all()`` with ``irispy.data.sample.download_all()``.
+Replace ``irispy.data.download_all()`` with ``irispy.data.sample.download_all()``.
+To download a sample file again, delete it first, as ``force_download`` is gone.
+``irispy.data.sample.AIA_1700`` is also gone, and you can download AIA images with ``sunpy.net.Fido``.

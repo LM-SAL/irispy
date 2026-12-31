@@ -1,1 +1,0 @@
-``irispy.io.fits_info`` now prints the full table even in a narrow terminal.

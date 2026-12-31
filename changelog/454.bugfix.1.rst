@@ -1,1 +1,3 @@
-``irispy.utils.density.density_diagnostic`` now gives NaN where the denominator line is zero or negative. Two negative intensities used to give a ratio and a density that looked normal.
+``irispy.utils.density.density_diagnostic`` now gives NaN where the intensity of the denominator line is zero or negative.
+In 0.9.1, two negative intensities gave a density that looked normal.
+If the error bar of a ratio goes beyond the theoretical curve, the density limit on that side is now the end of the curve. In 0.9.1, it was equal to the other limit.

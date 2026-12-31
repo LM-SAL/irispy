@@ -1,1 +1,0 @@
-``world_to_pixel``, ``crop`` and ``plot_coord`` now work with single-frame files, including Hinode/SOT spectropolarimeter maps.

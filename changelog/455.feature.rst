@@ -1,1 +1,2 @@
-``irispy.utils.wavelength_drift.remove_wavelength_drift`` corrects a raster for the drift of its wavelengths, so that every exposure of a spectral window has the same wavelength scale.
+``irispy.utils.wavelength_drift.calculate_wavelength_drift`` measures how the wavelengths of a raster drift during the observation, and ``irispy.utils.wavelength_drift.remove_wavelength_drift`` corrects the raster for it.
+The Mg II Dopplergram example now uses both.

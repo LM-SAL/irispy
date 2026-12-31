@@ -1,1 +1,0 @@
-``ObsID`` now formats field sizes for version 40 consistently, for example ``126x120``.

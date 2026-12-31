@@ -1,1 +1,0 @@
-``radiometric_calibration`` now preserves the input precision for spectra and uncertainties. Level 2 results use ``float32``, down from ``float64``.

@@ -1,1 +1,0 @@
-Remove ``integrated`` from ``calculate_moments``. For integrated intensity, use ``(moments["intensity"] * abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``.

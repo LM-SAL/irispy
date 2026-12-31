@@ -1,1 +1,2 @@
-``radiometric_calibration`` now gives consistent uncertainties for spectra and slit-jaw images supplied with standard deviations, variances or inverse variances.
+``irispy.utils.spectrograph.radiometric_calibration`` now gives the right uncertainties for cubes with variances or inverse variances, which 0.9.1 used as standard deviations.
+Cubes that you read with ``uncertainty=True`` were not affected.

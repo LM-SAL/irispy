@@ -1,1 +1,3 @@
-Replace ``read_files`` with ``read_observation`` for one observation at a time. It always returns a collection, with raster windows under ``obs["raster"]`` and images under keys such as ``obs["SJI_1400"]``.
+Replace ``irispy.io.read_files`` with ``irispy.io.read_observation``, and call it once for each observation.
+It always returns a collection, even for one file: ``obs["raster"]["Si IV 1403"]`` is a spectral window and ``obs["SJI_1400"]`` a slit-jaw cube.
+Remove ``allow_errors``, as a file that cannot be read now always raises an error.

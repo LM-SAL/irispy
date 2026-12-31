@@ -1,1 +1,0 @@
-``remove_dust`` now preserves the input’s floating-point precision. Level 2 results use ``float32``, down from ``float64``.

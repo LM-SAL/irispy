@@ -1,1 +1,0 @@
-Slit-jaw, AIA and Hinode/SOT cubes now interpolate sky positions between frames.

@@ -1,2 +1,0 @@
-``irispy.utils.fitting.starts_from_model`` estimates starting values for each spectrum in a cube.
-It accounts for fixed backgrounds and keeps free parameters within their bounds.

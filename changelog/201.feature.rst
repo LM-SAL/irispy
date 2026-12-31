@@ -1,1 +1,1 @@
-``irispy.utils.moments.calculate_moments`` now propagates the input cube's uncertainty to a ``StdDevUncertainty`` on each moment map.
+``irispy.utils.moments.calculate_moments`` now gives the uncertainty of each moment if the cube has uncertainties.

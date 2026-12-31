@@ -1,1 +1,0 @@
-With ``trim=True``, ``generate_wobble_movie`` now keeps all rows and columns with data in every frame, including the last valid row and column.

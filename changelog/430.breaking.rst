@@ -1,1 +1,0 @@
-``read_sji`` and ``read_raster`` now require file paths. If your FITS data are in memory, save them to a file first.
