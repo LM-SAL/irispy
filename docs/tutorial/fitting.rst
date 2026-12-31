@@ -99,16 +99,16 @@ It takes the fitter that ran with ``fit_info=True``: parameter maps carry the 1Ï
     >>> maps["velocity_1"].unit, maps["integrated_intensity_1"].unit  # doctest: +REMOTE_DATA
     (Unit("km / s"), Unit("Angstrom DN_IRIS_FUV"))
 
-For a component named after a catalog line, irispy measures velocity relative to that line's rest wavelength.
-The velocity map records the reference in ``meta["fit_rest_wavelength"]``.
+By default, irispy measures the velocity of a component named after a catalog line relative to that line's rest wavelength.
+Each map of the component gives this wavelength as ``meta.rest_wavelength``.
 Here the line is Si IV.
 
 .. code-block:: python
 
-    >>> maps["velocity_1"].meta["fit_rest_wavelength"]  # doctest: +REMOTE_DATA
+    >>> maps["velocity_1"].meta.rest_wavelength  # doctest: +REMOTE_DATA
     <Quantity 1393.76 Angstrom>
 
-A component without the name of a documented line needs ``rest_wavelength``: a dictionary by component name, such as ``rest_wavelength={"broad": si_iv}``, or a single wavelength, which then applies to every component, named lines included.
+A line component without the name of a documented line needs ``rest_wavelength``: a dictionary by component name, such as ``rest_wavelength={"broad": si_iv}``, or a single wavelength, which then applies to every line component, named lines included.
 
 ``"quality"`` holds a `~irispy.utils.fitting.FitQualityFlag` for each spectrum: whether it has no fit (its fit failed or it has no usable pixel), its fit did not converge or stopped at a bound, or it has masked pixels.
 ``"residual"`` is the cube minus the fitted model, to check the fits.

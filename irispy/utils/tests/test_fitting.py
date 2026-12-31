@@ -610,8 +610,6 @@ def test_starts_and_maps_of_other_line_profiles(amplitude):
     center = QTable.read(get_test_filepath("moffat/iris_mpfitpeak_moffat.ecsv"))["center"]
     velocity = center.to_value(u.km / u.s, equivalencies=u.doppler_optical(cube.meta.rest_wavelength))
     np.testing.assert_allclose(maps["velocity_1"].data[0], velocity, atol=0.5)
-    assert maps["velocity_1"].meta["fit_rest_wavelength"] == 1402.77 * u.AA
-    assert maps["velocity_1"].meta["fit_rest_wavelength"].unit == u.AA
     assert "fwhm_1" not in maps
 
 
@@ -629,6 +627,8 @@ def test_maps_from_fit_of_a_moffat_without_a_width():
     fitted.alpha.value[0, :3] = [-0.1, 0, 1e-4]  # As some fits to faint spectra end.
     maps = maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength=1402.77 * u.AA)
     assert np.isnan(maps["fwhm_0"].data[0, :3]).all()
+    # A model of one component keeps its own parameter names, such as x_0
+    assert maps["x_0"].meta["rest wavelength"] == 1402.77 * u.AA
 
 
 def test_maps_from_fit_with_another_background():
@@ -756,7 +756,7 @@ def test_maps_from_fit_keeps_added_coordinates():
     for name in ("mean_1", "residual"):
         np.testing.assert_array_equal(maps[name].axis_world_coords("time", wcs=maps[name].extra_coords)[0], times)
     for name in maps:
-        assert ("fit_rest_wavelength" in maps[name].meta) == name.startswith(("velocity_", "fwhm_velocity_"))
+        assert ("rest wavelength" in maps[name].meta) == name.endswith("_1")
 
 
 def test_maps_from_fit_flags_masked_input():
@@ -855,9 +855,12 @@ def test_maps_from_fit_velocities_against_each_line():
         speed = C_KMS / rest
         np.testing.assert_allclose(maps[f"velocity_{index}"].data, speed * (maps[f"mean_{index}"].data - rest))
         np.testing.assert_allclose(maps[f"fwhm_velocity_{index}"].data, speed * maps[f"fwhm_{index}"].data)
-        assert u.allclose(maps[f"velocity_{index}"].meta["fit_rest_wavelength"], rest * u.AA)
+        for name in ("mean", "velocity", "fwhm", "fwhm_velocity", "integrated_intensity"):
+            assert maps[f"{name}_{index}"].meta.rest_wavelength == rest * u.AA
     # A rest wavelength given for one component leaves the others at their lines.
-    k2v = maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength={"k2v": 2796.0 * u.AA}, residual=False)
+    k2v = maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength={"k2v": 279.6 * u.nm}, residual=False)
+    assert k2v["mean_1"].meta.rest_wavelength.unit == u.AA
+    assert u.isclose(k2v["mean_1"].meta.rest_wavelength, 2796 * u.AA)
     np.testing.assert_allclose(k2v["velocity_1"].data, (maps["mean_1"].data / 2796.0 - 1) * C_KMS)
     np.testing.assert_array_equal(k2v["velocity_3"].data, maps["velocity_3"].data)
     for rest in ({"k2v": 0 * u.AA}, [2796.352, 2803.53] * u.AA):
@@ -915,6 +918,7 @@ def test_non_thermal_velocity_formula():
     keywords = {"ion": "Si IV", "temperature": 0 * u.K, "instrumental_fwhm": widths[0, 2] * u.AA}
     velocity = non_thermal_velocity(_width_map(sigma, error=1e-3), 1402.77 * u.AA, **keywords)
     assert velocity.unit == u.km / u.s
+    assert velocity.meta["rest wavelength"] == 1402.77 * u.AA
     radicand = widths**2 - widths[0, 2] ** 2
     expected = C_KMS / (1402.77 * np.sqrt(4 * np.log(2))) * np.sqrt(np.where(radicand > 0, radicand, np.nan))
     np.testing.assert_allclose(velocity.data, expected)

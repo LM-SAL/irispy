@@ -96,6 +96,7 @@ def calculate_red_blue_asymmetry(
         The ``"red_blue_asymmetry"`` and ``"quality"`` maps retain all axes except wavelength.
         The asymmetry is NaN and masked wherever ``"quality"`` is not
         `~irispy.utils.red_blue.RBAQualityFlag.OK`.
+        ``meta["rest wavelength"]`` of each map is the rest wavelength that was used.
 
         The outputs have ``uncertainty=None``. See :ref:`irispy-red-blue-noise`
         for an example of how to test sensitivity to noise.
@@ -238,18 +239,13 @@ def calculate_red_blue_asymmetry(
     red_blue = red_blue.reshape(output_shape)
     quality = quality.reshape(output_shape)
 
-    meta = {
-        "rba_rest_wavelength": rest_wavelength.value,
-        "rba_rest_wavelength_unit": "Angstrom",
-        "rba_velocity_range": velocity_range_kms,
-    }
-
     template = make_spatial_template(cube, wavelength_axis)
+    # Each map copies the template's meta
+    template.meta["rest wavelength"] = rest_wavelength
+    template.meta["rba_velocity_range"] = velocity_range_kms
     result_cubes = [
         ("red_blue_asymmetry", make_map_cube(template, red_blue, u.dimensionless_unscaled, mask_invalid=True)),
         ("quality", make_map_cube(template, quality, u.dimensionless_unscaled)),
     ]
-    for _, map_cube in result_cubes:
-        map_cube.meta.update(meta)
 
     return RasterCollection(result_cubes, aligned_axes=(tuple(range(len(output_shape))),) * 2)

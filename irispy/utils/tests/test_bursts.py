@@ -214,6 +214,7 @@ def test_bright_spectral_events_on_mg_ii_h(raster_sg_files):
     assert len(events) > 0
     assert events.meta["rest_wavelength"].unit == u.AA
     assert u.allclose(events.meta["rest_wavelength"], 2803.53 * u.AA)
+    assert labels.meta.rest_wavelength == 2803.53 * u.AA
     np.testing.assert_array_equal(labels.data, expected.data)
 
 

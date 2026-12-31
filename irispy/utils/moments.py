@@ -61,7 +61,7 @@ def calculate_moments(
         * ``"saturated"`` — `True` where a pixel used is saturated
 
         Each moment map has a `~astropy.nddata.StdDevUncertainty` if ``cube`` has an uncertainty
-        (for example, read with ``uncertainty=True``). With velocity maps, ``meta["moments_rest_wavelength"]``
+        (for example, read with ``uncertainty=True``). With velocity maps, ``meta["rest wavelength"]``
         of each map is the rest wavelength they are measured from.
 
     Notes
@@ -173,7 +173,7 @@ def calculate_moments(
     template = make_spatial_template(cube, wavelength_axis)
     if rest_wavelength is not None:
         # Each map copies the template's meta
-        template.meta["moments_rest_wavelength"] = rest_wavelength.to(u.AA)
+        template.meta["rest wavelength"] = rest_wavelength.to(u.AA)
 
     def _make_cube(name, values, unit):
         uncertainty = None if sigma is None else StdDevUncertainty(np.where(np.isnan(values), np.nan, errors[name]))
