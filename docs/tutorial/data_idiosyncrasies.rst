@@ -158,7 +158,7 @@ After ``rebin``, a bin is flagged if any of its pixels was flagged.
 The effect of a pixel that is both masked and flagged as saturated depends on the analysis.
 
 * `~irispy.utils.moments.calculate_moments`, `~irispy.utils.mg_features.calculate_mg_features` and `~irispy.utils.red_blue.calculate_red_blue_asymmetry` flag the spectrum and return no measurement if the pixel falls in the range they use.
-* `~irispy.utils.moments.average_window` masks the result if the pixel falls in the selected window.
+* `~irispy.utils.moments.intensity_map` masks the result if the pixel falls in the selected window.
 * The burst finders use the stored value of a saturated pixel, as IDL does. In a binned cube, they skip the bins that contain one.
 
 To include these values, unmask the pixels before binning.

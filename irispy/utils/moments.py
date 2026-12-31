@@ -19,7 +19,7 @@ from irispy.utils._spectral import (
 )
 from irispy.utils.utils import _boolean_mask, _in_memory, _saturated_pixels
 
-__all__ = ["average_window", "calculate_moments"]
+__all__ = ["calculate_moments", "intensity_map"]
 
 
 @u.quantity_input
@@ -184,7 +184,7 @@ def calculate_moments(
 
 
 @u.quantity_input
-def average_window(cube, wavelength_range: u.AA, *, method="mean"):
+def intensity_map(cube, wavelength_range: u.AA, *, method="mean"):
     r"""
     Average or sum a spectrogram cube over a wavelength window, giving an intensity map.
 
@@ -210,7 +210,7 @@ def average_window(cube, wavelength_range: u.AA, *, method="mean"):
       :ref:`irispy-tutorial-saturated-data`).
     * The uncertainties assume that pixels are independent, as in `calculate_moments`.
     * For :math:`\int I(\lambda) \, d\lambda`, multiply a sum by the wavelength step:
-      ``(average_window(cube, wavelength_range, method="sum") * abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``.
+      ``(intensity_map(cube, wavelength_range, method="sum") * abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``.
     """
     if method not in {"mean", "sum"}:
         msg = f'method must be "mean" or "sum", not {method!r}'

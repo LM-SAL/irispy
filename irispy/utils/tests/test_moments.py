@@ -15,7 +15,7 @@ from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_s
 from irispy.utils import calculate_uncertainty
 from irispy.utils.calibration import subtract_background
 from irispy.utils.constants import DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
-from irispy.utils.moments import average_window, calculate_moments
+from irispy.utils.moments import calculate_moments, intensity_map
 
 SI_IV_WAVELENGTHS = np.linspace(1401, 1405, 161) * u.AA
 SI_IV_WINDOWS = [[1401, 1401.8], [1404, 1405]] * u.AA
@@ -413,7 +413,7 @@ def test_calculate_moments_zero_rest_wavelength(si_iv_scans):
     ("method", "values", "errors"),
     [("mean", [3, 4, np.nan], [np.sqrt(0.13) / 2, 0.3, np.nan]), ("sum", [6, 4, np.nan], [np.sqrt(0.13), 0.3, np.nan])],
 )
-def test_average_window_by_hand(method, values, errors):
+def test_intensity_map_by_hand(method, values, errors):
     # The window holds the pixels at 501 and 502 nm; NaN and masked pixels are left out
     mask = np.zeros((1, 3, 4), dtype=bool)
     mask[0, 2, 1:3] = True
@@ -423,7 +423,7 @@ def test_average_window_by_hand(method, values, errors):
         uncertainty=StdDevUncertainty(np.broadcast_to([0.1, 0.2, 0.3, 0.4], (1, 3, 4))),
         mask=mask,
     )
-    window = average_window(cube, [5005, 5025] * u.AA, method=method)
+    window = intensity_map(cube, [5005, 5025] * u.AA, method=method)
     assert window.unit == cube.unit
     assert isinstance(window.uncertainty, StdDevUncertainty)
     np.testing.assert_allclose(window.data[0], values)
@@ -431,32 +431,32 @@ def test_average_window_by_hand(method, values, errors):
     np.testing.assert_array_equal(window.mask[0], [False, False, True])
 
 
-def test_average_window_without_uncertainty():
+def test_intensity_map_without_uncertainty():
     cube = make_test_spectrogram_cube(np.ones((1, 1, 3)), [500.0, 501.0, 502.0] * u.nm)
-    assert average_window(cube, [501, 502] * u.nm).uncertainty is None
+    assert intensity_map(cube, [501, 502] * u.nm).uncertainty is None
 
 
-def test_average_window_global_coords(raster_sg_files):
+def test_intensity_map_global_coords(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     for spectra in (cube, cube[:, :, :10].rebin((1, 1, 2, 1)), cube[1, :, :10].rebin((1, 2, 1))):
-        result = average_window(spectra, [1402, 1404] * u.AA)
+        result = intensity_map(spectra, [1402, 1404] * u.AA)
         assert "wavelength" not in result.global_coords
         assert "wavelength" not in result[1].global_coords
-    result = average_window(cube, [1402, 1404] * u.AA)
+    result = intensity_map(cube, [1402, 1404] * u.AA)
     assert "wavelength" not in result[1, 2].global_coords
     assert result[1, 2].time == cube.time[1, 2]
     assert_quantity_allclose(cube[..., 1].global_coords["wavelength"], cube.spectral_axis[1])
 
 
-def test_average_window_real_data(sns_sg_file):
+def test_intensity_map_real_data(sns_sg_file):
     cube = read_raster(sns_sg_file, uncertainty=True)["C II 1336"][0]
-    window = average_window(cube, [1335.2, 1336.2] * u.AA)
+    window = intensity_map(cube, [1335.2, 1336.2] * u.AA)
     assert window.shape == cube.shape[:-1]
     assert window.wcs.world_axis_physical_types == cube.wcs.world_axis_physical_types[1:]
     assert (window.time == cube.time).all()
     assert np.isfinite(window.data[~window.mask]).all()
     assert np.isfinite(window.uncertainty.array[~window.mask]).all()
-    np.testing.assert_array_equal(average_window(cube, [1336.2, 1335.2] * u.AA).data, window.data)
+    np.testing.assert_array_equal(intensity_map(cube, [1336.2, 1335.2] * u.AA).data, window.data)
 
 
 @pytest.mark.parametrize(
@@ -467,7 +467,7 @@ def test_average_window_real_data(sns_sg_file):
         ([501] * u.nm, {}, "two wavelengths"),
     ],
 )
-def test_average_window_invalid_input(wavelength_range, kwargs, match):
+def test_intensity_map_invalid_input(wavelength_range, kwargs, match):
     cube = make_test_spectrogram_cube(np.ones((1, 1, 3)), [500.0, 501.0, 502.0] * u.nm)
     with pytest.raises(ValueError, match=match):
-        average_window(cube, wavelength_range, **kwargs)
+        intensity_map(cube, wavelength_range, **kwargs)

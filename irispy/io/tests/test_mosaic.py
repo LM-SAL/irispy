@@ -199,7 +199,7 @@ def test_mosaic_to_map(mosaic_file):
     assert np.isnan(band.data[0, 0])
     assert (cube / (2 * u.s)).to_map([2796.30, 2796.40] * u.AA).unit == u.DN / u.s
     np.testing.assert_array_equal(band.mask, np.isnan(band.data))
-    # A position with a saturated pixel is NaN, as in average_window.
+    # A position with a saturated pixel is NaN, as in intensity_map.
     assert np.isnan(cube.to_map([2796.38, 2796.43] * u.AA).data[1, 2])
     with pytest.raises(ValueError, match="No wavelengths between"):
         cube.to_map([2700, 2701] * u.AA)

@@ -22,7 +22,7 @@ import astropy.units as u
 from irispy.io import read_raster
 from irispy.utils.calibration import subtract_background
 from irispy.utils.density import density_diagnostic
-from irispy.utils.moments import average_window
+from irispy.utils.moments import intensity_map
 
 ###############################################################################
 # The ratio of the O IV intercombination lines at 1399.78 and 1401.16 Å depends on the
@@ -73,7 +73,7 @@ fuv2 = read_raster(raster_filename, spectral_windows="Si IV 1394", uncertainty=T
 fuv2 = subtract_background(fuv2, [1400.2, 1400.9] * u.AA, degree=0)
 band = [-40, 60] * u.km / u.s
 intensity_1399, intensity_1401 = [
-    average_window(fuv2, band.to(u.AA, equivalencies=u.doppler_optical(rest)), method="sum")
+    intensity_map(fuv2, band.to(u.AA, equivalencies=u.doppler_optical(rest)), method="sum")
     for rest in [1399.776, 1401.157] * u.AA
 ]
 

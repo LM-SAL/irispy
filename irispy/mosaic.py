@@ -12,7 +12,7 @@ from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 
 from irispy._visualization import _make_map
 from irispy.spectrograph import SpectrogramCube, _wavelength_indices
-from irispy.utils.moments import average_window
+from irispy.utils.moments import intensity_map
 
 __all__ = ["MosaicCube"]
 
@@ -22,7 +22,7 @@ class MosaicCube(SpectrogramCube):
     An IRIS full-disk mosaic of one spectral window, read by `irispy.io.read_mosaic`.
 
     The array axes are solar X, solar Y and wavelength, as in a Level 2 raster.
-    `to_map`, `~irispy.utils.moments.calculate_moments`, `~irispy.utils.moments.average_window`,
+    `to_map`, `~irispy.utils.moments.calculate_moments`, `~irispy.utils.moments.intensity_map`,
     `~irispy.utils.red_blue.calculate_red_blue_asymmetry`, `~irispy.utils.rgb.calculate_rgb`,
     `~irispy.utils.rgb.plot_rgb`, `~irispy.utils.mg_features.calculate_mg_features` and
     `~irispy.utils.calibration.subtract_background` work on a mosaic. The burst finders and
@@ -48,7 +48,7 @@ class MosaicCube(SpectrogramCube):
         """
         Return a `sunpy.map.Map` at one wavelength or averaged over a range.
 
-        As in `~irispy.utils.moments.average_window`, masked values are left out of the mean
+        As in `~irispy.utils.moments.intensity_map`, masked values are left out of the mean
         and positions with a saturated pixel (see :ref:`irispy-tutorial-saturated-data`) are NaN.
         The color map is that of the nearest slit-jaw passband.
         Use a slice to map one column (``mosaic[1:2]``) or row (``mosaic[:, 5:6]``).
@@ -89,7 +89,7 @@ class MosaicCube(SpectrogramCube):
             nearest = wavelengths[np.argmin(distance)]
             wavelength = u.Quantity([nearest, nearest])
         mean_wavelength = wavelengths[_wavelength_indices(wavelengths, wavelength)].mean()
-        window = average_window(self, wavelength)
+        window = intensity_map(self, wavelength)
         header = unwrap_wcs_to_fitswcs(self.wcs)[0].celestial.swapaxes(0, 1).to_header()
         header.update(
             {

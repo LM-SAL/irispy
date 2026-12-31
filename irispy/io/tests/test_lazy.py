@@ -24,7 +24,7 @@ from irispy.utils.cosmic_rays import remove_cosmic_rays
 from irispy.utils.dust import remove_dust
 from irispy.utils.fitting import line_model, maps_from_fit, starts_from_model
 from irispy.utils.mg_features import calculate_mg_features
-from irispy.utils.moments import average_window, calculate_moments
+from irispy.utils.moments import calculate_moments, intensity_map
 from irispy.utils.red_blue import calculate_red_blue_asymmetry
 from irispy.utils.rgb import calculate_rgb
 from irispy.utils.wavelength_drift import calculate_wavelength_drift
@@ -176,7 +176,7 @@ def arrays(result):
 @pytest.mark.parametrize(
     "analyze",
     [
-        lambda cube: average_window(cube, [1402.6, 1402.9] * u.AA),
+        lambda cube: intensity_map(cube, [1402.6, 1402.9] * u.AA),
         lambda cube: calculate_moments(cube, velocity_range=(-100, 100) * u.km / u.s, **SI_IV),
         lambda cube: calculate_red_blue_asymmetry(cube, velocity_range=(20, 60) * u.km / u.s, **SI_IV),
         lambda cube: find_bright_spectral_events(cube, threshold=20 * u.DN / u.s, **SI_IV),

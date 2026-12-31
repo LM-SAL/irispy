@@ -9,14 +9,14 @@ from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
 from irispy.utils._spectral import _to_unit, in_windows, make_map_cube, standard_deviation
 from irispy.utils.calibration import radiometric_calibration, subtract_background
 from irispy.utils.constants import DN_UNIT
-from irispy.utils.moments import average_window, calculate_moments
+from irispy.utils.moments import calculate_moments, intensity_map
 from irispy.utils.red_blue import RBAQualityFlag, calculate_red_blue_asymmetry
 from irispy.utils.utils import _boolean_mask
 
 # Each takes the Si IV 1403 window and returns its cubes by name
 ANALYSES = {
     "moments": lambda cube: calculate_moments(cube, velocity_range=(-300, 300) * u.km / u.s, min_intensity=1 * u.DN),
-    "average": lambda cube: {"average": average_window(cube, [1402, 1404] * u.AA)},
+    "average": lambda cube: {"average": intensity_map(cube, [1402, 1404] * u.AA)},
     "red_blue": calculate_red_blue_asymmetry,
     "background": lambda cube: {"background": subtract_background(cube, [[1401.5, 1402.2], [1403.4, 1405]] * u.AA)},
     "calibration": lambda cube: {"calibration": radiometric_calibration(cube)},
