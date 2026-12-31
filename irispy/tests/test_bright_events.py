@@ -99,9 +99,10 @@ def test_bursts_one_step_of_several_scans(raster_sg_files):
 
 def test_bursts_several_scans(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    labels, events = find_bright_spectral_events(cube, threshold=80 * u.DN / u.s)
-    np.testing.assert_array_equal(np.bincount(events["scan"]), [2, 5, 2])
-    np.testing.assert_array_equal(events["label"], np.arange(1, 10))
+    labels, events = find_bright_spectral_events(cube, threshold=60 * u.DN / u.s)
+    # Joining only pixels that share a side would give 6, 8 and 3 events
+    np.testing.assert_array_equal(np.bincount(events["scan"]), [4, 5, 3])
+    np.testing.assert_array_equal(events["label"], np.arange(1, 13))
     peaks = labels.data[events["scan"], events["step"], events["slit_row"]]
     np.testing.assert_array_equal(peaks, events["label"])
     np.testing.assert_array_equal(np.bincount(labels.data.ravel())[1:], events["n_pixels"])
@@ -265,11 +266,12 @@ def test_sji_masked_bins(bursts_sjicube_1400):
 
 def test_sji_edge_and_small_events(bursts_sjicube_1400):
     sji = copy.deepcopy(bursts_sjicube_1400)
-    sji.data[0, :2, :2] = 10_000  # IDL's REGION_GROW leaves edge pixels out of every region
-    sji.mask[0, :2, :2] = False  # these pixels are fill values in this file
+    diagonal = 0, [0, 1], [0, 1]  # two diagonal neighbors form one event
+    sji.data[diagonal] = 10_000  # IDL's REGION_GROW leaves edge pixels out of every region
+    sji.mask[diagonal] = False  # these pixels are fill values in this file
     sji.data[0, 200, 200] = 10_000
     labels, _ = find_bright_image_events(sji)
-    assert labels.data[0, :2, :2].all()
+    assert labels.data[diagonal].all()
     assert labels.data[0, 200, 200] == 0
     labels, _ = find_bright_image_events(sji, min_pixels=1)
     assert labels.data[0, 200, 200] > 0
