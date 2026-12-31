@@ -404,9 +404,11 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         The fitter passed to `~astropy.modeling.fitting.parallel_fit_dask`, with ``fit_info=True``
         or a list of the keys used here. These are ``"param_cov"`` for the uncertainties, ``"success"``
         for `FitQualityFlag.NOT_CONVERGED` and ``"active_mask"`` for `FitQualityFlag.AT_BOUND`.
+        Without ``"success"``, a fit that did not converge can be `FitQualityFlag.OK`.
         `~astropy.modeling.fitting.TRFLSQFitter` and the other fitters built on
         `scipy.optimize.least_squares` report the last two. `~astropy.modeling.fitting.LevMarLSQFitter`
         raises a `TypeError`, because it keeps only the information of the last fit.
+        Use a new fitter for each cube, because a second fit replaces the information of the first.
     rest_wavelength : `~astropy.units.Quantity` or `dict`, optional
         One wavelength for all lines, or a `dict` with one for each named component, such as
         ``{"broad": 1402.77 * u.AA}``. Components named after a published line, such as the
