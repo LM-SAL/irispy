@@ -13,7 +13,8 @@ import astropy.units as u
 from astropy.table import QTable, vstack
 from astropy.time import Time
 
-from irispy.spectrograph import MosaicCube, _wavelength_indices
+from irispy.mosaic import MosaicCube
+from irispy.spectrograph import _wavelength_indices
 from irispy.utils._spectral import (
     _to_unit,
     check_velocity_range,

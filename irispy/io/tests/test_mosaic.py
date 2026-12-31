@@ -11,7 +11,7 @@ from sunpy.coordinates import get_earth
 
 from irispy.data.test import get_test_filepath
 from irispy.io import read_mosaic, read_observation
-from irispy.spectrograph import MosaicCube
+from irispy.mosaic import MosaicCube
 from irispy.utils.bursts import find_bright_spectral_events
 from irispy.utils.constants import DN_UNIT
 from irispy.utils.mg_features import calculate_mg_features

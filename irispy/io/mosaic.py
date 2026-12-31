@@ -9,7 +9,8 @@ from sunpy.coordinates.ephemeris import get_body_heliographic_stonyhurst
 from sunpy.coordinates.wcs_utils import _set_wcs_aux_obs_coord
 
 from irispy.meta import MosaicMeta
-from irispy.spectrograph import MosaicCube, _wavelength_indices
+from irispy.mosaic import MosaicCube
+from irispy.spectrograph import _wavelength_indices
 from irispy.utils.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, SATURATION_LIMIT
 
 __all__ = ["read_mosaic"]
@@ -33,7 +34,7 @@ def read_mosaic(filename, *, wavelength_range: u.AA = None):
 
     Returns
     -------
-    `irispy.spectrograph.MosaicCube`
+    `irispy.mosaic.MosaicCube`
         The mosaic in DN, with array axes solar X, solar Y and wavelength, as in a Level 2
         raster. Missing pixels are masked and NaN: those with a Level 2 fill value and those
         at positions that no raster covered. Pixels at or above

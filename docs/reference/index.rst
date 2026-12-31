@@ -12,6 +12,7 @@ API Reference
    meta
    sji
    spectrograph
+   mosaic
    utils
    obsid
    sample

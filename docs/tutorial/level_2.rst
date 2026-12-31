@@ -115,15 +115,15 @@ The header keeps only a few Level 2 keywords (``DATE_OBS``, ``DATE_END``, ``OBSI
 The axes are named ``'Solar X'``, ``'Solar Y'`` and ``'Wavelength'``, and the header does not give the position of the observer.
 Positions that no raster covered are 0 in the data, NaN in the time extension and -1 in ``Y_MASK``.
 
-`~irispy.io.read_mosaic` reads a mosaic into a `~irispy.spectrograph.MosaicCube`.
+`~irispy.io.read_mosaic` reads a mosaic into a `~irispy.mosaic.MosaicCube`.
 It masks the positions that no raster covered, and places the observer at Earth at ``DATE_OBS``, the start of the mosaic.
 The array axes are solar X, solar Y and wavelength, as in a Level 2 raster.
-The page of `~irispy.spectrograph.MosaicCube` lists the analysis functions that accept a mosaic.
+The page of `~irispy.mosaic.MosaicCube` lists the analysis functions that accept a mosaic.
 
 The mosaic is not corrected for solar rotation.
 Use ``mosaic.time`` for the observation time at each position.
 You can average wavelength pixels with ``rebin``, but not spatial pixels, because they were observed at different times.
-To make a `sunpy.map.Map`, use `~irispy.spectrograph.MosaicCube.to_map`, as in :ref:`sphx_glr_generated_gallery_how_to_08_full_disk_mosaic.py`.
+To make a `sunpy.map.Map`, use `~irispy.mosaic.MosaicCube.to_map`, as in :ref:`sphx_glr_generated_gallery_how_to_08_full_disk_mosaic.py`.
 
 ``AllSDOMaps.tar.gz`` contains SDO images to compare with the mosaic: AIA 171, 193, 304, 1600 and 1700 Å and an HMI magnetogram.
 Each part of the disk in these images was observed at about the same time as in the IRIS mosaic.
