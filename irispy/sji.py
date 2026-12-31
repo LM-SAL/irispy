@@ -13,10 +13,10 @@ from ndcube.visualization import PlotterDescriptor
 from sunpy.util import MetaDict
 
 from irispy._cube import _IRISCube
+from irispy._visualization import SJIPlotter, _make_map, _sji_cmap_name
 from irispy._wcs import _celestial_frame_from_cube, _root_and_item, _wcs_array_axis_physical_types
 from irispy.utils._spectral import standard_deviation
 from irispy.utils.utils import _in_memory
-from irispy.visualization import SJIPlotter, _make_map, _sji_cmap_name
 
 __all__ = ["AIACube", "SJICube", "SOTCube"]
 

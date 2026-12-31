@@ -10,9 +10,9 @@ import astropy.units as u
 
 from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 
+from irispy._visualization import _make_map
 from irispy.spectrograph import SpectrogramCube, _wavelength_indices
 from irispy.utils.moments import average_window
-from irispy.visualization import _make_map
 
 __all__ = ["MosaicCube"]
 
