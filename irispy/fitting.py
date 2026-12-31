@@ -181,7 +181,7 @@ def estimate_starting_values(model, cube):
         height parameter, called ``amplitude`` or, as in
         `~astropy.modeling.functional_models.Voigt1D`, ``amplitude_L``.
         Bounds, and parameters without units, must be in Å and the unit of ``cube``.
-    cube : `~irispy.spectrograph.SpectrogramCube`
+    cube : `~irispy.spectrograph.SGCube`
         The cube to fit, cropped to the wavelengths to fit.
 
     Returns
@@ -396,7 +396,7 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         The model returned by `astropy.modeling.fitting.parallel_fit_dask`, with parameters shaped
         like the spatial axes of ``cube``. All parameters must have units, except
         dimensionless ones such as the Moffat exponent ``alpha``, so pass ``data_unit`` when fitting.
-    cube : `~irispy.spectrograph.SpectrogramCube`
+    cube : `~irispy.spectrograph.SGCube`
         The cube that was fitted.
     fitter : `~astropy.modeling.fitting.Fitter`
         The fitter passed to `~astropy.modeling.fitting.parallel_fit_dask`, with ``fit_info=True``
@@ -647,7 +647,7 @@ def calculate_non_thermal_velocity(
 
     Parameters
     ----------
-    fwhm : `~irispy.spectrograph.SpectrogramCube`
+    fwhm : `~irispy.spectrograph.SGCube`
         A map of the Gaussian full width at half maximum, such as ``"fwhm_1"`` from a Gaussian
         fit processed by `make_fit_maps`. The ``"width"`` map of
         `~irispy.moments.calculate_moments` is a standard deviation, not a full width at half
@@ -667,7 +667,7 @@ def calculate_non_thermal_velocity(
 
     Returns
     -------
-    `~irispy.spectrograph.SpectrogramCube`
+    `~irispy.spectrograph.SGCube`
         The non-thermal velocity in km/s, with the WCS of ``fwhm`` and its uncertainty propagated to
         first order if ``fwhm`` has one. It is masked where the width is masked, missing, or not larger
         than the combined instrumental and thermal width. For a result ``v``,

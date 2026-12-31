@@ -14,7 +14,7 @@ import astropy.units as u
 from astropy.coordinates import SkyCoord
 
 from irispy.io import read_sji
-from irispy.obsid import ObsID
+from irispy.obsid import ObservingMode
 
 ###############################################################################
 # We download data from `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20140919_051712_3860608353_2014-09-19T05%3A17%3A122014-09-19T05%3A17%3A12.xml>`__.
@@ -33,9 +33,9 @@ print(sji_2832)
 # ``.meta`` holds the full primary FITS header, which is too long to print here.
 
 ###############################################################################
-# Can't remember what OBS ID 3860608353 is? ``irispy.obsid.ObsID`` describes it.
+# Can't remember what OBS ID 3860608353 is? ``irispy.obsid.ObservingMode`` describes it.
 
-print(ObsID(sji_2832.meta["OBSID"]))
+print(ObservingMode(sji_2832.meta["OBSID"]))
 
 ###############################################################################
 # We plot the SJI. By default, **irispy** colors the spatial axes.

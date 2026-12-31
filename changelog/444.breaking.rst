@@ -1,2 +1,2 @@
-``irispy.spectrograph.SpectrogramCube`` now only takes ``data`` and ``wcs`` by position, so write ``SpectrogramCube(data, wcs, unit=unit)`` in place of ``SpectrogramCube(data, wcs, None, unit)``.
+``irispy.spectrograph.SGCube``, the new name of ``SpectrogramCube``, now only takes ``data`` and ``wcs`` by position, so write ``SGCube(data, wcs, unit=unit)`` in place of ``SpectrogramCube(data, wcs, None, unit)``.
 ``irispy.meta.SGMeta`` now needs the full name of the spectral window, such as ``"Si IV 1403"``.

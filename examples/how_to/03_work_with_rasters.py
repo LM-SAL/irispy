@@ -45,7 +45,7 @@ mg_ii = raster["Mg II k 2796"]
 print(mg_ii)
 
 ###############################################################################
-# One `irispy.spectrograph.SpectrogramCube` holds all five scans.
+# One `irispy.spectrograph.SGCube` holds all five scans.
 # The axes are raster, step, slit row and wavelength.
 # We select the fourth step of each scan.
 

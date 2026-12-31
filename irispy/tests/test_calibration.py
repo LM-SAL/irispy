@@ -21,7 +21,7 @@ from irispy.data.test import get_test_filepath
 from irispy.io import read_raster, read_sji
 from irispy.response import get_response
 from irispy.sji import SJICube
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 from irispy.tests.helpers import make_test_spectrogram_cube
 
 
@@ -230,7 +230,7 @@ def test_subtract_background_cubic_narrow_window():
 def test_subtract_background_float32(sns_sg_file):
     cube = read_raster(sns_sg_file)["Mg II k 2796"][0]
     windows = [[2793.4, 2794.5], [2799.5, 2800.5], [2805, 2806.4]] * u.AA
-    as_float64 = SpectrogramCube(cube.data.astype(float), cube.wcs, unit=cube.unit, meta=cube.meta, mask=cube.mask)
+    as_float64 = SGCube(cube.data.astype(float), cube.wcs, unit=cube.unit, meta=cube.meta, mask=cube.mask)
     result = subtract_background(cube, windows, degree=3)
     expected = subtract_background(as_float64, windows, degree=3)
     assert result.data.dtype == np.float32

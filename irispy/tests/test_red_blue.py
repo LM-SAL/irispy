@@ -15,7 +15,7 @@ from irispy.calibration import apply_radiometric_calibration, subtract_backgroun
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
 from irispy.red_blue import RedBlueQualityFlag, calculate_red_blue_asymmetry
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
 
 REST_WAVELENGTH = 140.277 * u.nm
@@ -150,7 +150,7 @@ def _crop(cube, limits):
 def test_calculate_red_blue_asymmetry_cube_without_metadata(sns_sg_file):
     # glue-solar builds such cubes, with the coordinates of a raster but without the metadata of the reader
     cube = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0]
-    by_hand = SpectrogramCube(cube.data, cube.wcs, unit=cube.unit, mask=cube.mask)
+    by_hand = SGCube(cube.data, cube.wcs, unit=cube.unit, mask=cube.mask)
     expected, result = (
         calculate_red_blue_asymmetry(each, rest_wavelength=1402.77 * u.AA, wing_range=(25, 75) * u.km / u.s)
         for each in (cube, by_hand)

@@ -77,7 +77,7 @@ def calculate_red_blue_asymmetry(
 
     Parameters
     ----------
-    cube : `irispy.spectrograph.SpectrogramCube`
+    cube : `irispy.spectrograph.SGCube`
         Input cube with a wavelength axis and at least one other axis.
         For one spectrum from a single scan, use ``scan[3, 24:25]``.
     rest_wavelength : `astropy.units.Quantity`, optional

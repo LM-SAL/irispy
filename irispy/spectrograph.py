@@ -21,7 +21,7 @@ from irispy._wcs import _celestial_frame_from_cube, _raster_epoch, _root_wcs, _w
 from irispy.constants import SLIT_WIDTH
 from irispy.meta import SGMeta
 
-__all__ = ["SpectrogramCube"]
+__all__ = ["SGCube"]
 
 
 class _RasterSlice(SlicedLowLevelWCS):
@@ -81,9 +81,9 @@ class _RasterSlice(SlicedLowLevelWCS):
         return pixels[0] if self.pixel_n_dim == 1 else tuple(pixels)
 
 
-class SpectrogramCube(_IRISCube):
+class SGCube(_IRISCube):
     """
-    Data of one spectral window, with one WCS for all scans.
+    Data of one spectral window of the spectrograph (SG), with one WCS for all scans.
 
     Sit-and-stare observations use the same class.
 
@@ -142,8 +142,8 @@ class SpectrogramCube(_IRISCube):
             instance_start, instance_end = times.min().isot, times.max().isot
         return textwrap.dedent(
             f"""
-            SpectrogramCube
-            ---------------
+            SGCube
+            ------
             Obs ID:             {self.meta.get("OBSID")}
             Obs Description:    {self.meta.get("OBS_DESC")}
             Obs Date:           {instance_start} -- {instance_end}

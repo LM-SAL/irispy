@@ -19,7 +19,7 @@ from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
 from irispy.moments import calculate_intensity
 from irispy.sji import SJICube
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 from irispy.tests.helpers import assert_frame_matches, figure_test, make_test_spectrogram_cube
 
 
@@ -31,7 +31,7 @@ def cube(raster_sg_files):
     return read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
 
 
-@pytest.mark.parametrize("cube_class", [SpectrogramCube, SJICube])
+@pytest.mark.parametrize("cube_class", [SGCube, SJICube])
 def test_cube_positional_unit(si_iv_scans, cube_class):
     # NDCube takes a third positional argument as the uncertainty
     with pytest.raises(TypeError, match="positional"):
@@ -435,7 +435,7 @@ def test_raster_pixel_scales(sns_sg_file):
     assert window.wavelength_axis == 3
     assert window[0].wavelength_axis == 2
     assert_quantity_allclose(window.spectral_dispersion, header["CDELT1"] * u.AA)
-    by_hand = SpectrogramCube(window.data, window.wcs, unit=window.unit)
+    by_hand = SGCube(window.data, window.wcs, unit=window.unit)
     assert_quantity_allclose(by_hand[0, :2].spectral_dispersion, header["CDELT1"] * u.AA)
     with pytest.raises(ValueError, match=r"Pass meta=cube\.meta"):
         _ = by_hand.solid_angle
@@ -444,7 +444,7 @@ def test_raster_pixel_scales(sns_sg_file):
 
 def test_raster_crop_without_metadata(sns_sg_file):
     cube = read_raster(sns_sg_file, spectral_windows="C II 1336")["C II 1336"]
-    by_hand = SpectrogramCube(cube.data, cube.wcs, unit=cube.unit)
+    by_hand = SGCube(cube.data, cube.wcs, unit=cube.unit)
     wave, sky, time = cube.wcs.pixel_to_world(5, 40, 2, 0)
     for point in ([wave, sky, time], [None, sky, None], [None, None, time]):
         with pytest.raises(ValueError, match=r"Pass meta=cube\.meta"):
@@ -644,7 +644,7 @@ def test_spectrogram_cube_from_data_and_wcs():
     # For example, a map of fitted line parameters with the WCS of the cube they came from.
     wcs = WCS(naxis=2)
     wcs.wcs.ctype = ["HPLT-TAN", "HPLN-TAN"]
-    cube = SpectrogramCube(np.ones((4, 5)) * u.km / u.s, wcs)
+    cube = SGCube(np.ones((4, 5)) * u.km / u.s, wcs)
     assert cube.unit == u.km / u.s
     assert cube.uncertainty is None
     assert str(cube)

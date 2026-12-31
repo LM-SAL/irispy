@@ -22,7 +22,7 @@ from astropy.modeling.fitting import TRFLSQFitter, parallel_fit_dask
 
 from irispy.fitting import FitQualityFlag, estimate_starting_values, make_fit_maps, make_line_model
 from irispy.io import read_raster
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 
 ###############################################################################
 # We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20180102_153155_3610108077_2018-01-02T15%3A31%3A552018-01-02T15%3A31%3A55.xml>`__
@@ -146,7 +146,7 @@ for key, data, title, label, symmetric in [
     ("separation", component_separation, "Peak separation", "Peak separation [km / s]", False),
 ]:
     limit = np.nanpercentile(np.abs(data), 99.99)
-    SpectrogramCube(data, template.wcs, meta=template.meta).plot(
+    SGCube(data, template.wcs, meta=template.meta).plot(
         axes=ax_dict[key],
         plot_axes=["x", "y"],
         cmap="coolwarm_r" if symmetric else None,

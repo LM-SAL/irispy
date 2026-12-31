@@ -180,7 +180,7 @@ The raster collection lists the spectral windows and their shared dimensions.
 Selecting a raster or a fixed step
 ----------------------------------
 
-Each spectral window is one `~irispy.spectrograph.SpectrogramCube` with array axes (raster, step, slit row, wavelength).
+Each spectral window of the spectrograph (SG) is one `~irispy.spectrograph.SGCube` with array axes (raster, step, slit row, wavelength).
 A single file has one scan, so the first axis has length 1.
 
 .. code-block:: python

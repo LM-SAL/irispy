@@ -20,7 +20,7 @@ from irispy.io._archive import _download_error, _extract_tarfile
 from irispy.io._lazy import _lazy_images, _stored_image
 from irispy.io._level2 import _file_paths, _fits_errors, _open_level2, _window_names
 from irispy.meta import SGMeta
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 
 __all__ = ["read_raster"]
 
@@ -196,7 +196,7 @@ class _RasterWindow:
         meta["raster binning"] = dict.fromkeys(wcs.pixel_axis_names, 1)
 
         uncertainty = StdDevUncertainty(arrays["error"], copy=False) if "error" in arrays else None
-        return SpectrogramCube(
+        return SGCube(
             arrays["data"],
             wcs,
             meta=meta,
@@ -267,7 +267,7 @@ def read_raster(
     Returns
     -------
     `ndcube.NDCollection`
-        Each window is a `~irispy.spectrograph.SpectrogramCube` with axes
+        Each window is a `~irispy.spectrograph.SGCube` with axes
         (raster, step, slit row, wavelength), even for a single file. Missing pixels (the
         ``-200`` DN fill value and the ``-199`` DN lower clipping limit) are masked and NaN.
         Pixels at or above `irispy.constants.SATURATION_LIMIT` are masked and keep their

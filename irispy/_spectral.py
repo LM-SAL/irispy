@@ -15,7 +15,7 @@ from ndcube import ExtraCoords
 
 from irispy._pixels import _boolean_mask
 from irispy.lines import _BLEND_WIDTH, get_lines
-from irispy.spectrograph import SpectrogramCube, _RasterSlice
+from irispy.spectrograph import SGCube, _RasterSlice
 
 
 class _QualityFlag(IntEnum):
@@ -175,7 +175,7 @@ def make_spatial_template(cube, wavelength_axis):
         meta = meta.copy()  # ndcube shares plain dictionaries when slicing.
     if "saturated" in meta:
         del meta["saturated"]
-    return SpectrogramCube(
+    return SGCube(
         sliced_template.data,
         template_wcs,
         uncertainty=sliced_template.uncertainty,

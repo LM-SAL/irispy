@@ -24,7 +24,7 @@ from irispy.fitting import (
     make_line_model,
 )
 from irispy.io.spectrograph import read_raster
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 from irispy.tests.helpers import make_test_spectrogram_cube
 
 SHAPE = (20, 20)
@@ -667,7 +667,7 @@ def test_make_fit_maps_several_scans(si_iv_scans):
 
 def test_make_fit_maps_other_wavelength_axis():
     _, cube = _si_iv_cube(np.random.default_rng(3))
-    cube = SpectrogramCube(cube.data.swapaxes(1, 2), cube.wcs.swapaxes(0, 1), unit=cube.unit)
+    cube = SGCube(cube.data.swapaxes(1, 2), cube.wcs.swapaxes(0, 1), unit=cube.unit)
     fitted, fitter = _fit(
         estimate_starting_values(make_line_model(["Si IV 1403"]), cube),
         cube.data,
@@ -846,7 +846,7 @@ def _width_map(sigmas, *, error=None, mask=None):
     template = make_test_spectrogram_cube(np.zeros((*shape, 2)), WAVELENGTH[:2])[..., 0]
     fwhm = 2 * np.sqrt(2 * np.log(2)) * np.asarray(sigmas, dtype=float)
     uncertainty = None if error is None else StdDevUncertainty(np.full(shape, error))
-    return SpectrogramCube(fwhm, template.wcs, uncertainty=uncertainty, unit=u.AA, mask=mask)
+    return SGCube(fwhm, template.wcs, uncertainty=uncertainty, unit=u.AA, mask=mask)
 
 
 def test_calculate_non_thermal_velocity_formula():

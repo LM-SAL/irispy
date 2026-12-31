@@ -14,7 +14,7 @@ from irispy.constants import DN_UNIT, SATURATION_LIMIT
 from irispy.data.test import get_test_filepath
 from irispy.io.sji import read_sji
 from irispy.io.spectrograph import read_raster
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 from irispy.tests.helpers import mark_saturated
 
 IRISPY_DATA = "https://github.com/LM-SAL/irispy-data/releases/download/v1"
@@ -59,7 +59,7 @@ def assert_si_iv_matches_idl(labels, events, idl, y_offset):
 )
 def test_si_iv_matches_idl(bursts_si_iv_raster, idl_si_iv, item, threshold):
     labels, events = find_bright_spectral_events(cube=bursts_si_iv_raster[item], threshold=threshold)
-    assert isinstance(labels, SpectrogramCube)
+    assert isinstance(labels, SGCube)
     assert events.meta["threshold"] == 40 * DN_UNIT["FUV"] / u.s
     assert labels.shape == bursts_si_iv_raster[item].shape[:-1]
     cube = bursts_si_iv_raster[0]
@@ -83,7 +83,7 @@ def test_bursts_one_step_of_several_scans(raster_sg_files):
     # Row 50 is bright at step 5 of each scan. The event table has the pixel indices of the cutout.
     cut = cube[:, 5:6, 40:60]
     labels, events = find_bright_spectral_events(cut, threshold=80 * u.DN / u.s)
-    assert isinstance(labels, SpectrogramCube)
+    assert isinstance(labels, SGCube)
     assert labels.shape == (3, 1, 20)
     assert len(events) == 3
     labels.meta["note"] = "changed"

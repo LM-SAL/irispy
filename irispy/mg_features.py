@@ -12,7 +12,7 @@ from ndcube import NDCollection
 
 from irispy._pixels import _boolean_mask, _in_memory, _saturated_pixels
 from irispy._spectral import check_velocity_range, make_map_cube, make_spatial_template
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 
 __all__ = ["calculate_mg_features"]
 
@@ -34,7 +34,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
 
     Parameters
     ----------
-    cube : `~irispy.spectrograph.SpectrogramCube`
+    cube : `~irispy.spectrograph.SGCube`
         One Mg II raster. For a 4D window, pass one scan
         (``cube[0]``) or one step across scans (``cube[:, 3]``). Select slit rows from the
         result, not from ``cube``, because the method uses neighboring rows.
@@ -91,8 +91,8 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     * :cite:t:`cline1974`
     * `iris_get_mg_features.pro <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/uio/utils/iris_get_mg_features.pro>`__
     """
-    if not isinstance(cube, SpectrogramCube):
-        msg = f"cube must be a SpectrogramCube, not a {type(cube).__name__}; index it, e.g. raster['Mg II k 2796'][0]"
+    if not isinstance(cube, SGCube):
+        msg = f"cube must be a SGCube, not a {type(cube).__name__}; index it, e.g. raster['Mg II k 2796'][0]"
         raise TypeError(msg)
     if cube._raster_binning and "slit row" not in cube.wcs.low_level_wcs.pixel_axis_names:
         msg = "Mg II features require the slit axis. Select individual rows from the feature maps after fitting."

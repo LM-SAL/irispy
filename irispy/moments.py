@@ -37,7 +37,7 @@ def calculate_moments(cube, *, rest_wavelength: u.AA = None, velocity_range: u.k
 
     Parameters
     ----------
-    cube : `irispy.spectrograph.SpectrogramCube`
+    cube : `irispy.spectrograph.SGCube`
         Input cube with a wavelength axis and at least one other axis.
         For one spectrum from a single scan, use ``scan[3, 24:25]``.
     rest_wavelength : `astropy.units.Quantity`, optional
@@ -52,7 +52,7 @@ def calculate_moments(cube, *, rest_wavelength: u.AA = None, velocity_range: u.k
     Returns
     -------
     `ndcube.NDCollection`
-        `~irispy.spectrograph.SpectrogramCube` maps with the spatial WCS of ``cube``:
+        `~irispy.spectrograph.SGCube` maps with the spatial WCS of ``cube``:
 
         * ``"intensity"``: 0th moment, in ``cube.unit``
         * ``"centroid"``: 1st moment, in Å
@@ -192,7 +192,7 @@ def calculate_intensity(cube, wavelength_range: u.AA, *, method="mean"):
 
     Parameters
     ----------
-    cube : `irispy.spectrograph.SpectrogramCube`
+    cube : `irispy.spectrograph.SGCube`
         Input cube with a wavelength axis and at least one other axis.
         For one spectrum from a single scan, use ``scan[3, 24:25]``.
     wavelength_range : `astropy.units.Quantity`
@@ -202,7 +202,7 @@ def calculate_intensity(cube, wavelength_range: u.AA, *, method="mean"):
 
     Returns
     -------
-    `irispy.spectrograph.SpectrogramCube`
+    `irispy.spectrograph.SGCube`
         Map in ``cube.unit`` with the spatial WCS of ``cube``. It has a `~astropy.nddata.StdDevUncertainty`
         if ``cube`` has an uncertainty (for example, read with ``uncertainty=True``).
 

@@ -14,7 +14,7 @@ from irispy._wcs import _wavelength_indices
 from irispy.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
 from irispy.response import _interpolated_effective_area, get_response
 from irispy.sji import SJICube
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 
 __all__ = [
     "apply_radiometric_calibration",
@@ -27,10 +27,10 @@ __all__ = [
 
 @u.quantity_input
 def apply_radiometric_calibration(
-    cube: SpectrogramCube | SJICube,
+    cube: SGCube | SJICube,
     *,
     line_wavelength: u.AA = None,
-) -> SpectrogramCube | SJICube:
+) -> SGCube | SJICube:
     """
     Convert a cube from DN to radiance.
 
@@ -41,7 +41,7 @@ def apply_radiometric_calibration(
 
     Parameters
     ----------
-    cube : `irispy.spectrograph.SpectrogramCube` | `irispy.sji.SJICube`
+    cube : `irispy.spectrograph.SGCube` | `irispy.sji.SJICube`
         The input cube to be calibrated, in DN.
     line_wavelength : `astropy.units.Quantity`, optional
         Only for slit-jaw cubes. If all counts come from one line, pass its wavelength to get the
@@ -51,7 +51,7 @@ def apply_radiometric_calibration(
 
     Returns
     -------
-    `irispy.spectrograph.SpectrogramCube` or `irispy.sji.SJICube`
+    `irispy.spectrograph.SGCube` or `irispy.sji.SJICube`
         New cube with the data type and mask of ``cube``, in :math:`erg s^{-1} sr^{-1} cm^{-2} Å^{-1}`,
         or :math:`erg s^{-1} sr^{-1} cm^{-2}` for a slit-jaw cube with ``line_wavelength``.
         Pixels with zero exposure time have NaN radiance and uncertainty.
@@ -157,7 +157,7 @@ def _calibrate_sji(cube, line_wavelength):
     return _calibrate(cube, per_photon / u.photon / solid_angle, unit)
 
 
-def calculate_radiation_temperature(cube: SpectrogramCube) -> SpectrogramCube:
+def calculate_radiation_temperature(cube: SGCube) -> SGCube:
     r"""
     Convert a radiometrically calibrated cube to radiation temperature.
 
@@ -174,13 +174,13 @@ def calculate_radiation_temperature(cube: SpectrogramCube) -> SpectrogramCube:
 
     Parameters
     ----------
-    cube : `irispy.spectrograph.SpectrogramCube`
+    cube : `irispy.spectrograph.SGCube`
         Cube in radiance per unit wavelength or frequency, such as the output of
         `~irispy.calibration.apply_radiometric_calibration`.
 
     Returns
     -------
-    `irispy.spectrograph.SpectrogramCube`
+    `irispy.spectrograph.SGCube`
         New cube in K, with a `~astropy.nddata.StdDevUncertainty` if ``cube`` has an uncertainty.
 
     Notes
@@ -277,7 +277,7 @@ def subtract_background(cube, wavelength_ranges, *, degree=1):
 
     Parameters
     ----------
-    cube : `irispy.spectrograph.SpectrogramCube`
+    cube : `irispy.spectrograph.SGCube`
         Input cube with a wavelength axis.
     wavelength_ranges : `astropy.units.Quantity`
         A ``(lower, upper)`` wavelength range without spectral lines, or an ``(n, 2)`` array of them.
@@ -287,7 +287,7 @@ def subtract_background(cube, wavelength_ranges, *, degree=1):
 
     Returns
     -------
-    `irispy.spectrograph.SpectrogramCube`
+    `irispy.spectrograph.SGCube`
         ``cube`` minus the fitted background, with the same mask, uncertainty and coordinates, in
         the floating-point type of the data: float32 for Level 2 data.
         Spectra with ``degree`` or fewer pixels to fit are NaN, except for their saturated pixels,

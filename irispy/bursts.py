@@ -57,7 +57,7 @@ def find_bright_spectral_events(
 
     Parameters
     ----------
-    cube : `~irispy.spectrograph.SpectrogramCube`
+    cube : `~irispy.spectrograph.SGCube`
         Level 2 spectra of one window, in DN with axes (step, slit, wavelength)
         or (raster, step, slit, wavelength). To select one step across all rasters,
         keep the step axis with a slice such as ``cube[:, 5:6]``.
@@ -80,7 +80,7 @@ def find_bright_spectral_events(
 
     Returns
     -------
-    labels : `~irispy.spectrograph.SpectrogramCube`
+    labels : `~irispy.spectrograph.SGCube`
         Map of event labels with axes (step, slit row), or (raster, step, slit row) for a
         four-dimensional window. Events are numbered from 1 across all scans.
         Pixels outside events have label 0.

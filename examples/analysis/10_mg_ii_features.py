@@ -20,7 +20,7 @@ import astropy.units as u
 
 from irispy.io import read_raster
 from irispy.mg_features import calculate_mg_features
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 
 ###############################################################################
 # We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20200402_224709_3610108077_2020-04-02T22%3A47%3A092020-04-02T22%3A47%3A09.xml>`__
@@ -81,7 +81,7 @@ wcs = features["k3_velocity"].wcs
 fig = plt.figure(figsize=(14, 7.5), layout="constrained")
 for column, (label, (values, cmap, vmin, vmax)) in enumerate(maps.items()):
     ax = fig.add_subplot(2, 4, column + 1, projection=wcs)
-    SpectrogramCube(values, wcs).plot(axes=ax, plot_axes=["x", "y"], cmap=cmap, vmin=vmin, vmax=vmax)
+    SGCube(values, wcs).plot(axes=ax, plot_axes=["x", "y"], cmap=cmap, vmin=vmin, vmax=vmax)
     fig.colorbar(ax.images[0], ax=ax, location="top", label=label, ticks=[vmin, (vmin + vmax) / 2, vmax])
     for coord, side, name in (
         (ax.coords["latitude"], "l", "Solar Y" if column == 0 else " "),

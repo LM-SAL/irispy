@@ -13,12 +13,12 @@ from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 from irispy._visualization import _make_map
 from irispy._wcs import _wavelength_indices
 from irispy.moments import calculate_intensity
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 
 __all__ = ["MosaicCube"]
 
 
-class MosaicCube(SpectrogramCube):
+class MosaicCube(SGCube):
     """
     An IRIS full-disk mosaic of one spectral window, read by `irispy.io.read_mosaic`.
 

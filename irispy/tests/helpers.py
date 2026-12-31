@@ -12,7 +12,7 @@ from astropy.io import fits
 from astropy.wcs import WCS
 
 from irispy.meta import SGMeta
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 
 __all__ = ["assert_frame_matches", "make_test_spectrogram_cube", "mark_saturated"]
 
@@ -108,7 +108,7 @@ def make_test_spectrogram_cube(data, wavelengths, *, uncertainty=None, unit=u.DN
     meta_header["TWMAX1"] = float(wavelengths.to(u.AA).value[-1])
     meta_header["TDET1"] = "FUV"
     meta = SGMeta(meta_header, "test")
-    return SpectrogramCube(data, wcs=wcs, uncertainty=uncertainty, unit=unit, meta=meta, mask=mask)
+    return SGCube(data, wcs=wcs, uncertainty=uncertainty, unit=unit, meta=meta, mask=mask)
 
 
 def mark_saturated(cube, saturated):

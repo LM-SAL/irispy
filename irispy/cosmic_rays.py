@@ -33,7 +33,7 @@ def remove_cosmic_rays(cube, *, method="rsliding", method_kwargs=None):
 
     Parameters
     ----------
-    cube : `~irispy.sji.SJICube` or `~irispy.spectrograph.SpectrogramCube`
+    cube : `~irispy.sji.SJICube` or `~irispy.spectrograph.SGCube`
         Cube object to clean.
     method : ``{"rsliding", "astroscrappy"}``, optional
         The package that finds the cosmic rays. The default, ``rsliding``, compares each pixel of a raster
@@ -47,7 +47,7 @@ def remove_cosmic_rays(cube, *, method="rsliding", method_kwargs=None):
 
     Returns
     -------
-    `~irispy.sji.SJICube` or `~irispy.spectrograph.SpectrogramCube`
+    `~irispy.sji.SJICube` or `~irispy.spectrograph.SGCube`
         A new cube with the cleaned data in memory. Masked and non-finite pixels keep their value.
         The mask and uncertainty are those of ``cube``, so a replaced cosmic ray is not masked and
         still has the uncertainty of its original value.
