@@ -7,10 +7,10 @@ from astropy.time import Time
 
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
 from irispy.utils._spectral import _to_unit, in_windows, make_map_cube, standard_deviation
+from irispy.utils.calibration import radiometric_calibration, subtract_background
 from irispy.utils.constants import DN_UNIT
 from irispy.utils.moments import average_window, calculate_moments
 from irispy.utils.red_blue import RBAQualityFlag, calculate_red_blue_asymmetry
-from irispy.utils.spectrograph import radiometric_calibration, subtract_background
 from irispy.utils.utils import _boolean_mask
 
 # Each takes the Si IV 1403 window and returns its cubes by name

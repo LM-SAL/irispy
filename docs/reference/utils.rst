@@ -16,7 +16,7 @@ Cleaning
 Calibration
 ===========
 
-.. automodapi:: irispy.utils.spectrograph
+.. automodapi:: irispy.utils.calibration
 
 .. automodapi:: irispy.utils.response
 

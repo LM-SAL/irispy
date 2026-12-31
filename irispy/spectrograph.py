@@ -410,8 +410,8 @@ class MosaicCube(SpectrogramCube):
     `to_map`, `~irispy.utils.moments.calculate_moments`, `~irispy.utils.moments.average_window`,
     `~irispy.utils.red_blue.calculate_red_blue_asymmetry`, `~irispy.utils.rgb.calculate_rgb`,
     `~irispy.utils.rgb.plot_rgb`, `~irispy.utils.mg_features.calculate_mg_features` and
-    `~irispy.utils.spectrograph.subtract_background` work on a mosaic. The burst finders and
-    `~irispy.utils.spectrograph.radiometric_calibration` do not, as they need the exposure time
+    `~irispy.utils.calibration.subtract_background` work on a mosaic. The burst finders and
+    `~irispy.utils.calibration.radiometric_calibration` do not, as they need the exposure time
     of each raster step, which a mosaic does not have.
     """
 

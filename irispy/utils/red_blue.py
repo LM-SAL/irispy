@@ -140,7 +140,7 @@ def calculate_red_blue_asymmetry(
     `~irispy.utils.red_blue.RBAQualityFlag.SATURATED`.
 
     If the spectrum has a background, subtract it first with
-    `~irispy.utils.spectrograph.subtract_background`.
+    `~irispy.utils.calibration.subtract_background`.
 
     To compare several bands using the same peak for each profile, see
     :ref:`irispy-red-blue-velocity-bands`.

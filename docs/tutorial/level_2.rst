@@ -266,7 +266,7 @@ This example takes the corners of a box from two positions in the first scan, an
 
 .. code-block:: python
 
-    >>> from irispy.utils.spectrograph import mask_raster_region
+    >>> from irispy.utils.calibration import mask_raster_region
     >>> _, lower, _ = scan.wcs.pixel_to_world(0, 200, 3)  # doctest: +REMOTE_DATA
     >>> _, upper, _ = scan.wcs.pixel_to_world(0, 220, 5)  # doctest: +REMOTE_DATA
     >>> cutout = cube.crop([None, lower, None], [None, upper, None], keepdims=True)  # doctest: +REMOTE_DATA
@@ -275,14 +275,14 @@ This example takes the corners of a box from two positions in the first scan, an
     True
 
 The result of ``crop`` is rectangular, so it can include spectra outside the box.
-`~irispy.utils.spectrograph.mask_raster_region` masks these spectra. Use ``region.mask`` to leave them out of a fit.
+`~irispy.utils.calibration.mask_raster_region` masks these spectra. Use ``region.mask`` to leave them out of a fit.
 Pixels that touch the edge of the box are included.
 If no exposure covers the box, both functions raise a ``ValueError``.
 
 If the corners include times, ``crop`` selects the exposures whose shutters were open during any part of the interval, including its endpoints.
 Times match to within 1 ms, because printed times are rounded.
 The result can still include steps outside the sky box.
-To mask them, pass the same interval as ``time_range=(start, stop)`` to `~irispy.utils.spectrograph.mask_raster_region`.
+To mask them, pass the same interval as ``time_range=(start, stop)`` to `~irispy.utils.calibration.mask_raster_region`.
 
 Pass times to ``crop`` as `astropy.time.Time`.
 To set only a lower limit, use ``Time.now()`` as the upper one. To set only an upper limit, use any time before the observation as the lower one.

@@ -14,7 +14,7 @@ This means that the light leak is absorbed at a different CCD depth than the FUV
 The light leak effectively acts as an extra "dark current", although it appears to have varying intensity levels for different pointings on the Sun.
 This background has been characterized and is automatically removed by ``iris_prep.pro``, so it is subtracted in Level 1.5 and Level 2 data.
 
-A background or continuum left under a line can be removed with `~irispy.utils.spectrograph.subtract_background`.
+A background or continuum left under a line can be removed with `~irispy.utils.calibration.subtract_background`.
 You choose the wavelength windows that it fits.
 Look at the spectra of your observation, and choose windows that contain no line, line wing or weaker line.
 For the C II 1334.53 and 1335.71 Å lines, the plot below uses windows 150 to 300 km/s blueward of the first line and redward of the second.
@@ -33,7 +33,7 @@ The fitted background is then evaluated and subtracted at every wavelength, incl
 
     import irispy.data.sample as sample_data
     from irispy.io import read_raster
-    from irispy.utils.spectrograph import subtract_background
+    from irispy.utils.calibration import subtract_background
 
     blue = ([-300, -150] * u.km / u.s).to(u.AA, equivalencies=u.doppler_optical(1334.53 * u.AA))
     red = ([150, 300] * u.km / u.s).to(u.AA, equivalencies=u.doppler_optical(1335.71 * u.AA))
@@ -55,7 +55,7 @@ The fitted background is then evaluated and subtracted at every wavelength, incl
     ax.legend()
     plt.show()
 
-`~irispy.utils.spectrograph.subtract_background` fits each spectrum separately.
+`~irispy.utils.calibration.subtract_background` fits each spectrum separately.
 Errors in the fitted background are correlated across wavelengths and can add up when you integrate a faint line.
 
 If the background pattern along the slit is stable, fitting it across many exposures can reduce this source of noise.
@@ -153,7 +153,7 @@ If there are any such pixels, ``cube.meta["saturated"]`` is `True` for them.
 Use it to distinguish them from missing pixels, which are also masked but are NaN.
 With ``lazy=True``, it is always present, because the reader would have to load the data to look for these pixels.
 
-Slicing, `~irispy.utils.spectrograph.subtract_background`, exposure time correction and calibration keep these flags.
+Slicing, `~irispy.utils.calibration.subtract_background`, exposure time correction and calibration keep these flags.
 After ``rebin``, a bin is flagged if any of its pixels was flagged.
 The effect of a pixel that is both masked and flagged as saturated depends on the analysis.
 

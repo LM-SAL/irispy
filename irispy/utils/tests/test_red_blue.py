@@ -13,8 +13,8 @@ from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
 from irispy.spectrograph import RasterCollection, SpectrogramCube
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
+from irispy.utils.calibration import radiometric_calibration, subtract_background
 from irispy.utils.red_blue import RBAQualityFlag, calculate_red_blue_asymmetry
-from irispy.utils.spectrograph import radiometric_calibration, subtract_background
 
 REST_WAVELENGTH = 140.277 * u.nm
 

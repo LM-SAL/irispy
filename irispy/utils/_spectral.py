@@ -88,7 +88,7 @@ def in_windows(wavelengths, windows):
 
 def _fit_background(cube, wavelengths, index, degree):
     """
-    Fit the background that `~irispy.utils.spectrograph.subtract_background` removes.
+    Fit the background that `~irispy.utils.calibration.subtract_background` removes.
 
     The polynomial is fitted to the pixels ``index`` along the wavelength axis. The
     result has the shape of ``cube``. Spectra with ``degree`` or fewer pixels to fit are

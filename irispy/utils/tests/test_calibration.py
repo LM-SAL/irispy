@@ -15,15 +15,15 @@ from irispy.io import read_raster, read_sji
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
-from irispy.utils.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
-from irispy.utils.response import get_latest_response
-from irispy.utils.spectrograph import (
+from irispy.utils.calibration import (
     calculate_dn_to_radiance_factor,
     mask_raster_region,
     radiation_temperature,
     radiometric_calibration,
     subtract_background,
 )
+from irispy.utils.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
+from irispy.utils.response import get_latest_response
 
 
 def test_raster_region_nan_corner():

@@ -19,6 +19,7 @@ from irispy.data.test import get_test_filepath
 from irispy.io import read_raster, read_sji
 from irispy.io._lazy import _StoredImage
 from irispy.utils.bursts import find_bright_image_events, find_bright_spectral_events
+from irispy.utils.calibration import radiometric_calibration, subtract_background
 from irispy.utils.cosmic_rays import remove_cosmic_rays
 from irispy.utils.dust import remove_dust
 from irispy.utils.fitting import line_model, maps_from_fit, starts_from_model
@@ -26,7 +27,6 @@ from irispy.utils.mg_features import calculate_mg_features
 from irispy.utils.moments import average_window, calculate_moments
 from irispy.utils.red_blue import calculate_red_blue_asymmetry
 from irispy.utils.rgb import calculate_rgb
-from irispy.utils.spectrograph import radiometric_calibration, subtract_background
 from irispy.utils.wavelength_drift import calculate_wavelength_drift
 from irispy.utils.wobble import generate_wobble_movie
 

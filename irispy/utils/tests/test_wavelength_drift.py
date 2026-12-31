@@ -11,7 +11,7 @@ from irispy.data.test import get_test_filepath
 from irispy.io.spectrograph import read_raster
 from irispy.spectrograph import RasterCollection
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
-from irispy.utils.spectrograph import mask_raster_region
+from irispy.utils.calibration import mask_raster_region
 from irispy.utils.wavelength_drift import (
     _LINES,
     _fit_drift,

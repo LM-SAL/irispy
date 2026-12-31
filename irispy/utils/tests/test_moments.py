@@ -13,9 +13,9 @@ from irispy.io import read_raster
 from irispy.spectrograph import RasterCollection
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
 from irispy.utils import calculate_uncertainty
+from irispy.utils.calibration import subtract_background
 from irispy.utils.constants import DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
 from irispy.utils.moments import average_window, calculate_moments
-from irispy.utils.spectrograph import subtract_background
 
 SI_IV_WAVELENGTHS = np.linspace(1401, 1405, 161) * u.AA
 SI_IV_WINDOWS = [[1401, 1401.8], [1404, 1405]] * u.AA

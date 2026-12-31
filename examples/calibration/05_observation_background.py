@@ -18,7 +18,7 @@ from astropy.stats import mad_std
 
 from irispy.io import read_raster
 from irispy.spectrograph import SpectrogramCube
-from irispy.utils.spectrograph import subtract_background
+from irispy.utils.calibration import subtract_background
 
 ###############################################################################
 # We use `an observation from 4 September 2016 <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20160904_074446_3625503135_2016-09-04T07%3A44%3A462016-09-04T07%3A44%3A46.xml>`__.
@@ -46,7 +46,7 @@ check = (wavelengths >= 1403.35) & (wavelengths <= 1403.85)
 ###############################################################################
 # We model the residual background as a stable pattern along the slit plus an
 # offset that varies between exposures. We fit both components with
-# `~irispy.utils.spectrograph.subtract_background`.
+# `~irispy.utils.calibration.subtract_background`.
 
 
 def valid(cube):

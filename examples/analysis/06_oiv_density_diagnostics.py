@@ -20,9 +20,9 @@ import pooch
 import astropy.units as u
 
 from irispy.io import read_raster
+from irispy.utils.calibration import subtract_background
 from irispy.utils.density import density_diagnostic
 from irispy.utils.moments import average_window
-from irispy.utils.spectrograph import subtract_background
 
 ###############################################################################
 # The ratio of the O IV intercombination lines at 1399.78 and 1401.16 Å depends on the

@@ -10,6 +10,7 @@ from .utils import __all__ as _utils_all
 # Import the submodules on first use, so that ``import irispy`` stays fast
 _SUBMODULES = (
     "bursts",
+    "calibration",
     "constants",
     "cosmic_rays",
     "density",
@@ -21,7 +22,6 @@ _SUBMODULES = (
     "red_blue",
     "response",
     "rgb",
-    "spectrograph",
     "wavelength_drift",
     "wobble",
 )

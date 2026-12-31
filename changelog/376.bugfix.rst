@@ -1,2 +1,2 @@
-``irispy.utils.spectrograph.radiometric_calibration`` now gives the right uncertainties for cubes with variances or inverse variances, which 0.9.1 used as standard deviations.
+``irispy.utils.calibration.radiometric_calibration`` now gives the right uncertainties for cubes with variances or inverse variances, which 0.9.1 used as standard deviations.
 Cubes that you read with ``uncertainty=True`` were not affected.

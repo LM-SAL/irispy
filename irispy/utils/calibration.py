@@ -237,7 +237,7 @@ def radiation_temperature(cube: SpectrogramCube) -> SpectrogramCube:
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
         Cube in radiance per unit wavelength or frequency, such as the output of
-        `~irispy.utils.spectrograph.radiometric_calibration`.
+        `~irispy.utils.calibration.radiometric_calibration`.
 
     Returns
     -------
