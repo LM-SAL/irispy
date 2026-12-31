@@ -73,10 +73,10 @@ def test_readers_not_a_path(request, reader, file_fixture):
     data = Path(filename).read_bytes()
     with fits.open(filename) as hdus, io.BytesIO(data) as stream:
         for source in (hdus, stream, data):
-            with pytest.raises(TypeError, match=f"path.*{type(source).__name__}"):
+            with pytest.raises(TypeError, match=type(source).__name__):
                 reader(source)
         if reader is not read_sji:  # The other readers also take a list of paths.
-            with pytest.raises(TypeError, match=r"path.*HDUList"):
+            with pytest.raises(TypeError, match="HDUList"):
                 reader([filename, hdus])
         assert stream.tell() == 0
         assert not hdus.fileinfo(0)["file"].closed

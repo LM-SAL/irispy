@@ -142,8 +142,6 @@ def make_map_cube(template, values, unit, *, mask=None, mask_invalid=False, unce
 
 
 def spectral_extra_coords(extra_coords, axis):
-    if not extra_coords or extra_coords.is_empty:
-        return None
     new_extra_coords = ExtraCoords()
     for array_dimension, coord in extra_coords._lookup_tables:
         dimensions = (array_dimension,) if isinstance(array_dimension, Integral) else tuple(array_dimension)

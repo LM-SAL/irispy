@@ -36,9 +36,8 @@ def _nuv_t_obs_from_source_filenames(source_data, exposure_times, auxiliary_time
     valid_rows = exposure_times > 0 * u.s
     t_obs = auxiliary_times.copy()
     if np.any(valid_rows):
-        if source_data is None or len(source_data) != len(exposure_times):
-            found = 0 if source_data is None else len(source_data)
-            msg = f"{filename}: Expected {len(exposure_times)} NUV source filename rows, found {found}"
+        if len(source_data) != len(exposure_times):
+            msg = f"{filename}: Expected {len(exposure_times)} NUV source filename rows, found {len(source_data)}"
             raise ValueError(msg)
         try:
             timestamps = [

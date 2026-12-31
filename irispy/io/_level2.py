@@ -20,9 +20,6 @@ _SHORT_FILE_WARNINGS = ("File may have been truncated", "Error validating header
 
 
 def _file_path(filename):
-    if not isinstance(filename, (str, PathLike)):
-        msg = f"Expected a file path, got {type(filename).__name__}."
-        raise TypeError(msg)
     # Dask reopens the file without Astropy's automatic expansion of "~".
     return Path(filename).expanduser()
 
