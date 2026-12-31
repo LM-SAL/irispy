@@ -1,0 +1,3 @@
+``meta.rest_wavelength`` of a moment, fit, red-blue, non-thermal velocity or burst label map is now the rest wavelength that was used.
+In 0.9.1, moment and red-blue maps gave the nominal wavelength of the spectral window, even if you had passed another ``rest_wavelength``.
+``meta["rba_rest_wavelength"]`` and ``meta["rba_rest_wavelength_unit"]`` of red-blue maps are removed. Use ``meta.rest_wavelength``, which has a unit.
