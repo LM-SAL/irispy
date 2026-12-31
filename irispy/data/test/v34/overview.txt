@@ -1,5 +1,5 @@
 Test data for a V34 raster, whose slit steps from solar west to east (STEPS_AV < 0), so
-irispy reads it flipped along the step axis unless revert_v34=True. The whole Level 2
+irispy reads it flipped along the step axis unless keep_v34_order=True. The whole Level 2
 files are in https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2026/02/06/
 
 Observation is https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20260206_210853_3460104433_2026-02-06T21%3A08%3A532026-02-06T21%3A08%3A53.xml

@@ -32,7 +32,7 @@ READOUT_NOISE = {band: (3.1 if band == "FUV" else 1.2) * DN_UNIT[band] for band 
 # With FITS scaling, 32760 * BSCALE + BZERO = 32760 * 0.25 + 7992 = 16182 DN.
 #: The value at which Level 2 data are clipped. Saturated pixels and bright unsaturated pixels can both have it.
 SATURATION_LIMIT = 16182 * u.DN
-#: The unit of radiometrically calibrated spectra, and of slit-jaw images calibrated without ``line``.
+#: The unit of radiometrically calibrated spectra, and of slit-jaw images calibrated without ``line_wavelength``.
 RADIANCE_UNIT = u.erg / u.cm**2 / u.s / u.steradian / u.Angstrom
 RADIANCE_UNIT_PER_HZ = u.erg / u.cm**2 / u.s / u.steradian / u.Hz
 # De Pontieu et al. (2014) Table 1.

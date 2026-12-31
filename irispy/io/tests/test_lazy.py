@@ -265,7 +265,7 @@ def test_mg_features_lazy(reads):
 
 
 def test_wobble_movie_lazy(bursts_sji_1400_file, reads, tmp_path):
-    generate_wobble_movie(read_sji(bursts_sji_1400_file, lazy=True), outdir=tmp_path)
+    generate_wobble_movie(read_sji(bursts_sji_1400_file, lazy=True), output_dir=tmp_path)
     assert len(reads) == len(set(reads)) > 0
 
 

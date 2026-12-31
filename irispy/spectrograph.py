@@ -236,7 +236,7 @@ class SpectrogramCube(_IRISCube):
         only limit the wavelength, which ndcube handles.
 
         Time selects exposures by shutter overlap. Without a time limit, the sky box
-        selects the exposures. Use ``mask_raster_region`` to exclude pixels outside the
+        selects the exposures. Use ``mask_outside_region`` to exclude pixels outside the
         box that the rectangular slice retains.
         """
         wcs = self.wcs.low_level_wcs

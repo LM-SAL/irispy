@@ -8,10 +8,10 @@ from astropy.time import Time
 
 from irispy._wcs import _celestial_frame_from_cube, _raster_epoch
 
-__all__ = ["mask_raster_region"]
+__all__ = ["mask_outside_region"]
 
 
-def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
+def mask_outside_region(cube, bottom_left, top_right, *, time_range=None):
     """
     Mask the spectra of a raster that are outside a region of the sky.
 

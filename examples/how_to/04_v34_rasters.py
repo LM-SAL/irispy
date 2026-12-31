@@ -31,7 +31,7 @@ raster_filename = pooch.retrieve(
 # We read the same window in the default order and in acquisition order.
 
 raster = read_raster(raster_filename, spectral_windows="Mg II k 2796")
-raster_unflipped = read_raster(raster_filename, revert_v34=True, spectral_windows="Mg II k 2796")
+raster_unflipped = read_raster(raster_filename, keep_v34_order=True, spectral_windows="Mg II k 2796")
 
 # Printing gives an overview of the file.
 print(raster)

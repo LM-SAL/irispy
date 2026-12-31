@@ -135,13 +135,13 @@ You can average spatial pixels with ``rebin`` before or after calibration.
 
 A slit-jaw pixel records the photons of a whole passband, so you have to assume a spectrum within the passband:
 
-* ``line=wavelength`` assumes that all counts come from one line at that wavelength and gives its intensity in erg s\ :sup:`-1` sr\ :sup:`-1` cm\ :sup:`-2`,
+* ``line_wavelength=wavelength`` assumes that all counts come from one line at that wavelength and gives its intensity in erg s\ :sup:`-1` sr\ :sup:`-1` cm\ :sup:`-2`,
 
   .. math::
 
      I = \mathrm{DN} \frac{\mathrm{DN2PHOT\_SJI} \cdot h c / \lambda}{A_\mathrm{eff}(\lambda) \cdot \Omega \cdot t_\mathrm{exp}}.
 
-* ``line=None``, the default, assumes a continuum flat across the passband and gives erg s\ :sup:`-1` sr\ :sup:`-1` cm\ :sup:`-2` Å\ :sup:`-1`,
+* ``line_wavelength=None``, the default, assumes a continuum flat across the passband and gives erg s\ :sup:`-1` sr\ :sup:`-1` cm\ :sup:`-2` Å\ :sup:`-1`,
 
   .. math::
 
@@ -160,7 +160,7 @@ Here :math:`A_\mathrm{eff}` is the passband's effective area (``response["AREA_S
 
    >>> sji = read_sji(sample_data.SJI_2796)  # doctest: +REMOTE_DATA
    >>> mg_ii_k = get_lines([2796, 2797] * u.AA, main_only=True)["wavelength"][0]
-   >>> apply_radiometric_calibration(sji, line=mg_ii_k).unit  # doctest: +REMOTE_DATA
+   >>> apply_radiometric_calibration(sji, line_wavelength=mg_ii_k).unit  # doctest: +REMOTE_DATA
    Unit("erg / (s sr cm2)")
 
 Neither assumption is exact. For example, the 2796 passband also includes the wings of Mg II k.

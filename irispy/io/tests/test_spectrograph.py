@@ -419,12 +419,12 @@ def test_read_raster_v34(v34_sg_file):
     assert np.all(np.diff(x_center) < 0)
 
     flipped = read_raster(v34_sg_file, uncertainty=True)
-    reverted = read_raster(v34_sg_file, uncertainty=True, revert_v34=True)
+    observed = read_raster(v34_sg_file, uncertainty=True, keep_v34_order=True)
     steps = np.arange(len(x_center))
     for window, data, row, exposure in zip(windows, file_data, reference_rows, exposures, strict=True):
         cube = flipped[window][0]
         np.testing.assert_array_equal(cube.data, data[::-1])
-        reference = reverted[window][0]
+        reference = observed[window][0]
         np.testing.assert_array_equal(reference.data, data)
         np.testing.assert_array_equal(reference.exposure_time.to_value(u.s), exposure)
         np.testing.assert_array_equal(cube.exposure_time, reference.exposure_time[::-1])

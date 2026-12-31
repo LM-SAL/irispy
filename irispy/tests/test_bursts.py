@@ -148,11 +148,11 @@ def test_si_iv_default_threshold(si_iv_cube, idl_si_iv):
     assert u.isclose(summed.meta["threshold"], 8 * events.meta["threshold"])
 
 
-def test_si_iv_median_factor(si_iv_cube):
+def test_si_iv_max_mean_to_median(si_iv_cube):
     si_iv_cube.data[5, 100, 20] = 10_000  # a one-bin spike, like a particle hit
     _, events = find_bright_spectral_events(si_iv_cube, threshold=40 * u.DN / u.s)
     assert 5 not in events["step"]
-    _, events = find_bright_spectral_events(si_iv_cube, threshold=40 * u.DN / u.s, median_factor=None)
+    _, events = find_bright_spectral_events(si_iv_cube, threshold=40 * u.DN / u.s, max_mean_to_median=None)
     assert list(events[events["step"] == 5]["y"]) == [100]
 
 
@@ -195,8 +195,8 @@ def test_bright_spectral_events_saturated(si_iv_cube):
     si_iv_cube.data[saturated] = SATURATION_LIMIT.value
     unmasked = copy.deepcopy(si_iv_cube)
     mark_saturated(si_iv_cube, saturated)  # like clipped pixels, which are masked but still averaged
-    _, events = find_bright_spectral_events(si_iv_cube, threshold=40 * u.DN / u.s, median_factor=None)
-    _, expected = find_bright_spectral_events(unmasked, threshold=40 * u.DN / u.s, median_factor=None)
+    _, events = find_bright_spectral_events(si_iv_cube, threshold=40 * u.DN / u.s, max_mean_to_median=None)
+    _, expected = find_bright_spectral_events(unmasked, threshold=40 * u.DN / u.s, max_mean_to_median=None)
     assert list(events[events["step"] == 5]["y"]) == [100]
     assert events.pformat(max_lines=-1, max_width=-1) == expected.pformat(max_lines=-1, max_width=-1)
 

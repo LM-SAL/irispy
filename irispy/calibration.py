@@ -29,7 +29,7 @@ __all__ = [
 def apply_radiometric_calibration(
     cube: SpectrogramCube | SJICube,
     *,
-    line: u.AA = None,
+    line_wavelength: u.AA = None,
 ) -> SpectrogramCube | SJICube:
     """
     Convert a cube from DN to radiance.
@@ -43,7 +43,7 @@ def apply_radiometric_calibration(
     ----------
     cube : `irispy.spectrograph.SpectrogramCube` | `irispy.sji.SJICube`
         The input cube to be calibrated, in DN.
-    line : `astropy.units.Quantity`, optional
+    line_wavelength : `astropy.units.Quantity`, optional
         Only for slit-jaw cubes. If all counts come from one line, pass its wavelength to get the
         line intensity in :math:`erg s^{-1} sr^{-1} cm^{-2}`. The default, `None`, assumes a continuum that
         is flat across the passband and gives :math:`erg s^{-1} sr^{-1} cm^{-2} Å^{-1}`.
@@ -53,7 +53,7 @@ def apply_radiometric_calibration(
     -------
     `irispy.spectrograph.SpectrogramCube` or `irispy.sji.SJICube`
         New cube with the data type and mask of ``cube``, in :math:`erg s^{-1} sr^{-1} cm^{-2} Å^{-1}`,
-        or :math:`erg s^{-1} sr^{-1} cm^{-2}` for a slit-jaw cube with ``line``.
+        or :math:`erg s^{-1} sr^{-1} cm^{-2}` for a slit-jaw cube with ``line_wavelength``.
         Pixels with zero exposure time have NaN radiance and uncertainty.
         Spectra are NaN, but not masked, where the response has no effective area: outside
         1331-1359 Å and 1388-1408 Å in the FUV and 2782-2835 Å in the NUV. An example is the blue end
@@ -64,7 +64,7 @@ def apply_radiometric_calibration(
     ValueError
         If the cube has no observation time, is already calibrated or corrected for
         exposure time, is binned in wavelength, or has images that are not from an IRIS
-        slit-jaw passband. Also if ``line`` is given for spectra, is not a single wavelength,
+        slit-jaw passband. Also if ``line_wavelength`` is given for spectra, is not a single wavelength,
         or is where the passband has no effective area.
 
     Notes
@@ -80,13 +80,13 @@ def apply_radiometric_calibration(
     if u.s in cube.unit.decompose().bases:
         msg = f"The cube must be in DN, not {cube.unit}; do not correct or calibrate it first"
         raise ValueError(msg)
-    if line is not None and not line.isscalar:
-        msg = f"line must be one wavelength, not {line}"
+    if line_wavelength is not None and not line_wavelength.isscalar:
+        msg = f"line_wavelength must be one wavelength, not {line_wavelength}"
         raise ValueError(msg)
     if isinstance(cube, SJICube):
-        return _calibrate_sji(cube, line)
-    if line is not None:
-        msg = "line is only for slit-jaw cubes. Do not pass it for spectra."
+        return _calibrate_sji(cube, line_wavelength)
+    if line_wavelength is not None:
+        msg = "line_wavelength is only for slit-jaw cubes. Do not pass it for spectra."
         raise ValueError(msg)
     solid_angle = cube.solid_angle
     if factors := cube._raster_binning:
@@ -130,7 +130,7 @@ def _calibrate(cube, factor, unit):
     return make_map_cube(cube, cube.data * factor, unit, uncertainty=uncertainty)
 
 
-def _calibrate_sji(cube, line):
+def _calibrate_sji(cube, line_wavelength):
     response = get_response(cube.meta.date_reference)
     # NAME_SJI holds the first three digits of each passband, "133" to "283"
     names = [name.decode() for name in response["NAME_SJI"]]
@@ -140,17 +140,17 @@ def _calibrate_sji(cube, line):
     band = names.index(cube.meta.spectral_window[:3])
     area, wavelength = response["AREA_SJI"][band], response["LAMBDA"]
     # The intensity for one detected photon, times the exposure time t and the solid angle Ω
-    if line is None:
+    if line_wavelength is None:
         # DN2PHOT DN = t Ω ∫ A(λ) I_λ λ / (hc) dλ, solved for a constant I_λ
         per_photon = constants.h * constants.c / np.trapezoid(area * wavelength, wavelength)
         unit = RADIANCE_UNIT
     else:
         # Wavelengths outside the response table have no effective area
-        line_area = np.interp(line, wavelength, area, left=0, right=0)
+        line_area = np.interp(line_wavelength, wavelength, area, left=0, right=0)
         if not line_area > 0:
-            msg = f"The {cube.meta.spectral_window} slit-jaw passband has no effective area at line={line}"
+            msg = f"The {cube.meta.spectral_window} slit-jaw passband has no effective area at {line_wavelength}"
             raise ValueError(msg)
-        per_photon = constants.h * constants.c / line / line_area
+        per_photon = constants.h * constants.c / line_wavelength / line_area
         unit = RADIANCE_UNIT * u.AA
     solid_angle = cube.meta["CDELT1"] * cube.meta["CDELT2"] * u.arcsec**2
     # The unit of the cube, DN_IRIS_SJI_<passband>, converts to photons with the same factor as DN2PHOT_SJI

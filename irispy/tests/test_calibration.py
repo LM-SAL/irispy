@@ -278,7 +278,10 @@ def test_apply_radiometric_calibration_sji(sns_sji_1330_file):
     hc = constants.h * constants.c
     line = 1336 * u.AA
     for calibrated, expected in (
-        (apply_radiometric_calibration(cube, line=line), photon_rate * hc / line / np.interp(line, wavelength, area)),
+        (
+            apply_radiometric_calibration(cube, line_wavelength=line),
+            photon_rate * hc / line / np.interp(line, wavelength, area),
+        ),
         (apply_radiometric_calibration(cube), photon_rate * hc / np.trapezoid(area * wavelength, wavelength)),
     ):
         assert isinstance(calibrated, SJICube)
@@ -294,12 +297,12 @@ def test_apply_radiometric_calibration_sji(sns_sji_1330_file):
     [
         (1216 * u.AA, "1330 slit-jaw passband has no effective area"),
         (5000 * u.AA, "1330 slit-jaw passband has no effective area"),
-        ([1335, 1336] * u.AA, "line must be one wavelength"),
+        ([1335, 1336] * u.AA, "line_wavelength must be one wavelength"),
     ],
 )
 def test_apply_radiometric_calibration_invalid_line(sns_sjicube_1330, line, match):
     with pytest.raises(ValueError, match=match):
-        apply_radiometric_calibration(sns_sjicube_1330, line=line)
+        apply_radiometric_calibration(sns_sjicube_1330, line_wavelength=line)
 
 
 def test_apply_radiometric_calibration_unsupported_cube(sns_sg_file, aia_1700_file):
@@ -315,8 +318,8 @@ def test_apply_radiometric_calibration_unsupported_cube(sns_sg_file, aia_1700_fi
 
 def test_apply_radiometric_calibration_line_for_spectra(sns_sg_file):
     cube = read_raster(sns_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
-    with pytest.raises(ValueError, match="line is only for slit-jaw cubes"):
-        apply_radiometric_calibration(cube, line=1336 * u.AA)
+    with pytest.raises(ValueError, match="line_wavelength is only for slit-jaw cubes"):
+        apply_radiometric_calibration(cube, line_wavelength=1336 * u.AA)
 
 
 @pytest.mark.parametrize("wavelength_ranges", [[[1, 2], [10, 11]], [[10, 11], [1, 2]]])

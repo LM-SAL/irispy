@@ -139,7 +139,7 @@ def read_observation(
     spectral_windows=None,
     uncertainty=False,
     lazy=False,
-    revert_v34=False,
+    keep_v34_order=False,
     extract_dir=None,
 ):
     """
@@ -161,7 +161,7 @@ def read_observation(
     lazy : `bool`, optional
         If `True`, pixels are read from the files only when they are used, as in
         `irispy.io.read_raster`. Defaults to `False`.
-    revert_v34 : `bool`, optional
+    keep_v34_order : `bool`, optional
         Keep V34 raster steps in acquisition order. By default, `irispy.io.read_raster`
         reverses them.
     extract_dir : `str` or `pathlib.Path`, optional
@@ -235,7 +235,7 @@ def read_observation(
             spectral_windows=spectral_windows,
             lazy=lazy,
             uncertainty=uncertainty,
-            revert_v34=revert_v34,
+            keep_v34_order=keep_v34_order,
         )
     for file in images:
         cube = read_sji(file, lazy=lazy, uncertainty=uncertainty)

@@ -228,7 +228,7 @@ def read_raster(
     spectral_windows=None,
     uncertainty=False,
     lazy=False,
-    revert_v34=False,
+    keep_v34_order=False,
     extract_dir=None,
     progress=None,
 ):
@@ -252,7 +252,7 @@ def read_raster(
         about 4 MB. The data, mask, uncertainties and saturation flags are then Dask
         arrays. Do not move or change the files while the cube is in use. Gzip files are
         loaded into memory. Defaults to `False`. See :ref:`irispy-known-issues-memory`.
-    revert_v34 : `bool`, optional
+    keep_v34_order : `bool`, optional
         If `True`, keep the steps of each V34 scan in acquisition order.
         By default, the reader reverses the steps, including the exposure
         times, pointing and other per-step metadata.
@@ -325,7 +325,7 @@ def read_raster(
                 # The IRIS team agreed that STEPS_AV below -0.01, rather than the OBS ID, identifies V34 observations.
                 v34 = header["STEPS_AV"] < -0.01
                 # Reverse the steps of V34 rasters. Everything with a step axis has to use this slice.
-                steps = slice(None, None, -1) if v34 and not revert_v34 else slice(None)
+                steps = slice(None, None, -1) if v34 and not keep_v34_order else slice(None)
                 windows = _window_indices(header, spectral_windows, filename)
                 data_dict = {name: _RasterWindow(len(filenames)) for name in windows}
                 base_time = Time(header["DATE_OBS"] or aux_times[0])

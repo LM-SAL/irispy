@@ -11,7 +11,7 @@ from ndcube import NDCollection
 
 from irispy.data.test import get_test_filepath
 from irispy.io.spectrograph import read_raster
-from irispy.region import mask_raster_region
+from irispy.region import mask_outside_region
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
 from irispy.wavelength_drift import (
     _LINES,
@@ -107,7 +107,7 @@ def test_drift_v34(v34_sg_file):
     with pytest.warns(UserWarning, match=SHORT):
         flipped = calculate_wavelength_drift(read_raster(v34_sg_file))
     with pytest.warns(UserWarning, match=SHORT):
-        original = calculate_wavelength_drift(read_raster(v34_sg_file, revert_v34=True))
+        original = calculate_wavelength_drift(read_raster(v34_sg_file, keep_v34_order=True))
     np.testing.assert_array_equal(flipped["step"], np.arange(7, -1, -1))
     assert np.all(np.diff(seconds(flipped)) > 0)
     assert (flipped["time"] == original["time"]).all()
@@ -260,7 +260,7 @@ def test_drift_masked_region(lazy):
     key = "Mg II k 2796"
     cube = read_raster(CROP, spectral_windows=key, lazy=lazy)[key]
     lower, upper = cube.wcs.pixel_to_world(0, [0, cube.shape[2] - 1], 0, 0)[1]
-    region = mask_raster_region(cube, lower, upper, time_range=[cube.time[0, 0]] * 2)
+    region = mask_outside_region(cube, lower, upper, time_range=[cube.time[0, 0]] * 2)
     with pytest.warns(UserWarning, match="Too few shifts to fit the NUV drift"):
         shifts = calculate_wavelength_drift(NDCollection([(key, region)], aligned_axes=(0, 1, 2)))["Ni I"]
     # The region covers the whole slit of the first exposure, so its shift is the same as for the whole raster.
@@ -357,7 +357,7 @@ def test_remove_drift_unknown_drift():
 def test_remove_drift_sliced_raster(v34_sg_file):
     # The steps of the slice are numbered from 0 and run backward in time
     key = "Mg II k 2796"
-    forward, backward = (read_raster(v34_sg_file, spectral_windows=key, revert_v34=revert) for revert in (True, False))
+    forward, backward = (read_raster(v34_sg_file, spectral_windows=key, keep_v34_order=keep) for keep in (True, False))
     times = forward[key].meta["auxiliary times"][0]
     drift = QTable({"time": times, "NUV": np.arange(times.size) * 3 * u.mAA})
     whole = remove_wavelength_drift(forward, drift)[key].data

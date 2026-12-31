@@ -275,23 +275,23 @@ This example takes the corners of a box from two positions in the first scan, an
 
 .. code-block:: python
 
-    >>> from irispy.region import mask_raster_region
+    >>> from irispy.region import mask_outside_region
     >>> _, lower, _ = scan.wcs.pixel_to_world(0, 200, 3)  # doctest: +REMOTE_DATA
     >>> _, upper, _ = scan.wcs.pixel_to_world(0, 220, 5)  # doctest: +REMOTE_DATA
     >>> cutout = cube.crop([None, lower, None], [None, upper, None], keepdims=True)  # doctest: +REMOTE_DATA
-    >>> region = mask_raster_region(cutout, lower, upper)  # doctest: +REMOTE_DATA
+    >>> region = mask_outside_region(cutout, lower, upper)  # doctest: +REMOTE_DATA
     >>> region.shape == cutout.shape  # doctest: +REMOTE_DATA
     True
 
 The result of ``crop`` is rectangular, so it can include spectra outside the box.
-`~irispy.region.mask_raster_region` masks these spectra. Use ``region.mask`` to leave them out of a fit.
+`~irispy.region.mask_outside_region` masks these spectra. Use ``region.mask`` to leave them out of a fit.
 Pixels that touch the edge of the box are included.
 If no exposure covers the box, both functions raise a ``ValueError``.
 
 If the corners include times, ``crop`` selects the exposures whose shutters were open during any part of the interval, including its endpoints.
 Times match to within 1 ms, because printed times are rounded.
 The result can still include steps outside the sky box and exposures outside the interval.
-To mask them, use ``region = mask_raster_region(cutout, lower, upper, time_range=(start, stop))``, where ``lower`` and ``upper`` are the sky positions of the corners.
+To mask them, use ``region = mask_outside_region(cutout, lower, upper, time_range=(start, stop))``, where ``lower`` and ``upper`` are the sky positions of the corners.
 
 Pass times to ``crop`` as `astropy.time.Time`.
 To set only a lower limit, use ``Time.now()`` as the upper one. To set only an upper limit, use any time before the observation as the lower one.
@@ -341,7 +341,7 @@ To make an average image, repeat this for each position of a sky grid.
 
 .. code-block:: python
 
-    >>> rates = mask_raster_region(cutout, lower, lower).apply_exposure_time_correction()  # doctest: +REMOTE_DATA
+    >>> rates = mask_outside_region(cutout, lower, lower).apply_exposure_time_correction()  # doctest: +REMOTE_DATA
     >>> sky_mean = np.ma.array(rates.data, mask=rates.mask).mean(axis=(0, 1, 2))  # doctest: +REMOTE_DATA
     >>> detector_mean.shape, sky_mean.shape  # doctest: +REMOTE_DATA
     ((1018,), (1018,))
