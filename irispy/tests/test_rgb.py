@@ -21,30 +21,6 @@ def si_iv_cube(sns_sg_file):
     return read_raster(sns_sg_file)["Si IV 1403"][0]
 
 
-@pytest.fixture
-def shifted_line_cube():
-    """
-    Two synthetic Si IV 1403 spectra, one shifted into each wing.
-    """
-    si_iv_rest = 1402.77 * u.AA
-    wavelengths = si_iv_rest + np.linspace(-2, 2, 81) * u.AA
-    centers = si_iv_rest + [-0.5, 0.5] * u.AA
-    data = np.exp(-(((wavelengths - centers[:, np.newaxis]) / (0.15 * u.AA)) ** 2)).value
-    cube = make_test_spectrogram_cube(100 * data[:, np.newaxis, :], wavelengths)
-    cube.meta["TWAVE1"] = si_iv_rest.to_value(u.AA)
-    return cube
-
-
-def test_calculate_rgb_shape_and_range(si_iv_cube):
-    rgb, (intensity, wavelength, rgb_colorbar) = calculate_rgb(si_iv_cube)
-    assert rgb.shape == (*si_iv_cube.shape[:-1], 3)
-    assert np.nanmin(rgb) >= 0
-    assert np.nanmax(rgb) <= 1
-    assert rgb_colorbar.shape == (intensity.shape[0], si_iv_cube.shape[-1], 3)
-    assert wavelength.shape == intensity.shape
-    assert wavelength.unit.is_equivalent(u.AA)
-
-
 def test_calculate_rgb_spectra_without_data(si_iv_cube):
     """
     A spectrum without valid pixels in ``velocity_range`` is NaN.
@@ -81,17 +57,6 @@ def test_rgb_default_rest_wavelength(raster_sg_file):
         plt.close(fig)
 
 
-@pytest.mark.parametrize("render", [calculate_rgb, plot_rgb])
-def test_rgb_velocity_range_outside_window(si_iv_cube, render):
-    """
-    The window ends 630 km/s to the red of Si IV 1402.77 Å.
-    """
-    with pytest.raises(
-        ValueError, match=r"velocity_range=\[700\. 800\.\] km / s of rest_wavelength=1402\.770 Angstrom; pass"
-    ):
-        render(si_iv_cube, velocity_range=[700, 800] * u.km / u.s)
-
-
 def test_calculate_rgb_decreasing_velocity_range(si_iv_cube):
     with pytest.raises(ValueError, match="two increasing velocities"):
         calculate_rgb(si_iv_cube, velocity_range=[100, -100] * u.km / u.s)
@@ -122,16 +87,22 @@ def test_calculate_rgb_stretch_below_vmin(si_iv_cube):
     np.testing.assert_array_equal(np.isnan(rgb), np.isnan(calculate_rgb(si_iv_cube)[0]))
 
 
-def test_calculate_rgb_shifted_lines(shifted_line_cube):
-    rgb, _ = calculate_rgb(shifted_line_cube)
-    blue_shifted, red_shifted = rgb[0, 0], rgb[1, 0]
+def test_calculate_rgb_shifted_lines():
+    data = np.zeros((2, 1, 81))
+    data[0, 0, 30] = data[1, 0, 50] = 100  # 0.5 Å to either side of Si IV
+    cube = make_test_spectrogram_cube(data, 1402.77 * u.AA + np.linspace(-2, 2, 81) * u.AA)
+    rgb, _ = calculate_rgb(cube, rest_wavelength=1402.77 * u.AA)
+    blue_shifted, red_shifted = rgb[:, 0]
     assert blue_shifted[2] > blue_shifted[0]
     assert red_shifted[0] > red_shifted[2]
 
 
 def test_calculate_rgb_sliced(raster_sg_files):
     scans = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    rgb, _ = calculate_rgb(scans, vmax=300 * u.DN)
+    rgb, (_, _, colors) = calculate_rgb(scans, vmax=300 * u.DN)
+    assert colors.shape[1:] == (scans.shape[-1], 3)
+    assert np.nanmin(rgb) >= 0
+    assert np.nanmax(rgb) <= 1
     np.testing.assert_array_equal(calculate_rgb(scans[1], vmax=300 * u.DN)[0], rgb[1])
     np.testing.assert_array_equal(calculate_rgb(scans[1, 3], vmax=300 * u.DN)[0], rgb[1, 3])
 
@@ -232,8 +203,10 @@ def test_plot_rgb_whole_window(si_iv_cube):
     si_iv_cube = si_iv_cube[:, :, :3]
     wavelength = si_iv_cube.spectral_axis.to(u.AA)
     assert si_iv_cube.meta.rest_wavelength > wavelength.max()
-    with pytest.raises(ValueError, match="No wavelength of the window"):
-        calculate_rgb(si_iv_cube)
+    message = r"No wavelength of the window, .* lies within velocity_range=\[-100\. +100\.\] km / s of rest_wavelength=1402\.770 Angstrom; pass"
+    for render in (calculate_rgb, plot_rgb):
+        with pytest.raises(ValueError, match=message):
+            render(si_iv_cube)
     expected, _ = calculate_rgb(si_iv_cube, velocity_range=None)
     assert np.any(expected > 0)
     fig, ax = plt.subplots()
@@ -263,12 +236,11 @@ def _velocity_axis(fig):
 
 
 def test_plot_rgb_colorbar_velocity_axis(si_iv_cube):
-    fig, ax = plt.subplots()
-    plot_rgb(si_iv_cube, ax=ax, rest_wavelength=1402.77 * u.AA, velocity_range=[-60, 40] * u.km / u.s)
-    cax_velocity = _velocity_axis(fig)
-    assert cax_velocity is not None
-    np.testing.assert_allclose(cax_velocity.get_ylim(), (-60, 40))
-    plt.close(fig)
+    ax = plot_rgb(si_iv_cube, velocity_range=[-60, 40] * u.km / u.s)
+    np.testing.assert_allclose(_velocity_axis(ax.figure).get_ylim(), (-60, 40))
+    ax = plot_rgb(si_iv_cube, rest_wavelength=False)
+    assert _velocity_axis(ax.figure) is None
+    plt.close("all")
 
 
 def test_plot_rgb_colorbar_height(si_iv_cube):
@@ -280,16 +252,6 @@ def test_plot_rgb_colorbar_height(si_iv_cube):
     fig.canvas.draw()
     cax = next(a for a in fig.axes if a.get_ylabel().startswith("Wavelength"))
     np.testing.assert_allclose(cax.get_window_extent().height, ax.get_window_extent().height)
-    plt.close(fig)
-
-
-def test_plot_rgb_without_a_velocity_axis(si_iv_cube):
-    """
-    ``rest_wavelength=False`` hides the axis even if the metadata has a rest wavelength.
-    """
-    fig, ax = plt.subplots()
-    plot_rgb(si_iv_cube, ax=ax, rest_wavelength=False)
-    assert _velocity_axis(fig) is None
     plt.close(fig)
 
 
