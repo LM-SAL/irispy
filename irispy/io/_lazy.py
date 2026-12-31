@@ -45,7 +45,7 @@ class _StoredImage:
         pixels = np.fromfile(self.filename, self.stored, len(steps) * size, offset=offset)
         # Checked after reading, as the file can also change meanwhile
         if self._version() != self.version:
-            msg = f"{self.filename} has changed since it was read with memmap=True. Read it again."
+            msg = f"{self.filename} has changed since it was read with lazy=True. Read it again."
             raise OSError(msg)
         scale, zero = self.scaling
         # The steps of a V34 scan can run backward

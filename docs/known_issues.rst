@@ -102,14 +102,14 @@ To use less memory:
 * If you need one scan, read just its file.
   After a normal read, ``cube[i]`` is a view that keeps the full window in memory.
 * Leave ``uncertainty=False`` (the default); ``uncertainty=True`` adds an array of the data's type and size.
-* Pass ``memmap=True`` to read the pixels when you use them, in blocks of neighboring exposures of about 4 MB.
+* Pass ``lazy=True`` to read the pixels when you use them, in blocks of neighboring exposures of about 4 MB.
   The data, mask, uncertainties and saturation flags are then Dask arrays with the values of a normal read.
   Slice the cube before an analysis: most analysis functions load the data they are given.
   Loading a whole window this way briefly takes about twice the memory of a normal read.
   To plot one scan, use ``cube[i].plot()``.
   Reprojecting more than one block of slit-jaw frames needs a normal read.
 
-With ``memmap=True``, irispy opens an uncompressed file again each time it reads exposures from it.
+With ``lazy=True``, irispy opens an uncompressed file again each time it reads exposures from it.
 Keep the files in place and unchanged while you use the cube.
 If a file has a new size or modification time, using its pixels raises an `OSError`: read the file again.
 The reader decompresses gzip files into memory, so decompress them first to use less memory.
@@ -128,8 +128,8 @@ Use a cache that only you can write to.
 To keep the extracted files on the same drive as the observation, pass ``extract_dir=folder / "extracted"`` to both readers, where ``folder`` is a `pathlib.Path`.
 
 The extracted files stay on disk until you delete them.
-With ``memmap=True``, keep the extracted files unchanged while you use the cubes.
-With ``memmap=False`` (the default), you can use a `tempfile.TemporaryDirectory` for ``extract_dir`` and remove it as soon as the reader returns.
+With ``lazy=True``, keep the extracted files unchanged while you use the cubes.
+With ``lazy=False`` (the default), you can use a `tempfile.TemporaryDirectory` for ``extract_dir`` and remove it as soon as the reader returns.
 
 Searching the IRIS archive
 ==========================

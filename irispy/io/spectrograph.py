@@ -138,7 +138,7 @@ class _RasterWindow:
         self.has_pointing = False
         self.scans = []
         self.arrays = {}
-        self.images = []  # with memmap=True, in place of the arrays
+        self.images = []  # with lazy=True, in place of the arrays
 
     def check_grid(self, header, *, pointing, filename, window):
         # A file without pointing has a placeholder CRPIX2. Use the first measured one.
@@ -227,7 +227,7 @@ def read_raster(
     *,
     spectral_windows=None,
     uncertainty=False,
-    memmap=False,
+    lazy=False,
     revert_v34=False,
     extract_dir=None,
 ):
@@ -245,7 +245,7 @@ def read_raster(
         ignored. The default (``None``) reads all windows in file order.
     uncertainty : `bool`, optional
         Compute uncertainties for each pixel. Defaults to `False`.
-    memmap : `bool`, optional
+    lazy : `bool`, optional
         If `True`, read the pixels from the file when they are used, in blocks of
         neighboring exposures of about 4 MB. The data, mask, uncertainties and saturation
         flags are Dask arrays with the values of a normal read.
@@ -359,7 +359,7 @@ def read_raster(
                 if band not in exposures:
                     exposures[band] = _exposure_times(hdulist, band, aux_times, no_data=no_data, filename=filename)
                 exposure, times = (values[steps] for values in exposures[band])
-                if memmap:
+                if lazy:
                     window.images.append(_stored_image(filename, hdu, steps))
                 else:
                     arrays = _pixel_arrays(hdu.data[steps], band, uncertainty=uncertainty)

@@ -266,8 +266,8 @@ def test_window_chosen_by_its_wavelengths():
 def test_drift_in_a_masked_region():
     key = "Mg II k 2796"
     shifts = []
-    for mapped in (False, True):
-        cube = read_raster(CROP, spectral_windows=key, memmap=mapped)[key]
+    for lazy in (False, True):
+        cube = read_raster(CROP, spectral_windows=key, lazy=lazy)[key]
         lower = cube.wcs.pixel_to_world(0, 0, 0, 0)[1]
         upper = cube.wcs.pixel_to_world(0, cube.shape[2] - 1, 0, 0)[1]
         region = mask_raster_region(cube, lower, upper, time_range=[cube.time[0, 0]] * 2)
@@ -286,11 +286,11 @@ def test_drift_requires_all_axes():
             calculate_wavelength_drift(selection)
 
 
-def test_memmap_data_give_the_same_table(drift_file):
+def test_lazy_data_give_the_same_table(drift_file):
     table = calculate_wavelength_drift(read_raster(drift_file))
-    memmap = calculate_wavelength_drift(read_raster(drift_file, memmap=True))
+    lazy = calculate_wavelength_drift(read_raster(drift_file, lazy=True))
     for name in [*LINES, "NUV", "FUV"]:
-        np.testing.assert_array_equal(memmap[name], table[name])
+        np.testing.assert_array_equal(lazy[name], table[name])
 
 
 def test_missing_lines():

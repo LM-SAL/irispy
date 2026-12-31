@@ -250,13 +250,13 @@ def test_read_aia_cube(aia_1700_file):
     np.testing.assert_array_equal(aia_map.data, data[1])
 
 
-@pytest.mark.parametrize("memmap", [False, True])
-def test_read_aia_missing_pixels_are_nan(tmp_path, aia_1700_file, memmap):
+@pytest.mark.parametrize("lazy", [False, True])
+def test_read_aia_missing_pixels_are_nan(tmp_path, aia_1700_file, lazy):
     filename = tmp_path / "aia.fits"
     with fits.open(aia_1700_file) as hdulist:
         hdulist[0].data[0, 0, :2] = -200, -199
         hdulist.writeto(filename)
-    aia = read_sji(filename, memmap=memmap)
+    aia = read_sji(filename, lazy=lazy)
     data, mask = np.asarray(aia.data), np.asarray(aia.mask)
     assert data.dtype == np.float32
     assert np.isnan(data[0, 0, :2]).all()
