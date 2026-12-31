@@ -110,7 +110,7 @@ class _IRISCube(NDCube):
         # Average all pixels and mask every bin that has a masked pixel. This also works for a fully masked frame.
         binned = NDCube.rebin(source, bins, operation_ignores_mask=True, handle_mask=np.any)
         if self.uncertainty is not None:
-            # ndcube's own propagation is slow for large bins and wrong for variances
+            # ndcube's own propagation is slow for large bins, and divides variances by the bin size, not by its square
             variance = self.uncertainty.represent_as(VarianceUncertainty)
             shape = np.stack([binned.shape, bins], axis=1).ravel()
             total = np.broadcast_to(variance.array, self.shape).reshape(shape).sum(axis=tuple(range(1, len(shape), 2)))
