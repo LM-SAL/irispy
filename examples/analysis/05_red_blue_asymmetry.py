@@ -72,10 +72,10 @@ asymmetry = red_blue["red_blue_asymmetry"]
 quality = red_blue["quality"]
 
 ###############################################################################
-# The settings used for the calculation are stored in the ``meta`` of each result,
-# under keys starting with ``rba_``.
+# The ``meta`` of each result holds the rest wavelength and the velocity range that
+# were used.
 
-print({key: value for key, value in asymmetry.meta.items() if key.startswith("rba_")})
+print(asymmetry.meta.rest_wavelength, asymmetry.meta["rba_velocity_range"])
 
 ###############################################################################
 # We select a spectrum with stronger emission in the blue wing (negative RBA).

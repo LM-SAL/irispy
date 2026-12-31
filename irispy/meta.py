@@ -806,7 +806,12 @@ class SGMeta(_SpectralMeta):
 
         Continuum windows such as ``'2832'`` use `window_nominal_wavelength`. Both
         properties return `None` if the header lacks a usable wavelength.
+
+        For a map made from a cube, such as a moment map, this is the rest wavelength
+        that was used, stored as ``meta["rest wavelength"]``.
         """
+        if "rest wavelength" in self:
+            return self["rest wavelength"]
         twave = self.window_nominal_wavelength
         if twave is None:
             return None
@@ -1020,9 +1025,10 @@ class MosaicMeta(_SpectralMeta):
     @property
     def rest_wavelength(self):
         """
-        Rest wavelength of the mosaic window (``LAMREF``).
+        Rest wavelength of the mosaic window (``LAMREF``) or, for a map made from a
+        mosaic, the one that was used.
         """
-        return self._quantity("LAMREF", u.AA)
+        return self.get("rest wavelength", self._quantity("LAMREF", u.AA))
 
     @property
     def detector(self):

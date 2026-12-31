@@ -191,7 +191,7 @@ def test_calculate_red_blue_asymmetry_default_rest_wavelength(raster_sg_file):
     cube = _crop(mg, (2802, 2805))
     result = calculate_red_blue_asymmetry(cube)["red_blue_asymmetry"]
     expected = calculate_red_blue_asymmetry(cube, rest_wavelength=2803.53 * u.AA)
-    assert (result.meta["rba_rest_wavelength"], result.meta["rba_rest_wavelength_unit"]) == (2803.53, "Angstrom")
+    assert result.meta.rest_wavelength == 2803.53 * u.AA
     np.testing.assert_allclose(result.data, expected["red_blue_asymmetry"].data, rtol=1e-12)
 
 

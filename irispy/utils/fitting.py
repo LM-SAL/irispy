@@ -415,11 +415,11 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         * for each Gaussian, Lorentzian or Moffat line ``i``, also ``"fwhm_i"``, its full width at
           half maximum in Å, ``"fwhm_velocity_i"``, that width in km/s, and
           ``"integrated_intensity_i"``, its integral in the unit of ``cube`` times Å;
-          ``"velocity_i"`` and ``"fwhm_velocity_i"`` hold the rest wavelength they are
-          against in ``meta["fit_rest_wavelength"]``, in Å;
         * ``"quality"``, a `FitQualityFlag` for each spectrum, the most severe that applies;
         * ``"residual"``, unless ``residual`` is `False`, ``cube`` minus the fitted model,
           retaining its WCS, uncertainty, mask and coordinates.
+
+        ``meta["rest wavelength"]`` of each map of a line is the rest wavelength of that line in Å.
 
     Raises
     ------
@@ -526,8 +526,9 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
 
     template = make_spatial_template(cube, cube.wavelength_axis)
     cubes = []
+    rest_of = {name: rest for index, rest in rests.items() for name in components[index][1]}
 
-    def add_map(name, value, unit, gradient, scale=1, **meta):
+    def add_map(name, value, unit, gradient, scale=1, *, rest):
         """
         Add ``scale`` times ``value``, in ``unit``, with its error from the gradient of
         ``value``.
@@ -535,17 +536,18 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         terms = variance(gradient)
         error = None if terms is None else StdDevUncertainty(scale * np.sqrt(terms))
         map_cube = make_map_cube(template, scale * value, unit, mask_invalid=True, uncertainty=error)
-        map_cube.meta.update(meta)
+        if rest is not None:
+            map_cube.meta["rest wavelength"] = rest
         cubes.append((name, map_cube))
 
     for name in names:
-        add_map(name, values[name].value, values[name].unit, {name: 1})
+        add_map(name, values[name].value, values[name].unit, {name: 1}, rest=rest_of.get(name))
     for index, rest in rests.items():
         leaf, parameters = components[index]
         amplitude, center = _height_and_center(leaf, parameters)
-        speed, reference = (_SPEED_OF_LIGHT / rest).to_value(u.km / u.s / u.AA), {"fit_rest_wavelength": rest}
+        speed = (_SPEED_OF_LIGHT / rest).to_value(u.km / u.s / u.AA)
         shift = (values[center] - rest).to_value(u.AA)
-        add_map(f"velocity_{index}", shift, u.km / u.s, {center: values[center].unit.to(u.AA)}, speed, **reference)
+        add_map(f"velocity_{index}", shift, u.km / u.s, {center: values[center].unit.to(u.AA)}, speed, rest=rest)
         if not isinstance(leaf, _LINE_PROFILES):
             continue
         width, *exponent = parameters[2:]
@@ -569,9 +571,9 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
             area_gradient[exponent[0]] = area * (digamma(alpha - 0.5) - digamma(alpha))
         to_angstrom, area_unit = values[width].unit.to(u.AA), cube.unit * u.AA
         to_area_unit = (values[amplitude].unit * values[width].unit).to(area_unit)
-        add_map(f"fwhm_{index}", fwhm, u.AA, fwhm_gradient, to_angstrom)
-        add_map(f"fwhm_velocity_{index}", fwhm, u.km / u.s, fwhm_gradient, to_angstrom * speed, **reference)
-        add_map(f"integrated_intensity_{index}", area, area_unit, area_gradient, to_area_unit)
+        add_map(f"fwhm_{index}", fwhm, u.AA, fwhm_gradient, to_angstrom, rest=rest)
+        add_map(f"fwhm_velocity_{index}", fwhm, u.km / u.s, fwhm_gradient, to_angstrom * speed, rest=rest)
+        add_map(f"integrated_intensity_{index}", area, area_unit, area_gradient, to_area_unit, rest=rest)
 
     quality = np.full(shape, FitQualityFlag.OK, dtype=np.uint8)
     quality[np.any(_boolean_mask(cube), axis=cube.wavelength_axis)] = FitQualityFlag.MASKED_INPUT

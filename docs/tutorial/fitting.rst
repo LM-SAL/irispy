@@ -100,12 +100,12 @@ It takes the fitter that ran with ``fit_info=True``: parameter maps carry the 1Ï
     (Unit("km / s"), Unit("Angstrom DN_IRIS_FUV"))
 
 For a component named after a catalog line, irispy measures velocity relative to that line's rest wavelength.
-The velocity map records the reference in ``meta["fit_rest_wavelength"]``.
+Each map of the component gives this wavelength as ``meta.rest_wavelength``.
 Here the line is Si IV.
 
 .. code-block:: python
 
-    >>> maps["velocity_1"].meta["fit_rest_wavelength"]  # doctest: +REMOTE_DATA
+    >>> maps["velocity_1"].meta.rest_wavelength  # doctest: +REMOTE_DATA
     <Quantity 1393.76 Angstrom>
 
 A component without the name of a documented line needs ``rest_wavelength``: a dictionary by component name, such as ``rest_wavelength={"broad": si_iv}``, or a single wavelength, which then applies to every component, named lines included.

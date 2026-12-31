@@ -15,6 +15,7 @@ from irispy.spectrograph import MosaicCube
 from irispy.utils.bursts import find_bright_spectral_events
 from irispy.utils.constants import DN_UNIT
 from irispy.utils.mg_features import calculate_mg_features
+from irispy.utils.moments import calculate_moments
 
 # The primary header of IRISMosaic_20150222_MgIIk.fits.gz, with the axes shrunk to 5 x 4 x 3.
 HEADER = {
@@ -247,6 +248,13 @@ def test_mosaic_mg_features():
     assert velocity.mask[0].all()  # No scan covers this column.
     assert np.isfinite(velocity.data[2, 19])
     assert velocity.time[2, 19] == cube.time[2, 19]
+
+
+def test_mosaic_moments_give_the_rest_wavelength_used(mosaic_file):
+    cube = read_mosaic(mosaic_file)
+    moments = calculate_moments(cube, rest_wavelength=2796.2 * u.AA, velocity_range=None)
+    assert moments["velocity"].meta.rest_wavelength == 2796.2 * u.AA
+    assert cube.meta.rest_wavelength == 2796.352 * u.AA
 
 
 def test_mosaic_rejected_by_burst_finders(mosaic_file):
