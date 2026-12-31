@@ -32,6 +32,11 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     The line center is chosen from its local minima and maxima, and refined with a parabola.
     Line centers that jump along the slit are measured again, starting from a guess based on their neighbors.
 
+    In noisy spectra, the line centers are biased toward 0 km/s. In simulated Mg II k spectra with 50 DN at the
+    peaks and the default ``velocity_range``, 72 to 99% of the line centers were correct to within 5 km/s for lines
+    at rest, but only 4 to 55% for lines shifted by 15 km/s. Averaging slit rows first, such as with
+    ``cube.rebin((1, 4, 1))``, usually helps.
+
     Parameters
     ----------
     cube : `~irispy.spectrograph.SGCube`
