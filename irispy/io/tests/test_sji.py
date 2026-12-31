@@ -49,7 +49,7 @@ def test_read_sji(request, file_fixture):
     times = cube.axis_world_coords("time")[0]
     expected_times = Time(header["STARTOBS"]) + (aux[:, columns["TIME"]] + aux[:, columns["EXPTIMES"]] / 2) * u.s
     assert_quantity_allclose((times[[0, -1]] - expected_times[[0, -1]]).to(u.s), 0 * u.s, atol=1 * u.us)
-    assert [frame["date-obs"] for frame in cube.meta["frame_wcs_headers"]] == times.isot.tolist()
+    assert [frame["date-obs"] for frame in cube.meta["frame headers"]] == times.isot.tolist()
 
     meta = cube.meta
     assert len(meta.fits_header) == len(header)
@@ -131,7 +131,7 @@ def test_read_sji_dropped_pointing_rows(dropped_sji_file):
         aux = hdul[1]
         for coord, key in (("CRVAL1", "XCENIX"), ("CRVAL2", "YCENIX")):
             expected = aux.data[[1, 5], aux.header[key]].mean()
-            for header in cube.meta["frame_wcs_headers"][2:5]:
+            for header in cube.meta["frame headers"][2:5]:
                 np.testing.assert_allclose(header[coord], expected)
 
 

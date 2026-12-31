@@ -59,7 +59,7 @@ def find_bright_spectral_events(
     ----------
     cube : `~irispy.spectrograph.SGCube`
         Level 2 spectra of one window, in DN with axes (step, slit, wavelength)
-        or (raster, step, slit, wavelength). To select one step across all rasters,
+        or (scan, step, slit, wavelength). To select one step across all scans,
         keep the step axis with a slice such as ``cube[:, 5:6]``.
     threshold : `~astropy.units.Quantity`, optional
         Threshold for the mean intensity per wavelength pixel, such as ``80 * u.DN / u.s``. Only the
@@ -81,12 +81,12 @@ def find_bright_spectral_events(
     Returns
     -------
     labels : `~irispy.spectrograph.SGCube`
-        Map of event labels with axes (step, slit row), or (raster, step, slit row) for a
+        Map of event labels with axes (step, slit row), or (scan, step, slit row) for a
         four-dimensional window. Events are numbered from 1 across all scans.
         Pixels outside events have label 0.
     events : `~astropy.table.QTable`
-        One row per event: ``label``, ``raster`` index, number of pixels ``npix``, and the
-        ``step``, ``y``, ``time``, ``coordinate`` and mean ``intensity`` of its brightest pixel.
+        One row per event: ``label``, ``scan`` index, number of pixels ``n_pixels``, and the
+        ``step``, ``slit_row``, ``time``, ``coordinate`` and mean ``intensity`` of its brightest pixel.
         Indices are relative to the input. Coordinates use the cube's reference frame.
         ``events.meta["threshold"]`` gives the detection threshold and
         ``events.meta["rest wavelength"]`` gives the rest wavelength in Å.
@@ -163,21 +163,21 @@ def find_bright_spectral_events(
         if max_mean_to_median is not None:
             burst[burst] = mean[burst] < max_mean_to_median * np.ma.median(data[burst], axis=-1)
         labels, count = ndimage.label(burst, structure=_EIGHT_CONNECTED)
-        label, npix, (step, y) = _events(intensity, labels, count)
+        label, n_pixels, (step, slit_row) = _events(intensity, labels, count)
         labels[labels > 0] += offset
         # Read peak coordinates from the scan so the label cube only needs one spatial WCS.
-        _, coordinate, *times = scan.wcs.array_index_to_world(step, y, 0)
+        _, coordinate, *times = scan.wcs.array_index_to_world(step, slit_row, 0)
         time = times[0] if times else scan.time[step]
         table = QTable(
             {
                 "label": label + offset,
-                "raster": np.full(count, index),
-                "npix": npix,
+                "scan": np.full(count, index),
+                "n_pixels": n_pixels,
                 "step": step,
-                "y": y,
+                "slit_row": slit_row,
                 "time": time,
                 "coordinate": coordinate,
-                "intensity": intensity[step, y] * scan.unit / u.s,
+                "intensity": intensity[step, slit_row] * scan.unit / u.s,
             },
             meta={"threshold": threshold, "rest wavelength": rest_wavelength.to(u.AA)},
         )
@@ -217,7 +217,7 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
         Event labels with the WCS and metadata of ``cube``. Events are numbered from 1,
         and pixels outside events have label 0.
     events : `~astropy.table.QTable`
-        One row per event: ``label``, ``frame``, number of pixels ``npix``, the frame's ``threshold``,
+        One row per event: ``label``, ``frame``, number of pixels ``n_pixels``, the frame's ``threshold``,
         and the ``y``, ``x``, ``time``, ``coordinate`` and ``intensity`` of its brightest pixel.
 
     Notes
@@ -260,13 +260,13 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
     labels, _ = ndimage.label(burst, structure=within_frame)
     burst &= (np.bincount(labels.ravel()) >= min_pixels)[labels]
     labels, count = ndimage.label(burst, structure=within_frame)
-    label, npix, (frame, y, x) = _events(data, labels, count)
+    label, n_pixels, (frame, y, x) = _events(data, labels, count)
     coordinate, time = cube.wcs.array_index_to_world(frame, y, x)
     events = QTable(
         {
             "label": label,
             "frame": frame,
-            "npix": npix,
+            "n_pixels": n_pixels,
             "threshold": threshold[frame] * cube.unit,
             "y": y,
             "x": x,
@@ -289,5 +289,5 @@ def _events(values, labels, count):
     event = labels.ravel()[where]
     label = np.arange(1, count + 1)
     peak = ndimage.maximum_position(values.ravel()[where], event, label) if count else []
-    npix = np.bincount(event, minlength=count + 1)[1:]
-    return label, npix, np.unravel_index(where[np.array(peak, dtype=int).reshape(-1)], labels.shape)
+    n_pixels = np.bincount(event, minlength=count + 1)[1:]
+    return label, n_pixels, np.unravel_index(where[np.array(peak, dtype=int).reshape(-1)], labels.shape)

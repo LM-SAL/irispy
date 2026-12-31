@@ -102,7 +102,7 @@ def _default_rest_wavelength(cube):
     if np.ptp(lines["wavelength"]) > _BLEND_WIDTH:
         return None
     # All reference models of the catalog rank the lines of a blend in the same order, so any of them will do
-    return lines["wavelength"][np.argmax(lines["intensity_quiet_sun_coronal"])]
+    return lines["wavelength"][np.argmax(lines["strength_quiet_sun_coronal"])]
 
 
 def standard_deviation(cube, *, dtype=float):

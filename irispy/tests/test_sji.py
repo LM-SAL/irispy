@@ -72,7 +72,7 @@ def test_sliced_saturated_flags_deepcopy(bursts_sji_1400_file):
 
     cube.meta["saturated"] = cube.meta["saturated"].view(Flags)
     frame = cube[1]
-    assert frame.meta["frame_wcs_headers"][1] is not cube.meta["frame_wcs_headers"][1]
+    assert frame.meta["frame headers"][1] is not cube.meta["frame headers"][1]
     deepcopy(frame)
     assert copied == [frame.shape]
 

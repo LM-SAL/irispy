@@ -88,7 +88,7 @@ def synthetic_o_i_shifts(size, sign=1, pixel=0.15, slope=0, scale=1):
 
 def test_shifts_match_idl(drift_file):
     table = calculate_wavelength_drift(read_raster(drift_file))
-    assert table.colnames == ["time", "raster", "step", *LINES, "NUV", "FUV"]
+    assert table.colnames == ["time", "scan", "step", *LINES, "NUV", "FUV"]
     assert list(table["step"]) == list(range(len(CROP_STEPS)))
     idl = idl_reference("3824262996")[CROP_STEPS]
     if drift_file == CROP:
@@ -121,9 +121,9 @@ def test_drift_several_scans(raster_sg_files):
     # These subsampled spectra retain the times but have too few bins to fit Ni I.
     with pytest.warns(UserWarning, match="Too few shifts to fit the NUV drift"):
         table = calculate_wavelength_drift(raster)
-    times = raster["Mg II k 2796"].meta["auxiliary times"]
+    times = raster["Mg II k 2796"].meta["FUV start time"]
     assert len(table) == times.size
-    assert (table["time"] == times[table["raster"], table["step"]]).all()
+    assert (table["time"] == times[table["scan"], table["step"]]).all()
     assert np.all(np.diff(seconds(table)) > 0)
 
 
@@ -326,7 +326,7 @@ def test_remove_drift_mask_and_uncertainty(variance):
         cube.uncertainty = cube.uncertainty.represent_as(VarianceUncertainty)
     mark_saturated(cube, np.broadcast_to(np.arange(size) == 10, cube.shape))
     # The first exposure moves redward by 0.25 pixels and the second blueward by 1.5 pixels
-    drift = QTable({"time": cube.meta["auxiliary times"], "NUV": [0.25, -1.5] * cube.spectral_dispersion})
+    drift = QTable({"time": cube.meta["FUV start time"], "NUV": [0.25, -1.5] * cube.spectral_dispersion})
     moved = remove_wavelength_drift(raster, drift)[key]
     for step, bad, saturated in ((0, [0, 5, 6, 10, 11], [10, 11]), (1, [3, 4, 8, 9, size - 2, size - 1], [8, 9])):
         assert np.flatnonzero(moved.mask[step]).tolist() == bad
@@ -358,7 +358,7 @@ def test_remove_drift_sliced_raster(v34_sg_file):
     # The steps of the slice are numbered from 0 and run backward in time
     key = "Mg II k 2796"
     forward, backward = (read_raster(v34_sg_file, spectral_windows=key, keep_v34_order=keep) for keep in (True, False))
-    times = forward[key].meta["auxiliary times"][0]
+    times = forward[key].meta["FUV start time"][0]
     drift = QTable({"time": times, "NUV": np.arange(times.size) * 3 * u.mAA})
     whole = remove_wavelength_drift(forward, drift)[key].data
     part = remove_wavelength_drift(backward[:, 1:4, 3:5], drift)[key].data

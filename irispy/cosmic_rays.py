@@ -9,7 +9,7 @@ from irispy._pixels import _boolean_mask, _import_optional, _in_memory
 __all__ = ["remove_cosmic_rays"]
 
 # In rasters, compare pixels only within an exposure, as a real brightening can last a single step
-_KERNEL = {"raster": 1, "step": 1, "slit row": 5, "wavelength": 5}
+_KERNEL = {"scan": 1, "step": 1, "slit row": 5, "wavelength": 5}
 
 
 def _remove_cosmic_rays_rsliding(data, keep, method_kwargs):

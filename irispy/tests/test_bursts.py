@@ -46,9 +46,9 @@ def assert_si_iv_matches_idl(labels, events, idl, y_offset):
     assert_same_events(labels, (steps, rows), idl["group"])
     assert len(events) == labels.max()
     for event in events:
-        at_peak = (steps == event["step"]) & (rows == event["y"])
+        at_peak = (steps == event["step"]) & (rows == event["slit_row"])
         group = idl[idl["group"] == idl["group"][at_peak][0]]
-        assert event["npix"] == len(group)
+        assert event["n_pixels"] == len(group)
         assert np.isclose(event["intensity"].value, group["intensity"].max(), rtol=1e-6)
 
 
@@ -66,9 +66,9 @@ def test_si_iv_matches_idl(bursts_si_iv_raster, idl_si_iv, item, threshold):
     assert_si_iv_matches_idl(labels.data.reshape(cube.shape[:2]), events, idl_si_iv, idl_si_iv.meta["y_offset"])
     step = events["step"]
     assert isinstance(events["time"], Time)
-    assert all(events["time"] == cube.meta["auxiliary times"][step] + cube.meta["exposure time"][step] / 2)
+    assert all(events["time"] == cube.meta["FUV start time"][step] + cube.meta["exposure time"][step] / 2)
     assert isinstance(events["coordinate"], SkyCoord)
-    assert all(events["coordinate"] == cube.wcs.array_index_to_world(step, events["y"], 0)[1])
+    assert all(events["coordinate"] == cube.wcs.array_index_to_world(step, events["slit_row"], 0)[1])
 
 
 def test_bursts_missing_axis(raster_sg_files):
@@ -90,7 +90,7 @@ def test_bursts_one_step_of_several_scans(raster_sg_files):
     assert "note" not in cut.meta
     for i, event in enumerate(events):
         assert event["label"] == labels.data[i, 0, 10] == i + 1
-        assert (event["raster"], event["step"], event["y"]) == (i, 0, 10)
+        assert (event["scan"], event["step"], event["slit_row"]) == (i, 0, 10)
         _, sky, time = cube.wcs.array_index_to_world(i, 5, 50, 0)
         label_sky, label_time = labels.wcs.array_index_to_world(i, 0, 10)
         assert event["coordinate"] == label_sky == sky
@@ -100,11 +100,11 @@ def test_bursts_one_step_of_several_scans(raster_sg_files):
 def test_bursts_several_scans(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     labels, events = find_bright_spectral_events(cube, threshold=80 * u.DN / u.s)
-    np.testing.assert_array_equal(np.bincount(events["raster"]), [2, 5, 2])
+    np.testing.assert_array_equal(np.bincount(events["scan"]), [2, 5, 2])
     np.testing.assert_array_equal(events["label"], np.arange(1, 10))
-    peaks = labels.data[events["raster"], events["step"], events["y"]]
+    peaks = labels.data[events["scan"], events["step"], events["slit_row"]]
     np.testing.assert_array_equal(peaks, events["label"])
-    np.testing.assert_array_equal(np.bincount(labels.data.ravel())[1:], events["npix"])
+    np.testing.assert_array_equal(np.bincount(labels.data.ravel())[1:], events["n_pixels"])
 
 
 def test_bursts_sliced_scans(raster_sg_files):
@@ -115,7 +115,7 @@ def test_bursts_sliced_scans(raster_sg_files):
     assert labels.shape == (2, 8, 109)
     np.testing.assert_array_equal(labels.mask, cube.mask[1:].all(axis=-1))
     assert (labels.time == cube.time[1:]).all()
-    assert list(events["raster"]) == [0]
+    assert list(events["scan"]) == [0]
     assert events["time"][0] == first["time"][0]
 
 
@@ -153,7 +153,7 @@ def test_si_iv_max_mean_to_median(si_iv_cube):
     _, events = find_bright_spectral_events(si_iv_cube, threshold=40 * u.DN / u.s)
     assert 5 not in events["step"]
     _, events = find_bright_spectral_events(si_iv_cube, threshold=40 * u.DN / u.s, max_mean_to_median=None)
-    assert list(events[events["step"] == 5]["y"]) == [100]
+    assert list(events[events["step"] == 5]["slit_row"]) == [100]
 
 
 def test_si_iv_missing_data():
@@ -197,7 +197,7 @@ def test_bright_spectral_events_saturated(si_iv_cube):
     mark_saturated(si_iv_cube, saturated)  # like clipped pixels, which are masked but still averaged
     _, events = find_bright_spectral_events(si_iv_cube, threshold=40 * u.DN / u.s, max_mean_to_median=None)
     _, expected = find_bright_spectral_events(unmasked, threshold=40 * u.DN / u.s, max_mean_to_median=None)
-    assert list(events[events["step"] == 5]["y"]) == [100]
+    assert list(events[events["step"] == 5]["slit_row"]) == [100]
     assert events.pformat(max_lines=-1, max_width=-1) == expected.pformat(max_lines=-1, max_width=-1)
 
 
@@ -240,7 +240,7 @@ def test_sji_matches_idl(bursts_sjicube_1400):
             pixels.add_row({"pixel": 113001, "group": 9})
         assert_same_events(labels.data[frame].ravel(), pixels["pixel"], pixels["group"])
         idl_npix = np.unique(pixels["group"], return_counts=True)[1]
-        assert sorted(events["npix"][events["frame"] == frame]) == sorted(idl_npix)
+        assert sorted(events["n_pixels"][events["frame"] == frame]) == sorted(idl_npix)
     # Frame 1 (69 in the file) holds a 2100.50 DN pixel below both thresholds; IDL rejects it too.
     idl_frames = np.unique(idl["idl_frame"])
     np.testing.assert_array_equal(np.bincount(events["frame"], minlength=3), summary["nevents"][idl_frames])
@@ -248,7 +248,7 @@ def test_sji_matches_idl(bursts_sjicube_1400):
         events["intensity"].value, bursts_sjicube_1400.data[events["frame"], events["y"], events["x"]]
     )
     assert np.all(events["intensity"] >= events["threshold"])
-    assert events.colnames == ["label", "frame", "npix", "threshold", "y", "x", "time", "coordinate", "intensity"]
+    assert events.colnames == ["label", "frame", "n_pixels", "threshold", "y", "x", "time", "coordinate", "intensity"]
     assert isinstance(events["time"], Time)
     assert isinstance(events["coordinate"], SkyCoord)
     coordinate, time = bursts_sjicube_1400.wcs.pixel_to_world(events["x"], events["y"], events["frame"])

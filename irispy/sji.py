@@ -130,7 +130,7 @@ class SJICube(_IRISCube):
         """
         binned = super().rebin(bin_shape)
         if binned is not self:
-            binned.meta.pop("frame_wcs_headers", None)
+            binned.meta.pop("frame headers", None)
             binned.meta["sji binning"] = True
         return binned
 
@@ -140,7 +140,7 @@ class SJICube(_IRISCube):
         result = super().reproject_to(*args, **kwargs)
         cube = result[0] if isinstance(result, tuple) else result
         # The frame headers describe the original pixels
-        cube.meta.pop("frame_wcs_headers", None)
+        cube.meta.pop("frame headers", None)
         return result
 
     celestial_frame = property(_celestial_frame_from_cube)
@@ -154,7 +154,7 @@ class SJICube(_IRISCube):
         value is `None` if the cube has no frame headers, was rebinned, or was indexed
         with an integer along a spatial axis.
         """
-        headers = self.meta.get("frame_wcs_headers")
+        headers = self.meta.get("frame headers")
         root, item = _root_and_item(self)
         # A rebinned cube no longer matches the frame headers
         if headers is None or not isinstance(root, gwcs.WCS) or not all(isinstance(axis, slice) for axis in item[1:]):

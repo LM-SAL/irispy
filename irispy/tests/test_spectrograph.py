@@ -196,7 +196,7 @@ def test_raster_crop_single_exposure():
     filename = get_test_filepath("moffat/iris_l2_20130902_182935_4000005156_raster_t000_r00000_moffat_test.fits")
     cube = read_raster(filename, spectral_windows="Si IV 1403")["Si IV 1403"][0]
     lower, upper = (cube.wcs.pixel_to_world(2, row, 0) for row in (2, 4))
-    opened = cube.meta["auxiliary times"][0]
+    opened = cube.meta["FUV start time"][0]
     for time in (opened, cube.time[0], opened + cube.exposure_time[0]):
         cut = cube.crop([*lower[:2], time], [*upper[:2], time])
         np.testing.assert_array_equal(cut.data, cube.data[0, 2:5, 2])
@@ -366,7 +366,7 @@ def test_raster_crop_missing_pointing():
 def test_raster_time_midpoints(cube):
     scan = cube[1]
     midpoints = scan.time
-    starts = scan.meta["auxiliary times"]
+    starts = scan.meta["FUV start time"]
     expected = starts + scan.exposure_time / 2
     assert_quantity_allclose((midpoints - expected).to(u.s), 0 * u.s, atol=1 * u.ns)
     scan.extra_coords.add("time", 0, starts, physical_types="time")
@@ -379,7 +379,7 @@ def test_raster_time_midpoints(cube):
     np.testing.assert_array_equal(scan.crop([None, None, midpoints[3]]).data, scan.data[3])
 
     # A single scan still has one midpoint per step.
-    cube.extra_coords.add("time", 0, cube.meta["auxiliary times"][:, 0], physical_types="time")
+    cube.extra_coords.add("time", 0, cube.meta["FUV start time"][:, 0], physical_types="time")
     np.testing.assert_array_equal(cube[1].time, midpoints)
     assert cube[1, 3].time == midpoints[3]
 

@@ -86,7 +86,7 @@ The time coordinate of the cubes is the midpoint of each exposure, not its start
 For slit-jaw data, ``STARTOBS`` plus the auxiliary ``TIME`` value is the exposure start :cite:p:`is0211`, and the midpoint adds half of the exposure time.
 
 A spectrograph file has only one ``TIME`` for both detectors, which is the start of the FUV exposure.
-The cubes keep it as ``meta["auxiliary times"]``.
+The cubes keep it as ``meta["FUV start time"]``.
 For the FUV windows, the midpoint is this time plus half of the FUV exposure time.
 NUV exposures can start at a different time, so irispy reads their midpoints from the names of the Level 1 files listed in the last extension.
 To get the start of an exposure, subtract half of ``cube.exposure_time`` from ``cube.time``.
@@ -180,7 +180,7 @@ The raster collection lists the spectral windows and their shared dimensions.
 Selecting a raster or a fixed step
 ----------------------------------
 
-Each spectral window of the spectrograph (SG) is one `~irispy.spectrograph.SGCube` with array axes (raster, step, slit row, wavelength).
+Each spectral window of the spectrograph (SG) is one `~irispy.spectrograph.SGCube` with array axes (scan, step, slit row, wavelength).
 A single file has one scan, so the first axis has length 1.
 
 .. code-block:: python

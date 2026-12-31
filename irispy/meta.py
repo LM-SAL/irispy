@@ -114,7 +114,7 @@ class BaseMeta(NDMeta):
     @override
     def slice(self):
         # Other entries, such as the slit-jaw frame headers, are copied, so that a slice can be edited on its own.
-        keys = self.keys() & {"raster headers", "saturated"}
+        keys = self.keys() & {"scan headers", "saturated"}
         if not keys:
             return super().slice
         meta = copy(self)
@@ -780,13 +780,13 @@ class SGMeta(_SpectralMeta):
         """
         The primary FITS header of each scan, or a single header after selecting a scan.
         """
-        return self.get("raster headers", self._fits_header)
+        return self.get("scan headers", self._fits_header)
 
     @property
     def original_meta(self):
-        if "raster headers" not in self:
+        if "scan headers" not in self:
             return super().original_meta
-        if "raster headers" in self.axes:
+        if "scan headers" in self.axes:
             headers = self.fits_header
             return MappingProxyType({k: tuple(h.get(k) for h in headers) for k in headers[0]})
         return MappingProxyType(self.fits_header)

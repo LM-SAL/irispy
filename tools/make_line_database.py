@@ -81,7 +81,7 @@ PUBLISHED = [
 ]
 # Equilibrium ion-fraction peak boundaries, log10 K: Tian (2017); De Pontieu et al. (2021).
 CATEGORY_BOUNDARIES = [("flare", 7.0), ("coronal", 5.9), ("transition_region", 4.3)]
-INTENSITY_COLUMNS = [f"intensity_{model}_{abundance}" for model in MODELS for abundance in ABUNDANCES]
+STRENGTH_COLUMNS = [f"strength_{model}_{abundance}" for model in MODELS for abundance in ABUNDANCES]
 LEVELS = ("lower", "upper", "lower_energy", "upper_energy", "lower_j", "upper_j")
 # Matching tolerance in cm^-1. The two catalogs differ by 2 cm^-1 for Fe XII.
 ENERGY_TOLERANCE = 5.0
@@ -140,7 +140,7 @@ DEFAULTS = {
     "category": "",
     "reference": "",
     "strength_caveat": "",
-    **dict.fromkeys(INTENSITY_COLUMNS, np.nan),
+    **dict.fromkeys(STRENGTH_COLUMNS, np.nan),
 }
 
 
@@ -265,7 +265,7 @@ def _predict_ion(name):
     indices = np.flatnonzero([_passband(wavelength) is not None for wavelength in wavelengths])
     if not len(indices):
         return [], formation, None
-    intensity = {column: np.full(len(indices), np.nan) for column in INTENSITY_COLUMNS}
+    intensity = {column: np.full(len(indices), np.nan) for column in STRENGTH_COLUMNS}
     unranked = None
     print(f"Computing {name}: {len(indices)} transitions, {ion.n_levels} levels", flush=True)
     try:
@@ -283,7 +283,7 @@ def _predict_ion(name):
                 for label, (dem_region, pressure) in MODELS.items():
                     if dem_region != region:
                         continue
-                    column = f"intensity_{label}_{abundance}"
+                    column = f"strength_{label}_{abundance}"
                     if not keep.any():
                         intensity[column] = np.zeros(len(indices))
                         continue
@@ -300,7 +300,7 @@ def _predict_ion(name):
                     intensity[column] = values
     except MissingDatasetException as exc:
         unranked = str(exc)
-        intensity = {column: np.full(len(indices), np.nan) for column in INTENSITY_COLUMNS}
+        intensity = {column: np.full(len(indices), np.nan) for column in STRENGTH_COLUMNS}
     caveat = COOL_ION_CAVEAT if ion.ionization_stage <= 2 and unranked is None else ""
     # CHIANTI level identifiers can be non-contiguous (for example S II).
     level_index = {int(level): index for index, level in enumerate(levels.level)}
@@ -404,14 +404,14 @@ def merge_lines(rows, predictions, formation):
     for predicted, matched in zip(predictions, matches, strict=True):
         # Reject a NIST line matched to multiple CHIANTI level pairs.
         if matched is not None and len(model_pairs[id(matched)]) == 1:
-            for column in INTENSITY_COLUMNS:
+            for column in STRENGTH_COLUMNS:
                 matched[column] = np.nan_to_num(matched[column]) + predicted[column]
             matched["strength_caveat"] = predicted["strength_caveat"]
         else:
             rows.append(predicted)
     for band in PASSBANDS:
         band_rows = [row for row in rows if row["passband"] == band]
-        for column in INTENSITY_COLUMNS:
+        for column in STRENGTH_COLUMNS:
             # Normalize to the strongest line of an ion that has lost two or more electrons. The optically thin
             # strengths of cooler ions are rough and can be larger by orders of magnitude.
             hot = [row[column] for row in band_rows if row["ion_stage"] >= 3 and np.isfinite(row[column])]

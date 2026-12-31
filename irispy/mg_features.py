@@ -49,7 +49,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     Returns
     -------
     `~ndcube.NDCollection`
-        (step, slit) or (raster, slit) maps keyed ``"{feature}_velocity"`` (km/s) and ``"{feature}_intensity"`` (the
+        (step, slit) or (scan, slit) maps keyed ``"{feature}_velocity"`` (km/s) and ``"{feature}_intensity"`` (the
         unit of ``cube``) for the blue peak, line center and red peak of each measured line:
         ``"k2v"``, ``"k3"``, ``"k2r"`` and ``"h2v"``, ``"h3"``, ``"h2r"``. Features that are not
         found are NaN and masked. ``"{line}_saturated"`` is `True` where a pixel in the searched range
@@ -98,7 +98,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
         msg = "Mg II features require the slit axis. Select individual rows from the feature maps after fitting."
         raise ValueError(msg)
     if cube.data.ndim != 3 or cube._wavelength_axis != 2:
-        msg = "Expected (step, slit, wavelength) or (raster, slit, wavelength). Keep the slit axis when slicing."
+        msg = "Expected (step, slit, wavelength) or (scan, slit, wavelength). Keep the slit axis when slicing."
         raise ValueError(msg)
     check_velocity_range(velocity_range)
     if not lines or not set(lines) <= set(_REST_WAVELENGTH):

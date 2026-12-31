@@ -46,7 +46,7 @@ print(mg_ii)
 
 ###############################################################################
 # One `irispy.spectrograph.SGCube` holds all five scans.
-# The axes are raster, step, slit row and wavelength.
+# The axes are scan, step, slit row and wavelength.
 # We select the fourth step of each scan.
 
 series = mg_ii[:, 3]

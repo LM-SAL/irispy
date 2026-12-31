@@ -33,7 +33,7 @@ LON_LABELS = [
 TIME_LABELS = ["time (utc)", "time"]
 WAVELENGTH_LABELS = ["wavelength", "wave", "em.wl"]
 SCAN_LABELS = set(LON_LABELS + LAT_LABELS)
-_RASTER_LABELS = {"raster": "Scan number", "step": "Raster step", "slit row": "Slit row"}
+_RASTER_LABELS = {"scan": "Scan number", "step": "Raster step", "slit row": "Slit row"}
 LON_AXIS_LABEL = "Helioprojective Longitude [arcsec]"
 LAT_AXIS_LABEL = "Helioprojective Latitude [arcsec]"
 
@@ -101,7 +101,7 @@ def _scan_plot_wcs(cube, plot_axes):
     """
     names = cube.wcs.low_level_wcs.pixel_axis_names
     axes, _, _ = prep_plot_kwargs(len(names), cube.wcs.low_level_wcs, plot_axes, None, None)
-    if dict(zip(names, axes, strict=False)).get("raster") not in ("x", "y"):
+    if dict(zip(names, axes, strict=False)).get("scan") not in ("x", "y"):
         return None
 
     # WCSAxes samples fractional pixels to place ticks, but there is no pointing or time between scans.

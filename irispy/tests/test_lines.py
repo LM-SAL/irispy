@@ -24,7 +24,7 @@ def test_ranking():
     band_order = np.array([("FUV1", "FUV2", "NUV").index(band) for band in table["passband"]])
     assert np.all(np.diff(band_order) >= 0)
     for band in ("FUV1", "FUV2", "NUV"):
-        values = table["intensity_flare_coronal"][table["passband"] == band]
+        values = table["strength_flare_coronal"][table["passband"] == band]
         ranked = np.isfinite(values)
         # Strongest first, then the lines without a prediction.
         assert np.all(np.diff(values[ranked]) <= 0)
@@ -34,7 +34,7 @@ def test_ranking():
 
 def test_min_strength():
     everything = get_lines(region="active_region", abundance="photospheric", min_strength=0)
-    strength = everything["intensity_active_region_photospheric"]
+    strength = everything["strength_active_region_photospheric"]
     keep = (everything["reference"] != "") | ((everything["ion_stage"] >= 3) & (strength >= 0.02))
     # Other cool ions such as Cr II pass the threshold but are left out.
     assert np.any(~keep & (strength >= 0.02))

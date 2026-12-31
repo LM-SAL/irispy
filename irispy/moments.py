@@ -56,9 +56,9 @@ def calculate_moments(cube, *, rest_wavelength: u.AA = None, velocity_range: u.k
 
         * ``"intensity"``: 0th moment, in ``cube.unit``
         * ``"centroid"``: 1st moment, in Å
-        * ``"width"``: 2nd moment, in Å
+        * ``"stddev"``: 2nd moment, the width of the line as a standard deviation, in Å
         * ``"velocity"``: Doppler velocity of the centroid in km/s
-        * ``"velocity_width"``: width in km/s
+        * ``"stddev_velocity"``: ``"stddev"`` in km/s
         * ``"saturated"``: `True` where a pixel within ``velocity_range`` is saturated
 
         Each moment map has a `~astropy.nddata.StdDevUncertainty` if ``cube`` has an uncertainty
@@ -155,20 +155,20 @@ def calculate_moments(cube, *, rest_wavelength: u.AA = None, velocity_range: u.k
             width_error = np.sqrt(width_terms.sum(axis=-1)) / intensity_value / (2 * stddev_value)
             # Count the pixels, because rounding can turn a width of 0 into about 1e-14
             wide = (np.count_nonzero(weights, axis=-1) > 1) & (stddev_value > 0)
-            errors["width"] = np.where(wide, width_error, np.nan)
+            errors["stddev"] = np.where(wide, width_error, np.nan)
 
     def to_velocity(delta_wavelength):
         with np.errstate(invalid="ignore"):
             return (delta_wavelength * wavelengths.unit / rest_wavelength * constants.c).to_value(u.km / u.s)
 
     if sigma is not None:
-        errors["velocity"], errors["velocity_width"] = to_velocity(errors["centroid"]), to_velocity(errors["width"])
+        errors["velocity"], errors["stddev_velocity"] = to_velocity(errors["centroid"]), to_velocity(errors["stddev"])
     maps = [
         ("intensity", intensity_value, cube.unit),
         ("centroid", centroid_value, wavelengths.unit),
-        ("width", stddev_value, wavelengths.unit),
+        ("stddev", stddev_value, wavelengths.unit),
         ("velocity", to_velocity(centroid_value - rest_wavelength.to_value(wavelengths.unit)), u.km / u.s),
-        ("velocity_width", to_velocity(stddev_value), u.km / u.s),
+        ("stddev_velocity", to_velocity(stddev_value), u.km / u.s),
     ]
 
     template = make_spatial_template(cube, wavelength_axis)

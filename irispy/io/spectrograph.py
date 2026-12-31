@@ -173,10 +173,10 @@ class _RasterWindow:
         geometry = tuple(np.stack(component) for component in zip(*geometries, strict=True))
         wcs = _create_raster_gwcs(header, geometry, np.stack(times), observer, filenames=filenames)
         meta = SGMeta(primaries[0], name, data_shape=wcs.array_shape)
-        # Link the keywords that differ between files to the raster axis, so that they are sliced with the cube.
+        # Link the keywords that differ between files to the scan axis, so that they are sliced with the cube.
         originals = np.empty(len(headers), dtype=object)
         originals[:] = headers
-        meta.add("raster headers", originals, axes=0)
+        meta.add("scan headers", originals, axes=0)
         for key in headers[0]:
             values = [primary.get(key) for primary in primaries]
             if any(v != values[0] for v in values[1:]):
@@ -268,7 +268,7 @@ def read_raster(
     -------
     `ndcube.NDCollection`
         Each window is a `~irispy.spectrograph.SGCube` with axes
-        (raster, step, slit row, wavelength), even for a single file. Missing pixels (the
+        (scan, step, slit row, wavelength), even for a single file. Missing pixels (the
         ``-200`` DN fill value and the ``-199`` DN lower clipping limit) are masked and NaN.
         Pixels at or above `irispy.constants.SATURATION_LIMIT` are masked and keep their
         value. If there are any, ``meta["saturated"]`` flags them (see :ref:`irispy-tutorial-saturated-data`).
@@ -341,7 +341,7 @@ def read_raster(
                         raise ValueError(msg)
             auxiliary = hdulist[-2]
             columns = {
-                "auxiliary times": aux_times[steps],
+                "FUV start time": aux_times[steps],
                 "exposure FOV center": SkyCoord(
                     *_exposure_pointing(auxiliary.data, auxiliary.header),
                     unit=u.arcsec,

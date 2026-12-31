@@ -17,7 +17,7 @@ These are the five strongest predicted FUV2 lines in the quiet Sun with coronal 
 
     >>> fuv2 = get_lines([1389, 1407] * u.angstrom, region="quiet_sun", abundance="coronal")
     >>> for line in fuv2[:5]:
-    ...     print(f"{line['ion']:6} {line['wavelength'].value:8.2f} {line['intensity_quiet_sun_coronal']:5.2f}  {line['wavelength_source']}")
+    ...     print(f"{line['ion']:6} {line['wavelength'].value:8.2f} {line['strength_quiet_sun_coronal']:5.2f}  {line['wavelength_source']}")
     Si IV   1393.76  1.00  observed
     Si IV   1402.77  0.50  observed
     O IV    1401.16  0.29  ritz
@@ -57,7 +57,7 @@ Columns
 * ``lower`` and ``upper`` give the configuration, term, and J of each level.
   ``lower_energy`` and ``upper_energy`` are in cm\ :sup:`-1`.
 * ``nist_intensity`` is NIST's laboratory intensity. It depends on the light source, so intensities from different sources cannot be compared.
-* ``intensity_<region>_<abundance>`` are the eight :ref:`predicted strengths <line-strengths>`, NaN where CHIANTI has no prediction.
+* ``strength_<region>_<abundance>`` are the eight :ref:`predicted strengths <line-strengths>`, NaN where CHIANTI has no prediction.
 * ``strength_caveat`` is set for neutral and singly ionized ions, whose strengths are rough (see :ref:`line-limitations`).
 * ``log_t_max`` is the log\ :sub:`10` temperature in K at which the ion's equilibrium fraction peaks.
 * ``category`` is the ion's :ref:`category <line-categories>`.
@@ -115,7 +115,7 @@ For Doppler velocities, irispy uses ``cube.meta.rest_wavelength`` if the spectru
 If a crop excludes this wavelength, the default depends on which :ref:`published lines <published-lines>` remain.
 
 * With one line, irispy uses its rest wavelength.
-* For a blend spanning at most 0.1 Å, irispy uses the line with the highest :ref:`predicted quiet-Sun intensity <line-strengths>` in ``intensity_quiet_sun_coronal``.
+* For a blend spanning at most 0.1 Å, irispy uses the line with the highest :ref:`predicted quiet-Sun intensity <line-strengths>` in ``strength_quiet_sun_coronal``.
   For example, the C II pair uses 1335.7079 Å even if the observed peak is closer to 1335.6626 Å.
 * With no published lines, irispy uses the rest wavelength of the window.
 * If the lines span more than 0.1 Å, functions that need a velocity raise `ValueError` unless you specify the reference.

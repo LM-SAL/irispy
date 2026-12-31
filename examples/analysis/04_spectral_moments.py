@@ -66,10 +66,10 @@ moments = calculate_moments(
     min_intensity=200 * u.DN,
 )
 # The result is a `~ndcube.NDCollection` of 2D maps with the spatial
-# WCS of the input, one per moment. It also has the "centroid" and "width" in wavelength units.
+# WCS of the input, one per moment. It also has the "centroid" and "stddev" in wavelength units.
 intensity = moments["intensity"]
 velocity = moments["velocity"]
-velocity_width = moments["velocity_width"]
+stddev_velocity = moments["stddev_velocity"]
 
 ###############################################################################
 # We plot the moments.
@@ -101,10 +101,10 @@ cbar.ax.tick_params(labelsize=8)
 ax_dict["velocity"].set_title("Velocity from Centroid")
 
 # 2nd moment: Line width, in velocity units
-wmax = np.nanpercentile(velocity_width.data, 95)
-velocity_width.plot(axes=ax_dict["width"], plot_axes=["x", "y"], vmax=wmax)
+wmax = np.nanpercentile(stddev_velocity.data, 95)
+stddev_velocity.plot(axes=ax_dict["width"], plot_axes=["x", "y"], vmax=wmax)
 cbar = fig.colorbar(ax_dict["width"].images[0], ax=ax_dict["width"])
-cbar.set_label(label=f"Width [{velocity_width.unit.to_string()}]", fontsize=8)
+cbar.set_label(label=f"Width [{stddev_velocity.unit.to_string()}]", fontsize=8)
 cbar.ax.tick_params(labelsize=8)
 ax_dict["width"].set_title("Line Width (2nd Moment)")
 

@@ -88,7 +88,7 @@ class _IRISCube(NDCube):
         # Mosaics store observation times in metadata.
         time_axes = getattr(self.meta, "axes", {}).get("time", ())
         for axis, name in enumerate(reversed(self.wcs.low_level_wcs.pixel_axis_names)):
-            if bins[axis] > 1 and (axis in time_axes or name in ("frame", "raster", "step")):
+            if bins[axis] > 1 and (axis in time_axes or name in ("frame", "scan", "step")):
                 label = f"the {name} axis" if name else f"axis {axis}"
                 msg = f"Cannot combine exposures. Use a bin size of 1 on {label}."
                 raise ValueError(msg)

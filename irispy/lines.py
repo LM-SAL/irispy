@@ -66,7 +66,7 @@ def get_lines(
     Returns
     -------
     `~astropy.table.QTable`
-        A copy of the selected lines. Strengths (``intensity_<region>_<abundance>``)
+        A copy of the selected lines. Strengths (``strength_<region>_<abundance>``)
         are relative to the strongest stage III or higher line in each passband.
         ``category`` is ``'flare'``, ``'coronal'``, ``'transition_region'``,
         ``'chromospheric'``, ``'cool_metal'`` or ``''``. To select one category, use
@@ -102,7 +102,7 @@ def get_lines(
 
     if not ranked:
         return table[selected].copy()
-    strength = table[f"intensity_{region}_{abundance}"]
+    strength = table[f"strength_{region}_{abundance}"]
     if min_strength > 0:
         # The models do not apply to cool ions. For the quiet Sun, they make Mg II k 2e6 times stronger than the
         # strongest NUV coronal line. So keep only the published lines of these ions.

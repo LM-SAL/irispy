@@ -68,7 +68,7 @@ vmin, vmax = np.nanpercentile(before, [1, 99])
 # absorption lines. `~irispy.wavelength_drift.calculate_wavelength_drift`
 # measures them at every step. It then fits a sine with the orbital period, plus a slow
 # polynomial, to the Ni I shifts. See its documentation for the details. The table
-# has one row per exposure, sorted by time, with its ``raster`` and ``step``.
+# has one row per exposure, sorted by time, with its ``scan`` and ``step``.
 
 drift = calculate_wavelength_drift(raster)
 drift[:5]

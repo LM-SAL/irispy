@@ -65,7 +65,7 @@ def calculate_dust_mask(cube):
         msg = f"No bad-pixel table for {channel!r}; the tables cover {sorted(pixels)}."
         raise ValueError(msg)
     root, item = _root_and_item(cube)
-    if cube.meta.get("frame_wcs_headers") is None or not isinstance(root, gwcs.WCS):
+    if cube.meta.get("frame headers") is None or not isinstance(root, gwcs.WCS):
         msg = "The dust mask needs a cube that was read from a Level 2 slit-jaw file and not rebinned or reprojected."
         raise ValueError(msg)
     spatial = item[1:]  # the y and x slices of the cube

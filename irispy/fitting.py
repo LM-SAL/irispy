@@ -649,7 +649,7 @@ def calculate_non_thermal_velocity(
     ----------
     fwhm : `~irispy.spectrograph.SGCube`
         A map of the Gaussian full width at half maximum, such as ``"fwhm_1"`` from a Gaussian
-        fit processed by `make_fit_maps`. The ``"width"`` map of
+        fit processed by `make_fit_maps`. The ``"stddev"`` map of
         `~irispy.moments.calculate_moments` is a standard deviation, not a full width at half
         maximum: multiply it by :math:`\sqrt{8 \ln 2} \approx 2.355` first.
     rest_wavelength : `~astropy.units.Quantity`

@@ -36,8 +36,8 @@ raster = read_raster(raster_filename)
 c_ii = raster["C II 1336"][0]
 (wavelength,) = c_ii.axis_world_coords("wl")
 lines = get_lines(wavelength[[0, -1]], region="flare", abundance="coronal")
-lines["intensity_flare_coronal"].info.format = ".3f"
-print(lines["ion", "wavelength", "wavelength_source", "intensity_flare_coronal"][:5])
+lines["strength_flare_coronal"].info.format = ".3f"
+print(lines["ion", "wavelength", "wavelength_source", "strength_flare_coronal"][:5])
 
 ###############################################################################
 # The 99th percentile at each wavelength highlights the ribbon and loops while

@@ -63,7 +63,7 @@ class _RasterSlice(SlicedLowLevelWCS):
     @override
     def world_to_pixel_values(self, *world_arrays):
         # A mosaic has no scans. If the cube was sliced and then rebinned, the inner slice already makes this check.
-        if tuple(self._wcs.pixel_axis_names[-2:]) != ("step", "raster"):
+        if tuple(self._wcs.pixel_axis_names[-2:]) != ("step", "scan"):
             return super().world_to_pixel_values(*world_arrays)
         raster, step = self._slices_array[:2]
         if isinstance(raster, slice) == isinstance(step, slice):
@@ -112,7 +112,7 @@ class SGCube(_IRISCube):
 
     Examples
     --------
-    The array axes are raster, step, slit row and wavelength.
+    The array axes are scan, step, slit row and wavelength.
     Index the first axis to select a complete scan.
 
     >>> from irispy.data.test import get_test_filepath
@@ -155,7 +155,7 @@ class SGCube(_IRISCube):
 
     @property
     def _has_raster_wcs(self):
-        return tuple(_root_wcs(self).pixel_axis_names[-2:]) == ("step", "raster")
+        return tuple(_root_wcs(self).pixel_axis_names[-2:]) == ("step", "scan")
 
     @override
     def _slice_mask(self, item):
@@ -281,7 +281,7 @@ class SGCube(_IRISCube):
             bounds["slit row"] = np.nanmin(rows), np.nanmax(rows)
         # Take the step limits from the selected exposures. A time between two exposures could round to one that does
         # not overlap the time range.
-        exposure_axes = [name for name in ("raster", "step") if name in names]
+        exposure_axes = [name for name in ("scan", "step") if name in names]
         bounds |= zip(exposure_axes, np.nonzero(np.atleast_1d(selected)), strict=False)
 
         # Let ndcube round and clip the pixel coordinates.

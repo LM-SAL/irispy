@@ -55,7 +55,7 @@ def test_rebin_invalid_bins(raster_sg_files):
         (cube, (1, 2, 1, 1)),
         (cube[0], (2, 1, 1)),
     ):
-        with pytest.raises(ValueError, match=r"raster|step"):
+        with pytest.raises(ValueError, match=r"scan|step"):
             window.rebin(bins)
     with pytest.raises(ValueError, match="integer"):
         cube.rebin((1, 1, 1.5, 1))
@@ -299,7 +299,7 @@ def test_read_raster_auxiliary_pointing_and_times(raster_sg_file):
             np.testing.assert_allclose(sky.Ty.arcsec, auxiliary[:, columns["YCENIX"]])
     assert fuv.time[0].isot == "2014-03-29T14:09:43.000"
     assert nuv.time[0].isot == "2014-03-29T14:09:42.940"
-    assert fuv.meta["auxiliary times"][0].isot == "2014-03-29T14:09:39.000"
+    assert fuv.meta["FUV start time"][0].isot == "2014-03-29T14:09:39.000"
 
 
 def test_slit_direction(sns_sg_file, tmp_path):
@@ -363,7 +363,7 @@ def test_read_raster_missing_nuv_exposure(raster_sg_file, tmp_path, caplog):
         cube = read_raster(filename, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
     assert f"EXPTIMEN is 0 s at row(s) [0] in {filename}" in caplog.text
     assert cube.exposure_time[0] == 0 * u.s
-    assert abs((cube.time[0] - cube.meta["auxiliary times"][0]).to_value(u.s)) < 1e-6
+    assert abs((cube.time[0] - cube.meta["FUV start time"][0]).to_value(u.s)) < 1e-6
 
 
 def test_read_raster_data_gap(caplog):
@@ -432,7 +432,7 @@ def test_read_raster_v34(v34_sg_file):
         np.testing.assert_array_equal(cube.uncertainty.array, reference.uncertainty.array[::-1])
         assert np.all(np.diff(cube.time.jd) < 0)
         assert (cube.time == reference.time[::-1]).all()
-        for key in ("auxiliary times", "exposure FOV center", "observer radial velocity", "orbital phase"):
+        for key in ("FUV start time", "exposure FOV center", "observer radial velocity", "orbital phase"):
             assert np.all(cube.meta[key] == reference.meta[key][::-1])
         assert_quantity_allclose(cube.meta["exposure FOV center"].Tx, x_center[::-1] * u.arcsec)
         _, sky, _ = cube.wcs.pixel_to_world(np.zeros(len(steps)), np.full(len(steps), row), steps)

@@ -127,9 +127,9 @@ def test_calculate_moments_known_gaussians():
     expected = {
         "intensity": cube.data.sum(axis=-1)[0] * u.DN,
         "centroid": centers,
-        "width": width,
+        "stddev": width,
         "velocity": ((centers - centers[0]) / centers[0] * constants.c).to(u.km / u.s),
-        "velocity_width": (width / centers[0] * constants.c).to(u.km / u.s),
+        "stddev_velocity": (width / centers[0] * constants.c).to(u.km / u.s),
     }
     assert isinstance(maps, NDCollection)
     assert maps.aligned_axes == dict.fromkeys((*expected, "saturated"), (0, 1))
@@ -165,7 +165,7 @@ def test_calculate_moments_known_gaussian_figure():
     moments = calculate_moments(cube, rest_wavelength=rest_wvl, velocity_range=(-107, 107) * u.km / u.s)
     intensity = moments["intensity"]
     velocity = moments["velocity"]
-    width = moments["width"]
+    width = moments["stddev"]
     centroid = moments["centroid"]
     fig, axes = plt.subplots(2, 2, figsize=(10, 8))
     # Panel 1: all three Gaussian profiles overlaid
@@ -222,7 +222,7 @@ def test_calculate_moments_min_intensity():
     moments = calculate_moments(
         cube, rest_wavelength=1402.77 * u.Angstrom, min_intensity=threshold, velocity_range=WHOLE_SPECTRUM
     )
-    for key in ("intensity", "centroid", "width", "velocity", "velocity_width"):
+    for key in ("intensity", "centroid", "stddev", "velocity", "stddev_velocity"):
         np.testing.assert_array_equal(moments[key].mask[0], [False, False, True], err_msg=key)
         for values in (moments[key].data[0], moments[key].uncertainty.array[0]):
             np.testing.assert_array_equal(np.isnan(values), [False, False, True], err_msg=key)
@@ -337,16 +337,16 @@ def test_calculate_moments_uncertainty_by_hand():
     moments = calculate_moments(cube, rest_wavelength=500.5 * u.AA, velocity_range=WHOLE_SPECTRUM)
     np.testing.assert_allclose(moments["intensity"].data[0], [4, 2, 33.9, 33.9, 31, -3])
     np.testing.assert_allclose(moments["centroid"].data[0], [501.25, 501, 500, 502, np.nan, np.nan])
-    np.testing.assert_allclose(moments["width"].data[0], [np.sqrt(1.1875), np.nan, 0, 0, np.nan, np.nan], atol=1e-12)
+    np.testing.assert_allclose(moments["stddev"].data[0], [np.sqrt(1.1875), np.nan, 0, 0, np.nan, np.nan], atol=1e-12)
     centroid_error = np.array([np.sqrt(0.06875) / 4, np.sqrt(0.02) / 2, np.sqrt(0.05) / 33.9, *[np.nan] * 3])
     width_error = np.array([np.sqrt(0.0871875 / 1.1875) / 8, *[np.nan] * 5])
     speed = constants.c.to_value(u.km / u.s) / 500.5
     expected = {
         "intensity": np.sqrt([0.14, 0.03, 0.03, 0.01, 0.03, 0.02]),
         "centroid": centroid_error,
-        "width": width_error,
+        "stddev": width_error,
         "velocity": centroid_error * speed,
-        "velocity_width": width_error * speed,
+        "stddev_velocity": width_error * speed,
     }
     for key, error in expected.items():
         assert isinstance(moments[key].uncertainty, StdDevUncertainty)
