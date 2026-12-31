@@ -70,7 +70,7 @@ def test_read_sji_unquoted_nan():
     # Files made before June 2018 write a NaN without quotes, such as CADPL_DV = NAN (unparsable_card/overview.txt)
     filename = get_test_filepath("unparsable_card/iris_l2_20210905_001833_3620258102_SJI_1400_t000_nan_test.fits")
     meta = read_sji(filename).meta
-    assert meta["CADPL_DV"] == "NAN"
+    assert np.isnan(meta["CADPL_DV"])
     assert np.isnan(meta.cadence_planned_stddev.to_value(u.s))
 
 

@@ -310,8 +310,8 @@ def read_raster(
         with _open_level2(filename, "raster") as hdulist:
             aux_times = _auxiliary_times(hdulist)
             header = hdulist[0].header
-            # The windows share one dict of the primary header, as it is slow to make
-            primary = dict(header.items())
+            # The windows share one dict of the primary header, as it is slow to make. Some files write NaN as text.
+            primary = {key: np.nan if str(value).upper() == "NAN" else value for key, value in header.items()}
             no_data = not header["DATE_OBS"]
             if no_data:
                 # Such a file has an empty DATE_OBS and DATE_END, and zeros for its pointing and roll
@@ -319,7 +319,7 @@ def read_raster(
                     DATE_OBS=aux_times[0].isot, DATE_END=aux_times[-1].isot, XCEN=np.nan, YCEN=np.nan, SAT_ROT=np.nan
                 )
                 logger.warning(f"{filename} has no data: its exposures are masked and its pointing and roll are NaN.")
-            if "IPRPVER" in primary:
+            if primary.get("IPRPVER"):  # it can be 0 in a scan whose last exposures are missing
                 processing_versions.add(f"{primary['IPRPVER']:g}")
             if file_index == 0:
                 # The IRIS team agreed that STEPS_AV below -0.01, rather than the OBS ID, identifies V34 observations.

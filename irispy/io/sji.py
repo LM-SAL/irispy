@@ -222,6 +222,8 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
             bunit = hdulist[0].header.get("BUNIT", "")
             unit = u.Unit(_SOT_BUNIT.get(bunit, bunit), parse_strict="silent")
         meta = SJIMeta(hdulist[0].header)
+        # Some files write NaN as text
+        meta.update({key: np.nan for key, value in meta.items() if str(value).upper() == "NAN"})
         # These headers are for the whole cube. SJICube slices them when it needs them.
         meta["frame_wcs_headers"] = _create_headers_wcs(hdulist, t_obs)
         auxiliary, columns = hdulist[1].data, hdulist[1].header

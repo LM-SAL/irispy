@@ -395,7 +395,15 @@ def test_read_raster_data_gap(caplog):
 def test_read_raster_unquoted_nan():
     # Files made before June 2018 write a NaN without quotes, such as STEPT_DV = NAN (unparsable_card/overview.txt)
     filename = get_test_filepath("unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits")
-    assert read_raster(filename)["C II 1336"][0].meta.step_time_stddev == "NAN"
+    assert np.isnan(read_raster(filename)["C II 1336"][0].meta.step_time_stddev)
+
+
+def test_read_raster_quoted_nan(tmp_path, raster_sg_files):
+    # Files made since June 2018 write a NaN as text, such as DATARMS = 'NaN'. The other scans keep their numbers.
+    quoted = shutil.copy(raster_sg_files[0], tmp_path)
+    fits.setval(quoted, "DATARMS", value="NaN")
+    cube = read_raster([quoted, *raster_sg_files[1:]], spectral_windows="C II 1336")["C II 1336"]
+    np.testing.assert_array_equal(np.isnan(cube.meta.data_rms), [True, False, False])
 
 
 def test_read_raster_v34(v34_sg_file):

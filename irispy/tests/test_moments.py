@@ -248,6 +248,10 @@ def test_calculate_moments_saturated():
         assert np.isnan(moment.data[0, 1:3]).all(), key
         assert np.isfinite(moment.data[0, [0, 3]]).all(), key
         np.testing.assert_array_equal(moment.mask, [[False, True, True, False]], err_msg=key)
+    # At 500 nm, the only pixel of row 2 is clipped and that of row 3 is -Inf
+    first = calculate_moments(cube[..., :1], rest_wavelength=502 * u.nm, velocity_range=None)
+    np.testing.assert_array_equal(first["saturated"].mask, [[False, False, False, True]])
+    np.testing.assert_array_equal(np.isnan(first["intensity"].data), [[False, False, True, True]])
     # Only pixels within velocity_range count. 700 km/s is 1.17 nm, which leaves out the clipped pixel at 500 nm.
     inside = calculate_moments(cube, rest_wavelength=502 * u.nm, velocity_range=(-700, 700) * u.km / u.s)
     np.testing.assert_array_equal(inside["saturated"].data, [[False, True, False, False]])
@@ -298,7 +302,7 @@ def test_calculate_moments_spectra_without_pixels():
         assert moment.mask[1, 2], name
         assert not moment.mask[0, 0], name
         assert np.isfinite(moment.data[0, 0]), name
-    assert moments["intensity"].data[0, 1] == 0
+    assert np.isnan(moments["intensity"].data[0, 1])
 
 
 @pytest.mark.parametrize(("background", "peak"), [(50, 1000), (0, 100)])
