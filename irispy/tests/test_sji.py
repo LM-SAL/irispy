@@ -28,6 +28,7 @@ def test_sjicube_str(sns_sjicube_1330, sot_fg_file):
     summary = str(sns_sjicube_1330[:, 5])
     sky = ("custom:pos.helioprojective.lon", "custom:pos.helioprojective.lat")
     assert "Bandpass:              1330\n" in summary
+    assert f"Obs ID:                {sns_sjicube_1330.meta['OBSID']}\n" in summary
     assert f"Obs Date:              {times[0]} -- {times[-1]}\n" in summary
     assert f"Axis Types:            {[(*sky, 'time'), sky]}\n" in summary
     # TWAVE1 is 0 in this file.
@@ -126,7 +127,8 @@ def test_sji_plot_slider(sns_sjicube_1330):
     assert_frame_matches(animator.im.get_array(), sns_sjicube_1330[3])
     # The update resets the WCS axes, so the IRIS labels are applied again
     assert {axis.get_axislabel() for axis in animator.axes.coords} >= {LON_AXIS_LABEL, LAT_AXIS_LABEL}
-    plt.close(fig)
+    assert sns_sjicube_1330.plot(slider_labels=["Frame"]).slider_labels == ["Frame"]
+    plt.close("all")
 
 
 @figure_test

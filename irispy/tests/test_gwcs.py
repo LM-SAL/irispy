@@ -165,9 +165,13 @@ def test_slit_coverage_nan_longitude(raster_sg_file):
 def test_slit_coverage_grazing_edge(raster_sg_file):
     cube, header, geometry = _raster_inputs(raster_sg_file)
     plane = _slit_plane(header, geometry, 2)
-    # One side of the region is almost parallel to the slit edge and crosses the roundoff tolerance at row 24.
     scale = np.hypot(geometry[2][2], geometry[3][2])
-    lon, lat = plane.pixel_to_world_values([0.165, 0.165 + 1e-6 * scale, 0.3, 0.3], [20, 28, 28, 20])
-    region = SkyCoord(lon, lat, unit=u.deg, frame=Helioprojective)
-    coverage = _slit_coverage(header, geometry, cube.exposure_time, region)
-    np.testing.assert_array_equal(np.flatnonzero(coverage[2]), np.arange(20, 25))
+    for x, y, rows in (
+        # One side of the region is almost parallel to the slit edge and crosses the roundoff tolerance at row 24.
+        ([0.165, 0.165 + 1e-6 * scale, 0.3, 0.3], [20, 28, 28, 20], range(20, 25)),
+        # The region has exactly the height of row 24, and its corners touch rows 23 and 25.
+        ([0.165, 0.3, 0.3, 0.165], [23.5, 23.5, 24.5, 24.5], range(23, 26)),
+    ):
+        region = SkyCoord(*plane.pixel_to_world_values(x, y), unit=u.deg, frame=Helioprojective)
+        coverage = _slit_coverage(header, geometry, cube.exposure_time, region)
+        np.testing.assert_array_equal(np.flatnonzero(coverage[2]), rows)

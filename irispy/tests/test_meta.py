@@ -152,6 +152,8 @@ def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
         ("CADPL_AV", None, "cadence_planned_average", None),
         ("CADPL_DV", None, "cadence_planned_stddev", None),
         ("CADEX_DV", None, "cadence_executed_stddev", None),
+        ("CADEX_AV", None, "cadence_executed_average", None),
+        ("OBS_VR", None, "observer_radial_velocity", None),
         ("RASTYPDX", 3, "raster_type_index", 3),
         ("RASTYPNX", 8, "raster_type_total", 8),
         ("MISSRAS", 2, "number_of_missing_raster_files", 2),

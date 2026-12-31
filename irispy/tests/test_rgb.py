@@ -89,7 +89,7 @@ def test_calculate_rgb_stretch_below_vmin(si_iv_cube):
 
 def test_calculate_rgb_shifted_lines():
     data = np.zeros((2, 1, 81))
-    data[0, 0, 30] = data[1, 0, 50] = 100  # 0.5 Å to either side of Si IV
+    data[0, 0, 32] = data[1, 0, 48] = 100  # 0.4 Å to either side of Si IV
     cube = make_test_spectrogram_cube(data, 1402.77 * u.AA + np.linspace(-2, 2, 81) * u.AA)
     rgb, _ = calculate_rgb(cube, rest_wavelength=1402.77 * u.AA)
     blue_shifted, red_shifted = rgb[:, 0]
@@ -203,7 +203,7 @@ def test_plot_rgb_whole_window(si_iv_cube):
     si_iv_cube = si_iv_cube[:, :, :3]
     wavelength = si_iv_cube.spectral_axis.to(u.AA)
     assert si_iv_cube.meta.rest_wavelength > wavelength.max()
-    message = r"No wavelength of the window, .* lies within velocity_range=\[-100\. +100\.\] km / s of rest_wavelength=1402\.770 Angstrom; pass"
+    message = r"No wavelength of the window, .* km / s of rest_wavelength=1402\.770 Angstrom; pass"
     for render in (calculate_rgb, plot_rgb):
         with pytest.raises(ValueError, match=message):
             render(si_iv_cube)

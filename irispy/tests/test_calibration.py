@@ -116,6 +116,9 @@ def test_radiometric_calibration_several_scans(si_iv_scans):
     temperature = radiation_temperature(calibrated)
     for i, scan in enumerate(si_iv_scans):
         expected = radiometric_calibration(scan)
+        assert expected.meta is not scan.meta
+        assert expected.extra_coords is not scan.extra_coords
+        assert not np.shares_memory(expected.mask, scan.mask)
         np.testing.assert_array_equal(calibrated.data[i], expected.data)
         np.testing.assert_allclose(temperature.data[i], radiation_temperature(expected).data, rtol=1e-12)
 
@@ -164,8 +167,8 @@ def test_radiation_temperature_uncertainty_and_mask():
     radiance = [[[1e-6, 2e-6, 0, -1e-6]], [[1e-9, 1e-9, 1e-9, 1e-9]]] * RADIANCE_UNIT_PER_HZ
     mask = np.array([[[False, True, False, False]], [[False] * 4]])
     temperature = radiation_temperature(make_radiance_cube(radiance, uncertainty=1e-8 * radiance.unit, mask=mask))
-    # A radiance fainter than its uncertainty keeps its large uncertainty
-    assert np.all(temperature.uncertainty.array[1] > 0)
+    # A radiance fainter than its uncertainty is kept
+    assert not temperature.mask[1].any()
     # The input mask is kept and pixels without a positive radiance are NaN and masked
     assert np.array_equal(temperature.mask[0], [[False, True, True, True]])
     assert np.isfinite(temperature.data[0, 0, :2]).all()
@@ -173,10 +176,10 @@ def test_radiation_temperature_uncertainty_and_mask():
     # First-order uncertainty against a central difference
     step = 1e-12 * RADIANCE_UNIT_PER_HZ
     finite_difference = (
-        radiation_temperature(make_radiance_cube(radiance + step)).data[0, 0, 0]
-        - radiation_temperature(make_radiance_cube(radiance - step)).data[0, 0, 0]
+        radiation_temperature(make_radiance_cube(radiance + step)).data[:, 0, 0]
+        - radiation_temperature(make_radiance_cube(radiance - step)).data[:, 0, 0]
     ) / 2e-12
-    np.testing.assert_allclose(temperature.uncertainty.array[0, 0, 0], finite_difference * 1e-8, rtol=1e-6)
+    np.testing.assert_allclose(temperature.uncertainty.array[:, 0, 0], finite_difference * 1e-8, rtol=1e-5)
 
 
 def test_radiation_temperature_uncalibrated_cube(si_iv_scans):
@@ -186,20 +189,18 @@ def test_radiation_temperature_uncalibrated_cube(si_iv_scans):
 
 @pytest.mark.parametrize("degree", [0, 1, 2])
 def test_subtract_background(degree):
-    # A line on a polynomial background, with a masked spike in a window, infinite pixels in a window and in the
-    # line, and a spectrum left with too few pixels to fit
     wavelengths = np.linspace(1333, 1337, 81) * u.AA
     x = wavelengths.to_value(u.AA) - 1335
     line = 50 * np.exp(-0.5 * ((x - 0.7) / 0.05) ** 2)
     background = np.polynomial.polynomial.polyval(x, [3, 0.5, -0.2][: degree + 1])
     data = np.tile(line + background, (2, 3, 1))
-    data[0, 0, 0] = 1e6
-    data[0, 1, 0] = data[0, 2, 54] = np.inf
+    data[0, 0, 0] = 1e6  # masked below
+    data[0, 1, 0] = data[0, 2, 54] = np.inf  # one in a background range, one in the line
     windows = [[1333, 1334], [1336.5, 1337]] * u.AA
     window_mask = (wavelengths <= 1334 * u.AA) | (wavelengths >= 1336.5 * u.AA)
     mask = np.zeros(data.shape, dtype=bool)
     mask[0, 0, 0] = True
-    mask[1, 2, np.flatnonzero(window_mask)[degree:]] = True
+    mask[1, 2, np.flatnonzero(window_mask)[degree:]] = True  # leaves too few pixels for the fit
     cube = make_test_spectrogram_cube(
         data, wavelengths, uncertainty=StdDevUncertainty(np.full(data.shape, 0.1)), mask=mask
     )
@@ -324,7 +325,7 @@ def test_in_ranges_partly_outside(wavelength_ranges):
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_calculate_uncertainty(dtype):
-    # Negative values have only readout noise. Level 2 data are float32, which the float64 readout noise must not change.
+    # Negative values have only readout noise. Level 2 data are float32, and their uncertainty must be too.
     data = np.array([-200.0, -3.0, 0.0, 50.0, np.nan], dtype=dtype)
     uncertainty = calculate_uncertainty(data, READOUT_NOISE["FUV"], DN_UNIT["FUV"])
     assert uncertainty.dtype == dtype

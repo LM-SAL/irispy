@@ -381,6 +381,7 @@ def test_read_sot_cube_and_to_maps(kind, unit, date, request):
     # sunpy recognizes only the instrument name of the magnetogram, SOT/NB.
     assert isinstance(sot_map, SOTMap) == (kind == "MG")
     assert sot_map.unit == unit
+    assert sot_map.wcs.wcs.ctype[0] == header["CTYPE1"]
     assert sot_map.instrument == header["INSTRUME"]
     assert sot_map.observatory.upper() == header["TELESCOP"]
     assert sot_map.exposure_time == aux[-1, columns["EXPTIMES"]] * u.s

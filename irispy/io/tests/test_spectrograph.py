@@ -163,7 +163,7 @@ def test_raster_gwcs_between_steps_and_asdf(raster_sg_files, tmp_path, count):
     world = cube.wcs.pixel_to_world(4, 23, step, raster)
     # Halfway between two steps is halfway between their sky positions.
     assert_quantity_allclose(world[1].Tx[2], (world[1].Tx[1] + world[1].Tx[3]) / 2)
-    # Each midpoint keeps its step for a millisecond on both sides.
+    # Times within a millisecond of a midpoint all belong to its step, so a fraction of a step is not exact.
     scan = cube[0].wcs
     assert scan.world_to_pixel(*scan.pixel_to_world(4, 23, 6.25))[2] == pytest.approx(6.25, abs=1e-3)
     # FITS exposure midpoints have more precision than the default ASDF time format.
@@ -289,7 +289,7 @@ def test_read_raster_auxiliary_pointing_and_times(raster_sg_file):
     fuv, nuv = raster["C II 1336"][0], raster["Mg II k 2796"][0]
     with fits.open(raster_sg_file) as hdulist:
         auxiliary, columns = hdulist[-2].data, hdulist[-2].header
-        for cube, index in ((fuv, 1), (nuv, 9)):
+        for cube, index in ((fuv, 1), (nuv, 9)):  # the FITS extensions of the two windows
             header = hdulist[index].header
             sky = cube.wcs.pixel_to_world(0, header["CRPIX2"] - 1, np.arange(header["NAXIS3"]))[1]
             assert sky.observer.radius > 1e11 * u.m
@@ -334,10 +334,11 @@ def test_read_raster_missing_spectral_window(sns_sg_file):
 
 
 def test_nuv_times_invalid_source_filename():
-    source = Table({"NUVfilename": ["iris20140329_14093912_nuv.fits", ""]})
+    names = ["iris20140329_14093912_nuv.fits", ""]
     planned = Time(["2014-03-29T14:09:39", "2014-03-29T14:09:47"])
-    with pytest.raises(ValueError, match=r"scan\.fits: Invalid timestamp in NUV source filenames"):
-        _nuv_t_obs_from_source_filenames(source, [8, 8] * u.s, planned, filename="scan.fits")
+    for source in (Table({"NUVfilename": names}), Table({"NUVfilename": names[::-1]})):
+        with pytest.raises(ValueError, match=r"scan\.fits: Invalid timestamp in NUV source filenames"):
+            _nuv_t_obs_from_source_filenames(source, [8, 8] * u.s, planned, filename="scan.fits")
 
 
 def test_read_raster_missing_source_row(raster_sg_file, tmp_path):

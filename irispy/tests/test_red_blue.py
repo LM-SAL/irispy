@@ -284,10 +284,13 @@ def test_calculate_red_blue_asymmetry_peak_at_edge(v34_sg_file):
     ("kwargs", "message"),
     [
         ({"rest_wavelength": np.nan * u.nm}, "rest_wavelength must be a positive finite scalar"),
+        ({"rest_wavelength": -140 * u.nm}, "rest_wavelength must be a positive finite scalar"),
+        ({"rest_wavelength": [140, 141] * u.nm}, "rest_wavelength must be a positive finite scalar"),
+        ({"velocity_range": [50] * u.km / u.s}, "velocity_range must be two increasing velocities"),
         ({"velocity_range": [-50, 150] * u.km / u.s}, "velocity_range must be positive"),
         ({"velocity_range": [150, 50] * u.km / u.s}, "velocity_range must be two increasing velocities"),
     ],
-    ids=["rest-nan", "range-negative", "range-decreasing"],
+    ids=["rest-nan", "rest-negative", "rest-vector", "range-one", "range-negative", "range-decreasing"],
 )
 def test_calculate_red_blue_asymmetry_invalid_arguments(bursts_si_iv_raster, kwargs, message):
     with pytest.raises(ValueError, match=message):

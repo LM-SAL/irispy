@@ -61,11 +61,12 @@ def test_generate_wobble_movie(sns_sjicube_2832, tmp_path, figures, trim, spatia
     assert (ax.get_xlabel(), ax.get_ylabel()) == ("X (pixels)", "Y (pixels)")
 
 
-def test_generate_wobble_movie_same_observation(sns_sjicube_2832, tmp_path):
+def test_generate_wobble_movie_same_observation(sns_sjicube_2832, tmp_path, figures):
     # The fourth frame was taken at 01:53:35, but the observation began at 00:18:33.
     movie = generate_wobble_movie(sns_sjicube_2832[3:4], outdir=tmp_path)
     assert movie == tmp_path / "iris_l2_20210905_001833_3620258102_SJI_2832_wobble.mp4"
     assert count_frames(movie) == 1
+    np.testing.assert_array_equal(figures[0].axes[0].images[0].get_array(), sns_sjicube_2832[3].data)
 
     second = generate_wobble_movie(sns_sjicube_2832[:2], outdir=tmp_path, wobble_cadence=1 * u.s)
     assert second == movie

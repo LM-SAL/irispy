@@ -18,6 +18,7 @@ from irispy.constants import SLIT_WIDTH
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
 from irispy.moments import intensity_map
+from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import assert_frame_matches, figure_test, make_test_spectrogram_cube
 
@@ -30,10 +31,11 @@ def cube(raster_sg_files):
     return read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
 
 
-def test_cube_positional_unit(si_iv_scans):
+@pytest.mark.parametrize("cls", [SJICube, SpectrogramCube])
+def test_cube_positional_unit(si_iv_scans, cls):
     # NDCube takes a third positional argument as the uncertainty
     with pytest.raises(TypeError, match="positional"):
-        SpectrogramCube(si_iv_scans.data, si_iv_scans.wcs, si_iv_scans.unit)
+        cls(si_iv_scans.data, si_iv_scans.wcs, si_iv_scans.unit)
 
 
 def test_time_between_rasters(cube):
@@ -94,18 +96,19 @@ def test_inverse_at_fixed_raster(cube):
 
 
 def test_inverse_after_slicing_and_rebinning(cube):
-    # A time outside the selected step or scan gives NaN, whether the cube is sliced or rebinned first.
+    # Slicing before or after rebinning gives the same pixels. A time outside the selected step or scan gives NaN
+    # for the slit row and for the scan or step.
     cube = cube[:, :, :108, :28]
-    world = cube.wcs.pixel_to_world(4.5, 22.5, [3, 4, 3], [1, 1, 2])
-    for series in (cube.rebin((1, 1, 2, 2))[:, 3], cube[:, 3].rebin((1, 2, 2))):
+    world = cube.wcs.pixel_to_world(5.5, 22.5, [3, 4, 3], [1, 1, 2])
+    for series in (cube.rebin((1, 1, 2, 4))[:, 3], cube[:, 3].rebin((1, 2, 4))):
         wave, row, raster = series.wcs.world_to_pixel(*world)
-        np.testing.assert_allclose(wave, 2)
+        np.testing.assert_allclose(wave, 1)
         np.testing.assert_allclose(row, [11, np.nan, 11])
         np.testing.assert_allclose(raster, [1, np.nan, 2])
-        np.testing.assert_allclose(series[1].wcs.world_to_pixel(world[0][0], world[1][0]), [2, 11])
-    for scan in (cube.rebin((1, 1, 2, 2))[1], cube[1].rebin((1, 2, 2))):
+        np.testing.assert_allclose(series[1].wcs.world_to_pixel(world[0][0], world[1][0]), [1, 11])
+    for scan in (cube.rebin((1, 1, 2, 4))[1], cube[1].rebin((1, 2, 4))):
         wave, row, step = scan.wcs.world_to_pixel(*world)
-        np.testing.assert_allclose(wave, 2)
+        np.testing.assert_allclose(wave, 1)
         np.testing.assert_allclose(row, [11, 11, np.nan])
         np.testing.assert_allclose(step, [3, 4, np.nan])
 
@@ -196,8 +199,9 @@ def test_raster_crop_single_exposure():
     for time in (opened, cube.time[0], opened + cube.exposure_time[0]):
         cut = cube.crop([*lower[:2], time], [*upper[:2], time])
         np.testing.assert_array_equal(cut.data, cube.data[0, 2:5, 2])
-    with pytest.raises(ValueError, match="No exposure"):
-        cube.crop(*([*corner[:2], opened + 600 * u.s] for corner in (lower, upper)))
+    for time in (opened - 600 * u.s, opened + 600 * u.s):
+        with pytest.raises(ValueError, match="No exposure"):
+            cube.crop([*lower[:2], time], [*upper[:2], time])
 
 
 def test_raster_crop_single_point_and_spectrum(raster_sg_file):
@@ -364,10 +368,11 @@ def test_raster_time_midpoints(cube):
     starts = scan.meta["auxiliary times"]
     expected = starts + scan.exposure_time / 2
     assert_quantity_allclose((midpoints - expected).to(u.s), 0 * u.s, atol=1 * u.ns)
-    assert (midpoints.scale, midpoints.format) == ("utc", "isot")
     scan.extra_coords.add("time", 0, starts, physical_types="time")
     np.testing.assert_array_equal(scan.time, midpoints)
     assert scan[3].time == midpoints[3]
+    for time in (midpoints, scan[:1].time, scan[3].time):
+        assert (time.scale, time.format) == ("utc", "isot")
     extra = scan.axis_world_coords("time", wcs=scan.extra_coords)[0]
     assert_quantity_allclose((extra - starts).to(u.s), 0 * u.s, atol=1 * u.ns)
     np.testing.assert_array_equal(scan.crop([None, None, midpoints[3]]).data, scan.data[3])

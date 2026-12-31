@@ -82,8 +82,9 @@ def test_lazy_sji_and_maps(request, reads, file_fixture, uncertainty):
     filename = request.getfixturevalue(file_fixture)
     lazy, loaded = (read_sji(filename, lazy=lazy, uncertainty=uncertainty) for lazy in (True, False))
     assert reads == []
-    assert_same_cube(lazy[1:2], loaded[1:2])
     lazy_map, loaded_map = (cube[1].to_maps() for cube in (lazy, loaded))
+    assert {step for *_, step in reads} == {1}
+    assert_same_cube(lazy[1:2], loaded[1:2])
     assert {step for *_, step in reads} == {1}
     assert isinstance(lazy_map.data, np.ndarray)
     assert lazy_map.meta == loaded_map.meta

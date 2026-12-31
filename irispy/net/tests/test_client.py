@@ -111,6 +111,7 @@ def test_search_attrs(hcr):
     assert (params["minycen"], params["maxycen"]) == (0, 20)
     # The a.iris attributes are optional
     assert IRISClient._can_handle_query(TIME, a.Instrument.iris)
+    assert len(IRISClient().search(TIME, a.Instrument.iris)) == 14
 
 
 @pytest.mark.parametrize(
@@ -235,8 +236,10 @@ def test_fetch(hcr, tmp_path):
         for obs in ["20200303_010044_3640604076", "20200303_041957_3882010194", "20200303_044800_3605202860"]
     ]
     # A file goes to the same place when it is fetched alone.
+    first = downloader.enqueue_file.call_args_list[0]
+    downloader.reset_mock()
     Fido.fetch(result["iris"][0], path=path, downloader=downloader)
-    assert downloader.enqueue_file.call_args == downloader.enqueue_file.call_args_list[0]
+    assert downloader.enqueue_file.call_args_list == [first]
 
 
 def test_fetch_near_real_time(hcr, tmp_path):

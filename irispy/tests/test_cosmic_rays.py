@@ -109,8 +109,10 @@ def test_remove_cosmic_rays_options_and_saturated_pixels(sns_sjicube_1330, metho
     cube.data[...] = data
     cube.mask = np.zeros((10, 10), dtype=bool)
     mark_saturated(cube, data == SATURATION_LIMIT.value)  # as the readers mark clipped pixels
+    cube.mask[3, 3] = True
     cleaned = remove_cosmic_rays(cube, method=method, method_kwargs=kwargs)
     assert np.isposinf(cleaned.data[2, 2])
+    assert cleaned.mask[3, 3]
     assert cleaned.data[7, 7] == SATURATION_LIMIT.value
     np.testing.assert_allclose(cleaned.data[5, 5], 10.0, atol=2.0)
     assert np.isfinite(np.delete(cleaned.data, 22)).all()

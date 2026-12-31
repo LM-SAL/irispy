@@ -54,7 +54,7 @@ def assert_si_iv_matches_idl(labels, events, idl, y_offset):
 @pytest.mark.parametrize(
     ("item", "threshold"),
     [(np.s_[:], 40 * u.DN / u.s), (0, 2400 * DN_UNIT["FUV"] / u.min)],
-    ids=["raster", "one scan"],
+    ids=["raster per second", "one scan per minute"],
 )
 def test_si_iv_matches_idl(bursts_si_iv_raster, idl_si_iv, item, threshold):
     labels, events = find_bright_spectral_events(cube=bursts_si_iv_raster[item], threshold=threshold)

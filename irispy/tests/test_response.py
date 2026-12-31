@@ -117,7 +117,7 @@ def test_interpolated_effective_area_uncovered_wavelengths():
     fuv_area = _interpolated_effective_area(iris_response, "FUV", [1385, 1394] * u.AA)
     assert np.isnan(fuv_area[0])
     assert fuv_area[1] > 0 * u.cm**2
-    assert _interpolated_effective_area(iris_response, "NUV", 2796 * u.AA) > 0 * u.cm**2
+    assert _interpolated_effective_area(iris_response, "NUV", [2796] * u.AA)[0] > 0 * u.cm**2
 
 
 def test_interpolated_effective_area_other_detector():

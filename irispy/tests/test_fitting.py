@@ -472,6 +472,10 @@ def test_maps_from_fit_formulas(profile, width, fwhm, area):
     np.testing.assert_allclose(maps["velocity_1"].data, 0, atol=1e-9)
     np.testing.assert_allclose(maps["fwhm_1"].data, fwhm)
     np.testing.assert_allclose(maps["integrated_intensity_1"].data, area)
+    # The area is proportional to the amplitude and to the absolute value of the width.
+    gradient = area * np.array([0, 1 / 50, 0, 1 / width])
+    variance = fitter.fit_info.get_property_as_array("param_cov") @ gradient @ gradient
+    np.testing.assert_allclose(maps["integrated_intensity_1"].uncertainty.array, np.sqrt(variance))
 
 
 def test_maps_from_fit_moffat():
@@ -686,7 +690,7 @@ def test_maps_from_fit_masked_input():
     fitted, fitter = _fit_si_iv(cube)
     cube.mask = np.zeros(cube.data.shape, dtype=bool)
     cube.mask[0, 1, 5] = True
-    # A fit in which every pixel has a weight of zero reports success, so only the mask shows that it has no data.
+    # The fitter reports success even for a spectrum in which every weight is zero, so this flag comes from the mask.
     cube.mask[0, 2] = True
     maps = maps_from_fit(fitted, cube, fitter=fitter)
     flags = [FitQualityFlag.OK, FitQualityFlag.MASKED_INPUT, FitQualityFlag.NO_FIT]
