@@ -1004,9 +1004,10 @@ class MosaicMeta(_SpectralMeta):
     """
     Metadata of an IRIS full-disk mosaic.
 
-    Mosaics have the properties of `~irispy.meta.BaseMeta` plus `spatial_summing_factor`
-    and `spectral_summing_factor`. `rest_wavelength` and `detector` come from the wavelength
-    of the mosaic (``LAMREF``).
+    A mosaic file has only a few of the Level 2 keywords. Only `fits_header`, `detector`,
+    `detector_band`, `rest_wavelength`, `date_start`, `date_end`, `observing_mode_id`,
+    `exposure_time_average`, `spatial_summing_factor` and `spectral_summing_factor` have a
+    value. The other properties of `~irispy.meta.BaseMeta` are `None`.
 
     Parameters
     ----------
