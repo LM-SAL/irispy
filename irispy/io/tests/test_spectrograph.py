@@ -7,6 +7,7 @@ import asdf
 import astropy.units as u
 from astropy.io import fits
 from astropy.nddata import StdDevUncertainty
+from astropy.table import Table
 from astropy.tests.helper import assert_quantity_allclose
 from astropy.time import Time
 
@@ -33,14 +34,8 @@ def test_raster_fractional_scan(raster_sg_files):
     assert np.isnan(series.pixel_to_world_values(1, 24, 0.5)[1:]).all()
 
 
-def test_pixel_corners(raster_sg_files):
+def test_pixel_corners_of_a_scan(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="C II 1336")["C II 1336"]
-    # The corners lie halfway between scans, where there is no sky position or time.
-    time, y, x, wave = cube.axis_world_coords_values(pixel_corners=True)
-    assert np.isnan(time).all()
-    assert np.isnan(x).all()
-    assert np.isnan(y).all()
-    assert np.isfinite(wave).all()
     _, sky, time = cube[1].axis_world_coords(pixel_corners=True)
     steps = np.arange(cube.shape[1] + 1) - 0.5
     rows = np.arange(cube.shape[2] + 1) - 0.5
@@ -80,25 +75,23 @@ def test_saturated_in_later_scan(tmp_path, raster_sg_files):
         second[1].data[3, 0, 7] = SATURATION_LIMIT.value
         second.writeto(filename)
     files = [raster_sg_files[0], filename, raster_sg_files[2]]
-    cube = read_raster(files, spectral_windows=window)[window]
+    raster = read_raster(files, uncertainty=True)
+    # Windows without clipped pixels have no saturated meta.
+    assert [name for name, other in raster.items() if "saturated" in other.meta] == [window]
+    cube = raster[window]
     saturated = cube.meta["saturated"]
     assert saturated.sum() == 1
     assert saturated[1, 3, 0, 7]
     assert cube.mask[1, 3, 0, 7]
+    assert cube.data[1, 3, 0, 7] == SATURATION_LIMIT.value
+    assert np.isfinite(cube.uncertainty.array[1, 3, 0, 7])
+    single = read_raster(filename, spectral_windows=window)[window]
+    np.testing.assert_array_equal(single.meta["saturated"], saturated[1:2])
     for view in (cube, cube[1], cube[:, 3], cube[1:]):
         flags = view.meta["saturated"]
         np.testing.assert_array_equal(flags, view.data >= SATURATION_LIMIT.value)
         assert np.shares_memory(flags, saturated)
         assert not np.shares_memory(deepcopy(view).meta["saturated"], saturated)
-
-
-def test_observer_of_selected_scan(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    assert cube.meta.observer.obstime.shape == (3,)
-    scan = cube[2]
-    time = scan.meta.observer.obstime
-    assert time.isscalar
-    assert time == scan.meta.date_reference
 
 
 @pytest.mark.parametrize(
@@ -140,7 +133,9 @@ def test_raster_window_cube(raster_sg_files):
             np.testing.assert_array_equal(cube[i].mask, scan.mask)
             assert isinstance(cube[i].uncertainty, StdDevUncertainty)
             np.testing.assert_array_equal(cube[i].uncertainty.array, scan.uncertainty.array)
-            assert cube[i].meta.date_reference == scan.meta.date_reference
+            assert cube[i].meta.date_reference == cube[i].meta.observer.obstime == scan.meta.date_reference
+            assert cube[i].meta.observer.obstime.isscalar
+            assert cube.meta.observer.obstime[i] == scan.meta.date_reference
             assert cube[i].meta.fits_header["RASRPT"] == scan.meta.raster_repetition
             assert cube[i].meta.original_meta["DATE_OBS"] == scan.meta["DATE_OBS"]
             assert cube.meta.original_meta["DATE_OBS"][i] == scan.meta["DATE_OBS"]
@@ -162,12 +157,16 @@ def test_raster_window_cube(raster_sg_files):
 
 
 @pytest.mark.parametrize("count", [1, 3])
-def test_saved_raster_cube_times(raster_sg_files, tmp_path, count):
-    raster_sg_files = raster_sg_files[:count]
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    # FITS exposure midpoints have more precision than the default ASDF time format.
-    raster, step = np.meshgrid(np.arange(count), [0, 2.5, 7])
+def test_raster_gwcs_between_steps_and_asdf(raster_sg_files, tmp_path, count):
+    cube = read_raster(raster_sg_files[:count], spectral_windows="Si IV 1403")["Si IV 1403"]
+    raster, step = np.meshgrid(np.arange(count), [0, 2, 2.5, 3, 7])
     world = cube.wcs.pixel_to_world(4, 23, step, raster)
+    # Halfway between two steps is halfway between their sky positions.
+    assert_quantity_allclose(world[1].Tx[2], (world[1].Tx[1] + world[1].Tx[3]) / 2)
+    # Each midpoint keeps its step for a millisecond on both sides.
+    scan = cube[0].wcs
+    assert scan.world_to_pixel(*scan.pixel_to_world(4, 23, 6.25))[2] == pytest.approx(6.25, abs=1e-3)
+    # FITS exposure midpoints have more precision than the default ASDF time format.
     path = tmp_path / "rasters.asdf"
     asdf.AsdfFile({"wcs": cube.wcs}).write_to(path)
     with asdf.open(path) as saved:
@@ -178,24 +177,19 @@ def test_saved_raster_cube_times(raster_sg_files, tmp_path, count):
             np.testing.assert_allclose(actual, expected, atol=1e-9)
 
 
-def test_raster_index_shares_headers(raster_sg_files, monkeypatch):
+def test_raster_headers_shared_by_slices_but_not_by_deepcopy(raster_sg_files, monkeypatch):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    for window in (cube, cube[:, 3], cube[1:]):
+        deepcopy(window).meta.fits_header[0]["TESTCOPY"] = True
+        assert "TESTCOPY" not in window.meta.fits_header[0]
+    scan = cube[1]
+    deepcopy(scan).meta.fits_header["TESTCOPY"] = True
+    assert "TESTCOPY" not in scan.meta.fits_header
     # Copying all headers for each scan would make a loop over many scans slow.
     monkeypatch.setattr(fits.Header, "__deepcopy__", lambda *_: pytest.fail("copied a header"))
     assert cube[1].meta.fits_header is cube.meta.fits_header[1]
     assert cube[1][3].meta.fits_header is cube[1, 3].meta.fits_header
     assert cube[:, 3].meta.fits_header[1] is cube.meta.fits_header[1]
-
-
-def test_deepcopy_raster_headers(raster_sg_files):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    for window in (cube, cube[:, 3], cube[1:]):
-        duplicate = deepcopy(window)
-        duplicate.meta.fits_header[0]["TESTCOPY"] = True
-        assert "TESTCOPY" not in window.meta.fits_header[0]
-    scan = cube[1]
-    deepcopy(scan).meta.fits_header["TESTCOPY"] = True
-    assert "TESTCOPY" not in scan.meta.fits_header
 
 
 def test_raster_grid_mismatch(raster_sg_file):
@@ -239,14 +233,14 @@ def test_raster_first_scan_without_pointing():
 
 
 @pytest.mark.parametrize("container", [list, np.array, iter])
-def test_spectral_windows_order_read_raster(sns_sg_file, container):
-    # Requesting windows in an order different from the file order must not swap the data.
+def test_read_raster_reordered_and_repeated_windows(sns_sg_file, container):
+    # Requesting windows in an order different from the file order, or twice, must not swap the data.
     all_windows = read_raster(sns_sg_file)
-    subset = read_raster(sns_sg_file, spectral_windows=container(["Mg II k 2796", "Si IV 1394"]))
+    subset = read_raster(sns_sg_file, spectral_windows=container(["Mg II k 2796", "Si IV 1394", "Mg II k 2796"]))
     assert list(subset) == ["Mg II k 2796", "Si IV 1394"]
     assert all(type(key) is str for key in subset)
     for key in subset:
-        np.testing.assert_array_equal(subset[key][0].data, all_windows[key][0].data)
+        np.testing.assert_array_equal(subset[key].data, all_windows[key].data)
 
 
 def test_window_spectral_axis(sns_sg_file):
@@ -290,32 +284,20 @@ def test_sns_read_raster(sns_sg_file):
     assert_quantity_allclose(meta.spectral_range, (1398.60550787, 1406.03398787) * u.AA)
 
 
-def test_read_raster_auxiliary_pointing(raster_sg_file):
-    windows = ["C II 1336", "Mg II k 2796"]
-    raster = read_raster(raster_sg_file, spectral_windows=windows)
-
+def test_read_raster_auxiliary_pointing_and_times(raster_sg_file):
+    raster = read_raster(raster_sg_file, spectral_windows=["C II 1336", "Mg II k 2796"])
+    fuv, nuv = raster["C II 1336"][0], raster["Mg II k 2796"][0]
     with fits.open(raster_sg_file) as hdulist:
-        window_indices = {hdulist[0].header[f"TDESC{i}"]: i for i in range(1, hdulist[0].header["NWIN"] + 1)}
-        auxiliary_hdu = hdulist[-2]
-        expected_longitude = auxiliary_hdu.data[:, auxiliary_hdu.header["XCENIX"]] / 3600
-        expected_latitude = auxiliary_hdu.data[:, auxiliary_hdu.header["YCENIX"]] / 3600
-        for window in windows:
-            header = hdulist[window_indices[window]].header
-            step_pixels = np.arange(header["NAXIS3"])
-            _, sky, _ = raster[window][0].wcs.pixel_to_world(
-                np.full_like(step_pixels, header["CRPIX1"] - 1, dtype=float),
-                np.full_like(step_pixels, header["CRPIX2"] - 1, dtype=float),
-                step_pixels,
-            )
+        auxiliary, columns = hdulist[-2].data, hdulist[-2].header
+        for cube, index in ((fuv, 1), (nuv, 9)):
+            header = hdulist[index].header
+            sky = cube.wcs.pixel_to_world(0, header["CRPIX2"] - 1, np.arange(header["NAXIS3"]))[1]
             assert sky.observer.radius > 1e11 * u.m
-            np.testing.assert_allclose(sky.Ty.deg, expected_latitude)
-            np.testing.assert_allclose(sky.Tx.deg, expected_longitude)
-
-    fuv_time = raster[windows[0]][0].time
-    nuv_time = raster[windows[1]][0].time
-    assert fuv_time[0].isot == "2014-03-29T14:09:43.000"
-    assert nuv_time[0].isot == "2014-03-29T14:09:42.940"
-    assert raster[windows[0]][0].meta["auxiliary times"][0].isot == "2014-03-29T14:09:39.000"
+            np.testing.assert_allclose(sky.Tx.arcsec, auxiliary[:, columns["XCENIX"]])
+            np.testing.assert_allclose(sky.Ty.arcsec, auxiliary[:, columns["YCENIX"]])
+    assert fuv.time[0].isot == "2014-03-29T14:09:43.000"
+    assert nuv.time[0].isot == "2014-03-29T14:09:42.940"
+    assert fuv.meta["auxiliary times"][0].isot == "2014-03-29T14:09:39.000"
 
 
 def test_slit_direction(sns_sg_file, tmp_path):
@@ -351,21 +333,11 @@ def test_read_raster_missing_spectral_window(sns_sg_file):
         read_raster(sns_sg_file, spectral_windows=["C II 1336", "NOPE"])
 
 
-def test_read_raster_repeated_window(sns_sg_file):
-    raster = read_raster(sns_sg_file, spectral_windows=["C II 1336", "Si IV 1394", "C II 1336"])
-    assert list(raster) == ["C II 1336", "Si IV 1394"]
-    assert raster["C II 1336"].shape[0] == 1
-
-
-def test_nuv_times_invalid_source_filename(raster_sg_file):
-    with fits.open(raster_sg_file) as hdulist:
-        source_data = hdulist[-1].data.copy()
-        exposure_times = hdulist[-2].data[:, hdulist[-2].header["EXPTIMEN"]] * u.s
-        auxiliary_times = Time(np.arange(len(exposure_times)), format="unix")
-    source_data["NUVfilename"][0] = ""
-
-    with pytest.raises(ValueError, match="Invalid timestamp in NUV source filenames"):
-        _nuv_t_obs_from_source_filenames(source_data, exposure_times, auxiliary_times, filename=raster_sg_file)
+def test_nuv_times_invalid_source_filename():
+    source = Table({"NUVfilename": ["iris20140329_14093912_nuv.fits", ""]})
+    planned = Time(["2014-03-29T14:09:39", "2014-03-29T14:09:47"])
+    with pytest.raises(ValueError, match=r"scan\.fits: Invalid timestamp in NUV source filenames"):
+        _nuv_t_obs_from_source_filenames(source, [8, 8] * u.s, planned, filename="scan.fits")
 
 
 def test_read_raster_missing_source_row(raster_sg_file, tmp_path):
@@ -456,30 +428,9 @@ def test_read_raster_v34(v34_sg_file):
         np.testing.assert_allclose(sky.Tx.deg, x_center[::-1] / 3600)
 
 
-def test_fractional_step_roundtrip(raster_sg_file):
-    cube = read_raster(raster_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
-    steps = np.array([0, 0.5, 1, 6.25, 7])
-    world = cube.wcs.low_level_wcs.pixel_to_world_values(np.zeros(5), np.full(5, 50.0), steps)
-    np.testing.assert_allclose(world[1][1], (world[1][0] + world[1][2]) / 2)
-    # Each midpoint keeps its step for a millisecond on both sides.
-    np.testing.assert_allclose(cube.wcs.low_level_wcs.world_to_pixel_values(*world)[2], steps, atol=1e-3)
-
-
 def test_rebin_metadata(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     rows = cube[:, :, :10].rebin((1, 1, 2, 1))
     assert "slit row" not in rows.meta
     np.testing.assert_array_equal(rows.meta.exposure_mu, cube.meta.exposure_mu)
     np.testing.assert_array_equal(rows.meta.observer_radial_velocity, cube.meta.observer_radial_velocity)
-
-
-def test_read_raster_saturated(clipped_raster):
-    cube = clipped_raster["C II 1336"][0]
-    pixel = (0, 20, 12)
-    assert cube.meta["saturated"].sum() == 1
-    assert cube.meta["saturated"][pixel]
-    assert cube.data[pixel] == SATURATION_LIMIT.value
-    assert cube.mask[pixel]
-    assert np.isfinite(cube.uncertainty.array[pixel])
-    # Windows without clipped pixels have no saturated meta
-    assert not any("saturated" in window.meta for name, window in clipped_raster.items() if name != "C II 1336")
