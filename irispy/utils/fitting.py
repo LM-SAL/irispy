@@ -424,7 +424,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         * ``"residual"``, unless ``residual`` is `False`: ``cube`` minus the fitted model, with the
           WCS, uncertainty, mask and coordinates of ``cube``.
 
-        ``meta["rest wavelength"]`` of each map of a line is the rest wavelength of that line in Å.
+        Each map of a line stores the rest wavelength of that line, in Å, in ``meta["rest wavelength"]``.
 
     Raises
     ------

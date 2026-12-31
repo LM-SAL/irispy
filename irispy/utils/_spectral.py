@@ -238,7 +238,7 @@ def make_spatial_template(cube, wavelength_axis):
         template_wcs = sliced_template.wcs
         if isinstance(template_wcs.low_level_wcs, _RasterSlice):
             template_wcs.low_level_wcs._spectral_reduction = True
-    # Drop the marks of the first wavelength, which the maps may not use
+    # Drop the saturation marks of the first wavelength, which can lie outside the range that the maps use
     meta = sliced_template.meta
     if meta is cube.meta:
         meta = meta.copy()  # ndcube shares plain dictionaries when slicing.

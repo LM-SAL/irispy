@@ -414,7 +414,7 @@ def test_crop_time_outside_cube(sns_sjicube_1400):
     assert inside[0] == cube.data.shape[0]
     assert cube.crop(lower, [upper[0], upper[1] + 1 * u.hour]).data.shape == inside
     assert cube.crop([lower[0], lower[1] - 1 * u.hour], upper).data.shape == inside
-    # As with a FITS WCS, the frame index of such a time is outside the cube
+    # As with a FITS WCS, a time after the last frame gives a frame index beyond the cube
     assert cube.wcs.world_to_pixel(upper[0], upper[1] + 1 * u.hour)[2] > cube.data.shape[0]
 
 

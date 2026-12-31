@@ -279,7 +279,8 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
 
 def _events(values, labels, count):
     """
-    Return the label, size and array index of the brightest pixel of each event.
+    Return the label and number of pixels of each event, and the array index of its
+    brightest pixel.
     """
     # Pass only the labeled pixels, as maximum_position makes several copies of its input
     where = np.flatnonzero(labels)

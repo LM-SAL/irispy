@@ -252,7 +252,7 @@ def radiation_temperature(cube: SpectrogramCube) -> SpectrogramCube:
       radiation whose source function is the Planck function (:cite:t:`rybicki1985`, Sections 1.4
       and 1.5), which holds only approximately for Mg II h & k :cite:p:`leenaarts2013` and not at
       all for optically thin lines.
-    * Pixels with zero, negative or NaN radiance are NaN and masked. Infinite pixels stay infinite and
+    * Pixels with zero, negative or NaN radiance are NaN and masked. Pixels of +Inf stay +Inf and
       are masked. The input mask is kept. Noise just above zero still gives several thousand kelvin.
     * The uncertainty is propagated to first order, so it is unreliable where it is comparable to the radiance.
     """

@@ -1,2 +1,3 @@
 ``cube.apply_exposure_time_correction()`` now works for a full slit-jaw cube.
-It also gives the right uncertainties for cubes with a ``VarianceUncertainty``, whose standard deviations were too large by the square root of the exposure time in seconds.
+It also gives the right uncertainties for cubes with a ``VarianceUncertainty``.
+In 0.9.1, their standard deviations were wrong by a factor of the square root of the exposure time in seconds.

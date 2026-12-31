@@ -194,7 +194,7 @@ def test_rebin_saturated(bursts_sjicube_1400):
 
 
 def test_to_maps_rebinned_or_row(sns_sjicube_1330):
-    # All three axes have length 4 after binning, so exposure times on the wrong axis would not raise an error.
+    # All three axes have length 4 after binning. On this shape, ndcube fails to interpolate the extra coordinates.
     cube = sns_sjicube_1330[:4, 16:24, 12:20]
     cube.extra_coords.add("sequence", 0, np.arange(4) * u.one)
     rebinned = cube.rebin((1, 2, 2))
@@ -239,7 +239,7 @@ def test_to_maps_coordinates(request, file_fixture):
     for frame, sji_map in zip(frames, maps, strict=True):
         np.testing.assert_array_equal(sji_map.data, frame.data)
         assert sji_map.date.utc.isot == frame.time.utc.isot
-        # The frame headers give the pointing of the array center. In two of the files, CRPIX is not at the center.
+        # The frame headers give the pointing at CRPIX. In two of the files, CRPIX is not at the array center.
         from_map, from_cube = sji_map.wcs.pixel_to_world(x, y), frame.wcs.pixel_to_world(x, y)
         assert_quantity_allclose(from_map.Tx, from_cube.Tx, atol=1e-6 * u.arcsec)
         assert_quantity_allclose(from_map.Ty, from_cube.Ty, atol=1e-6 * u.arcsec)

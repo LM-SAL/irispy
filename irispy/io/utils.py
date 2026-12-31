@@ -148,7 +148,7 @@ def read_observation(
         An observation folder, individual files or a mix of both. A folder can contain
         FITS files, downloaded archives and extracted raster, SDO and Hinode/SOT folders.
         An extracted file takes precedence over an archive member with the same name.
-        If one file cannot be read, nothing is returned. Pass a list of paths to read
+        If one file cannot be read, the call raises an error. Pass a list of paths to read
         only some of the files. Use `irispy.io.read_mosaic` for full-disk mosaics.
     spectral_windows : `str` or iterable of `str`, optional
         One or more raster window names. The default (``None``) reads all windows.

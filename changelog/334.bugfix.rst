@@ -1,1 +1,2 @@
-``time``, ``exposure_time``, ``wavelength_axis`` and ``print`` now also work for one raster step or one image, such as ``cube[0].time``.
+``scan[0].time`` now works for one raster step, and ``cube[0].time`` and ``cube[0].exposure_time`` for one slit-jaw image.
+``wavelength_axis`` and ``print`` now also work for a raster that has only one step.

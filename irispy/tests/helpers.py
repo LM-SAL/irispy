@@ -19,7 +19,8 @@ __all__ = ["assert_frame_matches", "make_test_spectrogram_cube", "mark_saturated
 
 def get_hash_library_name():
     """
-    Return the file name of the hash library for the installed versions.
+    Return the file name of the hash library for the installed versions of Matplotlib,
+    FreeType and Astropy.
     """
     ft2_version = f"{mpl.ft2font.__freetype_version__.replace('.', '')}"
     mpl_version = (
