@@ -1,0 +1,1 @@
+Missing pixels, which the files store as -200 or -199 DN, are now NaN in rasters and AIA cutouts too, and so is their uncertainty; they stay masked. Find them with ``np.isnan(cube.data)`` in place of a comparison with -200 or -199, and use ``np.ma.array(cube.data, mask=cube.mask)`` for statistics, as ``np.argmax`` alone returns the first missing pixel.

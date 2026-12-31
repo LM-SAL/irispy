@@ -100,8 +100,7 @@ wavelength_animation = animator.get_animation()
 (mg_wave,) = mg_ii.axis_world_coords("wl")
 
 fig, ax = plt.subplots()
-# The array still holds the fill values (-200) that the cube masks, so we hide them as well.
-ax.plot(mg_wave.to("AA"), np.where(mg_ii.mask[8, 200], np.nan, mg_ii.data[8, 200]))
+ax.plot(mg_wave.to("AA"), np.ma.array(mg_ii.data, mask=mg_ii.mask)[8, 200])
 ax.set_xlabel("Wavelength [Å]")
 ax.set_ylabel(f"Intensity [{mg_ii.unit}]")
 

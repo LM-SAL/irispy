@@ -128,7 +128,8 @@ def test_memmap_rebin_reads_only_the_pixels_used(raster_sg_files, reads):
 def test_memmap_cubes_of_one_shape_read_their_own_files(raster_sg_files):
     cubes = [read_raster(files, memmap=True)["C II 1336"] for files in (raster_sg_files[:2], raster_sg_files[1:])]
     for data, filename in zip(da.compute(*(cube.data[0, 3] for cube in cubes)), raster_sg_files, strict=False):
-        np.testing.assert_array_equal(data, fits.getdata(filename, 1)[3])
+        expected = fits.getdata(filename, 1)[3]
+        np.testing.assert_array_equal(data, np.where(np.isin(expected, [-200, -199]), np.nan, expected))
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows has no /dev/fd")

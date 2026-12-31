@@ -126,7 +126,7 @@ Hinode/SOT data
 
 `~irispy.io.read_sji` reads the Hinode/SOT images and magnetic data supplied with IRIS observations :cite:p:`itn32`.
 The returned `~irispy.sji.SOTCube` supports the same slicing and plotting methods as `~irispy.sji.SJICube` and can be converted to SunPy maps with `~irispy.sji.SOTCube.to_maps`.
-The data retain their units, and missing pixels are masked.
+The data retain their units, and missing pixels are masked and NaN.
 
 Reading Level 2 Data
 ====================

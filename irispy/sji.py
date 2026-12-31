@@ -2,6 +2,9 @@ import textwrap
 from typing import override
 from functools import cached_property
 
+import numpy as np
+from matplotlib.colors import Normalize
+
 import gwcs
 from astropy.nddata import StdDevUncertainty
 from astropy.wcs import WCS
@@ -242,6 +245,9 @@ class SJICube(SpectrogramCube):
                 # Inherit the map's DN label in place of the detector-specific unit.
                 frame.uncertainty = StdDevUncertainty(sigma[index], copy=False)
             frame.plot_settings["cmap"] = cmap
+            if not np.isfinite(frame.data).any():
+                # A dropped AIA frame, in which the ImageNormalize of sunpy's AIA maps finds no limits
+                frame.plot_settings["norm"] = Normalize(0, 1)
             return frame
 
         if isinstance(self._frame_headers, MetaDict):

@@ -49,7 +49,7 @@ fig, axes = plt.subplots(3, 1, figsize=(10, 11), layout="constrained")
 for ax, window in zip(axes, raster.keys(), strict=True):
     cube = raster[window][0]
     (wavelength,) = cube.axis_world_coords("wl")
-    data = np.where(cube.mask | ~np.isfinite(cube.data), np.nan, cube.data)
+    data = np.where(cube.mask, np.nan, cube.data)
     valid = np.isfinite(data).any(axis=(0, 1))
     spectrum = np.full(len(wavelength), np.nan)
     spectrum[valid] = np.nanpercentile(data[..., valid], 99, axis=(0, 1))

@@ -70,6 +70,7 @@ Avoid ``cube.reproject_to()`` on raster spectra with ndcube 2.4.3.
 It drops the unit, mask and uncertainty and copies the exposure metadata from the input grid.
 For example, ``cube[:, :4].reproject_to(cube[:, 2:6].wcs)`` can pair the spectrum at step 2 with the shutter time of step 0.
 This limitation does not affect SunPy maps.
+Interpolation also spreads the NaN of missing pixels, in maps too: bilinear to their neighbors, bicubic to most or all of the image.
 
 Rebin before selecting a single wavelength or spectrum. The result can lose a fixed wavelength or sky position.
 For a single exposure, ``cube.time`` retains its midpoint when you bin slit rows or wavelengths.

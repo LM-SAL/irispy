@@ -5,7 +5,6 @@ Constants of the IRIS instrument and its Level 2 data.
 import astropy.units as u
 
 __all__ = [
-    "BAD_PIXEL_VALUE_SCALED",
     "DN_UNIT",
     "INSTRUMENTAL_FWHM",
     "RADIANCE_UNIT",
@@ -15,11 +14,9 @@ __all__ = [
     "SPECTRAL_BAND",
 ]
 
-#: The Level 2 fill value of pixels with no data, in DN; the readers also treat -199 DN, the floor that lower
-#: pixels are clipped to, as missing.
-BAD_PIXEL_VALUE_SCALED = -200
-# Both Level 2 fill values represent missing pixels; -199 is an IRIS SolarSoft convention.
-BAD_PIXEL_VALUES_SCALED = (BAD_PIXEL_VALUE_SCALED, -199)
+# The Level 2 fill value and the floor that lower pixels are clipped to, in DN: the readers make both NaN.
+# Treating -199 as missing is an IRIS SolarSoft convention.
+BAD_PIXEL_VALUES_SCALED = (-200, -199)
 # Camera gain (electrons per DN), yield (electrons per photon) and readout noise (DN) by spectrograph detector and
 # slit-jaw passband: De Pontieu et al. (2014) Sect. 7.1. The photons per DN, 4 (FUV) and 18 (NUV) for the spectrograph
 # and 12 (1330, 1400) and 18 (2796, 2832) for the slit-jaw imager, are those of Wülser et al. (2018) Table 1 and of

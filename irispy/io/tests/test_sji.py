@@ -1,3 +1,4 @@
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
@@ -224,7 +225,6 @@ def test_read_aia_cube(aia_1700_file):
     assert "3620106076" in str(aia.meta)
     assert aia.meta.cadence_executed_average is None
     assert aia.meta.observer_radial_velocity is None
-    # The cube keeps the file's integers: no fill values, so nothing to replace or mask
     np.testing.assert_array_equal(aia.data, data)
     assert not aia.mask.any()
     # The frame headers carry the file's instrument, so sunpy picks its AIA map class
@@ -236,6 +236,29 @@ def test_read_aia_cube(aia_1700_file):
     assert_quantity_allclose(aia_map.reference_coordinate.Tx, aux[1, columns["XCENIX"]] * u.arcsec)
     assert_quantity_allclose(aia_map.reference_coordinate.Ty, aux[1, columns["YCENIX"]] * u.arcsec)
     np.testing.assert_array_equal(aia_map.data, data[1])
+
+
+@pytest.mark.parametrize("memmap", [False, True])
+def test_read_aia_missing_pixels_are_nan(tmp_path, aia_1700_file, memmap):
+    filename = tmp_path / "aia.fits"
+    with fits.open(aia_1700_file) as hdulist:
+        hdulist[0].data[0, 0, :2] = -200, -199
+        hdulist.writeto(filename)
+    aia = read_sji(filename, memmap=memmap)
+    data, mask = np.asarray(aia.data), np.asarray(aia.mask)
+    assert data.dtype == np.float32
+    assert np.isnan(data[0, 0, :2]).all()
+    assert np.count_nonzero(mask) == 2
+    np.testing.assert_array_equal(mask, np.isnan(data))
+
+
+def test_map_of_a_dropped_aia_frame_can_be_plotted(aia_1700_file):
+    aia = read_sji(aia_1700_file)[:2]
+    aia.data[0] = np.nan
+    for aia_map in aia.to_maps():
+        aia_map.plot()
+        plt.gcf().canvas.draw()
+        plt.close()
 
 
 def test_sji_first_and_last_frames_round_trip(sns_sjicube_1400):

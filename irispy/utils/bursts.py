@@ -152,7 +152,7 @@ def find_bright_spectral_events(
     for index, cube in enumerate(raster if raster.data.ndim == 4 else [raster]):
         duration = cube.exposure_time.to_value(u.s)
         data = cube.data[..., bins]
-        # NaN, the -200 fill and, as in iris_getwindata.pro, any other value below -10
+        # NaN and, as in iris_getwindata.pro, any value below -10
         data = np.ma.masked_where(~(data >= -10), data)
         if cube.mask is not None:
             data[_missing_pixels(cube)[..., bins]] = np.ma.masked

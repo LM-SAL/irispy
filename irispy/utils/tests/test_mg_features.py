@@ -75,7 +75,7 @@ def test_matches_live_idl(raster, idl_environment, index, line):
 
 def _assert_features(cube, line, expected):
     features = calculate_mg_features(cube, lines=(line,))
-    missing = (cube.data == -200).any(axis=-1)  # IDL interpolates through the fill
+    missing = np.isnan(cube.data).any(axis=-1)  # IDL interpolates through the fill
     # Velocity (km/s) and relative intensity tolerances. The line centers differ by at most 1.1e-4 km/s
     # and 1.0e-6. IDL's extrapolated peak spline puts its peaks within 2 grid points (0.27 km/s each) of the
     # highest one and the port's are within half a point, so they differ by less than 0.69 km/s (0.682
@@ -164,15 +164,13 @@ def test_leaves_out_uncovered_line(raster):
         calculate_mg_features(raster["Mg II k 2796"][0], lines=("h",))
 
 
-@pytest.mark.parametrize("fill", [-200, -199])
-def test_missing_data(raster, fill):
+def test_missing_data(raster):
     cube = copy.deepcopy(raster["Mg II k 2796"][0])
     cube.data[1, 100, 10] = np.nan
     cube.mask[1, 200, 10] = True  # a finite pixel
-    cube.data[1, 300, 10] = fill
     velocity = calculate_mg_features(cube, lines=("k",))["k3_velocity"].data
-    assert np.isnan(velocity[1, [100, 200, 300]]).all()
-    assert np.isfinite(velocity[1, [99, 199, 299]]).all()
+    assert np.isnan(velocity[1, [100, 200]]).all()
+    assert np.isfinite(velocity[1, [99, 199]]).all()
 
 
 def test_good_centers_far_from_slit_end(raster):

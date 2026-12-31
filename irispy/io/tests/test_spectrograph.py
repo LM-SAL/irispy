@@ -432,7 +432,7 @@ def test_read_spectrograph_flips_a_real_v34_raster(v34_sg_file):
         auxiliary = hdulist[-2]
         x_center = auxiliary.data[:, auxiliary.header["XCENIX"]]
         exposures = [auxiliary.data[:, auxiliary.header[key]] for key in ("EXPTIMEF", "EXPTIMEN")]
-        file_data = [hdulist[index].data for index in (1, 2)]
+        file_data = [np.where(np.isin(hdulist[i].data, [-200, -199]), np.nan, hdulist[i].data) for i in (1, 2)]
         reference_rows = [hdulist[index].header["CRPIX2"] - 1 for index in (1, 2)]
     assert np.all(np.diff(x_center) < 0)
 
@@ -446,7 +446,7 @@ def test_read_spectrograph_flips_a_real_v34_raster(v34_sg_file):
         np.testing.assert_array_equal(reference.data, data)
         np.testing.assert_array_equal(reference.exposure_time.to_value(u.s), exposure)
         np.testing.assert_array_equal(cube.exposure_time, reference.exposure_time[::-1])
-        np.testing.assert_array_equal(cube.mask, np.isin(data[::-1], [-200, -199]))
+        np.testing.assert_array_equal(cube.mask, np.isnan(data[::-1]))
         np.testing.assert_array_equal(cube.uncertainty.array, reference.uncertainty.array[::-1])
         assert np.all(np.diff(cube.time.jd) < 0)
         assert (cube.time == reference.time[::-1]).all()
