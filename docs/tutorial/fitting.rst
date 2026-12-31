@@ -247,7 +247,7 @@ Things to know
   If this puts a parameter outside its bounds, as for the line centers of Mg II k, every fit gives NaN and `~irispy.utils.fitting.maps_from_fit` raises a `ValueError`.
   Without bounds, `~astropy.modeling.fitting.TRFLSQFitter` can stop before the line center and width converge, because it does not rescale the parameters.
 * **Masked and missing pixels**
-  The fitters do not accept NaN, so replace bad pixels with any number and give them zero weight, as above.
+  By default, the fitters do not accept NaN, so replace bad pixels with any number and give them zero weight, as above.
   `~irispy.utils.fitting.maps_from_fit` uses the flag `~irispy.utils.fitting.FitQualityFlag.NO_FIT` for a spectrum whose fit raised an error, and for one with only masked pixels or only NaN.
 
   In the results of astropy, a fit with an error has NaN parameters and a zero covariance.

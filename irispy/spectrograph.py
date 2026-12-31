@@ -347,9 +347,9 @@ class SpectrogramCube(_IRISCube):
 
         Give one bin size per array axis. Use 1 for scans and steps, and -1 to combine
         an entire allowed axis. Mosaics allow only wavelength bins. To get radiances,
-        calibrate before averaging wavelengths. The uncertainty of a bin assumes that the
-        errors of its pixels are independent. If any pixel is masked, the bin is masked and
-        its value and uncertainty are NaN.
+        calibrate before averaging wavelengths. The uncertainty of a bin assumes that
+        the errors of its pixels are independent. If any pixel is masked, the bin is
+        masked and its value and uncertainty are NaN.
         """
         binned = super().rebin(bin_shape)
         if binned is not self and (factors := binned._raster_binning):
