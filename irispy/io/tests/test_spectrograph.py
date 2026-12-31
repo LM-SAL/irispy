@@ -161,9 +161,9 @@ def test_raster_gwcs_between_steps_and_asdf(raster_sg_files, tmp_path, count):
     cube = read_raster(raster_sg_files[:count], spectral_windows="Si IV 1403")["Si IV 1403"]
     raster, step = np.meshgrid(np.arange(count), [0, 2, 2.5, 3, 7])
     world = cube.wcs.pixel_to_world(4, 23, step, raster)
-    # The longitude at step 2.5 is the mean of the longitudes at steps 2 and 3.
+    # The longitude changes almost linearly from step 2 to step 3.
     assert_quantity_allclose(world[1].Tx[2], (world[1].Tx[1] + world[1].Tx[3]) / 2)
-    # A time within 1 ms of an exposure midpoint gives exactly that step, so step 6.25 comes back only to within 0.001.
+    # Any time within 1 ms of an exposure midpoint gives exactly that step, so step 6.25 comes back slightly shifted.
     scan = cube[0].wcs
     assert scan.world_to_pixel(*scan.pixel_to_world(4, 23, 6.25))[2] == pytest.approx(6.25, abs=1e-3)
     # FITS exposure midpoints have more precision than the default ASDF time format.
@@ -177,7 +177,7 @@ def test_raster_gwcs_between_steps_and_asdf(raster_sg_files, tmp_path, count):
             np.testing.assert_allclose(actual, expected, atol=1e-9)
 
 
-def test_raster_headers_slice_and_deepcopy(raster_sg_files, monkeypatch):
+def test_raster_fits_header_slice_and_deepcopy(raster_sg_files, monkeypatch):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     for window in (cube, cube[:, 3], cube[1:]):
         deepcopy(window).meta.fits_header[0]["TESTCOPY"] = True
@@ -234,7 +234,7 @@ def test_raster_first_scan_without_pointing():
 
 @pytest.mark.parametrize("container", [list, np.array, iter])
 def test_read_raster_reordered_and_repeated_windows(sns_sg_file, container):
-    # Each name must give the data of its own window, in any order. A window that is requested twice is read once.
+    # Each name must give the data of its own window, in any order. A window that is requested twice is returned once.
     all_windows = read_raster(sns_sg_file)
     subset = read_raster(sns_sg_file, spectral_windows=container(["Mg II k 2796", "Si IV 1394", "Mg II k 2796"]))
     assert list(subset) == ["Mg II k 2796", "Si IV 1394"]

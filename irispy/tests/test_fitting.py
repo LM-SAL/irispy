@@ -690,7 +690,7 @@ def test_maps_from_fit_masked_input():
     fitted, fitter = _fit_si_iv(cube)
     cube.mask = np.zeros(cube.data.shape, dtype=bool)
     cube.mask[0, 1, 5] = True
-    # A fully masked spectrum gets NO_FIT and NaN, whatever its fit returned.
+    # This spectrum was fitted, but it is now fully masked, so it must get NO_FIT and NaN.
     cube.mask[0, 2] = True
     maps = maps_from_fit(fitted, cube, fitter=fitter)
     flags = [FitQualityFlag.OK, FitQualityFlag.MASKED_INPUT, FitQualityFlag.NO_FIT]

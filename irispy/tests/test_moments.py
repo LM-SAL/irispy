@@ -35,7 +35,7 @@ def test_calculate_moments_asymmetric_velocity_range(velocity_range):
     """
     wvls = np.linspace(1.0, 5.0, 5) * u.nm
     cube = make_test_spectrogram_cube(np.ones((1, 1, len(wvls))), wvls)
-    cube.uncertainty = StdDevUncertainty(3.0)  # the same for every pixel
+    cube.uncertainty = StdDevUncertainty(3.0)  # one value for all pixels
     moments = calculate_moments(cube, rest_wavelength=3 * u.nm, velocity_range=velocity_range)
     np.testing.assert_allclose(moments["intensity"].uncertainty.array, 3 * np.sqrt(2))
     assert_quantity_allclose(moments["intensity"].data[0, 0] * moments["intensity"].unit, 2 * u.DN)
@@ -343,9 +343,9 @@ def test_calculate_moments_uncertainty_monte_carlo(background, peak, low, high):
 
 
 def test_calculate_moments_uncertainty_by_hand():
-    # The first three spectra have one, zero and one positive pixels. The width of the third should be 0, but is
-    # about 6e-14 Å because of rounding. The last has intensity 7, offsets of (-10, -3, 4)/7 Å from its centroid
-    # and variance 26/49 Å^2.
+    # Negative and NaN pixels are dropped, so the first three spectra use one, no and three pixels. The widths of the
+    # first and third should be 0, but rounding makes them about 6e-14 Å, and their uncertainty must be NaN. The last
+    # has intensity 7, offsets of (-10, -3, 4)/7 Å from its centroid and variance 26/49 Å^2.
     data = [[[33.9, -0.9, -2.0], [-1.0, -2.0, np.nan], [33.9, 0.0, 0.0], [1.0, 2.0, 4.0]]]
     sigma = [[[0.1, 0.1, 0.1], [0.1, 0.1, 0.1], [0.1, 0.1, 0.1], [0.1, 0.2, 0.3]]]
     cube = make_test_spectrogram_cube(data, [500.0, 501.0, 502.0] * u.AA, uncertainty=StdDevUncertainty(sigma))

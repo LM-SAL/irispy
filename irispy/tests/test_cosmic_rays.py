@@ -56,12 +56,14 @@ def test_remove_cosmic_rays_astroscrappy(sns_sjicube_1330):
 def test_remove_cosmic_rays_independent_copy(sns_sjicube_1330):
     pytest.importorskip("rsliding")
     cube = sns_sjicube_1330
+    mask = cube.mask.copy()
     cleaned = remove_cosmic_rays(cube)
     cleaned.meta["note"] = "changed"
     cleaned.extra_coords.add("sequence", 0, np.arange(len(cleaned.data)) * u.one)
+    cleaned.mask[...] = ~cleaned.mask
     assert "note" not in cube.meta
     assert "sequence" not in tuple(cube.extra_coords.keys())
-    assert not np.shares_memory(cleaned.mask, cube.mask)
+    np.testing.assert_array_equal(cube.mask, mask)
 
 
 @pytest.mark.parametrize("method", ["rsliding", "astroscrappy"])
@@ -110,13 +112,14 @@ def test_remove_cosmic_rays_options_and_saturated_pixels(sns_sjicube_1330, metho
     cube.mask = np.zeros((10, 10), dtype=bool)
     mark_saturated(cube, data == SATURATION_LIMIT.value)  # as the readers mark clipped pixels
     cube.mask[3, 3] = True
-    cleaned = remove_cosmic_rays(cube, method=method, method_kwargs=kwargs)
+    options = kwargs.copy()
+    cleaned = remove_cosmic_rays(cube, method=method, method_kwargs=options)
+    assert options == kwargs
     assert np.isposinf(cleaned.data[2, 2])
     assert cleaned.mask[3, 3]
     assert cleaned.data[7, 7] == SATURATION_LIMIT.value
     np.testing.assert_allclose(cleaned.data[5, 5], 10.0, atol=2.0)
     assert np.isfinite(np.delete(cleaned.data, 22)).all()
     # With a high threshold, the cosmic ray stays.
-    options = {**kwargs, threshold: 1000}
+    options[threshold] = 1000
     assert remove_cosmic_rays(cube, method=method, method_kwargs=options).data[5, 5] == 500
-    assert options == {**kwargs, threshold: 1000}

@@ -215,7 +215,7 @@ def test_search_limit(hcr, monkeypatch):
         (TIME,),
         (TIME, a.Instrument.aia),
         (TIME, a.Provider("VSO")),
-        # The a.iris attributes only refine a search for IRIS, so a query needs the instrument or provider too.
+        # The a.iris attributes only refine a search for IRIS, so Fido needs the instrument or provider too.
         (TIME, a.iris.Target("AR")),
     ],
 )

@@ -169,7 +169,8 @@ def test_radiation_temperature_uncertainty_and_mask():
     mask = np.array([[[False, True, False, False]], [[False] * 4]])
     temperature = radiation_temperature(make_radiance_cube(radiance, uncertainty=1e-8 * radiance.unit, mask=mask))
     # A radiance fainter than its uncertainty still gives a temperature
-    assert not (temperature.mask[1] | np.isnan(temperature.data[1])).any()
+    assert not temperature.mask[1].any()
+    assert np.isfinite(temperature.data[1]).all()
     # The input mask is kept and pixels without a positive radiance are NaN and masked
     assert np.array_equal(temperature.mask[0], [[False, True, True, True]])
     assert np.isfinite(temperature.data[0, 0, :2]).all()
@@ -195,7 +196,7 @@ def test_subtract_background(degree):
     line = 50 * np.exp(-0.5 * ((x - 0.7) / 0.05) ** 2)
     background = np.polynomial.polynomial.polyval(x, [3, 0.5, -0.2][: degree + 1])
     data = np.tile(line + background, (2, 3, 1))
-    data[0, 0, 0] = 1e6  # a spike that the mask covers
+    data[0, 0, 0] = 1e6  # a masked spike, which the background fit must ignore
     data[0, 1, 0] = data[0, 2, 54] = np.inf  # one in a background range, one in the line
     windows = [[1333, 1334], [1336.5, 1337]] * u.AA
     window_mask = (wavelengths <= 1334 * u.AA) | (wavelengths >= 1336.5 * u.AA)
@@ -326,7 +327,7 @@ def test_in_ranges_partly_outside(wavelength_ranges):
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_calculate_uncertainty(dtype):
-    # Negative values have only readout noise. Level 2 data are float32, and so must their uncertainty be.
+    # Negative values have only readout noise. The uncertainty keeps the dtype of the data, as Level 2 data are float32.
     data = np.array([-200.0, -3.0, 0.0, 50.0, np.nan], dtype=dtype)
     uncertainty = calculate_uncertainty(data, READOUT_NOISE["FUV"], DN_UNIT["FUV"])
     assert uncertainty.dtype == dtype

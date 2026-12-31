@@ -99,14 +99,14 @@ def test_inverse_after_slicing_and_rebinning(cube):
     # Slicing before or after rebinning gives the same pixel coordinates.
     cube = cube[:, :, :108, :28]
     world = cube.wcs.pixel_to_world(5.5, 22.5, [3, 4, 3], [1, 1, 2])
-    # One step of all scans: the time of another step gives NaN for the slit row and the scan.
+    # In a slice of one step, the time of another step gives NaN for the slit row and the scan.
     for series in (cube.rebin((1, 1, 2, 4))[:, 3], cube[:, 3].rebin((1, 2, 4))):
         wave, row, raster = series.wcs.world_to_pixel(*world)
         np.testing.assert_allclose(wave, 1)
         np.testing.assert_allclose(row, [11, np.nan, 11])
         np.testing.assert_allclose(raster, [1, np.nan, 2])
         np.testing.assert_allclose(series[1].wcs.world_to_pixel(world[0][0], world[1][0]), [1, 11])
-    # One scan: the time of another scan gives NaN for the slit row and the step.
+    # In one scan, the time of another scan gives NaN for the slit row and the step.
     for scan in (cube.rebin((1, 1, 2, 4))[1], cube[1].rebin((1, 2, 4))):
         wave, row, step = scan.wcs.world_to_pixel(*world)
         np.testing.assert_allclose(wave, 1)
