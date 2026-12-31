@@ -119,15 +119,11 @@ def calculate_moments(
     weights = np.moveaxis(data, wavelength_axis, -1)
     wvls = wavelengths.value
     intensity_value = np.nansum(weights, axis=-1)
-    intensity_nonzero = intensity_value != 0
-    centroid_numerator = np.nansum(weights * wvls, axis=-1)
+    # No pixel is negative here, so an intensity of 0 gives 0/0, which is NaN
     with np.errstate(invalid="ignore"):
-        centroid_value = np.where(intensity_nonzero, centroid_numerator / intensity_value, np.nan)
-    offset_squared = (wvls - centroid_value[..., np.newaxis]) ** 2
-    variance_numerator = np.nansum(offset_squared * weights, axis=-1)
-    with np.errstate(invalid="ignore"):
-        variance_value = np.where(intensity_nonzero, variance_numerator / intensity_value, np.nan)
-    variance_value = np.where(variance_value < 0, np.nan, variance_value)
+        centroid_value = np.nansum(weights * wvls, axis=-1) / intensity_value
+        offset_squared = (wvls - centroid_value[..., np.newaxis]) ** 2
+        variance_value = np.nansum(offset_squared * weights, axis=-1) / intensity_value
     stddev_value = np.sqrt(variance_value)
 
     if min_intensity is not None:
