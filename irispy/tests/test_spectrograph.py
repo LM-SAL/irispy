@@ -443,11 +443,13 @@ def test_apply_exposure_time_correction_raster(si_iv_scans, item):
 def test_apply_exposure_time_correction_uncertainty(si_iv_scans, uncertainty_type):
     cube = si_iv_scans[0]
     expected = cube.uncertainty.array
-    cube.uncertainty = cube.uncertainty.represent_as(uncertainty_type)
+    cube.uncertainty = original = cube.uncertainty.represent_as(uncertainty_type)
 
     corrected = cube.apply_exposure_time_correction()
     exposure_time = cube.exposure_time.to_value(u.s)[:, None, None]
     np.testing.assert_allclose(corrected.uncertainty.array, expected / exposure_time, rtol=1e-6)
+    assert isinstance(corrected.uncertainty, StdDevUncertainty)
+    assert cube.uncertainty is original
 
 
 def test_apply_exposure_time_correction_twice(si_iv_scans):
