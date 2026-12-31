@@ -218,14 +218,13 @@ def test_bright_spectral_events_on_mg_ii_h(raster_sg_files):
 
 
 def test_bright_spectral_events_include_the_ends_of_velocity_range(si_iv_cube):
-    # Each range is narrower than a pixel and ends at the wavelength of one.
+    # Each range is narrower than a pixel and starts or ends at the wavelength of one.
     cube = si_iv_cube[..., 40:60]
     wavelengths = u.Quantity(cube.spectral_axis)
     for velocity in wavelengths.to(u.km / u.s, equivalencies=u.doppler_optical(1402.77 * u.AA)):
-        _, events = find_bright_spectral_events(
-            cube, velocity_range=u.Quantity([velocity - 1 * u.km / u.s, velocity]), threshold=1 * u.DN / u.s
-        )
-        assert len(events) > 0
+        for velocity_range in ([-1, 0] * u.km / u.s + velocity, [0, 1] * u.km / u.s + velocity):
+            _, events = find_bright_spectral_events(cube, velocity_range=velocity_range, threshold=1 * u.DN / u.s)
+            assert len(events) > 0
 
 
 def test_bright_spectral_events_nuv():
