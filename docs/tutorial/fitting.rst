@@ -93,7 +93,7 @@ Maps from the fit
 `~irispy.fitting.maps_from_fit` turns the fitted model into a `~ndcube.NDCollection` of maps with the spatial coordinates of the cube.
 Pass it the fitter that you used with ``fit_info=True``.
 The parameter maps then have the 1σ uncertainties of the fit, and the uncertainties of the other maps are calculated from the covariance of the parameters.
-The uncertainty is NaN for a fixed or tied parameter, and for every map that is calculated from one:
+The uncertainty is NaN for a fixed or tied parameter, for a parameter with a reported variance of 0, and for every map that is calculated from one of these:
 
 .. code-block:: python
 
@@ -134,19 +134,18 @@ Fixed and tied parameters do not count as free parameters.
 .. code-block:: python
 
     >>> from irispy.fitting import FitQualityFlag
-    >>> with np.errstate(divide="ignore"):  # doctest: +REMOTE_DATA
-    ...     snr = maps["amplitude_1"].data / maps["amplitude_1"].uncertainty.array
+    >>> snr = maps["amplitude_1"].data / maps["amplitude_1"].uncertainty.array  # doctest: +REMOTE_DATA
     >>> chi2 = np.sum(np.where(good, maps["residual"].data / cube.uncertainty.array, 0) ** 2, axis=-1)  # doctest: +REMOTE_DATA
     >>> free = [name for name in fitted.param_names if not (fitted.fixed[name] or fitted.tied[name])]  # doctest: +REMOTE_DATA
     >>> reduced_chi2 = chi2 / (good.sum(axis=-1) - len(free))  # doctest: +REMOTE_DATA
     >>> converged = maps["quality"].data == FitQualityFlag.OK  # doctest: +REMOTE_DATA
-    >>> f"{round(converged.mean(), 1):.0%}", bool(np.median(snr[converged]) < 1)  # doctest: +REMOTE_DATA
+    >>> f"{round(converged.mean(), 1):.0%}", bool(np.nanmedian(snr[converged]) < 1)  # doctest: +REMOTE_DATA
     ('80%', True)
 
 About 80% of the 960 spectra pass the quality check, but the median signal-to-noise ratio for those fits is below 1.
-If the fitted Gaussian falls outside the window or is much narrower than one spectral pixel, the line is poorly constrained.
-The fitter can then report zero uncertainty in the amplitude, giving an infinite signal-to-noise ratio.
-Use ``np.isfinite(snr)`` to exclude non-finite values before applying a threshold appropriate for your analysis.
+A fitted Gaussian far outside the window, or a very narrow one between two pixels, adds nothing to any pixel, so the fit cannot measure its parameters.
+Their uncertainties and ``snr`` are then NaN, and a condition such as ``snr > 3`` leaves the spectrum out.
+For a line much narrower than one pixel, the uncertainty of the amplitude can also be far too small, so check the width of the line too.
 
 A reduced chi-square near 1 means the residuals are consistent with the estimated uncertainties.
 A fit to noise can also meet this criterion.

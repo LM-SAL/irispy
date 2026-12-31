@@ -704,6 +704,20 @@ def test_maps_from_fit_masked_input():
         assert np.all(maps_from_fit(fitted, cube, fitter=fitter)["quality"].data == expected)
 
 
+def test_maps_from_fit_line_outside_window():
+    _, cube = _si_iv_cube(np.random.default_rng(3))
+    cube = cube[:1, :1]
+    start = models.Const1D(5 * cube.unit) + models.Gaussian1D(
+        150 * cube.unit, 1450 * u.AA, 0.1 * u.AA, name="Si IV 1403"
+    )
+    fitted, fitter = _fit(start, cube.data, cube.uncertainty.array, unit=cube.unit)
+    maps = maps_from_fit(fitted, cube, fitter=fitter)
+    assert maps["amplitude_0"].uncertainty.array[0, 0] > 0
+    for name in maps:
+        if name.endswith("_1"):
+            assert np.isnan(maps[name].uncertainty.array[0, 0]), name
+
+
 def test_maps_from_fit_all_fits_failed(mg_ii_edge):
     cube, wavelength = mg_ii_edge
 
