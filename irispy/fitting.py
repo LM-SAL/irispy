@@ -439,10 +439,11 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     -----
     When the fit provides covariance, parameter and derived maps include a
     `~astropy.nddata.StdDevUncertainty`. Parameter uncertainties are the square roots of the
-    covariance diagonal, NaN where there is no fit and for fixed or tied parameters.
+    covariance diagonal. They are NaN where there is no fit, for fixed or tied parameters, and
+    where the fitter reports a variance of 0, as it does for a line far outside the window.
 
     Derived uncertainties use first-order covariance propagation. They are NaN if
-    any required parameter is fixed or tied. Doppler velocity uses the line center.
+    the uncertainty of any required parameter is NaN. Doppler velocity uses the line center.
     Both width maps use the width parameter and, for a Moffat profile, ``alpha``.
     Integrated intensity also depends on the amplitude :math:`A`.
 
@@ -514,6 +515,9 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     covariance = _fit_property(fit_info, "param_cov", np.nan)
     if covariance is not None:
         covariance[failed] = np.nan
+        # Astropy reports a variance of 0 if a parameter changes the model at no pixel, but its uncertainty is unknown
+        diagonal = np.einsum("...ii->...i", covariance)
+        diagonal[diagonal == 0] = np.nan
 
     def variance(gradient):
         """
