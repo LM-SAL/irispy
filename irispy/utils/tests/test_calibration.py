@@ -358,17 +358,17 @@ def test_subtract_background_float32(sns_sg_file):
 
 
 @pytest.mark.parametrize(
-    ("windows", "match"),
+    ("wavelength_ranges", "match"),
     [
         ([1333, 1334, 1335] * u.AA, r"shape \(2,\) or \(n, 2\)"),
-        ([1340, 1341] * u.AA, "No wavelengths between"),
-        ([1333, 1334], "windows must be wavelengths"),
+        ([1340, 1341] * u.AA, "No wavelengths in any"),
+        ([1333, 1334], "wavelength_ranges must be wavelengths"),
     ],
 )
-def test_subtract_background_invalid_windows(windows, match):
+def test_subtract_background_invalid_ranges(wavelength_ranges, match):
     cube = make_test_spectrogram_cube(np.ones((1, 1, 5)), np.linspace(1333, 1337, 5) * u.AA)
     with pytest.raises(ValueError, match=match):
-        subtract_background(cube, windows)
+        subtract_background(cube, wavelength_ranges)
 
 
 def test_subtract_background_inf():

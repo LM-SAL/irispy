@@ -1,5 +1,5 @@
 """
-Spectral moment and window maps for IRIS spectrogram cubes.
+Moment and intensity maps of IRIS spectra.
 """
 
 import numpy as np
@@ -186,16 +186,16 @@ def calculate_moments(
 @u.quantity_input
 def intensity_map(cube, wavelength_range: u.AA, *, method="mean"):
     r"""
-    Average or sum a spectrogram cube over a wavelength window, giving an intensity map.
+    Average or sum a cube over a range of wavelengths to make an intensity map.
 
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
         Input cube with a wavelength axis.
     wavelength_range : `astropy.units.Quantity`
-        The two ends of the window, in either order. Both are included.
+        The two ends of the range, in either order. Both are included.
     method : `str`, optional
-        ``"mean"`` or ``"sum"`` of the pixels in the window. Defaults to ``"mean"``.
+        ``"mean"`` or ``"sum"`` of the pixels in the range. Defaults to ``"mean"``.
 
     Returns
     -------
@@ -205,7 +205,7 @@ def intensity_map(cube, wavelength_range: u.AA, *, method="mean"):
 
     Notes
     -----
-    * Masked and NaN pixels are left out, so a sum over a partly masked window is low. Spectra with
+    * Masked and NaN pixels are left out, so a sum over a partly masked range is low. Spectra with
       no pixel left are NaN and masked, as are spectra with a saturated pixel (see
       :ref:`irispy-tutorial-saturated-data`).
     * The uncertainties assume that pixels are independent, as in `calculate_moments`.

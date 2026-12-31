@@ -12,7 +12,7 @@ from astropy.time import Time
 from irispy._wcs import _celestial_frame_from_cube, _raster_epoch
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube
-from irispy.utils._spectral import _fit_background, check_positive_scalar, in_windows, make_map_cube, standard_deviation
+from irispy.utils._spectral import _fit_background, check_positive_scalar, in_ranges, make_map_cube, standard_deviation
 from irispy.utils.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
 from irispy.utils.response import _interpolated_effective_area, get_latest_response
 from irispy.utils.utils import _in_memory, _saturated_pixels
@@ -328,19 +328,20 @@ def calculate_dn_to_radiance_factor(
     return factor.to(RADIANCE_UNIT / (DN_UNIT[detector_band[:3]] / u.s))
 
 
-def subtract_background(cube, windows, *, degree=1):
+def subtract_background(cube, wavelength_ranges, *, degree=1):
     r"""
-    Fit a polynomial to line-free wavelength windows of each spectrum and subtract it.
+    Fit a polynomial to wavelength ranges without lines in each spectrum and subtract
+    it.
 
-    Only unmasked, finite pixels within ``windows`` determine the polynomial.
+    Only unmasked, finite pixels within ``wavelength_ranges`` determine the polynomial.
     The fitted background is then evaluated and subtracted at every wavelength in the spectrum.
 
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
         Input cube with a wavelength axis.
-    windows : `astropy.units.Quantity`
-        A ``(lower, upper)`` wavelength window without spectral lines, or an ``(n, 2)`` array of them.
+    wavelength_ranges : `astropy.units.Quantity`
+        A ``(lower, upper)`` wavelength range without spectral lines, or an ``(n, 2)`` array of them.
     degree : `int`, optional
         Degree of the polynomial in wavelength, fitted by unweighted least squares.
         Defaults to 1, a straight line.
@@ -362,7 +363,7 @@ def subtract_background(cube, windows, *, degree=1):
     Saturated pixels (see :ref:`irispy-tutorial-saturated-data`) are left out of the fit and stay marked.
     """
     wavelengths = cube.axis_world_coords(cube.wavelength_axis)[0]
-    index = np.flatnonzero(in_windows(wavelengths, windows))
+    index = np.flatnonzero(in_ranges(wavelengths, wavelength_ranges))
     cube = _in_memory(cube)
     background = _fit_background(cube, wavelengths, index, degree)
     # Saturated pixels keep their value where there is no fit

@@ -61,27 +61,28 @@ def check_velocity_range(velocity_range):
         raise ValueError(msg)
 
 
-def in_windows(wavelengths, windows):
+def in_ranges(wavelengths, wavelength_ranges):
     """
-    Return a boolean array, `True` where ``wavelengths`` are inside any of ``windows``.
+    Return a boolean array, `True` where ``wavelengths`` are inside any of
+    ``wavelength_ranges``.
 
-    Each window is ``(lower, upper)``, ends included. Windows without any of the
-    wavelengths are ignored. Raise a `ValueError` if no window has one.
+    Each range is ``(lower, upper)``, ends included. Ranges without any of the
+    wavelengths are ignored. Raise a `ValueError` if no range has one.
     """
-    windows = u.Quantity(windows)
-    if not windows.unit.is_equivalent(u.AA):
-        msg = f"windows must be wavelengths, such as [1401.5, 1402.0] * u.AA, not {windows}"
+    wavelength_ranges = u.Quantity(wavelength_ranges)
+    if not wavelength_ranges.unit.is_equivalent(u.AA):
+        msg = f"wavelength_ranges must be wavelengths, such as [1401.5, 1402.0] * u.AA, not {wavelength_ranges}"
         raise u.UnitConversionError(msg)
-    if windows.shape == (2,):
-        windows = windows[np.newaxis]
-    if windows.ndim != 2 or windows.shape[1] != 2:
-        msg = "The windows must have shape (2,) or (n, 2)"
+    if wavelength_ranges.shape == (2,):
+        wavelength_ranges = wavelength_ranges[np.newaxis]
+    if wavelength_ranges.ndim != 2 or wavelength_ranges.shape[1] != 2:
+        msg = "wavelength_ranges must have shape (2,) or (n, 2)"
         raise ValueError(msg)
     inside = np.zeros(wavelengths.shape, dtype=bool)
-    for window in windows:
-        inside[_wavelength_indices(wavelengths, window, allow_empty=True)] = True
+    for limits in wavelength_ranges:
+        inside[_wavelength_indices(wavelengths, limits, allow_empty=True)] = True
     if not inside.any():
-        msg = f"No wavelengths between any of the window bounds: {windows}"
+        msg = f"No wavelengths in any of the ranges: {wavelength_ranges}"
         raise ValueError(msg)
     return inside
 

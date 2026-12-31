@@ -6,7 +6,7 @@ from astropy.nddata import InverseVariance, StdDevUncertainty, VarianceUncertain
 from astropy.time import Time
 
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
-from irispy.utils._spectral import _to_unit, in_windows, make_map_cube, standard_deviation
+from irispy.utils._spectral import _to_unit, in_ranges, make_map_cube, standard_deviation
 from irispy.utils.calibration import radiometric_calibration, subtract_background
 from irispy.utils.constants import DN_UNIT
 from irispy.utils.moments import calculate_moments, intensity_map
@@ -106,15 +106,17 @@ def test_to_unit_invalid():
         _to_unit(75 * u.DN, u.erg, "threshold")
 
 
-@pytest.mark.parametrize("windows", [[[1, 2], [10, 11]], [[10, 11], [1, 2]]])
-def test_in_windows_partly_outside(windows):
+@pytest.mark.parametrize("wavelength_ranges", [[[1, 2], [10, 11]], [[10, 11], [1, 2]]])
+def test_in_ranges_partly_outside(wavelength_ranges):
     wavelengths = np.arange(5) * u.nm
-    np.testing.assert_array_equal(in_windows(wavelengths, u.Quantity(windows, u.nm)), [False, True, True, False, False])
+    np.testing.assert_array_equal(
+        in_ranges(wavelengths, u.Quantity(wavelength_ranges, u.nm)), [False, True, True, False, False]
+    )
 
 
-def test_in_windows_outside():
+def test_in_ranges_outside():
     with pytest.raises(ValueError, match="No wavelengths"):
-        in_windows(np.arange(5) * u.nm, [[10, 11], [20, 21]] * u.nm)
+        in_ranges(np.arange(5) * u.nm, [[10, 11], [20, 21]] * u.nm)
 
 
 @pytest.mark.parametrize(
