@@ -1,20 +1,24 @@
 """
-Utilities for measuring the orbital drift of the IRIS spectrograph wavelength scale.
+Utilities for measuring and removing the orbital drift of the IRIS spectrograph
+wavelength scale.
 """
 
 import warnings
+from copy import copy, deepcopy
 
 import numpy as np
 from scipy.optimize import least_squares
 
 import astropy.units as u
 from astropy.convolution import Box1DKernel, convolve
+from astropy.nddata import StdDevUncertainty
 from astropy.table import QTable
 from astropy.utils.exceptions import AstropyUserWarning
 
+from irispy.utils._spectral import make_map_cube, standard_deviation
 from irispy.utils.utils import _boolean_mask, _in_memory
 
-__all__ = ["calculate_wavelength_drift"]
+__all__ = ["calculate_wavelength_drift", "remove_wavelength_drift"]
 
 # Name: rest wavelength (Å), fit range (Å), minimum slit-mean intensity (DN), sign (-1 absorption, 1 emission)
 _LINES = {
@@ -126,6 +130,104 @@ def calculate_wavelength_drift(raster):
         fitted = _fit_drift(seconds, table[name].to_value(u.AA), outlier, drift) if windows[name] else np.nan
         table[drift] = fitted * u.AA
     return table
+
+
+def remove_wavelength_drift(raster, drift=None):
+    """
+    Correct the wavelengths of a raster for their drift during the observation.
+
+    The spectra of each exposure are interpolated linearly onto the wavelengths of their
+    window. This mixes neighboring pixels, which widens narrow lines and correlates their noise. To measure line widths, fit the original raster: the drift moves
+    a line without changing its width.
+
+    Parameters
+    ----------
+    raster : `~irispy.spectrograph.RasterCollection`
+        The raster to correct.
+    drift : `~astropy.table.QTable`, optional
+        The table of `calculate_wavelength_drift`, by default that of ``raster``. It can come
+        from another slice of the same observation if it holds every exposure of ``raster``.
+
+    Returns
+    -------
+    `~irispy.spectrograph.RasterCollection`
+        A new collection, in memory. Pixels interpolated from a masked pixel, or from outside the
+        window, are masked and NaN. ``meta["wavelength drift"]`` of each corrected window holds
+        the drift removed from each exposure. The windows of a detector whose drift is not known
+        for every exposure are copied without a correction, with a warning.
+
+    Raises
+    ------
+    ValueError
+        If the drift of ``raster`` has been removed already or ``drift`` lacks one of its exposures.
+    """
+    if any("wavelength drift" in cube.meta for cube in raster.values()):
+        msg = "The wavelength drift of this raster has been removed already"
+        raise ValueError(msg)
+    if drift is None:
+        drift = calculate_wavelength_drift(raster)
+    drift = drift[np.argsort(drift["time"])]
+    windows, uncorrected = [], set()
+    for key, cube in raster.items():
+        shifts = _drift_of_exposures(cube, drift)
+        unknown = np.isnan(shifts).any()
+        if unknown:
+            uncorrected.add(cube.meta.detector_band)
+        windows.append((key, deepcopy(_in_memory(cube)) if unknown else _shift_spectra(cube, shifts)))
+    for band in sorted(uncorrected):
+        msg = f"The {band} drift is not known for every exposure, so the {band} windows are not corrected"
+        warnings.warn(msg, UserWarning, stacklevel=2)
+    # A raster cut to one spectrum has no aligned axes
+    return type(raster)(windows, raster.aligned_axes and tuple(raster.aligned_axes.values()))
+
+
+def _drift_of_exposures(cube, drift):
+    """
+    The drift of each exposure of ``cube``, found by its time as slices renumber the
+    steps.
+    """
+    known, wanted = (
+        (times - drift["time"][0]).to_value(u.s) for times in (drift["time"], cube.meta["auxiliary times"])
+    )
+    row = np.searchsorted(known, wanted - 1e-3).clip(max=len(known) - 1)
+    if np.any(np.abs(known[row] - wanted) > 1e-3):
+        msg = "The drift table does not hold every exposure of the raster"
+        raise ValueError(msg)
+    return drift[cube.meta.detector_band][row]
+
+
+def _shift_spectra(cube, shifts):
+    """
+    A copy of ``cube`` with the spectra of each exposure moved by ``shifts``.
+    """
+    cube = _in_memory(cube)
+    old = np.where(_boolean_mask(cube), np.nan, cube.data)
+    data = np.full_like(old, np.nan)
+    old_sigma = standard_deviation(cube, dtype=None)
+    sigma = None if old_sigma is None else np.full_like(old_sigma, np.nan)
+    old_saturated = cube.meta.get("saturated")
+    saturated = None if old_saturated is None else np.zeros(cube.shape, dtype=bool)
+    size = cube.shape[-1]
+    for exposure, shift in np.ndenumerate((-shifts / cube.spectral_dispersion).to_value(u.one)):
+        first, part = divmod(float(shift), 1)
+        first = int(first)
+        # The new pixels that lie between two old ones, left and right
+        start = max(-first, 0)
+        stop = max(min(size - 1 - first, size), start)  # none if the drift is wider than the window
+        new, left, right = ((*exposure, ..., slice(start + i, stop + i)) for i in (0, first, first + 1))
+        data[new] = (1 - part) * old[left] + part * old[right]
+        if sigma is not None:
+            sigma[new] = np.hypot((1 - part) * old_sigma[left], part * old_sigma[right])
+        if saturated is not None:
+            saturated[new] = old_saturated[left] | old_saturated[right]
+    template = copy(cube)
+    template.mask = None  # the masked pixels have moved
+    uncertainty = None if sigma is None else StdDevUncertainty(sigma)
+    result = make_map_cube(template, data, cube.unit, uncertainty=uncertainty, mask_invalid=True)
+    if saturated is not None:
+        result.meta["saturated"] = saturated
+    result.meta.add("wavelength drift", shifts, axes=tuple(range(shifts.ndim)) or None)
+    return result
 
 
 def _near_lines(cube, names):

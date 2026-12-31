@@ -1,0 +1,1 @@
+``irispy.utils.wavelength_drift.remove_wavelength_drift`` corrects a raster for the drift of its wavelengths, so that every exposure of a spectral window has the same wavelength scale.

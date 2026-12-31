@@ -22,6 +22,9 @@ IRIS Technical Note 20 :cite:p:`itn20` discusses in detail the wavelength calibr
 `~irispy.utils.wavelength_drift.calculate_wavelength_drift` measures how the NUV and FUV wavelength scales drift during an observation.
 The :ref:`Mg II Dopplergram example <sphx_glr_generated_gallery_analysis_02_mg_ii_dopplergrams.py>` measures this drift and corrects a raster with it.
 
+`~irispy.utils.wavelength_drift.remove_wavelength_drift` interpolates the spectra of every exposure onto the same wavelengths, which widens narrow lines slightly.
+To measure lines, fit the original raster and add the drift to the fitted centers.
+
 Radiometric Calibration
 =======================
 

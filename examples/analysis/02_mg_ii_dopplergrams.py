@@ -15,7 +15,6 @@ with ``iris_prep_wavecorr_l2``.
 import matplotlib.pyplot as plt
 import numpy as np
 import pooch
-from scipy.interpolate import make_interp_spline
 
 import astropy.units as u
 from astropy import constants
@@ -23,7 +22,7 @@ from astropy.coordinates import SpectralCoord
 from astropy.visualization import AsymmetricPercentileInterval
 
 from irispy.io import read_raster
-from irispy.utils.wavelength_drift import calculate_wavelength_drift
+from irispy.utils.wavelength_drift import calculate_wavelength_drift, remove_wavelength_drift
 
 ###############################################################################
 # We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20140708_114109_3824262996_2014-07-08T11%3A41%3A092014-07-08T11%3A41%3A09.xml>`__
@@ -36,7 +35,7 @@ iris_raster_tar = pooch.retrieve(
 )
 
 ###############################################################################
-# We load the data into memory, since we change them below.
+# We read the Mg II k window of the raster.
 
 raster = read_raster(iris_raster_tar, spectral_windows="Mg II k 2796")
 
@@ -58,8 +57,8 @@ mg_ii = raster["Mg II k 2796"][0]
 
 mn_core = SpectralCoord(280.19 * u.nm)
 mg_crop = mg_ii.crop([mn_core, None, None])
-# Save the on-disk part of the slit (roughly its first 600 pixels) before modifying
-# the data, with the masked pixels as NaN. We compare this below.
+# We keep the on-disk part of the slit (roughly its first 600 pixels), with the masked
+# pixels as NaN, to compare it below.
 before = np.where(mg_crop.mask[:, :600], np.nan, mg_crop.data[:, :600])
 vmin, vmax = np.nanpercentile(before, [1, 99])
 
@@ -96,19 +95,11 @@ fig.legend(loc="outside upper center", ncols=5)
 
 ###############################################################################
 # Adding the drift to the wavelengths of a step corrects them. To look at the
-# whole image at a given wavelength, we instead interpolate each step back onto
-# the original wavelength grid. Unsupported wavelengths and interpolation through
-# bad pixels stay invalid. We work on one step at a time and mask invalid results.
-# The rows of the first raster give the drift of each ``step`` of ``mg_ii``, in
-# the column named by its ``meta.detector_band``: the ``"NUV"`` column plotted above.
+# whole image at a given wavelength, `~irispy.utils.wavelength_drift.remove_wavelength_drift`
+# instead interpolates each step onto the wavelengths of the window. It masks the pixels it
+# interpolates from bad ones or from outside the window.
 
-for i, shift in drift[drift["raster"] == 0].iterrows("step", mg_ii.meta.detector_band):
-    data = np.where(mg_ii.mask[i], np.nan, mg_ii.data[i])
-    corrected = make_interp_spline((mg_wave + shift).to_value(u.nm), data, k=1, axis=-1, check_finite=False)(
-        mg_wave.to_value(u.nm), extrapolate=False
-    )
-    mg_ii.mask[i] = ~np.isfinite(corrected)
-    mg_ii.data[i] = corrected
+mg_ii = remove_wavelength_drift(raster, drift)["Mg II k 2796"][0]
 
 ###############################################################################
 # Before the correction, the Mn I intensity shows a regular bright-dark pattern
@@ -117,7 +108,6 @@ for i, shift in drift[drift["raster"] == 0].iterrows("step", mg_ii.meta.detector
 # the solar disk. The two images share one gray scale and their difference is
 # shown on a separate scale centered on zero.
 
-# Since we changed the underlying data, we need to re-crop
 mg_crop = mg_ii.crop([mn_core, None, None])
 after = np.where(mg_crop.mask[:, :600], np.nan, mg_crop.data[:, :600])
 difference = after - before
