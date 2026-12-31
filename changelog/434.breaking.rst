@@ -1,3 +1,3 @@
-``cube.rebin`` now only averages, and its only arguments are ``bin_shape`` and ``propagate_uncertainties``.
+``cube.rebin`` now only averages, so remove ``operation``, ``operation_ignores_mask``, ``handle_mask`` and ``new_unit`` from your calls.
 A bin with a masked pixel is now NaN and masked.
 Exposures can no longer be combined, so use a bin size of 1 for the scan, step and frame axes, or average ``cube.data`` with NumPy.
