@@ -145,7 +145,7 @@ This section uses sample files from `an observation of active region NOAA 12880
     The readers load the data into memory in DN.
     Set ``uncertainty=True`` to compute uncertainties for IRIS pixels.
 
-    With ``memmap=True``, they read each exposure when you use its pixels.
+    With ``lazy=True``, they read the pixels when you use them, in blocks of neighboring exposures.
     See :ref:`irispy-known-issues-memory` for ways to reduce memory use.
 
 The raster collection lists the spectral windows and their shared dimensions.

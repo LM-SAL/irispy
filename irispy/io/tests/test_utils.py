@@ -38,7 +38,7 @@ def _write_archive(path, members):
 @pytest.mark.parametrize(
     ("reader", "file_fixture"),
     [
-        (partial(read_sji, memmap=True), "bursts_sji_1400_file"),
+        (partial(read_sji, lazy=True), "bursts_sji_1400_file"),
         (read_observation, "bursts_sji_1400_file"),
         (read_raster, "v34_sg_file"),
     ],
@@ -89,7 +89,7 @@ def test_read_observation_reverts_v34_rasters_on_request(v34_sg_file):
 
 def test_read_observation_passes_its_options_on(sns_sg_file, sns_sji_1400_file):
     # The names of the windows can come from an iterator, which gives them once.
-    options = {"spectral_windows": iter(["Si IV 1403"]), "memmap": True, "uncertainty": True}
+    options = {"spectral_windows": iter(["Si IV 1403"]), "lazy": True, "uncertainty": True}
     obs = read_observation([sns_sg_file, sns_sji_1400_file], **options)
     assert isinstance(obs, NDCollection)
     assert list(obs["raster"]) == ["Si IV 1403"]

@@ -142,7 +142,7 @@ def _create_headers_wcs(hdulist, t_obs):
     return headers
 
 
-def read_sji(filename, *, uncertainty=False, memmap=False):
+def read_sji(filename, *, uncertainty=False, lazy=False):
     """
     Read one SJI, AIA, or Hinode/SOT FITS file supplied with IRIS data.
 
@@ -154,7 +154,7 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
         Path to the FITS file.
     uncertainty : `bool`, optional
         Compute uncertainties for IRIS slit-jaw pixels. Defaults to `False`.
-    memmap : `bool`, optional
+    lazy : `bool`, optional
         If `True`, read the pixels from the file when they are used, in blocks of
         neighboring exposures of about 4 MB. The data, mask, uncertainties and saturation
         flags are Dask arrays with the values of a normal read.
@@ -231,7 +231,7 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
             ("xcenix", 0, hdulist[1].data[:, hdulist[1].header["XCENIX"]] * u.arcsec),
             ("ycenix", 0, hdulist[1].data[:, hdulist[1].header["YCENIX"]] * u.arcsec),
         ]
-        data = _lazy_images([_stored_image(filename, hdulist[0])])[0] if memmap else hdulist[0].data
+        data = _lazy_images([_stored_image(filename, hdulist[0])])[0] if lazy else hdulist[0].data
         if data.dtype.kind == "i":  # AIA files hold integers, which have no NaN
             data = data.astype(np.float32)
         out_uncertainty = None
@@ -264,7 +264,7 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
         exposure_time = u.Quantity(hdulist[1].data[:, hdulist[1].header["EXPTIMES"]], u.s, dtype=float)
         meta.add("exposure time", exposure_time, None, 0)
         # Looking for a saturated pixel would read every frame of a lazy cube
-        if saturated is not None and (memmap or saturated.any()):
+        if saturated is not None and (lazy or saturated.any()):
             meta.add("saturated", saturated, "Pixels at the level 2 ceiling, also masked", (0, 1, 2))
         auxiliary, columns = hdulist[1].data, hdulist[1].header
         wcs = _create_sji_gwcs(

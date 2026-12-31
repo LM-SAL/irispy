@@ -135,7 +135,7 @@ def read_observation(
     *,
     spectral_windows=None,
     uncertainty=False,
-    memmap=False,
+    lazy=False,
     revert_v34=False,
     extract_dir=None,
 ):
@@ -155,7 +155,7 @@ def read_observation(
         Images are unaffected.
     uncertainty : `bool`, optional
         Compute uncertainties for IRIS pixels. Defaults to `False`.
-    memmap : `bool`, optional
+    lazy : `bool`, optional
         If `True`, read the pixels from the file when they are used, as in
         `irispy.io.read_raster`. Defaults to `False`.
     revert_v34 : `bool`, optional
@@ -230,12 +230,12 @@ def read_observation(
         products["raster"] = read_raster(
             scans,
             spectral_windows=spectral_windows,
-            memmap=memmap,
+            lazy=lazy,
             uncertainty=uncertainty,
             revert_v34=revert_v34,
         )
     for file in images:
-        cube = read_sji(file, memmap=memmap, uncertainty=uncertainty)
+        cube = read_sji(file, lazy=lazy, uncertainty=uncertainty)
         products[_image_key(cube.meta, file, products)] = cube
     if not products:
         msg = f"No supported IRIS files were loaded from {', '.join(map(str, given)) or '[]'}."

@@ -33,10 +33,10 @@ sji_filename = pooch.retrieve(
 
 ###############################################################################
 # This is a large dataset and we need only a few cuts through it. With
-# ``memmap=True``, each exposure is read from its file when we use its pixels.
+# ``lazy=True``, the pixels are read from the files when we use them.
 
-raster = read_raster(raster_filename, memmap=True, spectral_windows=["Mg II k 2796", "C II 1336"])
-sji_1400 = read_sji(sji_filename, memmap=True)
+raster = read_raster(raster_filename, lazy=True, spectral_windows=["Mg II k 2796", "C II 1336"])
+sji_1400 = read_sji(sji_filename, lazy=True)
 
 ###############################################################################
 # We select the Mg II k and C II spectral windows.
