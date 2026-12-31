@@ -1,5 +1,5 @@
 """
-Mask the spectra of a raster outside a region of the Sun.
+Mask the spectra of a raster that are outside a region of the sky.
 """
 
 import numpy as np

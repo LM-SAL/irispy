@@ -209,6 +209,9 @@ The default Si IV threshold uses the date of the first selected scan.
    * - Select a scan's pixel values
      - ``window.data[i].data``
      - ``cube.data[i]``
+   * - Select exposure ``n``, counting from zero in scan order
+     - ``window.index_as_cube[n]``
+     - ``cube[divmod(n, cube.shape[1])]``
    * - Get the exposure midpoints in one scan
      - ``scan.axis_world_coords("time", wcs=scan.extra_coords)[0]``
      - ``scan.time``
@@ -356,7 +359,6 @@ Select a spectral window and a scan to inspect the metadata of one cube.
     Detector:        FUV1
     Spectral Window: C II 1336
     Spectral Range:  [1331.70275015 1358.28579039] Angstrom
-    Spectral Band:   FUV
     Dimensions:      [ 16 548 513]
     Date:            2021-10-01T06:09:25.090
     OBS ID:          3683602040

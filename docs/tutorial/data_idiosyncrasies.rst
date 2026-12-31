@@ -15,12 +15,12 @@ The light leak effectively acts as an extra "dark current", although it appears 
 This background has been characterized and is automatically removed by ``iris_prep.pro``, so it is subtracted in Level 1.5 and Level 2 data.
 
 A background or continuum left under a line can be removed with `~irispy.calibration.subtract_background`.
-You choose the wavelength ranges that it fits.
+You choose the wavelength ranges in which it fits the background.
 Look at the spectra of your observation, and choose ranges that contain no line, line wing or weaker line.
 For the C II 1334.53 and 1335.71 Å lines, the plot below uses the ranges 150 to 300 km/s blueward of the first line and redward of the second.
 
 The plot compares one spectrum from the first raster step before and after a straight-line background is subtracted.
-The shaded regions on either side of the C II lines are the ranges that are fitted.
+The shaded regions on either side of the C II lines are the ranges used for the fit.
 Only unmasked, finite pixels in these ranges determine the straight-line background.
 The fitted background is then evaluated and subtracted at every wavelength, including the C II lines.
 
@@ -157,7 +157,7 @@ Slicing, `~irispy.calibration.subtract_background`, exposure time correction and
 After ``rebin``, a bin is flagged if any of its pixels was flagged.
 The effect of a pixel that is both masked and flagged as saturated depends on the analysis.
 
-* `~irispy.moments.calculate_moments`, `~irispy.mg_features.calculate_mg_features` and `~irispy.red_blue.calculate_red_blue_asymmetry` flag the spectrum and return no measurement if the pixel falls in the range they use.
+* `~irispy.moments.calculate_moments` and `~irispy.red_blue.calculate_red_blue_asymmetry` flag the spectrum and return no measurement if the pixel falls in the range they use. `~irispy.mg_features.calculate_mg_features` does this for each line separately.
 * `~irispy.moments.intensity_map` masks the result if the pixel falls in the selected range.
 * The burst finders use the stored value of a saturated pixel, as IDL does. In a binned cube, they skip the bins that contain one.
 

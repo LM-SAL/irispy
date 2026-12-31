@@ -1,7 +1,7 @@
 """
-Helpers that read the WCS of a cube.
+Helpers that read the WCS of a cube, or find the wavelengths in a range.
 
-``irispy._gwcs`` builds the gWCS of each cube.
+``irispy._gwcs`` builds the gWCS of raster and slit-jaw cubes.
 """
 
 import numpy as np

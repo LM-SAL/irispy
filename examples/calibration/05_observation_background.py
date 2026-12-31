@@ -156,8 +156,8 @@ def check_sums(cubes):
 
 
 ###############################################################################
-# The histogram shows the central range of sums. We calculate the median
-# and scatter using all spectra without missing values in that range.
+# The histogram shows the central range of sums. We calculate the median and
+# scatter from all spectra that have no missing value in the green range.
 
 fig, ax = plt.subplots(figsize=(8, 4), layout="constrained")
 bins = np.linspace(-60, 60, 81)

@@ -7,7 +7,7 @@ from astropy.time import Time
 
 from irispy._pixels import _boolean_mask
 from irispy._spectral import _to_unit, make_map_cube, standard_deviation
-from irispy.calibration import _in_ranges, radiometric_calibration, subtract_background
+from irispy.calibration import radiometric_calibration, subtract_background
 from irispy.constants import DN_UNIT
 from irispy.moments import calculate_moments, intensity_map
 from irispy.red_blue import RedBlueQualityFlag, calculate_red_blue_asymmetry
@@ -104,19 +104,6 @@ def test_to_unit_invalid():
         _to_unit(75, DN_UNIT["FUV"], "threshold")
     with pytest.raises(u.UnitConversionError, match="threshold must be in units convertible to erg"):
         _to_unit(75 * u.DN, u.erg, "threshold")
-
-
-@pytest.mark.parametrize("wavelength_ranges", [[[1, 2], [10, 11]], [[10, 11], [1, 2]]])
-def test_in_ranges_partly_outside(wavelength_ranges):
-    wavelengths = np.arange(5) * u.nm
-    np.testing.assert_array_equal(
-        _in_ranges(wavelengths, u.Quantity(wavelength_ranges, u.nm)), [False, True, True, False, False]
-    )
-
-
-def test_in_ranges_outside():
-    with pytest.raises(ValueError, match="No wavelengths"):
-        _in_ranges(np.arange(5) * u.nm, [[10, 11], [20, 21]] * u.nm)
 
 
 @pytest.mark.parametrize(

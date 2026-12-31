@@ -1,6 +1,6 @@
 """
-Helpers for the pixels of a cube: load them, and find the masked, saturated and missing
-ones.
+Helpers that load the data of a lazy cube, find the masked, saturated and missing pixels
+of a cube, or import an optional package.
 """
 
 from copy import copy

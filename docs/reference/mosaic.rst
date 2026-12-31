@@ -2,7 +2,7 @@
 Mosaic (`irispy.mosaic`)
 ************************
 
-The `irispy.mosaic` module provides the cube of a full-disk mosaic.
+The `irispy.mosaic` module provides the cube class for full-disk mosaics.
 
 .. automodapi:: irispy.mosaic
     :inherited-members:
