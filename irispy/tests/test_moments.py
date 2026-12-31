@@ -394,6 +394,11 @@ def test_calculate_intensity_global_coords(raster_sg_files):
     assert "wavelength" not in result[1, 2].global_coords
     assert result[1, 2].time == cube.time[1, 2]
     assert_quantity_allclose(cube[..., 1].global_coords["wavelength"], cube.spectral_axis[1])
+    cube.global_coords.add("target", "custom:target", "AR 12345")
+    cube.extra_coords.add("exposure number", 1, np.arange(cube.shape[1]) * u.one, physical_types="custom:number")
+    result = calculate_intensity(cube[0, 2], [1402, 1404] * u.AA)
+    assert result.global_coords["target"] == "AR 12345"
+    assert result.global_coords["exposure number"] == 2
 
 
 @pytest.mark.parametrize(
