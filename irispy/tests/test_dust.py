@@ -199,13 +199,6 @@ def test_calculate_dust_mask_sliced():
     np.testing.assert_array_equal(calculate_dust_mask(cube[3, y0:, x0:]), dust_mask[3, y0:, x0:])
 
 
-def test_calculate_dust_mask_shape(sns_sjicube_2832):
-    dust_mask = calculate_dust_mask(sns_sjicube_2832)
-    assert dust_mask.shape == sns_sjicube_2832.shape
-    assert dust_mask.dtype == bool
-    assert not dust_mask[np.isnan(np.asarray(sns_sjicube_2832.data))].any()
-
-
 def test_calculate_dust_mask_other_instrument(aia_1700_file):
     with pytest.raises(ValueError, match="No bad-pixel table"):
         calculate_dust_mask(read_sji(aia_1700_file))
@@ -219,5 +212,9 @@ def test_calculate_dust_mask_reprojected_image(sns_sjicube_1330):
 
 def test_calculate_dust_mask_nan_pixels(bursts_sji_1400_file):
     cube = read_sji(bursts_sji_1400_file)
-    cube.data[calculate_dust_mask(cube)] = np.nan
+    dust_mask = calculate_dust_mask(cube)
+    assert dust_mask.shape == cube.shape
+    assert dust_mask.dtype == bool
+    assert dust_mask.any()
+    cube.data[dust_mask] = np.nan
     assert not calculate_dust_mask(cube).any()
