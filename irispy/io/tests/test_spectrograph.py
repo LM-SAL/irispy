@@ -66,8 +66,6 @@ def test_rebin_only_within_an_exposure(raster_sg_files):
         cube.rebin((1, 1, 0, 1))
     with pytest.raises(TypeError, match="operation"):
         cube.rebin((1, 1, 2, 1), operation=np.sum)
-    with pytest.raises(TypeError, match="propagate_uncertainties"):
-        cube.rebin((1, 1, 2, 1), propagate_uncertainties=np.sum)
 
 
 def test_duplicate_detector_times(raster_sg_file):

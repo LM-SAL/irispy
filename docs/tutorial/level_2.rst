@@ -299,9 +299,9 @@ Averaging spectra across scans
 Each scan is a separate visit, and each step is a separate exposure.
 Use ``cube.rebin((1, 1, 2, 1))`` to average adjacent slit rows in a raster with an even number of rows.
 Keep the scan and step bin sizes at 1.
-A masked pixel masks the whole bin. Its value and any propagated uncertainty are NaN.
-Pass ``propagate_uncertainties=True`` to propagate the standard deviations returned by the readers.
-This assumes independent errors and can be slow for large bins.
+A masked pixel masks the whole bin. Its value and uncertainty are NaN.
+The uncertainty of a bin assumes that the errors of its pixels are independent.
+The IRIS pipeline interpolates the images, so the errors of neighboring pixels are related and the noise falls somewhat more slowly with the bin size.
 
 To average visits, choose what stays fixed.
 These examples average unmasked count rates in DN per second at each wavelength.

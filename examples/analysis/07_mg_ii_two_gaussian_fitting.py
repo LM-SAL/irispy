@@ -55,7 +55,7 @@ upper_corner = [SpectralCoord(279.80, unit=u.nm), None, None]
 mg_ii_k = mg_ii_k.crop(lower_corner, upper_corner)
 # We average pairs of slit rows within each exposure, dropping any unpaired row.
 n_rows = mg_ii_k.shape[1] // 2 * 2
-mg_ii_k = mg_ii_k[:, :n_rows].rebin((1, 2, 1), propagate_uncertainties=True)
+mg_ii_k = mg_ii_k[:, :n_rows].rebin((1, 2, 1))
 
 ###############################################################################
 # For Mg II k, `~irispy.utils.fitting.line_model` gives one Gaussian 0.15 Å blue of the

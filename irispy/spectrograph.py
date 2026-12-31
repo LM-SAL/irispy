@@ -337,17 +337,17 @@ class SpectrogramCube(_IRISCube):
         return wcs.cdelt[lat_idx] * u.Unit(wcs.cunit[lat_idx]) * SLIT_WIDTH
 
     @override
-    def rebin(self, bin_shape, *, propagate_uncertainties=False):
+    def rebin(self, bin_shape):
         """
         Average neighboring slit rows or spectral pixels within each exposure.
 
         Give one bin size per array axis. Use 1 for scans and steps, and -1 to combine
         an entire allowed axis. Mosaics allow only wavelength bins. Calibrate before
-        averaging wavelengths if you need radiance. Set ``propagate_uncertainties=True``
-        to propagate independent errors given as `~astropy.nddata.StdDevUncertainty`. If
-        any pixel is masked, the bin is masked and its value and uncertainty are NaN.
+        averaging wavelengths if you need radiance. The uncertainty of a bin assumes
+        that the errors of its pixels are independent. If any pixel is masked, the bin
+        is masked and its value and uncertainty are NaN.
         """
-        binned = super().rebin(bin_shape, propagate_uncertainties=propagate_uncertainties)
+        binned = super().rebin(bin_shape)
         if binned is not self and (factors := binned._raster_binning):
             # Slicing a binned cube can remove an axis, so accumulate factors by name.
             names = self.wcs.low_level_wcs.pixel_axis_names[::-1]

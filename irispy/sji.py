@@ -120,16 +120,16 @@ class SJICube(_IRISCube):
         )
 
     @override
-    def rebin(self, bin_shape, *, propagate_uncertainties=False):
+    def rebin(self, bin_shape):
         """
         Average spatial pixels within each frame.
 
         Give one bin size per array axis, for example ``(1, 2, 2)`` for 2 by 2 pixels.
-        Use -1 for a whole spatial axis. Set ``propagate_uncertainties=True`` to
-        propagate independent errors given as `~astropy.nddata.StdDevUncertainty`. If
-        any pixel is masked, the bin is masked and its value and uncertainty are NaN.
+        Use -1 for a whole spatial axis. The uncertainty of a bin assumes that the
+        errors of its pixels are independent. If any pixel is masked, the bin is masked
+        and its value and uncertainty are NaN.
         """
-        binned = super().rebin(bin_shape, propagate_uncertainties=propagate_uncertainties)
+        binned = super().rebin(bin_shape)
         if binned is not self:
             binned.meta.pop("frame_wcs_headers", None)
             binned.meta["sji binning"] = True
