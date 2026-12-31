@@ -73,13 +73,13 @@ def test_calculate_moments_several_lines(raster_sg_file):
         (None, 2796.352 * u.AA),  # The line of the window
         ((2793, 2796.352), 2796.352 * u.AA),  # The last pixel contains the line, but its center does not reach it
         ((2802, 2805), 2803.53 * u.AA),  # Mg II h
-        ((2800, 2802), 2796.352 * u.AA),  # No documented line, so the line of the window
+        ((2800, 2802), 2796.352 * u.AA),  # No published line, so the line of the window
         ((2798.6, 2799.0), 2798.823 * u.AA),  # The Mg II triplet lines at 2798.75 and 2798.82 Å count as one
     ],
 )
 def test_calculate_moments_default_rest_wavelength(raster_sg_file, limits, rest_wavelength):
     """
-    A cube without the line of the window uses the only documented line that it covers.
+    A cube without the line of the window uses the only published line that it covers.
     """
     cube = read_raster(raster_sg_file)["Mg II k 2796"][0]
     if limits is not None:

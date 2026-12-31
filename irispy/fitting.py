@@ -46,18 +46,18 @@ _NAMED_LINES = _MG_II_PEAKS | {f"{line[-1]}2{side}": name for line, name in _MG_
 
 def _rest_wavelength(line):
     """
-    Return the rest wavelength in Å of a documented line from its name.
+    Return the rest wavelength in Å of a published line from its name.
 
     A name is an ion and a wavelength within 1 Å of the line, as in ``"Si IV 1403"``.
     """
     ion, _, near = str(line).rpartition(" ")
-    lines = get_lines(main_only=True)
+    lines = get_lines(published_only=True)
     wavelength = lines["wavelength"][lines["ion"] == ion].to_value(u.AA)
     distance = np.abs(wavelength - float(near)) if near.replace(".", "", 1).isdigit() else np.inf
     close = wavelength[distance <= 1]
     if not close.size or np.ptp(close) > _BLEND_WIDTH.to_value(u.AA):
         msg = (
-            f"No single documented line {line!r}; name one by its ion and wavelength in Å, such as "
+            f"No single published line {line!r}; name one by its ion and wavelength in Å, such as "
             "'Si IV 1403' or 'C II 1335.71', or pass rest_wavelength to make_fit_maps."
         )
         raise ValueError(msg)
@@ -86,7 +86,7 @@ def _background_level(spectra, percentile):
 
 def make_line_model(lines):
     """
-    Make a starting model for documented IRIS lines, with a Gaussian for each line on a
+    Make a starting model for published IRIS lines, with a Gaussian for each line on a
     constant background.
 
     Pass the model to `estimate_starting_values` to adapt it to every spectrum of a cube.
@@ -94,7 +94,7 @@ def make_line_model(lines):
     Parameters
     ----------
     lines : `list` of `str`
-        Names of documented lines in the line catalog (`~irispy.lines.get_lines`). A name is
+        Names of published lines in the line catalog (`~irispy.lines.get_lines`). A name is
         ``"Mg II k"``, ``"Mg II h"``, or an ion and a wavelength within 1 Å of the line, such as
         ``"Si IV 1403"``. If the ion has separate lines within 1 Å of the wavelength, as for
         ``"C II 1335"``, give more digits, such as ``"C II 1335.71"``.
@@ -407,7 +407,7 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         raises a `TypeError`, because it keeps only the information of the last fit.
     rest_wavelength : `~astropy.units.Quantity` or `dict`, optional
         One wavelength for all lines, or a `dict` with one for each named component, such as
-        ``{"broad": 1402.77 * u.AA}``. Components named after a documented line, such as the
+        ``{"broad": 1402.77 * u.AA}``. Components named after a published line, such as the
         ``"Si IV 1403"`` or ``"k2v"`` of `make_line_model`, use the wavelength of that line by default.
     residual : `bool`, optional
         Whether to return the ``"residual"`` cube. `False` saves memory and time. Defaults to `True`.
@@ -434,7 +434,7 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         If every fit of a spectrum with usable pixels failed, for example because a model with bounds
         was fitted with wavelengths that are not in Å (see :ref:`irispy-tutorial-fitting`).
         Also if a key of ``rest_wavelength`` is not the name of a line of the model, or if a line has no
-        ``rest_wavelength`` and is not named after a documented line.
+        ``rest_wavelength`` and is not named after a published line.
 
     Notes
     -----

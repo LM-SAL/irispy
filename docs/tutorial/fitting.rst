@@ -7,7 +7,7 @@ Fitting spectral lines
 You fit spectral lines with astropy.
 The functions in `irispy.fitting` make starting models for IRIS lines and maps of the results:
 
-* `~irispy.fitting.make_line_model` makes a model with a constant background and a Gaussian for each documented line that you name. ``"Mg II k"`` and ``"Mg II h"`` get two Gaussians each, for their two emission peaks.
+* `~irispy.fitting.make_line_model` makes a model with a constant background and a Gaussian for each :ref:`published IRIS line <published-lines>` that you name. ``"Mg II k"`` and ``"Mg II h"`` get two Gaussians each, for their two emission peaks.
 * `~irispy.fitting.estimate_starting_values` finds the background and the peak of each line in every spectrum of a cube, and starts the model there.
 * `~irispy.fitting.make_fit_maps` makes maps of the fitted parameters, velocities, widths and intensities, with their uncertainties if the fit information includes the covariance.
 * `~irispy.fitting.calculate_non_thermal_velocity` removes the instrumental and thermal widths from a map of the full width at half maximum of a Gaussian profile, and gives the rest as a velocity.
@@ -43,7 +43,7 @@ This example crops the cube halfway between Si IV and the Ni II and O IV lines o
 .. code-block:: python
 
     >>> from irispy.lines import get_lines
-    >>> lines = get_lines([1390, 1400] * u.AA, main_only=True)
+    >>> lines = get_lines([1390, 1400] * u.AA, published_only=True)
     >>> print(", ".join(lines["ion"]))
     Fe II, Ni II, Si IV, O IV
     >>> ni_ii, si_iv, o_iv = lines["wavelength"][1:]
@@ -112,7 +112,7 @@ Each map of the component gives this wavelength as ``meta.rest_wavelength``, her
     >>> maps["velocity_1"].meta.rest_wavelength  # doctest: +REMOTE_DATA
     <Quantity 1393.76 Angstrom>
 
-If a line component is not named after a documented line, you have to pass ``rest_wavelength``.
+If a line component is not named after a published line, you have to pass ``rest_wavelength``.
 Use a dictionary with the names of the components, such as ``rest_wavelength={"broad": si_iv}``, or a single wavelength for all lines of the model.
 
 ``"quality"`` has a `~irispy.fitting.FitQualityFlag` for each spectrum.

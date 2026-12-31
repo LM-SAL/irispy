@@ -35,17 +35,17 @@ def test_ranking():
 def test_min_strength():
     everything = get_lines(region="active_region", abundance="photospheric", min_strength=0)
     strength = everything["intensity_active_region_photospheric"]
-    keep = everything["main"] | ((everything["ion_stage"] >= 3) & (strength >= 0.02))
-    # Undocumented cool ions such as Cr II pass the threshold but are left out.
+    keep = (everything["reference"] != "") | ((everything["ion_stage"] >= 3) & (strength >= 0.02))
+    # Other cool ions such as Cr II pass the threshold but are left out.
     assert np.any(~keep & (strength >= 0.02))
     short = get_lines(region="active_region", abundance="photospheric")
     np.testing.assert_array_equal(short["wavelength"], everything["wavelength"][keep])
 
 
-def test_main_only():
-    documented = get_lines(main_only=True)
-    assert len(documented) == 25
-    assert np.all(documented["reference"] != "")
+def test_published_only():
+    published = get_lines(published_only=True)
+    assert len(published) == 25
+    assert np.all(published["reference"] != "")
 
 
 def test_uncategorized_lines():

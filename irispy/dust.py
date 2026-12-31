@@ -141,7 +141,7 @@ def _local_median(frame, invalid, rows, cols, spatial_box):
     return medians
 
 
-def remove_dust(cube, *, temporal_window=2, spatial_box=5):
+def remove_dust(cube, *, max_frame_distance=2, spatial_box=5):
     """
     Replace dust-darkened pixels in an IRIS image cube.
 
@@ -159,9 +159,9 @@ def remove_dust(cube, *, temporal_window=2, spatial_box=5):
         The image cube to clean. Two-dimensional image slices are also supported.
         Unless the data are already per second, the neighboring frames are scaled to the exposure
         time of the frame that is repaired.
-    temporal_window : `int`, optional
-        Number of neighboring frames to use on either side. Defaults to 2, as in the IDL routine.
-        0 uses the local median only.
+    max_frame_distance : `int`, optional
+        How far away a neighboring frame can be. Defaults to 2, as in the IDL routine, which uses the two
+        frames before and the two after. 0 uses the local median only.
     spatial_box : `int`, optional
         Width in pixels of the box for the local median, an odd number. If the box has no valid pixels,
         ``2 * spatial_box - 1`` and then ``4 * spatial_box - 3`` pixels are used. Defaults to 5.
@@ -194,7 +194,7 @@ def remove_dust(cube, *, temporal_window=2, spatial_box=5):
         exposure_times = np.broadcast_to(cube.exposure_time.to_value(u.s), len(frames))
     for index, frame in enumerate(frames):
         rows, cols = np.nonzero(dust[index])
-        window = np.arange(max(index - temporal_window, 0), min(index + temporal_window + 1, len(frames)))
+        window = np.arange(max(index - max_frame_distance, 0), min(index + max_frame_distance + 1, len(frames)))
         # Values of the neighboring frames at the dust pixels of this frame, one row per neighbor
         neighbors = window[window != index, np.newaxis]
         candidates = frames[neighbors, rows, cols]

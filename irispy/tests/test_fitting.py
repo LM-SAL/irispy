@@ -89,7 +89,7 @@ def test_make_line_model():
 
 @pytest.mark.parametrize("line", ["Si IV", "Si IV 1500", "Xx IV 1403", "C II 1335"])
 def test_make_line_model_unknown_line(line):
-    with pytest.raises(ValueError, match="No single documented line"):
+    with pytest.raises(ValueError, match="No single published line"):
         make_line_model([line])
 
 
@@ -759,7 +759,7 @@ def test_make_fit_maps_fixed_parameters_and_rest_wavelength():
     maps = make_fit_maps(fitted, cube, fitter=fitter, rest_wavelength=1402.0 * u.AA)
     assert np.all(np.isnan(maps["amplitude_0"].uncertainty.array))
     assert np.all(np.isfinite(maps["mean_1"].uncertainty.array))
-    # The velocity is relative to 1402.0 Å and not to the documented 1402.77 Å.
+    # The velocity is relative to 1402.0 Å and not to the published 1402.77 Å.
     np.testing.assert_allclose(np.median(maps["velocity_1"].data), 0.77 / 1402.0 * C_KMS, rtol=0.01)
     with pytest.raises(ValueError, match="no unit"):
         make_fit_maps(make_line_model(["Si IV 1403"]), cube, fitter=fitter)
@@ -817,7 +817,7 @@ def test_make_fit_maps_missing_rest_wavelength():
     fitted, fitter, cube = _fit_mg_ii(model)
     # Relative to Mg II k, the line of the window, their velocities would be wrong by 770 km/s.
     for rest_wavelength, name in ((None, "'h'"), ({"h": 2803.53 * u.AA}, "None")):
-        with pytest.raises(ValueError, match=f"No single documented line {name}"):
+        with pytest.raises(ValueError, match=f"No single published line {name}"):
             make_fit_maps(fitted, cube, fitter=fitter, rest_wavelength=rest_wavelength)
     with pytest.raises(ValueError, match="no line named 'H'"):
         make_fit_maps(fitted, cube, fitter=fitter, rest_wavelength={"H": 2803.53 * u.AA})

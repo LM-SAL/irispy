@@ -159,7 +159,7 @@ Here :math:`A_\mathrm{eff}` is the passband's effective area (``response["AREA_S
    >>> from irispy.calibration import apply_radiometric_calibration
 
    >>> sji = read_sji(sample_data.SJI_2796)  # doctest: +REMOTE_DATA
-   >>> mg_ii_k = get_lines([2796, 2797] * u.AA, main_only=True)["wavelength"][0]
+   >>> mg_ii_k = get_lines([2796, 2797] * u.AA, published_only=True)["wavelength"][0]
    >>> apply_radiometric_calibration(sji, line_wavelength=mg_ii_k).unit  # doctest: +REMOTE_DATA
    Unit("erg / (s sr cm2)")
 

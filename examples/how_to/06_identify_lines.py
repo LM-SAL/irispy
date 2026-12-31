@@ -42,7 +42,7 @@ print(lines["ion", "wavelength", "wavelength_source", "intensity_flare_coronal"]
 ###############################################################################
 # The 99th percentile at each wavelength highlights the ribbon and loops while
 # suppressing isolated cosmic-ray spikes. Both Level 2 data and the catalog use
-# vacuum wavelengths. Each panel marks the documented lines, and the lines from ions in
+# vacuum wavelengths. Each panel marks the published IRIS lines, and the lines from ions in
 # stage III or higher with a predicted strength of at least 1% of the strongest one.
 
 fig, axes = plt.subplots(3, 1, figsize=(10, 11), layout="constrained")
@@ -58,7 +58,7 @@ for ax, window in zip(axes, raster.keys(), strict=True):
     lines.sort("wavelength")
     for i, line in enumerate(lines):
         position = line["wavelength"].value
-        color = "tab:blue" if line["main"] else "0.5"
+        color = "tab:blue" if line["reference"] else "0.5"
         ax.axvline(position, color=color, linestyle="--", linewidth=0.8)
         y, va = (0.98, "top") if i % 2 else (0.02, "bottom")
         ax.text(
@@ -76,7 +76,7 @@ for ax, window in zip(axes, raster.keys(), strict=True):
 axes[-1].set_xlabel("Vacuum wavelength [Å]")
 fig.legend(
     handles=[
-        Line2D([], [], color="tab:blue", linestyle="--", label="Documented IRIS line"),
+        Line2D([], [], color="tab:blue", linestyle="--", label="Published IRIS line"),
         Line2D([], [], color="0.5", linestyle="--", label="Reference-model candidate"),
     ],
     loc="outside upper center",

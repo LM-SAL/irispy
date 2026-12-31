@@ -812,9 +812,9 @@ class SGMeta(_SpectralMeta):
         if twave is None:
             return None
         # TWAVE is a rounded planning value, at most 0.152 Å from the line of its window (Mg II k) in real files.
-        # The TWAVE of a continuum window is at least 5.34 Å from a documented line (2786 Å to Mg II 2791.599 Å).
+        # The TWAVE of a continuum window is at least 5.34 Å from a published line (2786 Å to Mg II 2791.599 Å).
         # A search within 1 Å therefore finds the line of a window and nothing for a continuum window.
-        lines = get_lines(twave + [-1, 1] * u.AA, main_only=True)["wavelength"]
+        lines = get_lines(twave + [-1, 1] * u.AA, published_only=True)["wavelength"]
         if not len(lines):
             return twave
         return lines[np.argmin(np.abs(lines - twave))]

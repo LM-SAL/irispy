@@ -30,10 +30,10 @@ To find the window that holds a line, compare its wavelength with ``raster[windo
 A wavelength range can be given in any spectral unit, and both ends are included.
 Without ``region`` and ``abundance``, lines come in wavelength order.
 With them, lines are sorted by passband (FUV1, FUV2, then NUV) and, within each passband, from strongest to weakest.
-The result then has the documented lines, even weak ones.
+The result then has the published lines, even weak ones.
 It also has other lines from stage III and higher (at least doubly ionized atoms) with at least 2% of the strength of the strongest such line in the passband.
 Pass ``min_strength=0`` to get every line. In each passband, the lines without a predicted strength come last.
-``main_only=True`` returns only the :ref:`documented IRIS lines <documented-lines>`.
+``published_only=True`` returns only the :ref:`published IRIS lines <published-lines>`.
 To keep one :ref:`category <line-categories>`, filter on the ``category`` column, as in ``lines[lines["category"] == "cool_metal"]``.
 For several categories, use `numpy.isin`, as in ``lines[np.isin(lines["category"], ["flare", "coronal"])]``.
 
@@ -53,7 +53,7 @@ Columns
   NIST notes that `Ritz wavelengths are usually more accurate in the vacuum ultraviolet <https://physics.nist.gov/PhysRefData/ASD/Html/lineshelp.html>`__.
 * Lines that are only in CHIANTI have ``wavelength_source="chianti"``.
   ``wavelength_is_theoretical`` marks the ones computed from theoretical energy levels, which can be less accurate: see `CHIANTI's wavelength conventions <https://db.chiantidatabase.org/o/o_4.html>`__.
-  Documented lines in neither database have their published wavelength and ``wavelength_source="literature"``.
+  Published lines that are in neither database have the wavelength of their reference and ``wavelength_source="literature"``.
 * ``lower`` and ``upper`` give the configuration, term, and J of each level.
   ``lower_energy`` and ``upper_energy`` are in cm\ :sup:`-1`.
 * ``nist_intensity`` is NIST's laboratory intensity. It depends on the light source, so intensities from different sources cannot be compared.
@@ -61,16 +61,16 @@ Columns
 * ``strength_caveat`` is set for neutral and singly ionized ions, whose strengths are rough (see :ref:`line-limitations`).
 * ``log_t_max`` is the log\ :sub:`10` temperature in K at which the ion's equilibrium fraction peaks.
 * ``category`` is the ion's :ref:`category <line-categories>`.
-* ``main`` marks the documented IRIS lines, and ``reference`` is their citation key.
+* ``reference`` is the citation key of a :ref:`published IRIS line <published-lines>`, and empty for all other lines.
 
 The table's ``meta`` records the NIST and CHIANTI versions, the NIST queries, and the model settings used to build it.
 
-.. _documented-lines:
+.. _published-lines:
 
-Documented IRIS lines
----------------------
+Published IRIS lines
+--------------------
 
-``main_only=True`` returns these published IRIS identifications.
+``published_only=True`` returns these lines, which the references identify in IRIS spectra.
 Other lines in the catalog can also be important, such as the Si II and Fe II blends near Fe XXI in flares :cite:p:`young2015`.
 
 ======== ========== ===========================
@@ -112,12 +112,12 @@ Default rest wavelength
 -----------------------
 
 For Doppler velocities, irispy uses ``cube.meta.rest_wavelength`` if the spectrum covers it.
-If a crop excludes this wavelength, the default depends on which :ref:`documented lines <documented-lines>` remain.
+If a crop excludes this wavelength, the default depends on which :ref:`published lines <published-lines>` remain.
 
 * With one line, irispy uses its rest wavelength.
 * For a blend spanning at most 0.1 Å, irispy uses the line with the highest :ref:`predicted quiet-Sun intensity <line-strengths>` in ``intensity_quiet_sun_coronal``.
   For example, the C II pair uses 1335.7079 Å even if the observed peak is closer to 1335.6626 Å.
-* With no documented lines, irispy uses the rest wavelength of the window.
+* With no published lines, irispy uses the rest wavelength of the window.
 * If the lines span more than 0.1 Å, functions that need a velocity raise `ValueError` unless you specify the reference.
 
 `~irispy.fitting.make_fit_maps` does not use this default.
@@ -164,7 +164,7 @@ Before you identify a line, check it against the observed spectrum and published
 
 * **Neutral and singly ionized ions:** the optically thin model does not work for them.
   For the quiet Sun and active regions, it predicts Mg II k to be more than 10\ :sup:`6` times stronger than the strongest NUV coronal line. For active regions, it also predicts Cr II to be stronger than Si IV.
-  For this reason, ranked queries keep only the documented lines of these ions by default.
+  For this reason, ranked queries keep only the published lines of these ions by default.
   Mg II h and k and C II need optically thick radiative transfer :cite:p:`leenaarts2013,rathore_carlsson2015`, and O I 1355.6 depends on recombination and charge exchange with hydrogen :cite:p:`lin2015`.
 * **Opacity and equilibrium:** Si IV can become optically thick in flares :cite:p:`kerr2019`, and dynamic plasma can be out of ionization equilibrium.
 * **Density:** at :math:`10^5` K the ``flare`` model has :math:`n_e=3\times10^{10}` cm\ :sup:`-3` and ``flare_1e16`` has :math:`n_e=10^{11}` cm\ :sup:`-3`, but a flare ribbon observed with IRIS had about :math:`10^{13}` cm\ :sup:`-3`.

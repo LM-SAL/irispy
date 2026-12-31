@@ -64,7 +64,7 @@ si_iv_1403 = si_iv_1403[:, :n_rows].rebin((1, 2, 1))
 # gives their wavelengths, and ``meta.rest_wavelength`` is its wavelength for Si IV.
 
 si_iv_core = si_iv_1403.meta.rest_wavelength
-lines = get_lines([1401, 1405] * u.AA, main_only=True)
+lines = get_lines([1401, 1405] * u.AA, published_only=True)
 blue, red = lines["wavelength"][lines["ion"] == "O IV"]
 lower_corner = [SpectralCoord((blue + si_iv_core) / 2), None, None]
 upper_corner = [SpectralCoord((si_iv_core + red) / 2), None, None]

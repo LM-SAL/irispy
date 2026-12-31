@@ -76,7 +76,7 @@ def resolve_rest_wavelength(cube, rest_wavelength=None):
     if rest_wavelength is None:
         rest_wavelength = _default_rest_wavelength(cube)
     if rest_wavelength is None:
-        msg = "Pass rest_wavelength: the cube covers several documented lines or none, so it has no default."
+        msg = "Pass rest_wavelength: the cube covers several published lines or none, so it has no default."
         raise ValueError(msg)
     check_positive_scalar(rest_wavelength, "rest_wavelength")
     return rest_wavelength
@@ -96,7 +96,7 @@ def _default_rest_wavelength(cube):
     rest = getattr(cube.meta, "rest_wavelength", None)
     if rest is not None and low <= rest <= high:
         return rest
-    lines = get_lines([low, high], main_only=True)
+    lines = get_lines([low, high], published_only=True)
     if not len(lines):
         return rest  # A crop to the wing of a line keeps the rest wavelength of the window
     if np.ptp(lines["wavelength"]) > _BLEND_WIDTH:

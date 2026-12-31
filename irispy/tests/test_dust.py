@@ -30,7 +30,7 @@ def test_remove_dust_independent_copy(sns_sjicube_1330):
     ("unit", "values", "expected", "window_1"),
     [(u.DN, [5, 0, 40, 120, 1600], 20, 15), (u.DN / u.s, [5, 0, 10, 15, 100], 10, 7.5)],
 )
-def test_remove_dust_temporal_window(sns_sjicube_1330, monkeypatch, unit, values, expected, window_1):
+def test_remove_dust_max_frame_distance(sns_sjicube_1330, monkeypatch, unit, values, expected, window_1):
     # The frames without dust have 5, 10, 15 and 100 DN/s, with exposures from 1 to 16 s.
     # The last frame is three frames from the dust. Including it would raise the median from 10 to 12.5 DN/s.
     monkeypatch.setattr(type(sns_sjicube_1330), "exposure_time", property(lambda _self: [1, 2, 4, 8, 16] * u.s))
@@ -48,7 +48,7 @@ def test_remove_dust_temporal_window(sns_sjicube_1330, monkeypatch, unit, values
     monkeypatch.setattr("irispy.dust.calculate_dust_mask", lambda _cube: dust_mask)
 
     assert remove_dust(cube).data[1, 0, 0] == expected
-    assert remove_dust(cube, temporal_window=1).data[1, 0, 0] == window_1
+    assert remove_dust(cube, max_frame_distance=1).data[1, 0, 0] == window_1
 
 
 @figure_test

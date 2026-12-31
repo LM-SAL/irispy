@@ -52,7 +52,7 @@ ABUNDANCES = {"coronal": "sun_coronal_2021_chianti", "photospheric": "sun_photos
 # Lines of neutral atoms and singly charged ions are ranked like the others, but get this caveat.
 COOL_ION_CAVEAT = "optically thin estimate for a neutral or singly ionized ion"
 # Ion, vacuum wavelength (Å), and docs/references.bib key.
-DOCUMENTED = [
+PUBLISHED = [
     ("C II", 1334.5323, "depontieu2014"),
     ("C II", 1335.6628, "rathore2015"),
     ("C II", 1335.7079, "depontieu2014"),
@@ -138,7 +138,6 @@ DEFAULTS = {
     "log_t_max": np.nan,
     "passband": "",
     "category": "",
-    "main": False,
     "reference": "",
     "strength_caveat": "",
     **dict.fromkeys(INTENSITY_COLUMNS, np.nan),
@@ -422,7 +421,7 @@ def merge_lines(rows, predictions, formation):
             if maximum > 0:
                 for row in band_rows:
                     row[column] /= maximum
-    for ion, wavelength, reference in DOCUMENTED:
+    for ion, wavelength, reference in PUBLISHED:
         candidates = [row for row in rows if row["ion"] == ion and abs(row["wavelength"] - wavelength) <= 0.01]
         if not candidates:
             print(f"{ion} {wavelength} ({reference}) is in neither NIST nor CHIANTI; added from the reference.")
@@ -447,7 +446,7 @@ def merge_lines(rows, predictions, formation):
                 -np.nan_to_num(row["nist_transition_probability"]),
             ),
         )
-        line["reference"], line["main"] = reference, True
+        line["reference"] = reference
     for row in rows:
         # Remove floating-point drift at the 0.01-dex category boundaries.
         row["log_t_max"] = round(formation.get(row["ion"], np.nan), 2)
