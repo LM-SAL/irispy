@@ -1,0 +1,1 @@
+Replace the NaN of missing pixels with a number before a fit. With ``weights=~cube.mask`` alone, an Astropy fitter raises an error and ``parallel_fit_dask`` gives NaN for every spectrum with a missing pixel.
