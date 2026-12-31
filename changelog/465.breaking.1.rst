@@ -1,0 +1,2 @@
+``irispy.utils.spectrograph.calculate_dn_to_radiance_factor`` now gives the factor for DN per second, so multiply ``factor.value`` by a rate in DN per second and not in photons per second.
+Rates with units still give the same radiance after a conversion to ``irispy.utils.constants.RADIANCE_UNIT``.
