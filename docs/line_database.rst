@@ -127,7 +127,8 @@ Pass a positive, finite scalar ``rest_wavelength`` to select a line explicitly.
 For example, a crop from 1393.1 to 1393.5 Å contains Ni II at 1393.33 Å.
 To measure the blue wing of Si IV instead, pass ``rest_wavelength=1393.76 * u.AA``.
 
-If the reference is ambiguous, `~irispy.moments.calculate_moments` with ``velocity_range=None`` returns the intensity, centroid, width and saturation mask.
+If you only need the intensity, use `~irispy.moments.intensity_map` with ``method="sum"``.
+It takes a wavelength range and needs no rest wavelength.
 To plot the entire wavelength range without a velocity axis, use ``plot_rgb(cube, velocity_range=None, rest_wavelength=False)``.
 
 .. _line-strengths:

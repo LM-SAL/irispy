@@ -155,7 +155,7 @@ IRIS data search website
 ========================
 
 The `IRIS data search webpage <https://iris.lmsal.com/search/>`__ is designed to quickly guide researchers to IRIS datasets appropriate for their research.
-It consists of five graphical elements and three steps to the data:
+It consists of five graphical elements:
 
 #. IRIS Banner
 #. Selection widgets

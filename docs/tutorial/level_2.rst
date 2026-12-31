@@ -489,7 +489,7 @@ Both values describe the original file, even after cropping or binning.
 All 16 steps contain data, but the header counts pixels with the fill value (−200 DN) as missing.
 They include the first 22 slit rows of this C II window.
 
-Automatic exposure compensation can shorten exposures during a flare.
+Automatic exposure control can shorten exposures during a flare.
 Use ``cube.exposure_time`` for calculations, as it gives the duration of each exposure.
 ``cube.meta.exposure_time`` is only the mean from the FITS header (``EXPTIME``).
 These are the first two exposures:

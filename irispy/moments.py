@@ -25,9 +25,7 @@ __all__ = ["calculate_moments", "intensity_map"]
 
 
 @u.quantity_input
-def calculate_moments(
-    cube, *, rest_wavelength: u.AA = None, velocity_range: u.Quantity[u.km / u.s] | None, min_intensity=None
-):
+def calculate_moments(cube, *, rest_wavelength: u.AA = None, velocity_range: u.km / u.s, min_intensity=None):
     r"""
     Calculate the 0th, 1st and 2nd spectral moments of a spectrogram cube.
 
@@ -43,11 +41,11 @@ def calculate_moments(
         Input cube with a wavelength axis and at least one other axis.
         For one spectrum from a single scan, use ``scan[3, 24:25]``.
     rest_wavelength : `astropy.units.Quantity`, optional
-        Rest wavelength of the line. If the :ref:`default rest wavelength <irispy-default-rest-wavelength>` is
-        ambiguous, pass one, or set ``velocity_range=None`` and do without the velocity maps.
-    velocity_range : `astropy.units.Quantity` or `None`
+        Rest wavelength of the line. Pass it if the :ref:`default rest wavelength <irispy-default-rest-wavelength>`
+        is ambiguous.
+    velocity_range : `astropy.units.Quantity`
         ``(lower, upper)`` Doppler velocities relative to ``rest_wavelength``, such as
-        ``(-100, 100) * u.km / u.s``. Only the pixels between them are used. `None` uses the whole window.
+        ``(-100, 100) * u.km / u.s``. Only the pixels between them are used.
     min_intensity : `astropy.units.Quantity`, optional
         Spectra whose 0th moment is below this get NaN in every moment map. ``u.DN`` means the DN of the data.
 
@@ -59,13 +57,13 @@ def calculate_moments(
         * ``"intensity"``: 0th moment, in ``cube.unit``
         * ``"centroid"``: 1st moment, in Å
         * ``"width"``: 2nd moment, in Å
-        * ``"velocity"``: Doppler velocity of the centroid in km/s, if the rest wavelength is known
-        * ``"velocity_width"``: width in km/s, if the rest wavelength is known
+        * ``"velocity"``: Doppler velocity of the centroid in km/s
+        * ``"velocity_width"``: width in km/s
         * ``"saturated"``: `True` where a pixel within ``velocity_range`` is saturated
 
         Each moment map has a `~astropy.nddata.StdDevUncertainty` if ``cube`` has an uncertainty
-        (for example, read with ``uncertainty=True``). If the rest wavelength is known, it is stored in
-        ``meta["rest wavelength"]`` of each map.
+        (for example, read with ``uncertainty=True``). ``meta["rest wavelength"]`` of each map is the
+        rest wavelength that was used.
 
     Notes
     -----
@@ -98,15 +96,14 @@ def calculate_moments(
     """
     if min_intensity is not None:
         min_intensity = _to_unit(min_intensity, cube.unit, "min_intensity")
-    rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength, required=velocity_range is not None)
+    rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength)
     wavelength_axis = cube.wavelength_axis
     wavelengths = cube.spectral_axis
     used = [slice(None)] * cube.data.ndim
-    if velocity_range is not None:
-        check_velocity_range(velocity_range)
-        limits = rest_wavelength * (1 + (velocity_range / constants.c).to_value(u.one))
-        used[wavelength_axis] = _wavelength_indices(wavelengths, limits)
-        wavelengths = wavelengths[used[wavelength_axis]]
+    check_velocity_range(velocity_range)
+    limits = rest_wavelength * (1 + (velocity_range / constants.c).to_value(u.one))
+    used[wavelength_axis] = _wavelength_indices(wavelengths, limits)
+    wavelengths = wavelengths[used[wavelength_axis]]
     used = tuple(used)
     cube = _in_memory(cube)
     data = np.array(cube.data[used], dtype=float)
@@ -160,27 +157,24 @@ def calculate_moments(
             wide = (np.count_nonzero(weights, axis=-1) > 1) & (stddev_value > 0)
             errors["width"] = np.where(wide, width_error, np.nan)
 
+    def to_velocity(delta_wavelength):
+        with np.errstate(invalid="ignore"):
+            return (delta_wavelength * wavelengths.unit / rest_wavelength * constants.c).to_value(u.km / u.s)
+
+    if sigma is not None:
+        errors["velocity"], errors["velocity_width"] = to_velocity(errors["centroid"]), to_velocity(errors["width"])
     maps = [
         ("intensity", intensity_value, cube.unit),
         ("centroid", centroid_value, wavelengths.unit),
         ("width", stddev_value, wavelengths.unit),
+        ("velocity", to_velocity(centroid_value - rest_wavelength.to_value(wavelengths.unit)), u.km / u.s),
+        ("velocity_width", to_velocity(stddev_value), u.km / u.s),
     ]
-    if rest_wavelength is not None:
-
-        def to_velocity(delta_wavelength):
-            with np.errstate(invalid="ignore"):
-                return (delta_wavelength * wavelengths.unit / rest_wavelength * constants.c).to_value(u.km / u.s)
-
-        if sigma is not None:
-            errors["velocity"], errors["velocity_width"] = to_velocity(errors["centroid"]), to_velocity(errors["width"])
-        velocity = to_velocity(centroid_value - rest_wavelength.to_value(wavelengths.unit))
-        maps += [("velocity", velocity, u.km / u.s), ("velocity_width", to_velocity(stddev_value), u.km / u.s)]
 
     template = make_spatial_template(cube, wavelength_axis)
     template.mask = None  # it also masks spectra whose pixels are all saturated
-    if rest_wavelength is not None:
-        # Each map copies the template's meta
-        template.meta["rest wavelength"] = rest_wavelength.to(u.AA)
+    # Each map copies the template's meta
+    template.meta["rest wavelength"] = rest_wavelength.to(u.AA)
 
     def _make_cube(name, values, unit):
         uncertainty = None if sigma is None else StdDevUncertainty(np.where(np.isnan(values), np.nan, errors[name]))

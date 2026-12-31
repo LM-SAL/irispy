@@ -1,9 +1,9 @@
 """
 ======================================
-Reproject IRIS SJI (rolled) to SDO/AIA
+Reproject SDO/AIA to a rolled IRIS SJI
 ======================================
 
-In this example we show how to reproject a rolled IRIS dataset to SDO/AIA.
+In this example we reproject an SDO/AIA image to the grid of a rolled IRIS slit-jaw image.
 
 The `IRIS data search page <https://iris.lmsal.com/search/>`__ also provides
 AIA data cubes already aligned with the IRIS field of view.
@@ -47,7 +47,7 @@ print(sji_2832)
 print(ObsID(sji_2832.meta["OBSID"]))
 
 ###############################################################################
-# To align the data to AIA, we pick one frame of the observation:
+# To compare the data with AIA, we pick one frame of the observation:
 # the one closest to 06:00 on 2014-09-19.
 
 (time_sji,) = sji_2832.axis_world_coords("time")
@@ -61,12 +61,6 @@ print(time_index, time_stamp)
 
 sji_cut = sji_2832[time_index]
 print(sji_cut)
-
-###############################################################################
-# We need the coordinate frame of the IRIS data, which the cube provides as
-# ``celestial_frame``.
-
-sji_frame = sji_cut.celestial_frame
 
 ###############################################################################
 # This observation has a 45 degree roll. The image is not rotated because plotting

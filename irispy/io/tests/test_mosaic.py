@@ -252,7 +252,7 @@ def test_mosaic_mg_features():
 
 def test_mosaic_moments_give_the_rest_wavelength_used(mosaic_file):
     cube = read_mosaic(mosaic_file)
-    moments = calculate_moments(cube, rest_wavelength=2796.2 * u.AA, velocity_range=None)
+    moments = calculate_moments(cube, rest_wavelength=2796.2 * u.AA, velocity_range=(-100, 100) * u.km / u.s)
     assert moments["velocity"].meta.rest_wavelength == 2796.2 * u.AA
     assert cube.meta.rest_wavelength == 2796.352 * u.AA
 
