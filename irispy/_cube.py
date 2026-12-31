@@ -23,16 +23,19 @@ class _IRISCube(NDCube):
         """
         Midpoint time of each exposure, as an `~astropy.time.Time`.
 
-        For a raster, the shape is (scan, step). If the WCS has no time axis, the time
-        is read from ``extra_coords``.
+        For a raster, the shape is (scan, step). If the WCS has no times, they are read
+        from ``extra_coords``.
         """
         if "time" in self.wcs.world_axis_physical_types:
             return self.axis_world_coords("time")[0]
+        # ndcube moves the time to the global coordinates when one exposure is selected
+        coords = self.global_coords
+        if "Time (UTC)" in coords:
+            return coords["Time (UTC)"]
         if "time" in self.extra_coords.keys():  # NOQA: SIM118
             return self.axis_world_coords(wcs=self.extra_coords["time"])[0]
-        # ndcube moves the time to the global coordinates when one exposure is selected. Mosaics keep it in the metadata.
-        coords = self.global_coords
-        time = coords.get("Time (UTC)", coords.get("time", self.meta.get("time")))
+        # Mosaics keep it in the metadata
+        time = coords.get("time", self.meta.get("time"))
         if time is None:
             msg = "This cube has no time."
             raise ValueError(msg)
@@ -53,17 +56,18 @@ class _IRISCube(NDCube):
         """
         Divide the data and uncertainty by the exposure time.
 
-        Use ``undo=True`` to multiply by the exposure time instead. If the unit shows
-        that the correction was already applied (or undone), a `ValueError` is raised.
-        Use ``force=True`` to skip this check.
+        Use ``undo=True`` to multiply by the exposure time instead. A `ValueError` is
+        raised if the unit shows that the correction was already applied, or that there
+        is none to undo. Use ``force=True`` to skip this check. Variances are returned
+        as standard deviations.
         """
         # Add axes of length 1, so that the exposure times broadcast along the slit and wavelength
         exposure = self.exposure_time.to(u.s)
         exposure = exposure.reshape(exposure.shape + (1,) * (self.data.ndim - exposure.ndim))
         exposure[exposure == 0] = np.nan  # dropped frames have no exposure time and no data
         if not force and u.s in (self.unit * u.s if undo else self.unit).decompose().bases:
-            done = "undone" if undo else "applied"
-            msg = f"The exposure time correction was already {done}: the unit is {self.unit}. Use force=True to skip this check."
+            reason = "is not per second, so there is no correction to undo" if undo else "already includes a time"
+            msg = f"The unit {self.unit} {reason}. Use force=True to skip this check."
             raise ValueError(msg)
         cube = self
         if isinstance(self.uncertainty, VarianceUncertainty | InverseVariance):

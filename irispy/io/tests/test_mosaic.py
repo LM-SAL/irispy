@@ -87,6 +87,8 @@ def test_read_mosaic(mosaic_file):
     assert cube.wavelength_axis == 2
     assert cube.data.dtype == np.float32
     assert cube.data[1, 1, 2] == 28.25
+    with pytest.raises(ValueError, match="no exposure time"):
+        cube.exposure_time  # NOQA: B018
     # The uncovered position, the fill value and the clipped pixel are masked, the covered zeros are not.
     assert cube.mask.sum() == 7
     assert cube.mask[0, 0].all()
