@@ -7,6 +7,4 @@ irispy
 Spectrograph (IRIS).
 """
 
-from .sji import *
-from .spectrograph import *
 from .version import version as __version__  # NOQA: F401
