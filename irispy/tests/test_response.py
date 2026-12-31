@@ -1,4 +1,3 @@
-from pathlib import Path
 from datetime import UTC, datetime
 
 import matplotlib.pyplot as plt
@@ -12,7 +11,7 @@ from astropy.time import Time
 
 from sunpy.time import parse_time
 
-from irispy.data.test import ROOTDIR, get_test_filepath
+from irispy.data.test import get_test_filepath
 from irispy.response import _fit_xput_lite, _interpolated_effective_area, get_latest_response
 from irispy.tests.helpers import figure_test
 
@@ -47,43 +46,17 @@ def test_fit_xput_lite_idl(observation_time, idl_output):
         )
 
 
-@pytest.fixture
-def old_iris_response_data():
-    raw_response_data = scipy.io.readsav(Path(ROOTDIR) / "iris_sra_c_20161022.geny", python_dict=True)
-    return {name: raw_response_data["p0"][name][0] for name in raw_response_data["p0"].dtype.names}
-
-
 @pytest.mark.parametrize(
-    ("coeff_index", "expected_value"),
-    [
-        (0, 0.79865301),
-        (1, 2.2495413),
-        (2, 2.2495413),
-    ],
+    ("band", "expected"),
+    [("FUV", [0.79865301, 2.2495413, 2.2495413]), ("NUV", [0.23529011, 0.25203046, 0.25265095, 0.253833])],
 )
-def test_fit_iris_xput_lite_old_fuv(old_iris_response_data, coeff_index, expected_value):
-    test_time_obs = parse_time("2013-09-03")
-    time_cal_coeffs = parse_time(old_iris_response_data.get("C_F_TIME"), format="utime")
-    cal_coeffs = old_iris_response_data.get("COEFFS_FUV")[coeff_index, :, :]
-    result = _fit_xput_lite(test_time_obs, time_cal_coeffs, cal_coeffs)
-    np_test.assert_almost_equal(result, expected_value, decimal=6)
-
-
-@pytest.mark.parametrize(
-    ("coeff_index", "expected_value"),
-    [
-        (0, 0.23529011),
-        (1, 0.25203046),
-        (2, 0.25265095),
-        (3, 0.253833),
-    ],
-)
-def test_fit_iris_xput_lite_old_nuv(old_iris_response_data, coeff_index, expected_value):
-    test_time_obs = parse_time("2013-09-03")
-    time_cal_coeffs = parse_time(old_iris_response_data.get("C_N_TIME"), format="utime")
-    cal_coeffs = old_iris_response_data.get("COEFFS_NUV")[coeff_index, :, :]
-    result = _fit_xput_lite(test_time_obs, time_cal_coeffs, cal_coeffs)
-    np_test.assert_almost_equal(result, expected_value, decimal=6)
+def test_fit_xput_lite_old_response(band, expected):
+    # The FUV calibration of this file starts on 2013-09-03, so this also tests the first time of an interval.
+    response = scipy.io.readsav(get_test_filepath("iris_sra_c_20161022.geny"))["p0"]
+    times = Time(response[f"C_{band[0]}_TIME"][0], format="utime")
+    coefficients = response[f"COEFFS_{band}"][0][: len(expected)]
+    fits = [_fit_xput_lite(Time("2013-09-03"), times, coeffs) for coeffs in coefficients]
+    np_test.assert_almost_equal(fits, expected, decimal=6)
 
 
 def test_get_latest_response_to_idl(idl_response):
@@ -139,21 +112,12 @@ def test_get_latest_response_end_of_calibration():
 
 def test_interpolated_effective_area_uncovered_wavelengths():
     # Wavelengths without a response must give NaN. An area near zero would make the calibrated intensity too large.
-    iris_response = get_latest_response(parse_time("2025-08-05T22:25:04.723"))
+    iris_response = get_latest_response("2025-08-05T22:25:04.723")
     # 1385 Å is in the FUV1/FUV2 gap; 1394 Å and 2796 Å are covered.
-    fuv_area = _interpolated_effective_area(
-        iris_response,
-        detector_band="FUV",
-        obs_wavelength=[1385, 1394] * u.Angstrom,
-    )
+    fuv_area = _interpolated_effective_area(iris_response, "FUV", [1385, 1394] * u.AA)
     assert np.isnan(fuv_area[0])
     assert fuv_area[1] > 0 * u.cm**2
-    nuv_area = _interpolated_effective_area(
-        iris_response,
-        detector_band="NUV",
-        obs_wavelength=[2796] * u.Angstrom,
-    )
-    assert nuv_area[0] > 0 * u.cm**2
+    assert _interpolated_effective_area(iris_response, "NUV", 2796 * u.AA) > 0 * u.cm**2
 
 
 def test_interpolated_effective_area_other_detector():
