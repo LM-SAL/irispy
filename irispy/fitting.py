@@ -39,6 +39,8 @@ _SPEED_OF_LIGHT = constants.c.to(u.km / u.s)
 _LINE_PROFILES = (models.Gaussian1D, models.Lorentz1D, models.Moffat1D)
 # The backgrounds and the name of the constant term of each.
 _BACKGROUNDS = {models.Const1D: "amplitude", models.Linear1D: "intercept", models.Polynomial1D: "c0"}
+# The x_0 of a power law is a reference wavelength and not the center of a line.
+_POWER_LAWS = (models.PowerLaw1D, models.ExponentialCutoffPowerLaw1D, models.LogParabola1D)
 # The lines fitted as their blue and red emission peaks, k2v and k2r or h2v and h2r.
 _MG_II_PEAKS = {"Mg II k": "Mg II 2796", "Mg II h": "Mg II 2803"}
 _NAMED_LINES = _MG_II_PEAKS | {f"{line[-1]}2{side}": name for line, name in _MG_II_PEAKS.items() for side in "vr"}
@@ -152,7 +154,7 @@ def _height_and_center(leaf, names):
     """
     height = [name for own, name in zip(leaf.param_names, names, strict=True) if own.startswith("amplitude")]
     center = [name for own, name in zip(leaf.param_names, names, strict=True) if own in ("mean", "x_0")]
-    if len(height) != 1 or len(center) != 1:
+    if len(height) != 1 or len(center) != 1 or isinstance(leaf, _POWER_LAWS):
         msg = (
             f"{type(leaf).__name__} is not supported. Use Const1D, Linear1D or Polynomial1D for a background. A line "
             "needs one parameter whose name starts with 'amplitude', and one named 'mean' or 'x_0'."
@@ -486,7 +488,11 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     # Parameter.value is a scalar for one spectrum; Parameter.shape keeps the spatial axes.
     shape = np.broadcast_shapes(*(getattr(fitted_model, name).shape for name in names))
     values = {name: np.broadcast_to(value, shape, subok=True) for name, value in values.items()}
-    lines = {i: leaf.name for i, (leaf, _) in enumerate(components) if {"mean", "x_0"} & set(leaf.param_names)}
+    lines = {
+        i: leaf.name
+        for i, (leaf, _) in enumerate(components)
+        if {"mean", "x_0"} & set(leaf.param_names) and not isinstance(leaf, _POWER_LAWS)
+    }
     if rest_wavelength is None:
         rest_wavelength = {}
     elif not isinstance(rest_wavelength, dict):
