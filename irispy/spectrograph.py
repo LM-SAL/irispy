@@ -120,7 +120,7 @@ class SpectrogramCube(_IRISCube):
     >>> cube.shape, cube.unit, cube.wavelength_axis
     ((187, 40, 29), Unit("DN_IRIS_FUV"), 2)
     >>> cube.meta.spectral_window, cube.meta.rest_wavelength
-    ('Si IV 1403', <Quantity 140.277 nm>)
+    ('Si IV 1403', <Quantity 1402.77 Angstrom>)
     >>> cube.spectral_dispersion.to("pm")
     <Quantity 25.44 pm>
     >>> cube[:, 10:20, 5:10].shape
@@ -358,9 +358,9 @@ class SpectrogramCube(_IRISCube):
     @property
     def spectral_axis(self):
         """
-        Wavelengths of the spectrum.
+        Wavelengths of the spectrum, in Å.
         """
-        return self.axis_world_coords(self.wavelength_axis)[0]
+        return self.axis_world_coords(self.wavelength_axis)[0].to(u.AA)
 
     @property
     def wavelength_axis(self):
@@ -459,7 +459,7 @@ class MosaicCube(SpectrogramCube):
                 "Use a slice such as mosaic[1:2] instead of mosaic[1] to keep the axis."
             )
             raise ValueError(msg)
-        wavelengths = u.Quantity(self.axis_world_coords(self.wavelength_axis)[0], u.AA)
+        wavelengths = u.Quantity(self.spectral_axis)
         if wavelength.isscalar:
             distance = np.abs(wavelengths - wavelength)
             if distance.min() > np.abs(self.spectral_dispersion) / 2:

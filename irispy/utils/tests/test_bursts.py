@@ -212,9 +212,19 @@ def test_bright_spectral_events_on_mg_ii_h(raster_sg_files):
     labels, events = find_bright_spectral_events(h, threshold=100 * u.DN / u.s)
     expected, _ = find_bright_spectral_events(h, threshold=100 * u.DN / u.s, rest_wavelength=2803.53 * u.AA)
     assert len(events) > 0
-    assert events.meta["rest_wavelength"].unit == u.nm
-    assert u.allclose(events.meta["rest_wavelength"], 280.353 * u.nm)
+    assert events.meta["rest_wavelength"].unit == u.AA
+    assert u.allclose(events.meta["rest_wavelength"], 2803.53 * u.AA)
     np.testing.assert_array_equal(labels.data, expected.data)
+
+
+def test_bright_spectral_events_include_the_ends_of_velocity_range(si_iv_cube):
+    # Each range is narrower than a pixel and starts or ends at the wavelength of one.
+    cube = si_iv_cube[..., 40:60]
+    wavelengths = u.Quantity(cube.spectral_axis)
+    for velocity in wavelengths.to(u.km / u.s, equivalencies=u.doppler_optical(1402.77 * u.AA)):
+        for velocity_range in ([-1, 0] * u.km / u.s + velocity, [0, 1] * u.km / u.s + velocity):
+            _, events = find_bright_spectral_events(cube, velocity_range=velocity_range, threshold=1 * u.DN / u.s)
+            assert len(events) > 0
 
 
 def test_bright_spectral_events_nuv():

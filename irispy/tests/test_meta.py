@@ -18,7 +18,7 @@ from irispy.meta import SGMeta
 )
 def test_sgmeta_window_wavelengths(sns_sg_file, spectral_window, nominal_wavelength, rest_wavelength):
     meta = SGMeta(fits.getheader(sns_sg_file), spectral_window)
-    assert meta.rest_wavelength.unit == meta.window_nominal_wavelength.unit == u.nm
+    assert meta.rest_wavelength.unit == meta.window_nominal_wavelength.unit == u.AA
     assert u.isclose(meta.window_nominal_wavelength, nominal_wavelength, atol=1 * u.mAA, rtol=0)
     assert u.isclose(meta.rest_wavelength, rest_wavelength, atol=1 * u.mAA, rtol=0)
 

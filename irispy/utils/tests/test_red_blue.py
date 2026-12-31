@@ -191,7 +191,7 @@ def test_calculate_red_blue_asymmetry_default_rest_wavelength(raster_sg_file):
     cube = _crop(mg, (2802, 2805))
     result = calculate_red_blue_asymmetry(cube)["red_blue_asymmetry"]
     expected = calculate_red_blue_asymmetry(cube, rest_wavelength=2803.53 * u.AA)
-    assert_quantity_allclose(result.meta["rba_rest_wavelength"] * u.nm, 2803.53 * u.AA)
+    assert (result.meta["rba_rest_wavelength"], result.meta["rba_rest_wavelength_unit"]) == (2803.53, "Angstrom")
     np.testing.assert_allclose(result.data, expected["red_blue_asymmetry"].data, rtol=1e-12)
 
 
@@ -367,6 +367,20 @@ def test_calculate_red_blue_asymmetry_dip_beside_the_peak():
     cube = make_test_spectrogram_cube(profile.reshape(1, 1, -1), _wavelengths_from_velocity(velocity * u.km / u.s))
     result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH)
     np.testing.assert_allclose(result["red_blue_asymmetry"].data, (3 - 1) / 11.25)
+
+
+def test_calculate_red_blue_asymmetry_accepts_a_peak_at_the_end_of_velocity_range():
+    wavelengths = (1398.6055 + 0.02544 * np.arange(294)) * u.AA
+    velocity = np.abs(wavelengths.to(u.km / u.s, equivalencies=u.doppler_optical(REST_WAVELENGTH)))
+    for pixel in np.flatnonzero((velocity > 20 * u.km / u.s) & (velocity < 200 * u.km / u.s)):
+        profile = np.zeros((1, 1, velocity.size))
+        profile[..., pixel] = 10
+        result = calculate_red_blue_asymmetry(
+            make_test_spectrogram_cube(profile, wavelengths),
+            rest_wavelength=REST_WAVELENGTH,
+            velocity_range=u.Quantity([velocity[pixel] / 2, velocity[pixel]]),
+        )
+        assert result["quality"].data == RBAQualityFlag.OK
 
 
 def test_calculate_red_blue_asymmetry_does_not_depend_on_the_line_shift():

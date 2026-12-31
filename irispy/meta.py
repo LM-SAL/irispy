@@ -369,7 +369,7 @@ class BaseMeta(NDMeta):
         if not twave:
             return None
         try:
-            return (float(twave) * u.AA).to(u.nm)
+            return float(twave) * u.AA
         except (TypeError, ValueError):
             return None
 
@@ -795,7 +795,7 @@ class SGMeta(_SpectralMeta):
     @property
     def window_nominal_wavelength(self):
         """
-        Nominal wavelength of the selected window from the FITS header, in nm.
+        Nominal wavelength of the selected window from the FITS header.
         """
         return super().rest_wavelength
 
@@ -815,7 +815,7 @@ class SGMeta(_SpectralMeta):
         lines = get_lines(twave + [-1, 1] * u.AA, main_only=True)["wavelength"]
         if not len(lines):
             return twave
-        return lines[np.argmin(np.abs(lines - twave))].to(u.nm)
+        return lines[np.argmin(np.abs(lines - twave))]
 
     @property
     def observer(self):
@@ -1022,8 +1022,7 @@ class MosaicMeta(_SpectralMeta):
         """
         Rest wavelength of the mosaic window (``LAMREF``).
         """
-        wavelength = self._quantity("LAMREF", u.AA)
-        return None if wavelength is None else wavelength.to(u.nm)
+        return self._quantity("LAMREF", u.AA)
 
     @property
     def detector(self):

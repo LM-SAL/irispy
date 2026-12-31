@@ -235,18 +235,11 @@ def _near_lines(cube, names):
     The pixels of ``cube`` that the fits of the lines ``names`` use, in memory, and
     their wavelengths.
     """
-    wavelength = _wavelengths(cube)
+    wavelength = cube.spectral_axis.value
     low, high = np.transpose([_LINES[name][1] for name in names])
     # A fit range of few pixels is extended to 5
     kept = slice(np.searchsorted(wavelength, low.min()), np.searchsorted(wavelength, high.max()) + 5)
     return _in_memory(cube[..., kept]), wavelength[kept]
-
-
-def _wavelengths(cube):
-    """
-    The wavelengths of ``cube`` in Å.
-    """
-    return cube.axis_world_coords_values(cube.wavelength_axis)[0].to_value(u.AA)
 
 
 def _window(raster, wavelength):
@@ -254,7 +247,7 @@ def _window(raster, wavelength):
     The key of the first window whose wavelengths cover ``wavelength``, or None.
     """
     for key, window in raster.items():
-        grid = _wavelengths(window[0])
+        grid = window[0].spectral_axis.value
         if grid.min() <= wavelength <= grid.max():
             return key
     return None

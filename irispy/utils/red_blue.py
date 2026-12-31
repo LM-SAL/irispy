@@ -7,7 +7,7 @@ import numpy as np
 import astropy.units as u
 from astropy import constants
 
-from irispy.spectrograph import RasterCollection
+from irispy.spectrograph import RasterCollection, _wavelength_indices
 from irispy.utils._spectral import (
     _QualityFlag,
     _to_unit,
@@ -143,15 +143,14 @@ def calculate_red_blue_asymmetry(
     """
     if min_intensity is not None:
         min_intensity = _to_unit(min_intensity, cube.unit, "min_intensity")
-    rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength).to(u.nm)
+    rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength).to(u.AA)
     check_velocity_range(velocity_range)
     if velocity_range[0] < 0:
         msg = f"velocity_range must be positive, not {velocity_range}"
         raise ValueError(msg)
 
     wavelength_axis = cube.wavelength_axis
-    wavelengths = cube.axis_world_coords(wavelength_axis)[0].to(u.nm)
-    rest_wavelength = rest_wavelength.to(wavelengths.unit)
+    wavelengths = cube.spectral_axis
     velocity = ((wavelengths - rest_wavelength) / rest_wavelength * constants.c).to_value(u.km / u.s)
     velocity_range_kms = tuple(velocity_range.to_value(u.km / u.s))
     low, high = velocity_range_kms
@@ -162,7 +161,8 @@ def calculate_red_blue_asymmetry(
     velocity = velocity[reach]
     # The pixels the peak is looked for in, so that another line, the end of the window or a
     # spike brighter than the line is not taken for it
-    searched = np.flatnonzero(np.abs(velocity) <= high)
+    limits = rest_wavelength * (1 + [-high, high] * u.km / u.s / constants.c)
+    searched = _wavelength_indices(wavelengths[reach], limits, allow_empty=True)
     if not searched.size:
         covered = np.sort(wavelengths.to_value(u.AA)[[0, -1]])
         msg = (
@@ -239,8 +239,8 @@ def calculate_red_blue_asymmetry(
     quality = quality.reshape(output_shape)
 
     meta = {
-        "rba_rest_wavelength": rest_wavelength.to_value(u.nm),
-        "rba_rest_wavelength_unit": "nm",
+        "rba_rest_wavelength": rest_wavelength.value,
+        "rba_rest_wavelength_unit": "Angstrom",
         "rba_velocity_range": velocity_range_kms,
     }
 

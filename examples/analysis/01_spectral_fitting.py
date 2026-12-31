@@ -80,7 +80,7 @@ si_iv_spec_crop = si_iv_1403.crop([SpectralCoord(si_iv_core), None, None])
 # :ref:`irispy-tutorial-fitting` explains.
 
 model = starts_from_model(line_model(["Si IV 1403"]), si_iv_1403)
-wavelength = si_iv_1403.axis_world_coords("em.wl")[0].to(u.AA)
+wavelength = si_iv_1403.spectral_axis
 good = np.isfinite(si_iv_1403.data) & ~si_iv_1403.mask
 sigma = si_iv_1403.uncertainty.array
 fitter = TRFLSQFitter()

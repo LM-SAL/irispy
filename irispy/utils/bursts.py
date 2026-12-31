@@ -13,7 +13,7 @@ import astropy.units as u
 from astropy.table import QTable, vstack
 from astropy.time import Time
 
-from irispy.spectrograph import MosaicCube
+from irispy.spectrograph import MosaicCube, _wavelength_indices
 from irispy.utils._spectral import (
     _to_unit,
     check_velocity_range,
@@ -87,7 +87,7 @@ def find_bright_spectral_events(
         ``step``, ``y``, ``time``, ``coordinate`` and mean ``intensity`` of its brightest pixel.
         Indices are relative to the input. Coordinates use the cube's reference frame.
         ``events.meta["threshold"]`` gives the detection threshold and
-        ``events.meta["rest_wavelength"]`` gives the Doppler reference in nm.
+        ``events.meta["rest_wavelength"]`` gives the Doppler reference in Å.
 
     Notes
     -----
@@ -138,10 +138,9 @@ def find_bright_spectral_events(
     if not DN_UNIT[meta.detector_band].is_equivalent(raster.unit):
         msg = f"The spectra must be in DN, not {raster.unit}; do not correct or calibrate them first"
         raise ValueError(msg)
-    wavelength = u.Quantity(raster.axis_world_coords(raster.wavelength_axis)[0])
-    velocity = wavelength.to(u.km / u.s, equivalencies=u.doppler_optical(rest_wavelength))
-    bins = (velocity >= velocity_range[0]) & (velocity <= velocity_range[1])
-    if not bins.any():
+    limits = velocity_range.to(u.AA, equivalencies=u.doppler_optical(rest_wavelength))
+    bins = _wavelength_indices(raster.spectral_axis, limits, allow_empty=True)
+    if not bins.size:
         msg = (
             f"The spectral window has no wavelength bins between {velocity_range[0]} and {velocity_range[1]} "
             f"from {rest_wavelength}"
@@ -178,7 +177,7 @@ def find_bright_spectral_events(
                 "coordinate": coordinate,
                 "intensity": intensity[step, y] * cube.unit / u.s,
             },
-            meta={"threshold": threshold, "rest_wavelength": rest_wavelength.to(u.nm)},
+            meta={"threshold": threshold, "rest_wavelength": rest_wavelength.to(u.AA)},
         )
         maps.append(labels)
         tables.append(table)

@@ -72,7 +72,7 @@ def plot_before_after(cube, calibrated_cube, title, spectral_slice=slice(None)):
     ax.set_xlabel("Wavelength (Å)")
     ax.set_ylabel("Intensity (DN)", color=color)
     ax.plot(
-        cube.spectral_axis[spectral_slice].to(u.angstrom),
+        cube.spectral_axis[spectral_slice],
         np.ma.masked_where(cube.mask, cube.data)[100, spectral_slice],
         color=color,
         linestyle="dashed",
@@ -81,7 +81,7 @@ def plot_before_after(cube, calibrated_cube, title, spectral_slice=slice(None)):
     ax2 = ax.twinx()
     color = "tab:blue"
     ax2.plot(
-        calibrated_cube.spectral_axis[spectral_slice].to(u.angstrom),
+        calibrated_cube.spectral_axis[spectral_slice],
         np.ma.masked_where(calibrated_cube.mask, calibrated_cube.data)[100, spectral_slice],
         color=color,
     )

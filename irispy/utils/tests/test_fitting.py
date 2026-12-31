@@ -610,7 +610,8 @@ def test_starts_and_maps_of_other_line_profiles(amplitude):
     center = QTable.read(get_test_filepath("moffat/iris_mpfitpeak_moffat.ecsv"))["center"]
     velocity = center.to_value(u.km / u.s, equivalencies=u.doppler_optical(cube.meta.rest_wavelength))
     np.testing.assert_allclose(maps["velocity_1"].data[0], velocity, atol=0.5)
-    assert u.allclose(maps["velocity_1"].meta["fit_rest_wavelength"], 1402.77 * u.AA)
+    assert maps["velocity_1"].meta["fit_rest_wavelength"] == 1402.77 * u.AA
+    assert maps["velocity_1"].meta["fit_rest_wavelength"].unit == u.AA
     assert "fwhm_1" not in maps
 
 

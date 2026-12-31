@@ -131,7 +131,7 @@ def test_read_mosaic_archive_cut():
     assert_quantity_allclose(coord.observer.radius, get_earth("2015-02-22T20:47:42.140").radius)
     assert_quantity_allclose(cube.meta.rest_wavelength, 2796.352 * u.AA)
     assert cube.meta.fov_center is None
-    assert "279.6352 nm" in str(cube.meta)
+    assert "2796.352 Angstrom" in str(cube.meta)
 
 
 def test_mosaic_to_map_after_slicing():
@@ -258,3 +258,11 @@ def test_mosaic_plot_slider_label(mosaic_file):
     animator = read_mosaic(mosaic_file).plot()
     assert animator.slider_labels == ["Solar X"]
     plt.close(animator.fig)
+
+
+def test_mosaic_plot_writes_wavelengths_without_extra_decimals(mosaic_file):
+    ax = read_mosaic(mosaic_file)[0, 0].plot()
+    ax.figure.canvas.draw()
+    wavelength = 2796.352 * u.AA
+    assert ax.coords[0].format_coord(wavelength.to(u.m)) == "2796.352"
+    plt.close("all")

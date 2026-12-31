@@ -48,16 +48,16 @@ print(lines["ion", "wavelength", "wavelength_source", "intensity_flare_coronal"]
 fig, axes = plt.subplots(3, 1, figsize=(10, 11), layout="constrained")
 for ax, window in zip(axes, raster.keys(), strict=True):
     cube = raster[window][0]
-    (wavelength,) = cube.axis_world_coords("wl")
+    wavelength = cube.spectral_axis
     data = np.where(cube.mask, np.nan, cube.data)
     valid = np.isfinite(data).any(axis=(0, 1))
     spectrum = np.full(len(wavelength), np.nan)
     spectrum[valid] = np.nanpercentile(data[..., valid], 99, axis=(0, 1))
-    ax.plot(wavelength.to_value(u.AA), spectrum, color="black", linewidth=0.8)
+    ax.plot(wavelength.value, spectrum, color="black", linewidth=0.8)
     lines = get_lines(wavelength[[0, -1]], region="flare", abundance="coronal", minimum_strength=0.01)
     lines.sort("wavelength")
     for i, line in enumerate(lines):
-        position = line["wavelength"].to_value(u.AA)
+        position = line["wavelength"].value
         color = "tab:blue" if line["main"] else "0.5"
         ax.axvline(position, color=color, linestyle="--", linewidth=0.8)
         y, va = (0.98, "top") if i % 2 else (0.02, "bottom")

@@ -54,8 +54,8 @@ def calculate_moments(
         `~irispy.spectrograph.SpectrogramCube` maps with the spatial WCS of ``cube``:
 
         * ``"intensity"`` — 0th moment, in ``cube.unit``
-        * ``"centroid"`` — 1st moment, in nm
-        * ``"width"`` — 2nd moment, in nm
+        * ``"centroid"`` — 1st moment, in Å
+        * ``"width"`` — 2nd moment, in Å
         * ``"velocity"`` — Doppler velocity of the centroid in km/s, if ``rest_wavelength`` is known
         * ``"velocity_width"`` — width in km/s, if ``rest_wavelength`` is known
         * ``"saturated"`` — `True` where a pixel used is saturated
@@ -94,7 +94,7 @@ def calculate_moments(
         min_intensity = _to_unit(min_intensity, cube.unit, "min_intensity")
     rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength, required=velocity_range is not None)
     wavelength_axis = cube.wavelength_axis
-    wavelengths = cube.axis_world_coords(wavelength_axis)[0].to(u.nm)
+    wavelengths = cube.spectral_axis
     used = [slice(None)] * cube.data.ndim
     if velocity_range is not None:
         check_velocity_range(velocity_range)
@@ -173,7 +173,7 @@ def calculate_moments(
     template = make_spatial_template(cube, wavelength_axis)
     if rest_wavelength is not None:
         # Each map copies the template's meta
-        template.meta["moments_rest_wavelength"] = rest_wavelength.to(u.nm)
+        template.meta["moments_rest_wavelength"] = rest_wavelength.to(u.AA)
 
     def _make_cube(name, values, unit):
         uncertainty = None if sigma is None else StdDevUncertainty(np.where(np.isnan(values), np.nan, errors[name]))

@@ -33,7 +33,7 @@ raster_filename = pooch.retrieve(
 )
 # One cube for each raster scan
 rasters = list(read_raster(raster_filename, spectral_windows="Si IV 1403")["Si IV 1403"])
-wavelengths = rasters[0].axis_world_coords("wl")[0].to_value(u.AA)
+wavelengths = rasters[0].spectral_axis.value
 
 ###############################################################################
 # We choose two windows free of emission lines and their wings, on either

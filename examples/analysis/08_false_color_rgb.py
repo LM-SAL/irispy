@@ -86,7 +86,7 @@ exposure = si_iv[32]
 colors, _ = calculate_rgb(exposure)
 
 fig, axes = plt.subplots(ncols=2, width_ratios=[6, 1], sharey=True, layout="constrained")
-axes[0].pcolormesh(exposure.spectral_axis.to_value(u.AA), np.arange(len(colors)), exposure.data, vmin=0, vmax=100)
+axes[0].pcolormesh(exposure.spectral_axis.value, np.arange(len(colors)), exposure.data, vmin=0, vmax=100)
 axes[0].set(xlabel="Wavelength [Å]", ylabel="Pixel along the slit", title="Spectra")
 axes[1].imshow(colors[:, np.newaxis], origin="lower", aspect="auto")
 axes[1].set(xticks=[], title="Color")
