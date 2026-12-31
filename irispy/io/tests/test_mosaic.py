@@ -258,3 +258,11 @@ def test_mosaic_plot_slider_label(mosaic_file):
     animator = read_mosaic(mosaic_file).plot()
     assert animator.slider_labels == ["Solar X"]
     plt.close(animator.fig)
+
+
+def test_mosaic_plot_writes_wavelengths_without_extra_decimals(mosaic_file):
+    ax = read_mosaic(mosaic_file)[0, 0].plot()
+    ax.figure.canvas.draw()
+    wavelength = 2796.352 * u.AA
+    assert ax.coords[0].format_coord(wavelength.to(u.m)) == "2796.352"
+    plt.close("all")

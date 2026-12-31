@@ -217,6 +217,17 @@ def test_bright_spectral_events_on_mg_ii_h(raster_sg_files):
     np.testing.assert_array_equal(labels.data, expected.data)
 
 
+def test_bright_spectral_events_include_the_ends_of_velocity_range(si_iv_cube):
+    # Each range is narrower than a pixel and ends at the wavelength of one.
+    cube = si_iv_cube[..., 40:60]
+    wavelengths = u.Quantity(cube.spectral_axis)
+    for velocity in wavelengths.to(u.km / u.s, equivalencies=u.doppler_optical(1402.77 * u.AA)):
+        _, events = find_bright_spectral_events(
+            cube, velocity_range=u.Quantity([velocity - 1 * u.km / u.s, velocity]), threshold=1 * u.DN / u.s
+        )
+        assert len(events) > 0
+
+
 def test_bright_spectral_events_nuv():
     mg_ii = read_raster(
         get_test_filepath("sns/iris_l2_20210905_001833_3620258102_raster_t000_r00000_test.fits"),

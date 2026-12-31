@@ -60,6 +60,8 @@ def set_axis_properties(ax, units=()):
         if axis.default_label.lower() in WAVELENGTH_LABELS:
             unit = u.Unit(unit or u.AA)
             axis.set_format_unit(unit)
+            # By default, Astropy counts the decimals in the unit of the WCS, which gives 10 decimals for a mosaic.
+            axis.set_major_formatter("%.8g")
             axis.set_axislabel(f"Wavelength [{unit:unicode}]")
             # Slit spectra can be too narrow to label every tick.
             axis.set_ticklabel(exclude_overlapping=True)

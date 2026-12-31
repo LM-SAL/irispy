@@ -574,7 +574,7 @@ def test_spectrogram_cube_plot_defaults(sns_sg_file):
 
 @pytest.mark.parametrize(
     ("kwargs", "labels"),
-    [({}, ["2832.00", "2834.00"]), ({"aspect": "auto"}, ["2832.00", "2832.50", "2833.00", "2833.50", "2834.00"])],
+    [({}, ["2832", "2833", "2834"]), ({"aspect": "auto"}, ["2832", "2832.5", "2833", "2833.5", "2834"])],
 )
 def test_spectrogram_plot_labels_narrow_window(sns_sg_file, kwargs, labels):
     # The 2832 window is 2.3 Å wide, and only 92 pixels wide in a plot with the default aspect
@@ -583,7 +583,7 @@ def test_spectrogram_plot_labels_narrow_window(sns_sg_file, kwargs, labels):
     with mpl.rc_context({"svg.fonttype": "none"}):
         ax.figure.savefig(svg, format="svg")
     plt.close(ax.figure)
-    assert re.findall(r">(283\d\.\d+)</text>", svg.getvalue()) == labels
+    assert re.findall(r">(283\d[.\d]*)</text>", svg.getvalue()) == labels
 
 
 @pytest.mark.parametrize(
@@ -638,6 +638,7 @@ def test_plot_wavelength_label_follows_the_unit(si_iv_scans):
     assert ax.coords[0].get_axislabel() == "Wavelength [Å]"
     spectrum.plot(axes=ax, axes_units=[u.nm])
     assert ax.coords[0].get_axislabel() == "Wavelength [nm]"
+    assert ax.coords[0].get_format_unit() == u.nm
     plt.close("all")
 
 
