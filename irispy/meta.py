@@ -431,15 +431,23 @@ class BaseMeta(NDMeta):
     @property
     def tracking_mode(self):
         """
-        Tracking mode (``TR_MODE``), or `None` if blank or missing.
+        Tracking mode (``TR_MODE``), ``"ON"`` or ``"OFF"``.
+
+        It is `None` for current Level 2 files, which leave this keyword blank.
         """
+        # IRIS Technical Note 12: "keyword no longer in l1p5 -> not populated in l2"
         return self._nonblank("TR_MODE")
 
     @property
     def high_latitude_zone_code(self):
         """
-        High-latitude zone code (``HLZ``), or `None` if blank or missing.
+        High-latitude zone of the Earth in which IRIS spent most of the observation
+        (``HLZ``).
+
+        It is 1 for the northern zone, 2 for the southern zone and 0 for neither. A
+        blank or missing keyword gives `None`.
         """
+        # build_lev1_iris.c of the JSOC sets the code, and irisl12_getkeywords.pro takes its most common value
         return self._nonblank("HLZ")
 
     @property
