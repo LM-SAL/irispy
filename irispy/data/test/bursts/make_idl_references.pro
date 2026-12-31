@@ -10,7 +10,8 @@
 ; The shortest string that reads back as the same double, which is how astropy writes floats.
 function shortest, value
   compile_opt idl2
-  for n = 1, 17 do begin
+  ; Some values below 0.1 need more than 17 decimals to read back as the same double. 20 are enough down to 0.0001.
+  for n = 1, 20 do begin
     s = string(double(value), format='(F0.' + strtrim(n, 2) + ')')
     if double(s) eq double(value) then return, s
   endfor
