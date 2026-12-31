@@ -23,8 +23,8 @@ class _IRISCube(NDCube):
         """
         Midpoint time of each exposure, as an `~astropy.time.Time`.
 
-        For a raster, the shape is (scan, step). If the WCS has no times, they are read
-        from ``extra_coords``.
+        A full raster has one time per scan and step. A mosaic has one per position,
+        from its metadata. Times in ``extra_coords`` are only used if the WCS has none.
         """
         if "time" in self.wcs.world_axis_physical_types:
             return self.axis_world_coords("time")[0]
@@ -57,21 +57,21 @@ class _IRISCube(NDCube):
         Divide the data and uncertainty by the exposure time.
 
         Use ``undo=True`` to multiply by the exposure time instead. A `ValueError` is
-        raised if the unit shows that the correction was already applied, or that there
-        is none to undo. Use ``force=True`` to skip this check. Variances are returned
-        as standard deviations.
+        raised if the unit already includes a time, or with ``undo=True`` if it is not
+        per second. Use ``force=True`` to skip this check. Variances are returned as
+        standard deviations.
         """
         # Add axes of length 1, so that the exposure times broadcast along the slit and wavelength
         exposure = self.exposure_time.to(u.s)
         exposure = exposure.reshape(exposure.shape + (1,) * (self.data.ndim - exposure.ndim))
-        exposure[exposure == 0] = np.nan  # dropped frames have no exposure time and no data
+        exposure[exposure == 0] = np.nan  # dropped frames, to avoid dividing by zero
         if not force and u.s in (self.unit * u.s if undo else self.unit).decompose().bases:
             reason = "is not per second, so there is no correction to undo" if undo else "already includes a time"
             msg = f"The unit {self.unit} {reason}. Use force=True to skip this check."
             raise ValueError(msg)
         cube = self
         if isinstance(self.uncertainty, VarianceUncertainty | InverseVariance):
-            # ndcube multiplies a variance by the factor, not by its square, so use standard deviations
+            # ndcube scales the uncertainty in the same way as the data, which is only right for standard deviations
             cube = copy(self)
             cube.uncertainty = self.uncertainty.represent_as(StdDevUncertainty)
         return cube * exposure if undo else cube / exposure

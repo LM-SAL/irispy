@@ -1,1 +1,0 @@
-``cube.apply_exposure_time_correction()`` now works on a full raster cube. Before, you had to select one scan or one step first. It also now gives the correct result for variances.

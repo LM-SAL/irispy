@@ -33,7 +33,7 @@ def cube(raster_sg_files):
 
 @pytest.mark.parametrize("cube_class", [SpectrogramCube, SJICube])
 def test_cube_requires_unit_as_a_keyword(si_iv_scans, cube_class):
-    # The third argument of NDCube is the uncertainty, so a unit there would be misread
+    # NDCube takes a third positional argument as the uncertainty
     with pytest.raises(TypeError, match="positional"):
         cube_class(si_iv_scans.data, si_iv_scans.wcs, si_iv_scans.unit)
 

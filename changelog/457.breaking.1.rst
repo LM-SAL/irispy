@@ -1,1 +1,1 @@
-Removed the dependency on sunraster, so the cube classes now inherit from ndcube directly. ``cube.celestial`` and ``cube.instrument_axes`` have been removed. Use ``cube.axis_world_coords("custom:pos.helioprojective.lon")[0]`` in place of ``cube.celestial``.
+irispy no longer installs sunraster, and its cubes are no longer sunraster objects. If you use sunraster in your own code, install it yourself. ``cube.celestial`` and ``cube.instrument_axes`` have been removed: use ``cube.axis_world_coords("custom:pos.helioprojective.lon")[0]`` in place of ``cube.celestial``.
