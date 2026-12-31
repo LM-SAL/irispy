@@ -25,7 +25,7 @@ Each file should be named like ``<PULL REQUEST>.<TYPE>[.<COUNTER>].rst``, where 
 * ``feature``: New user facing features and any new behavior.
 * ``bugfix``: Fixes a reported bug.
 * ``doc``: Documentation addition or improvement, like rewording an entire session or adding missing docs.
-* ``deprecation``: Feature deprecation
+* ``deprecation``: Something that still works but gives a warning, and will be removed in a later major version. Used from version 1.0.0.
 * ``removal``: Feature removal.
 * ``trivial``: A packaging change users can see, such as the package metadata or the files in the wheel.
 
