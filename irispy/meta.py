@@ -18,7 +18,6 @@ from sunpy.coordinates.utils import get_heliocentric_angle
 from sunpy.time import parse_time
 from sunpy.util.exceptions import SunpyUserWarning
 
-from irispy.utils.constants import SPECTRAL_BAND
 from irispy.utils.lines import get_lines
 
 __all__ = ["BaseMeta", "MosaicMeta", "SGMeta", "SJIMeta"]
@@ -83,7 +82,7 @@ class BaseMeta(NDMeta):
     * The file: `fits_header`, `processing_level`, `data_type`, `data_unit`, `data_status`,
       `build_version`, `reformat_version`, `reformat_date`.
     * The instrument: `instrument`, `observatory`, `camera`, `detector`, `detector_band`,
-      `spectral_window`, `spectral_range`, `spectral_band`, `rest_wavelength`.
+      `spectral_window`, `spectral_range`, `rest_wavelength`.
     * The times: `date_reference`, `date_start`, `date_end`, `cadence_planned_average`,
       `cadence_planned_stddev`, `cadence_executed_average`, `cadence_executed_stddev`.
     * The observing mode: `observing_mode_id`, `observing_mode_description`, `observing_label`,
@@ -339,13 +338,6 @@ class BaseMeta(NDMeta):
         if wmin is None or wmax is None:
             return None
         return [wmin, wmax] * u.AA
-
-    @property
-    def spectral_band(self):
-        """
-        The spectral band of the spectral window.
-        """
-        return SPECTRAL_BAND.get(self.spectral_window, self.spectral_window)
 
     @property
     def detector_band(self):
@@ -660,7 +652,6 @@ class SJIMeta(BaseMeta):
                 Detector:        {self.detector}
                 Spectral Window: {self.spectral_window}
                 Spectral Range:  {self.spectral_range}
-                Spectral Band:   {self.spectral_band}
                 Dimensions:      {self.data_shape}
                 Date:            {self.date_reference}
                 OBS ID:          {self.observing_mode_id}
@@ -990,7 +981,6 @@ class SGMeta(_SpectralMeta):
                 Detector:        {self.detector}
                 Spectral Window: {self.spectral_window}
                 Spectral Range:  {self.spectral_range}
-                Spectral Band:   {self.spectral_band}
                 Dimensions:      {self.data_shape}
                 Date:            {self.date_reference}
                 OBS ID:          {self.observing_mode_id}

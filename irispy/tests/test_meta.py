@@ -89,7 +89,6 @@ def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
         ("TELESCOP", "IRIS", "observatory", "IRIS"),
         ("INSTRUME", "SPEC", "instrument", "SPEC"),
         ("TDET1", "FUV1", "detector", "FUV1"),
-        ("TDESC1", "C II 1336", "spectral_band", "FUV"),
         ("DATA_LEV", 2.0, "processing_level", 2),
         ("OBSID", "3620258102", "observing_mode_id", 3620258102),
         ("OBS_DESC", "Medium raster", "observing_mode_description", "Medium raster"),

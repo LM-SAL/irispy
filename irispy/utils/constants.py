@@ -11,7 +11,6 @@ __all__ = [
     "READOUT_NOISE",
     "SATURATION_LIMIT",
     "SLIT_WIDTH",
-    "SPECTRAL_BAND",
 ]
 
 # Level 2 files store missing pixels as -200 DN and clip measured values below -199 DN to -199 DN. The readers
@@ -61,30 +60,4 @@ ATOMIC_MASS = {
     "Mn": 54.938 * u.u,
     "Fe": 55.845 * u.u,
     "Ni": 58.693 * u.u,
-}
-#: The detector, ``"FUV"`` or ``"NUV"``, of each spectral window name.
-SPECTRAL_BAND = {
-    "1330": "FUV",
-    "1336": "FUV",
-    "1343": "FUV",
-    "1349": "FUV",
-    "1352": "FUV",
-    "1356": "FUV",
-    "1394": "FUV",
-    "1400": "FUV",
-    "1403": "FUV",
-    "2786": "NUV",
-    "2796": "NUV",
-    "2814": "NUV",
-    "2826": "NUV",
-    "2830": "NUV",
-    "2831": "NUV",
-    "2832": "NUV",
-    "C II 1336": "FUV",
-    "Cl I 1352": "FUV",
-    "Fe XII 1349": "FUV",
-    "Mg II k 2796": "NUV",
-    "O I 1356": "FUV",
-    "Si IV 1394": "FUV",
-    "Si IV 1403": "FUV",
 }

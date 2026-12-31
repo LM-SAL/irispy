@@ -56,7 +56,6 @@ def test_read_sji(request, file_fixture):
     assert_quantity_allclose(meta.spectral_range, [header["TWMIN1"], header["TWMAX1"]] * u.AA)
     assert (meta.detector, meta.detector_band) == (header["TDET1"], "SJI")
     assert f"SJI_{meta.spectral_window}" == header["TDESC1"]
-    assert meta.spectral_band == ("FUV" if header["TWAVE1"] < 2000 else "NUV")
 
 
 def test_sji_summing_and_missing_frames(dust_sji_2796_summed_file):
