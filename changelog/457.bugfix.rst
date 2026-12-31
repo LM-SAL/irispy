@@ -1,0 +1,1 @@
+``cube.apply_exposure_time_correction()`` now works on a raster as ``irispy.io.read_raster`` returns it, where it raised a ``ValueError`` unless one scan or step was selected first. It also scales variances correctly.

@@ -1,0 +1,1 @@
+The cubes no longer inherit from sunraster, which irispy does not install any more. In place of ``cube.celestial``, use ``cube.axis_world_coords("custom:pos.helioprojective.lon")[0]``. ``cube.instrument_axes``, which was always `None`, has no replacement.
