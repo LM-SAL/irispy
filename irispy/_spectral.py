@@ -152,6 +152,9 @@ def spectral_extra_coords(extra_coords, axis):
 
 
 def make_spatial_template(cube, wavelength_axis):
+    if cube.data.ndim == 1:
+        msg = "The cube is a single spectrum. Slice with a range to keep a spatial axis, as in scan[3, 24:25]."
+        raise ValueError(msg)
     if cube.mask is not None:
         # Broadcast before slicing without changing the input cube's mask.
         cube = copy(cube)

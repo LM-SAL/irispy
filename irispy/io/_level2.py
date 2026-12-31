@@ -78,7 +78,8 @@ def _open_level2(filename, product):
 def _window_names(spectral_windows):
     if spectral_windows is None:
         return None
-    names = (spectral_windows,) if isinstance(spectral_windows, str) else tuple(spectral_windows)
+    # Look up a number, such as 2796, like a name, because the error for an unknown name lists the windows
+    names = (spectral_windows,) if isinstance(spectral_windows, (str, int)) else tuple(spectral_windows)
     if not names or "" in names:
         msg = "Pass at least one window name to spectral_windows or use None for all windows."
         raise ValueError(msg)

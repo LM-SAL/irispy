@@ -60,6 +60,13 @@ def test_calculate_moments_required_arguments(sns_sg_file):
         calculate_moments(cube, rest_wavelength=0 * u.nm, velocity_range=WHOLE_SPECTRUM)
 
 
+def test_calculate_moments_invalid_cube(sns_sg_file, sns_sjicube_1400):
+    cube = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+    for wrong, message in ((cube[3, 24], "single spectrum"), (sns_sjicube_1400, "no wavelength axis")):
+        with pytest.raises(ValueError, match=message):
+            calculate_moments(wrong, velocity_range=WHOLE_SPECTRUM)
+
+
 def test_calculate_moments_several_lines(raster_sg_file):
     mg = read_raster(raster_sg_file, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
     crop = mg.crop(*([SpectralCoord(w * u.AA), None, None] for w in (2798.6, 2805)))
