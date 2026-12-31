@@ -1,0 +1,1 @@
+Header values that some raster and slit-jaw files write as the text ``NAN`` or ``NaN``, such as ``cube.meta.step_time_stddev``, are now NaN.
