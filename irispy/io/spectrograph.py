@@ -267,7 +267,7 @@ def read_raster(
     Returns
     -------
     `ndcube.NDCollection`
-        Each window is a `~irispy.spectrograph.SGCube` with axes
+        Each window is an `~irispy.spectrograph.SGCube` with axes
         (scan, step, slit row, wavelength), even for a single file. Missing pixels (the
         ``-200`` DN fill value and the ``-199`` DN lower clipping limit) are masked and NaN.
         Pixels at or above `irispy.constants.SATURATION_LIMIT` are masked and keep their

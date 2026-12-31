@@ -67,7 +67,7 @@ def find_bright_spectral_events(
         ``DN_UNIT[band] / u.s``, with ``DN_UNIT`` from `irispy.constants`.
         Only Si IV 1402.77 Å has a default, which comes from ``iris_burst_check.pro``: 500 DN/s for data
         of 2013-10-22 21:00 that are summed by 2 in wavelength and not along the slit. The default is
-        scaled to the summing of the data and to the effective area on the date of the first selected raster.
+        scaled to the summing of the data and to the effective area on the date of the first selected scan.
     rest_wavelength : `~astropy.units.Quantity`, optional
         Rest wavelength of the line. Pass it if the :ref:`default rest wavelength <irispy-default-rest-wavelength>`
         is ambiguous or unavailable.
@@ -102,7 +102,7 @@ def find_bright_spectral_events(
     * The median leaves out missing pixels. IDL includes the -200 fill values.
     * The median of an even number of pixels is the mean of the two middle values. IDL uses the
       upper one.
-    * IDL's ``/no_median`` sets the factor to 1e10, which still rejects every pixel whose median is
+    * IDL's ``/no_median`` sets the largest ratio to 1e10, which still rejects every pixel whose median is
       not positive. ``max_mean_to_median=None`` does not reject them.
     * Labels are 32-bit integers numbered by step, then slit position. IDL numbers them by slit
       position, then step, in bytes that overflow after 255.
@@ -116,7 +116,7 @@ def find_bright_spectral_events(
     if isinstance(cube, MosaicCube):
         msg = "find_bright_spectral_events needs the exposure time of each raster step, which a mosaic does not have"
         raise TypeError(msg)
-    # One step selected across rasters also gives three dimensions, but neighboring rasters are not neighboring steps
+    # One step selected across scans also gives three dimensions, but neighboring scans are not neighboring steps
     if cube._raster_binning and not {"step", "slit row"}.issubset(cube.wcs.low_level_wcs.pixel_axis_names):
         msg = "Burst detection needs both step and slit axes. To keep either axis, slice with a range such as 5:6."
         raise ValueError(msg)

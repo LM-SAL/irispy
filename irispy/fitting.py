@@ -510,8 +510,8 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     if usable.any() and failed.all():
         msg = (
             "Every fit failed. Give missing pixels a finite value and a weight of 0. Bounds have no unit, so use "
-            "wavelengths in the unit of the bounds, which is Å for make_line_model. The fitting tutorial shows how to find "
-            "the cause."
+            "wavelengths in the unit of the bounds, which is Å for make_line_model. The fitting tutorial shows how to "
+            "find the cause."
         )
         raise ValueError(msg)
     values = {name: np.where(failed, np.nan, value.value) * value.unit for name, value in values.items()}

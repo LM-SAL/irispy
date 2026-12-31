@@ -213,7 +213,8 @@ def calculate_intensity(cube, wavelength_range: u.AA, *, method="mean"):
       :ref:`irispy-tutorial-saturated-data`).
     * The uncertainties assume that pixels are independent, as in `calculate_moments`.
     * For :math:`\int I(\lambda) \, d\lambda`, multiply a sum by the wavelength step:
-      ``(calculate_intensity(cube, wavelength_range, method="sum") * abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``.
+      ``(calculate_intensity(cube, wavelength_range, method="sum") *
+      abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``.
     """
     if method not in {"mean", "sum"}:
         msg = f'method must be "mean" or "sum", not {method!r}'

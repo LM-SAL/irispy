@@ -92,7 +92,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     * `iris_get_mg_features.pro <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/uio/utils/iris_get_mg_features.pro>`__
     """
     if not isinstance(cube, SGCube):
-        msg = f"cube must be a SGCube, not a {type(cube).__name__}; index it, e.g. raster['Mg II k 2796'][0]"
+        msg = f"cube must be an SGCube, not a {type(cube).__name__}; index it, e.g. raster['Mg II k 2796'][0]"
         raise TypeError(msg)
     if cube._raster_binning and "slit row" not in cube.wcs.low_level_wcs.pixel_axis_names:
         msg = "Mg II features require the slit axis. Select individual rows from the feature maps after fitting."
