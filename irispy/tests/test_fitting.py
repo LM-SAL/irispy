@@ -190,14 +190,14 @@ def test_starts_from_model_line_without_peak():
             ValueError,
             r"'\|'; pass a sum",
         ),
-        (models.Const1D(5) + models.Exponential1D(150, 0.1), TypeError, "Exponential1D is not a .*, nor a line"),
+        (models.Const1D(5) + models.Exponential1D(150, 0.1), TypeError, "Exponential1D is not supported"),
         (models.Const1D(5) + models.Moffat1D(150, 1402.77, 0, 1), ValueError, "Moffat1D has no peak"),
         (models.Const1D(5) + models.Moffat1D(150, 1402.77, 0.08, 0), ValueError, "Moffat1D has no peak"),
         (models.Const1D(5) + models.Moffat1D(150, 1402.77, 0.08, -2), ValueError, "Moffat1D has no peak"),
         (
             models.Const1D(0) + models.Gaussian1D(1, 1402.77, 0.05) + models.Gaussian1D(1, 1401.16, 0.05),
             ValueError,
-            r"lines at 1401\.16 Å, outside the cube's 1402\.00-1403\.53 Å",
+            r"lines at 1401\.16 Å, but the cube covers 1402\.00-1403\.53 Å",
         ),
         # Bounds have no unit. Read in Å, these are a tenth of the intended values.
         (
@@ -335,7 +335,7 @@ def test_starts_from_model_units():
     starts = starts_from_model(models.Const1D(5) + bell(), cube)
     assert starts.mean_1.unit is None
     np.testing.assert_allclose(starts.amplitude_0.value, expected.amplitude_0.value)
-    with pytest.raises(ValueError, match="array parameters"):
+    with pytest.raises(ValueError, match="not an array"):
         starts_from_model(expected, cube)
 
 
@@ -733,7 +733,7 @@ def test_maps_from_fit_all_fits_failed(mg_ii_edge):
 
     # astropy converts the means to nm but not their bounds, so every fit fails.
     fitted, fitter = fit(cube, wavelength.to(u.nm))
-    with pytest.raises(ValueError, match="needs wavelengths in Å"):
+    with pytest.raises(ValueError, match="unit of the bounds"):
         maps_from_fit(fitted, cube, fitter=fitter)
     missing = cube[:, 31:]
     fitted, fitter = fit(missing, wavelength)

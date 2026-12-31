@@ -1,4 +1,6 @@
+import shutil
 from copy import deepcopy
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -435,3 +437,18 @@ def test_rebin_metadata(raster_sg_files):
     assert "slit row" not in rows.meta
     np.testing.assert_array_equal(rows.meta.exposure_mu, cube.meta.exposure_mu)
     np.testing.assert_array_equal(rows.meta.observer_radial_velocity, cube.meta.observer_radial_velocity)
+
+
+def test_read_raster_progress(raster_sg_files, tmp_path):
+    paths = [Path(shutil.copy(file, tmp_path)) for file in raster_sg_files]
+    done = []
+
+    def progress(files):
+        for file in files:
+            yield file
+            # Without the file, the read fails if the next one is requested before this one is read.
+            file.unlink()
+            done.append(file)
+
+    read_raster(paths[::-1], spectral_windows="Si IV 1403", progress=progress)
+    assert done == paths

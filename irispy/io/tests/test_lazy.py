@@ -220,7 +220,9 @@ def test_raster_analysis_lazy(bursts_si_iv_file, reads, analyze):
 )
 def test_analysis_lazy_invalid_arguments(raster_sg_files, reads, analyze):
     raster = read_raster(raster_sg_files, lazy=True)
-    with pytest.raises(ValueError, match=r"increasing|threshold|Too few|No wavelengths|outside|convertible"):
+    with pytest.raises(
+        ValueError, match=r"increasing|threshold|Too few|no wavelength in any|the cube covers|convertible"
+    ):
         analyze(raster)
     assert reads == []
 

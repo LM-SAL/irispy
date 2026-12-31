@@ -287,7 +287,7 @@ def test_calculate_red_blue_asymmetry_peak_at_edge(v34_sg_file):
         ({"rest_wavelength": np.nan * u.nm}, "rest_wavelength must be a positive finite scalar"),
         ({"rest_wavelength": -140 * u.nm}, "rest_wavelength must be a positive finite scalar"),
         ({"velocity_range": [50] * u.km / u.s}, "velocity_range must be two increasing velocities"),
-        ({"velocity_range": [-50, 150] * u.km / u.s}, "velocity_range must be positive"),
+        ({"velocity_range": [-50, 150] * u.km / u.s}, "must not contain negative velocities"),
         ({"velocity_range": [150, 50] * u.km / u.s}, "velocity_range must be two increasing velocities"),
     ],
     ids=["rest-vector", "rest-nan", "rest-negative", "range-one", "range-negative", "range-decreasing"],

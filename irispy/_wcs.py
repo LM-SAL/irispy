@@ -64,7 +64,7 @@ def _celestial_frame_from_cube(cube):
     for cls, _, kwargs, *_ in _root_wcs(cube).world_axis_object_classes.values():
         if cls is SkyCoord:
             return kwargs["frame"]
-    msg = "This cube does not carry the WCS metadata needed to derive a celestial frame."
+    msg = "The WCS of this cube has no sky coordinates, so there is no celestial frame."
     raise ValueError(msg)
 
 

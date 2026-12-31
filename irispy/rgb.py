@@ -259,8 +259,8 @@ def plot_rgb(
     steps = np.flatnonzero(np.isfinite(horizontal).all(axis=1) & np.isfinite(latitude).all(axis=1))
     if steps.size < 2 or latitude.shape[1] < 2 or np.any(np.diff(steps) > 1):
         msg = (
-            "To determine pixel spacing, select one continuous range with pointing and at least "
-            "two pixels along each axis. Use `calculate_rgb` for the colors alone."
+            "plot_rgb needs at least two slit rows and one continuous range of at least two steps with pointing. "
+            "Use calculate_rgb for the colors alone."
         )
         raise ValueError(msg)
     span = slice(steps[0], steps[-1] + 1)

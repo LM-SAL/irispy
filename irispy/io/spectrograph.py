@@ -230,6 +230,7 @@ def read_raster(
     lazy=False,
     revert_v34=False,
     extract_dir=None,
+    progress=None,
 ):
     """
     Read one IRIS Level 2 observation into a cube per spectral window.
@@ -258,6 +259,10 @@ def read_raster(
     extract_dir : `str` or `pathlib.Path`, optional
         Folder for the files extracted from a raster tarball. Defaults to the irispy
         cache. See :ref:`irispy-known-issues-extracted-archives`.
+    progress : `callable`, optional
+        Pass ``tqdm.tqdm`` to show a progress bar. Any function works that takes the list of
+        files and returns an iterable of the same files in the same order. If the iterable
+        raises an exception, the reading stops. A tarball is extracted before the bar starts.
 
     Returns
     -------
@@ -301,7 +306,7 @@ def read_raster(
                     date_obs[-1] = _auxiliary_times(hdulist)[0].isot
         filenames = [filenames[i] for i in Time(date_obs).argsort()]
     processing_versions = set()
-    for file_index, filename in enumerate(filenames):
+    for file_index, filename in enumerate(filenames if progress is None else progress(filenames)):
         with _open_level2(filename, "raster") as hdulist:
             aux_times = _auxiliary_times(hdulist)
             header = hdulist[0].header

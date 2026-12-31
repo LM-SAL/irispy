@@ -79,7 +79,7 @@ def resolve_rest_wavelength(cube, rest_wavelength=None, *, required=True):
     if rest_wavelength is not None:
         check_positive_scalar(rest_wavelength, "rest_wavelength")
     elif required:
-        msg = "The spectrum has no unambiguous Doppler reference. Pass rest_wavelength explicitly."
+        msg = "Pass rest_wavelength: the cube covers several documented lines or none, so it has no default."
         raise ValueError(msg)
     return rest_wavelength
 

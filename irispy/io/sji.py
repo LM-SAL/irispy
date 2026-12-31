@@ -212,7 +212,7 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
             mask |= saturated
             if uncertainty:
                 if passband not in READOUT_NOISE:
-                    msg = f"No photons per DN is published for {passband}; read it with uncertainty=False"
+                    msg = f"No uncertainty is available for {passband}. Use uncertainty=False."
                     raise ValueError(msg)
                 out_uncertainty = StdDevUncertainty(calculate_uncertainty(data, READOUT_NOISE[passband], unit))
         cube_class = SJICube if is_iris else AIACube

@@ -14,7 +14,7 @@ from irispy.constants import DN_UNIT
 from irispy.data.test import get_test_filepath
 from irispy.io import read_mosaic, read_observation
 from irispy.mg_features import calculate_mg_features
-from irispy.moments import calculate_moments
+from irispy.moments import calculate_moments, intensity_map
 from irispy.mosaic import MosaicCube
 
 # The primary header of IRISMosaic_20150222_MgIIk.fits.gz, with the axes shrunk to 5 x 4 x 3.
@@ -247,6 +247,14 @@ def test_mosaic_moments_give_the_rest_wavelength_used(mosaic_file):
     moments = calculate_moments(cube, rest_wavelength=2796.2 * u.AA, velocity_range=None)
     assert moments["velocity"].meta.rest_wavelength == 2796.2 * u.AA
     assert cube.meta.rest_wavelength == 2796.352 * u.AA
+
+
+def test_intensity_map_sliced_mosaic(mosaic_file):
+    cube = read_mosaic(mosaic_file)[1:3]
+    window = intensity_map(cube, cube.spectral_axis[[0, -1]])
+    # The map averages all wavelengths, so it has no wavelength of its own.
+    assert not window.global_coords
+    assert not window[0].global_coords
 
 
 def test_find_bright_spectral_events_mosaic(mosaic_file):

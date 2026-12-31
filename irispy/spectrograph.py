@@ -26,8 +26,9 @@ __all__ = ["SpectrogramCube"]
 
 class _RasterSlice(SlicedLowLevelWCS):
     """
-    WCS of a sliced raster, which gives NaN pixels for times outside the selected scan
-    or step.
+    WCS of a sliced cube.
+
+    In a raster, times outside the selected scan or step give NaN pixels.
     """
 
     def __init__(self, cube, item):
@@ -61,10 +62,11 @@ class _RasterSlice(SlicedLowLevelWCS):
 
     @override
     def world_to_pixel_values(self, *world_arrays):
+        # A mosaic has no scans. If the cube was sliced and then rebinned, the inner slice already makes this check.
+        if tuple(self._wcs.pixel_axis_names[-2:]) != ("step", "raster"):
+            return super().world_to_pixel_values(*world_arrays)
         raster, step = self._slices_array[:2]
-        # If the cube was sliced and then rebinned, the inner slice already makes this check.
-        nested = tuple(self._wcs.pixel_axis_names[-2:]) != ("step", "raster")
-        if nested or isinstance(raster, slice) == isinstance(step, slice):
+        if isinstance(raster, slice) == isinstance(step, slice):
             return super().world_to_pixel_values(*world_arrays)
         *pixels, at_step, at_raster = self._all_exposures.world_to_pixel_values(*world_arrays)
         if isinstance(step, slice):
@@ -170,8 +172,6 @@ class SpectrogramCube(_IRISCube):
     def _slice_wcs(self, item):
         if self.wcs is None:
             return None
-        if not self._has_raster_wcs:
-            return super()._slice_wcs(item)
         try:
             # A plain Astropy slice would flatten nested slices and bypass the time check.
             return HighLevelWCSWrapper(_RasterSlice(self, item))
@@ -334,7 +334,7 @@ class SpectrogramCube(_IRISCube):
         wcs = unwrap_wcs_to_fitswcs(self.wcs)[0].wcs
         mask = np.array(["HPLT" in ctype for ctype in wcs.ctype])
         if not mask.any():
-            msg = "Cannot determine latitude axis (no HPLT ctype in WCS) for solid_angle computation"
+            msg = "The WCS of this cube has no helioprojective latitude, which solid_angle needs."
             raise ValueError(msg)
         lat_idx = np.argmax(mask)
         return wcs.cdelt[lat_idx] * u.Unit(wcs.cunit[lat_idx]) * SLIT_WIDTH
@@ -377,5 +377,5 @@ class SpectrogramCube(_IRISCube):
                 if physical_types and "em.wl" in physical_types
             )
         except StopIteration:
-            msg = "Could not identify a spectral wavelength axis on the cube"
+            msg = "This cube has no wavelength axis."
             raise ValueError(msg) from None

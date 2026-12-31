@@ -136,7 +136,7 @@ class ObsID(dict):
             rest -= choice["OBS ID"]
             data[_OPTIONS[option["Size + description"][0]]] = str(choice["Size + description"])
         if rest not in rasters["OBS-ID"]:
-            msg = f"Invalid OBS ID {obsid}: no combination of the v{version} OBS table gives it."
+            msg = f"OBS ID {obsid} does not exist in version {version} of the OBS tables."
             raise ValueError(msg)
         # "Exposure 1s", or a multiple of it such as "Deep x 8"
         data["exptime"] = float(data["exptime"].split(" x ")[-1].removeprefix("Exposure ").removesuffix("s")) * u.s

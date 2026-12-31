@@ -1,0 +1,1 @@
+Pass ``progress=tqdm.tqdm`` to ``irispy.io.read_raster`` to show a progress bar that counts the raster files.
