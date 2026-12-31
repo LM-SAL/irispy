@@ -57,7 +57,7 @@ si_iv_1403 = si_iv_1403.crop(top_left, bottom_right)
 first_row = si_iv_1403.meta["slit row"][0] % 2
 si_iv_1403 = si_iv_1403[:, first_row:]
 n_rows = si_iv_1403.shape[1] // 2 * 2
-si_iv_1403 = si_iv_1403[:, :n_rows].rebin((1, 2, 1), propagate_uncertainties=True)
+si_iv_1403 = si_iv_1403[:, :n_rows].rebin((1, 2, 1))
 
 ###############################################################################
 # We keep the wavelengths halfway to the O IV lines on either side of Si IV, from the

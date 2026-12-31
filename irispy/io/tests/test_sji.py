@@ -155,7 +155,7 @@ def test_rebin_keeps_frames_separate(dropped_sji_file):
         pair.rebin((-1, 1, 1))
     with pytest.raises(ValueError, match="frame"):
         pair[:, 10, 10].rebin((2,))
-    missing = pair[0, :, :8].rebin((1, 2), propagate_uncertainties=True)
+    missing = pair[0, :, :8].rebin((1, 2))
     assert missing.mask.all()
     assert np.isnan(missing.data).all()
     assert np.isnan(missing.uncertainty.array).all()

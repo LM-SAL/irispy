@@ -256,7 +256,7 @@ Things to know
   `~astropy.modeling.fitting.LMLSQFitter`, which is faster, clips them to the bounds at each step.
 * **Faint lines**
   When a line is not much brighter than the noise, its fit is poorly constrained whatever its start.
-  Average pairs of slit rows in each exposure with ``cube.rebin((1, 2, 1), propagate_uncertainties=True)``.
+  Average pairs of slit rows in each exposure with ``cube.rebin((1, 2, 1))``.
   Trim the slit to an even number of rows first, as in the gallery examples.
 * **Two Gaussians can swap**
   With `~irispy.utils.fitting.line_model` and `~irispy.utils.fitting.starts_from_model`, the k2v Gaussian starts at the blue peak and the k2r one at the red peak, but both may move anywhere within 40 km/s of the rest wavelength.

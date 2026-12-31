@@ -73,28 +73,17 @@ class _IRISCube(NDCube):
             cube.uncertainty = self.uncertainty.represent_as(StdDevUncertainty)
         return cube / exposure
 
-    def rebin(self, bin_shape, *, propagate_uncertainties=False):
-        if not isinstance(propagate_uncertainties, bool):
-            msg = "propagate_uncertainties must be True or False."
-            raise TypeError(msg)
+    def rebin(self, bin_shape):
         bins = bin_shape.to_value(u.pix) if isinstance(bin_shape, u.Quantity) else np.asarray(bin_shape)
         if np.shape(bins) != (self.data.ndim,) or not np.array_equal(bins, np.rint(bins)):
             msg = "Give one integer bin size per array axis."
             raise ValueError(msg)
-        bins = np.where(bins == -1, self.shape, bins)
+        bins = np.where(bins == -1, self.shape, bins).astype(int)
         if np.any(bins < 1) or np.any(np.mod(self.shape, bins)):
             msg = "Each bin size must divide its axis length. Use -1 for the full axis."
             raise ValueError(msg)
         if np.all(bins == 1):
             return self
-
-        # ndcube divides the propagated array by the bin size, which is incorrect for variances.
-        if propagate_uncertainties and not isinstance(self.uncertainty, StdDevUncertainty | None):
-            msg = (
-                "Propagation requires standard deviations. "
-                "For variances, use cube.uncertainty = cube.uncertainty.represent_as(StdDevUncertainty)."
-            )
-            raise TypeError(msg)
 
         # Mosaics store observation times in metadata.
         time_axes = getattr(self.meta, "axes", {}).get("time", ())
@@ -117,20 +106,21 @@ class _IRISCube(NDCube):
         if keep_coords:
             source._extra_coords = ExtraCoords()
         # Compute ordinary means and discard incomplete bins. This also handles a fully masked frame.
-        binned = NDCube.rebin(
-            source,
-            bins,
-            operation_ignores_mask=True,
-            handle_mask=np.any,
-            propagate_uncertainties=propagate_uncertainties,
-        )
+        binned = NDCube.rebin(source, bins, operation_ignores_mask=True, handle_mask=np.any)
+        if self.uncertainty is not None:
+            # ndcube's own propagation is slow for large bins and wrong for variances
+            variance = self.uncertainty.represent_as(VarianceUncertainty)
+            shape = np.stack([binned.shape, bins], axis=1).ravel()
+            total = np.broadcast_to(variance.array, self.shape).reshape(shape).sum(axis=tuple(range(1, len(shape), 2)))
+            if binned.mask is not None:
+                total = np.where(binned.mask, np.nan, total)
+            mean = VarianceUncertainty(total / int(np.prod(bins)) ** 2, unit=variance.unit)
+            binned.uncertainty = mean.represent_as(StdDevUncertainty)
         if keep_coords:
             binned._extra_coords = deepcopy(self.extra_coords, {id(self): binned})
         binned.global_coords._internal_coords.update(deepcopy(self.global_coords._all_coords))
 
-        # A partial mean or zero uncertainty could look like a measurement in the bare arrays.
+        # A partial mean could look like a measurement in the bare array.
         if binned.mask is not None:
             binned.data[binned.mask] = np.nan
-            if binned.uncertainty is not None:
-                binned.uncertainty.array[binned.mask] = np.nan
         return binned
