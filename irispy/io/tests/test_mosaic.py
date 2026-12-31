@@ -1,3 +1,4 @@
+import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
@@ -86,6 +87,8 @@ def test_read_mosaic(mosaic_file):
     assert cube.wavelength_axis == 2
     assert cube.data.dtype == np.float32
     assert cube.data[1, 1, 2] == 28.25
+    with pytest.raises(ValueError, match="no exposure time"):
+        cube.exposure_time  # NOQA: B018
     # The uncovered position, the fill value and the clipped pixel are masked, the covered zeros are not.
     assert cube.mask.sum() == 7
     assert cube.mask[0, 0].all()
@@ -249,3 +252,9 @@ def test_mosaic_mg_features():
 def test_mosaic_rejected_by_burst_finders(mosaic_file):
     with pytest.raises(TypeError, match="exposure time"):
         find_bright_spectral_events(read_mosaic(mosaic_file))
+
+
+def test_mosaic_plot_slider_label(mosaic_file):
+    animator = read_mosaic(mosaic_file).plot()
+    assert animator.slider_labels == ["Solar X"]
+    plt.close(animator.fig)

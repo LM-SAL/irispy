@@ -136,6 +136,18 @@ def test_read_sji_fills_dropped_pointing_rows(dropped_sji_file):
                 np.testing.assert_allclose(header[coord], expected)
 
 
+def test_apply_exposure_time_correction_dropped_frames(dropped_sji_file):
+    cube = read_sji(dropped_sji_file)
+    dropped = cube.exposure_time == 0
+    assert dropped.any()
+
+    corrected = cube.apply_exposure_time_correction()
+    assert np.isnan(corrected.data[dropped]).all()
+    np.testing.assert_array_equal(corrected.mask, cube.mask)
+    expected = cube.data[~dropped] / cube.exposure_time[~dropped].value[:, None, None]
+    np.testing.assert_allclose(corrected.data[~dropped], expected)
+
+
 def test_rebin_keeps_frames_separate(dropped_sji_file):
     pair = read_sji(dropped_sji_file, uncertainty=True)[4:6]
     assert pair.exposure_time[0] == 0 * u.s < pair.exposure_time[1]
@@ -186,8 +198,8 @@ def test_sji_extra_coordinates_match_the_file(sns_sji_1400_file):
     cube = read_sji(sns_sji_1400_file)
     with fits.open(sns_sji_1400_file) as hdulist:
         aux, columns = hdulist[1].data, hdulist[1].header
+    assert_quantity_allclose(cube.exposure_time, aux[:, columns["EXPTIMES"]] * u.s, rtol=0)
     expected = {
-        "exposure time": aux[:, columns["EXPTIMES"]] * u.s,
         "obs_vrix": aux[:, columns["OBS_VRIX"]] * u.m / u.s,
         "ophaseix": aux[:, columns["OPHASEIX"]] * u.one,
         "pofffsji": aux[:, columns["POFFFSJI"]] * u.one,
@@ -372,7 +384,7 @@ def test_sot_cube_to_maps(kind, request):
     assert sot_map.unit == cube.unit
     assert sot_map.instrument == cube.meta["INSTRUME"]
     assert sot_map.observatory.upper() == cube.meta["TELESCOP"]
-    assert sot_map.exposure_time == cube.axis_world_coords(wcs=cube.extra_coords["exposure time"])[0][index]
+    assert sot_map.exposure_time == cube.exposure_time[index]
     assert sot_map.meta["TWAVE1"] == cube.meta["TWAVE1"]
     assert sot_map.date.utc.isot == cube.wcs.pixel_to_world(0, 0, index)[-1].utc.isot
     assert sot_map.wcs.wcs.ctype[0] == cube.meta["CTYPE1"]

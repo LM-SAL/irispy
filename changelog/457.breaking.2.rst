@@ -1,0 +1,1 @@
+Use ``cube.exposure_time`` to get the exposure times of slit-jaw and AIA cubes. They are no longer in ``cube.extra_coords["exposure time"]``.

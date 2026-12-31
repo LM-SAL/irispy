@@ -199,11 +199,6 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
         _fill_dropped_pointing_rows(hdulist)
         extra_coords = [
             (
-                "exposure time",
-                0,
-                hdulist[1].data[:, hdulist[1].header["EXPTIMES"]] * u.s,
-            ),
-            (
                 "obs_vrix",
                 0,
                 hdulist[1].data[:, hdulist[1].header["OBS_VRIX"]] * u.m / u.s,
@@ -266,6 +261,8 @@ def read_sji(filename, *, uncertainty=False, memmap=False):
             unit = u.Unit(_SOT_BUNIT.get(bunit, bunit), parse_strict="silent")
         meta = SJIMeta(hdulist[0].header)
         meta["frame_wcs_headers"] = _create_headers_wcs(hdulist, t_obs)  # root-relative, not axis-aware
+        exposure_time = u.Quantity(hdulist[1].data[:, hdulist[1].header["EXPTIMES"]], u.s, dtype=float)
+        meta.add("exposure time", exposure_time, None, 0)
         # Looking for a saturated pixel would read every frame of a lazy cube
         if saturated is not None and (memmap or saturated.any()):
             meta.add("saturated", saturated, "Pixels at the level 2 ceiling, also masked", (0, 1, 2))

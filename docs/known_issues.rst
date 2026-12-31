@@ -63,8 +63,8 @@ To reproduce a slice, keep the Level 2 files and the indices you used.
 
 .. _irispy-raster-reprojection:
 
-Raster reprojection, binning and exposure correction
-----------------------------------------------------
+Raster reprojection and binning
+-------------------------------
 
 Avoid ``cube.reproject_to()`` on raster spectra with ndcube 2.4.3.
 It drops the unit, mask and uncertainty and copies the exposure metadata from the input grid.
@@ -74,10 +74,6 @@ Interpolation also spreads the NaN of missing pixels, in maps too: bilinear to t
 
 Rebin before selecting a single wavelength or spectrum. The result can lose a fixed wavelength or sky position.
 For a single exposure, ``cube.time`` retains its midpoint when you bin slit rows or wavelengths.
-
-SunRaster 0.7.0 expects exposure durations along one axis in ``apply_exposure_time_correction()``.
-Call it on a scan (``cube[0]``) or a fixed step (``cube[:, 3]``).
-`~irispy.utils.spectrograph.radiometric_calibration` handles the full four-dimensional window directly.
 
 Observation time of the sky frame
 =================================

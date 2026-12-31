@@ -11,9 +11,9 @@ from astropy.wcs import WCS
 
 from ndcube.visualization import PlotterDescriptor
 from sunpy.util import MetaDict
-from sunraster import SpectrogramCube
 
-from irispy._wcs import _celestial_frame_from_cube, _rebin, _root_and_item, _wcs_array_axis_physical_types
+from irispy._cube import _IRISCube
+from irispy._wcs import _celestial_frame_from_cube, _root_and_item, _wcs_array_axis_physical_types
 from irispy.utils._spectral import standard_deviation
 from irispy.utils.utils import _in_memory
 from irispy.visualization import SJIPlotter, _make_map, _sji_cmap_name
@@ -40,7 +40,7 @@ def _slice_header(header, spatial):
     return header
 
 
-class SJICube(SpectrogramCube):
+class SJICube(_IRISCube):
     """
     Class representing an SJI image described by a single WCS.
 
@@ -76,7 +76,7 @@ class SJICube(SpectrogramCube):
 
     Examples
     --------
-    The array axes are time, solar Y and solar X; the exposure times are an extra coordinate:
+    The array axes are time, solar Y and solar X:
 
     >>> from irispy.data.test import get_test_filepath
     >>> from irispy.io import read_sji
@@ -92,16 +92,10 @@ class SJICube(SpectrogramCube):
     >>> cube[0, 10:20, 10:20].shape
     (10, 10)
     >>> cube.exposure_time[:2]
-    <Quantity [8.00004959, 8.00007725] s>
+    <Quantity [8.00012779, 8.00010681] s>
     """
 
     plotter = PlotterDescriptor(default_type=SJIPlotter)
-
-    def __init__(self, data, wcs, *, uncertainty=None, unit=None, meta=None, mask=None, copy=False, **kwargs) -> None:
-        super().__init__(data, wcs, uncertainty=uncertainty, unit=unit, meta=meta, mask=mask, copy=copy, **kwargs)
-
-    def __repr__(self) -> str:
-        return f"{object.__repr__(self)}\n{self!s}"
 
     def __str__(self) -> str:
         if self.wcs.world_n_dim == 2:
@@ -125,27 +119,6 @@ class SJICube(SpectrogramCube):
             """,
         )
 
-    @property
-    def time(self):
-        """
-        Frame midpoints as `~astropy.time.Time`, scalar for one image.
-        """
-        # Indexing one frame moves its time from the WCS to the global coordinates, where sunraster does not look
-        if "Time (UTC)" in self.global_coords:
-            return self.global_coords["Time (UTC)"]
-        return super().time
-
-    @property
-    def exposure_time(self):
-        """
-        The exposure duration of each frame, scalar for one image.
-        """
-        # Indexing one frame moves the exposure time from the extra coordinates to the global
-        # coordinates, where sunraster does not look
-        if "exposure time" in self.global_coords:
-            return self.global_coords["exposure time"]
-        return super().exposure_time
-
     @override
     def rebin(self, bin_shape, *, propagate_uncertainties=False):
         """
@@ -156,20 +129,11 @@ class SJICube(SpectrogramCube):
         propagate independent errors given as `~astropy.nddata.StdDevUncertainty`. If
         any pixel is masked, the bin is masked and its value and uncertainty are NaN.
         """
-        binned = _rebin(self, bin_shape, propagate_uncertainties)
+        binned = super().rebin(bin_shape, propagate_uncertainties=propagate_uncertainties)
         if binned is not self:
             binned.meta.pop("frame_wcs_headers", None)
             binned.meta["sji binning"] = True
         return binned
-
-    def _get_axis_coord_index(self, axis_name, coord_loc):
-        # The exposure time of a slit-jaw cube is an extra coordinate, whose axis sunraster
-        # gives as a pixel axis int, where apply_exposure_time_correction unpacks a tuple
-        # of array axes, as for a coordinate in the meta.
-        index = super()._get_axis_coord_index(axis_name, coord_loc)
-        if coord_loc == "extra_coords":
-            return (self.data.ndim - 1 - index,)
-        return index
 
     celestial_frame = property(_celestial_frame_from_cube)
 

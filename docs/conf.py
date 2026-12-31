@@ -146,7 +146,6 @@ intersphinx_mapping = {
     "scipy": ("https://docs.scipy.org/doc/scipy/reference/", None),
     "sunkit_image": ("https://docs.sunpy.org/projects/sunkit-image/en/latest/", None),
     "sunpy": ("https://docs.sunpy.org/en/latest/", None),
-    "sunraster": ("https://docs.sunpy.org/projects/sunraster/en/latest/", None),
 }
 
 # -- Options for sphinxcontrib-bibtex ------------------------------------------

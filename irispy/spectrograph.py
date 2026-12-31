@@ -14,10 +14,10 @@ from ndcube import NDCollection
 from ndcube.utils.cube import get_crop_item_from_points, sanitize_crop_inputs
 from ndcube.visualization import PlotterDescriptor
 from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
-from sunraster import SpectrogramCube as SpecCube
 
+from irispy._cube import _IRISCube
 from irispy._gwcs import _PIXEL_TOLERANCE, _TIME_TOLERANCE, _slit_coverage
-from irispy._wcs import _celestial_frame_from_cube, _raster_epoch, _rebin, _root_wcs, _wcs_array_axis_physical_types
+from irispy._wcs import _celestial_frame_from_cube, _raster_epoch, _root_wcs, _wcs_array_axis_physical_types
 from irispy.meta import SGMeta
 from irispy.utils.constants import SLIT_WIDTH
 from irispy.visualization import IRISPlotter, _make_map
@@ -79,7 +79,7 @@ class _RasterSlice(SlicedLowLevelWCS):
         return pixels[0] if self.pixel_n_dim == 1 else tuple(pixels)
 
 
-class SpectrogramCube(SpecCube):
+class SpectrogramCube(_IRISCube):
     """
     A spectral window with one WCS for all scans, including sit-and-stare data.
 
@@ -129,12 +129,6 @@ class SpectrogramCube(SpecCube):
 
     plotter = PlotterDescriptor(default_type=IRISPlotter)
 
-    def __init__(self, data, wcs, *, uncertainty=None, unit=None, meta=None, mask=None, copy=False, **kwargs) -> None:
-        super().__init__(data, wcs, unit=unit, uncertainty=uncertainty, mask=mask, meta=meta, copy=copy, **kwargs)
-
-    def __repr__(self) -> str:
-        return f"{object.__repr__(self)}\n{self!s}"
-
     def __str__(self) -> str:
         try:
             times = self.time
@@ -154,19 +148,6 @@ class SpectrogramCube(SpecCube):
             Roll:               {self.meta.get("SAT_ROT")}
             """,
         )
-
-    @property
-    def time(self):
-        """
-        Exposure midpoints as an `~astropy.time.Time`, one per scan and step.
-
-        The raster WCS takes precedence over a time table in ``extra_coords``.
-        """
-        if "time" not in self.wcs.world_axis_physical_types:
-            for name in ("Time (UTC)", "time"):
-                if name in self.global_coords:
-                    return self.global_coords[name]
-        return super().time
 
     @property
     def _has_raster_wcs(self):
@@ -366,7 +347,7 @@ class SpectrogramCube(SpecCube):
         to propagate independent errors given as `~astropy.nddata.StdDevUncertainty`. If
         any pixel is masked, the bin is masked and its value and uncertainty are NaN.
         """
-        binned = _rebin(self, bin_shape, propagate_uncertainties)
+        binned = super().rebin(bin_shape, propagate_uncertainties=propagate_uncertainties)
         if binned is not self and (factors := binned._raster_binning):
             # Slicing a binned cube can remove an axis, so accumulate factors by name.
             names = self.wcs.low_level_wcs.pixel_axis_names[::-1]
@@ -375,15 +356,11 @@ class SpectrogramCube(SpecCube):
         return binned
 
     @property
-    @override
     def spectral_axis(self):
         """
-        Wavelengths of the spectrum or Doppler velocities of an interpolated profile.
+        Wavelengths of the spectrum.
         """
-        # SunRaster looks for wavelength, frequency or energy, but not Doppler velocity.
-        if "spect.dopplerVeloc" in self.wcs.world_axis_physical_types:
-            return self.axis_world_coords(-1)[0]
-        return super().spectral_axis
+        return self.axis_world_coords(self.wavelength_axis)[0]
 
     @property
     def wavelength_axis(self):

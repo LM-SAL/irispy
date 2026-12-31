@@ -9,6 +9,7 @@ import pytest
 import astropy.units as u
 from astropy.coordinates import SkyCoord
 from astropy.io import fits
+from astropy.nddata import InverseVariance, StdDevUncertainty, VarianceUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 from astropy.time import Time
 from astropy.wcs import WCS
@@ -32,7 +33,7 @@ def cube(raster_sg_files):
 
 @pytest.mark.parametrize("cube_class", [SpectrogramCube, SJICube])
 def test_cube_requires_unit_as_a_keyword(si_iv_scans, cube_class):
-    # SunRaster takes the unit third, where irispy used to take the uncertainty.
+    # NDCube takes a third positional argument as the uncertainty
     with pytest.raises(TypeError, match="positional"):
         cube_class(si_iv_scans.data, si_iv_scans.wcs, si_iv_scans.unit)
 
@@ -427,6 +428,49 @@ def test_raster_time_uses_exposure_midpoints(cube):
     cube.extra_coords.add("time", 0, cube.meta["auxiliary times"][:, 0], physical_types="time")
     np.testing.assert_array_equal(cube[1].time, midpoints)
     assert cube[1, 3].time == midpoints[3]
+
+
+@pytest.mark.parametrize("item", [np.s_[:], np.s_[1], np.s_[:, 1], np.s_[1, 1], np.s_[..., 5]])
+def test_apply_exposure_time_correction_raster(si_iv_scans, item):
+    exposure_time = np.broadcast_to(si_iv_scans.exposure_time.to_value(u.s)[..., None, None], si_iv_scans.shape)[item]
+    cube = si_iv_scans[item]
+    corrected = cube.apply_exposure_time_correction()
+    assert corrected.unit == cube.unit / u.s
+    np.testing.assert_allclose(corrected.data, cube.data / exposure_time)
+
+
+@pytest.mark.parametrize("uncertainty_type", [StdDevUncertainty, VarianceUncertainty, InverseVariance])
+def test_apply_exposure_time_correction_uncertainty(si_iv_scans, uncertainty_type):
+    cube = si_iv_scans[0]
+    expected = cube.uncertainty.array
+    cube.uncertainty = cube.uncertainty.represent_as(uncertainty_type)
+
+    corrected = cube.apply_exposure_time_correction()
+    exposure_time = cube.exposure_time.to_value(u.s)[:, None, None]
+    np.testing.assert_allclose(corrected.uncertainty.array, expected / exposure_time, rtol=1e-6)
+
+    corrected.uncertainty = corrected.uncertainty.represent_as(uncertainty_type)
+    undone = corrected.apply_exposure_time_correction(undo=True)
+    np.testing.assert_allclose(undone.uncertainty.array, expected, rtol=1e-6)
+
+
+def test_apply_exposure_time_correction_undo(si_iv_scans):
+    corrected = si_iv_scans.apply_exposure_time_correction()
+    with pytest.raises(ValueError, match="already includes a time"):
+        corrected.apply_exposure_time_correction()
+
+    undone = corrected.apply_exposure_time_correction(undo=True)
+    assert undone.unit == si_iv_scans.unit
+    np.testing.assert_allclose(undone.data, si_iv_scans.data, rtol=1e-6)
+    with pytest.raises(ValueError, match="no correction to undo"):
+        undone.apply_exposure_time_correction(undo=True)
+
+
+def test_time_uses_wcs_before_extra_coords(si_iv_scans):
+    cube = si_iv_scans[0, 1]
+    midpoint = cube.time
+    cube.extra_coords.add("time", 0, midpoint + np.arange(cube.shape[0]) * u.s, physical_types="time")
+    assert cube.time == midpoint
 
 
 def test_time_from_extra_coordinates_after_slicing():
