@@ -97,7 +97,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     if cube._raster_binning and "slit row" not in cube.wcs.low_level_wcs.pixel_axis_names:
         msg = "Mg II features require the slit axis. Select individual rows from the feature maps after fitting."
         raise ValueError(msg)
-    if cube.data.ndim != 3 or cube.wavelength_axis != 2:
+    if cube.data.ndim != 3 or cube._wavelength_axis != 2:
         msg = "Expected (step, slit, wavelength) or (raster, slit, wavelength). Keep the slit axis when slicing."
         raise ValueError(msg)
     check_velocity_range(velocity_range)
@@ -105,7 +105,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
         msg = f"lines must be 'k', 'h' or both, not {lines!r}"
         raise ValueError(msg)
     low, high = velocity_range.to_value(u.km / u.s)
-    wavelength = cube.axis_world_coords(cube.wavelength_axis)[0]
+    wavelength = cube.axis_world_coords(cube._wavelength_axis)[0]
     if not np.all(np.diff(wavelength) > 0):
         msg = "The wavelengths must increase along the cube, as in Level 2 data"
         raise ValueError(msg)
@@ -123,7 +123,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
             msg = f"Too few wavelength points of Mg II {line} between {low} and {high} km/s"
             raise ValueError(msg)
     cube = _in_memory(cube)
-    template = make_spatial_template(cube, cube.wavelength_axis)
+    template = make_spatial_template(cube, cube._wavelength_axis)
     maps = []
     for line, inside in selected.items():
         velocity = covered[line]

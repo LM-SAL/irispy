@@ -131,7 +131,7 @@ def find_bright_spectral_events(
             raise ValueError(msg)
         now, then = (
             _interpolated_effective_area(get_response(time), "FUV", _SI_IV)
-            for time in (meta.date_reference, _REFERENCE_TIME)
+            for time in (meta.date_start, _REFERENCE_TIME)
         )
         summing = meta.spatial_summing_factor * meta.spectral_summing_factor / 2
         threshold = 500 * (now / then).to_value(u.one) * summing * unit
@@ -184,7 +184,7 @@ def find_bright_spectral_events(
         maps.append(labels)
         tables.append(table)
         offset += count
-    template = make_spatial_template(cube, cube.wavelength_axis)
+    template = make_spatial_template(cube, cube._wavelength_axis)
     template.meta["rest wavelength"] = rest_wavelength.to(u.AA)
     if cube.data.ndim == 4:
         return make_map_cube(template, np.stack(maps), u.one), vstack(tables)

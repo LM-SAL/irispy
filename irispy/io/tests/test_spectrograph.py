@@ -135,13 +135,13 @@ def test_raster_window_cube(raster_sg_files):
             np.testing.assert_array_equal(cube[i].mask, scan.mask)
             assert isinstance(cube[i].uncertainty, StdDevUncertainty)
             np.testing.assert_array_equal(cube[i].uncertainty.array, scan.uncertainty.array)
-            assert cube[i].meta.date_reference == cube[i].meta.observer.obstime == scan.meta.date_reference
-            assert cube[i].meta.observer.obstime.isscalar
-            assert cube.meta.observer.obstime[i] == scan.meta.date_reference
+            assert cube[i].meta.date_start == cube[i].meta.observer_coordinate.obstime == scan.meta.date_start
+            assert cube[i].meta.observer_coordinate.obstime.isscalar
+            assert cube.meta.observer_coordinate.obstime[i] == scan.meta.date_start
             assert cube[i].meta.fits_header["RASRPT"] == scan.meta.raster_repetition
             assert cube[i].meta.original_meta["DATE_OBS"] == scan.meta["DATE_OBS"]
             assert cube.meta.original_meta["DATE_OBS"][i] == scan.meta["DATE_OBS"]
-            assert cube.meta.exposure_time[i] == scan.meta.exposure_time
+            assert cube.meta.exposure_time_average[i] == scan.meta.exposure_time_average
             assert_quantity_allclose(cube[i].spectral_axis, scan.spectral_axis)
             assert_quantity_allclose((cube[i].time - scan.time).to(u.s), 0 * u.s, atol=1 * u.ns)
 
@@ -283,7 +283,7 @@ def test_sns_read_raster(sns_sg_file):
     assert meta.detector == "FUV2"
     assert meta.spectral_summing_factor == 2
     assert raster["Mg II k 2796"].meta.spectral_summing_factor == 1
-    assert_quantity_allclose(meta.spectral_range, (1398.60550787, 1406.03398787) * u.AA)
+    assert_quantity_allclose(meta.wavelength_range, (1398.60550787, 1406.03398787) * u.AA)
 
 
 def test_read_raster_auxiliary_pointing_and_times(raster_sg_file):
@@ -388,7 +388,7 @@ def test_read_raster_data_gap(caplog):
         assert np.all(np.isnan(empty.wcs.low_level_wcs.pixel_to_world_values(0, 0, np.arange(empty.shape[0]))[1:3]))
         assert np.all(np.isnan(empty.meta["exposure FOV center"].Tx))
         assert np.isnan(empty.meta.fov_center.Tx)
-        assert np.isnan(empty.meta.satellite_rotation)
+        assert np.isnan(empty.meta.roll_angle)
         assert np.all(after.mask) != has_data
 
 
@@ -403,7 +403,7 @@ def test_read_raster_quoted_nan(tmp_path, raster_sg_files):
     quoted = shutil.copy(raster_sg_files[0], tmp_path)
     fits.setval(quoted, "DATARMS", value="NaN")
     cube = read_raster([quoted, *raster_sg_files[1:]], spectral_windows="C II 1336")["C II 1336"]
-    np.testing.assert_array_equal(np.isnan(cube.meta.data_rms), [True, False, False])
+    np.testing.assert_array_equal(np.isnan(cube.meta.file_rms), [True, False, False])
 
 
 def test_read_raster_v34(v34_sg_file):

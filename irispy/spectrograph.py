@@ -121,8 +121,8 @@ class SGCube(_IRISCube):
     ...     "sns/iris_l2_20210905_001833_3620258102_raster_t000_r00000_test.fits"
     ... )
     >>> cube = read_raster(filename, spectral_windows="Si IV 1403")["Si IV 1403"][0]
-    >>> cube.shape, cube.unit, cube.wavelength_axis
-    ((187, 40, 29), Unit("DN_IRIS_FUV"), 2)
+    >>> cube.shape, cube.unit
+    ((187, 40, 29), Unit("DN_IRIS_FUV"))
     >>> cube.meta.spectral_window, cube.meta.rest_wavelength
     ('Si IV 1403', <Quantity 1402.77 Angstrom>)
     >>> cube.spectral_dispersion.to("pm")
@@ -315,7 +315,7 @@ class SGCube(_IRISCube):
         """
         # Use the WCS, as a cube built by hand may have no metadata
         pixels = np.zeros((self.data.ndim, 2))
-        pixels[-1 - self.wavelength_axis] = 0, 1
+        pixels[-1 - self._wavelength_axis] = 0, 1
         low = self.wcs.low_level_wcs
         axis = list(low.world_axis_physical_types).index("em.wl")
         world = np.atleast_2d(low.pixel_to_world_values(*pixels))
@@ -363,10 +363,10 @@ class SGCube(_IRISCube):
         """
         Wavelengths of the spectrum, in Å.
         """
-        return self.axis_world_coords(self.wavelength_axis)[0].to(u.AA)
+        return self.axis_world_coords(self._wavelength_axis)[0].to(u.AA)
 
     @property
-    def wavelength_axis(self):
+    def _wavelength_axis(self):
         """
         Index of the wavelength axis.
         """

@@ -60,8 +60,8 @@ def read_mosaic(filename, *, wavelength_range: u.AA = None):
     >>> from irispy.io import read_mosaic
     >>> filename = get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits")
     >>> mosaic = read_mosaic(filename)
-    >>> mosaic.shape, mosaic.unit, mosaic.wavelength_axis
-    ((3, 20, 16), Unit("DN_IRIS_NUV"), 2)
+    >>> mosaic.shape, mosaic.unit
+    ((3, 20, 16), Unit("DN_IRIS_NUV"))
     >>> mosaic.data[:, 0, 7]  # at the Mg II k rest wavelength, 2796.352 Å
     array([ nan, 32.5, 28. ], dtype=float32)
     >>> mosaic.meta["time"].mask[:, 0]

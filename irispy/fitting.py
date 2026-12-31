@@ -72,7 +72,7 @@ def _spectra(cube):
     cube = _in_memory(cube)
     data = np.asarray(cube.data, dtype=float)
     kept = np.isfinite(data) & ~_boolean_mask(cube)
-    return np.moveaxis(np.where(kept, data, np.nan), cube.wavelength_axis, -1)
+    return np.moveaxis(np.where(kept, data, np.nan), cube._wavelength_axis, -1)
 
 
 def _background_level(spectra, percentile):
@@ -503,7 +503,7 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     for rest in rests.values():
         check_positive_scalar(rest, "rest_wavelength")
     cube = _in_memory(cube)
-    usable = np.any(np.isfinite(cube.data) & ~_boolean_mask(cube), axis=cube.wavelength_axis)
+    usable = np.any(np.isfinite(cube.data) & ~_boolean_mask(cube), axis=cube._wavelength_axis)
     # If all pixels of a spectrum have zero weight, the fitter reports success at the starting values.
     failed = ~usable | np.any([np.isnan(value.value) for value in values.values()], axis=0)
     # A cube without any usable pixels, such as a slice of missing steps, still gives maps.
@@ -540,7 +540,7 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
                 terms += first_gradient * second_gradient * covariance[..., free.index(first), free.index(second)]
         return terms
 
-    template = make_spatial_template(cube, cube.wavelength_axis)
+    template = make_spatial_template(cube, cube._wavelength_axis)
     cubes = []
     rest_of = {name: rest for index, rest in rests.items() for name in components[index][1]}
 
@@ -593,7 +593,7 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         add_map(f"integrated_intensity_{index}", area, area_unit, area_gradient, to_area_unit, rest=rest)
 
     quality = np.full(shape, FitQualityFlag.OK, dtype=np.uint8)
-    quality[np.any(_boolean_mask(cube), axis=cube.wavelength_axis)] = FitQualityFlag.MASKED_INPUT
+    quality[np.any(_boolean_mask(cube), axis=cube._wavelength_axis)] = FitQualityFlag.MASKED_INPUT
     for name in free:
         value = values[name].value
         # side is +1 for the lower bound and -1 for the upper. LMLSQFitter can return parameters beyond a bound.
@@ -615,9 +615,9 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     aligned_axes = [tuple(range(len(shape)))] * len(cubes)
     if residual:
         model_values = fitted_model(cube.spectral_axis.reshape((-1,) + (1,) * len(shape)))
-        cubes.append(("residual", cube - np.moveaxis(model_values, 0, cube.wavelength_axis)))
+        cubes.append(("residual", cube - np.moveaxis(model_values, 0, cube._wavelength_axis)))
         # A cube built by hand can have its wavelengths on another axis than the last
-        aligned_axes.append(tuple(axis for axis in range(cube.data.ndim) if axis != cube.wavelength_axis))
+        aligned_axes.append(tuple(axis for axis in range(cube.data.ndim) if axis != cube._wavelength_axis))
     return NDCollection(cubes, aligned_axes=tuple(aligned_axes))
 
 

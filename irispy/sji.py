@@ -86,7 +86,7 @@ class SJICube(_IRISCube):
     ... )
     >>> cube.shape, cube.unit
     ((52, 40, 37), Unit("DN_IRIS_SJI_1330"))
-    >>> cube.meta.spectral_window, cube.meta.observing_mode_id
+    >>> cube.meta.passband, cube.meta.observing_mode_id
     ('1330', 3620258102)
     >>> cube[0, 10:20, 10:20].shape
     (10, 10)
@@ -108,7 +108,7 @@ class SJICube(_IRISCube):
             -------
             Observatory:           {self.meta.get("TELESCOP", "IRIS")}
             Instrument:            {self.meta.get("INSTRUME")}
-            Bandpass:              {getattr(self.meta, "spectral_window", None)}
+            Bandpass:              {getattr(self.meta, "passband", None)}
             Obs Date:              {instance_start} -- {instance_end}
             Obs ID:                {self.meta.get("OBSID")}
             Obs Description:       {self.meta.get("OBS_DESC")}

@@ -362,7 +362,7 @@ Select a spectral window and a scan to inspect the metadata of one cube.
     Instrument:      SPEC
     Detector:        FUV1
     Spectral Window: C II 1336
-    Spectral Range:  [1331.70275015 1358.28579039] Angstrom
+    Wavelengths:     [1331.70275015 1358.28579039] Angstrom
     Dimensions:      [ 16 548 513]
     Date:            2021-10-01T06:09:25.090
     OBS ID:          3683602040
@@ -457,7 +457,7 @@ You can also list the keys with ``iris_sji.meta.keys()`` and read a FITS value d
     'SJI'
     >>> iris_sji.meta.observing_mode_description  # doctest: +REMOTE_DATA
     'Very large sparse 16-step raster 15x175 16s   Deep x 0.5 Spatial x 2'
-    >>> iris_sji.meta.observing_campaign_start.isot  # doctest: +REMOTE_DATA
+    >>> iris_sji.meta.observation_start.isot  # doctest: +REMOTE_DATA
     '2021-10-01T06:09:24.920'
 
 The metadata of a single scan come from its own FITS file.
@@ -491,7 +491,7 @@ They include the first 22 slit rows of this C II window.
 
 Automatic exposure control can shorten exposures during a flare.
 Use ``cube.exposure_time`` for calculations, as it gives the duration of each exposure.
-``cube.meta.exposure_time`` is only the mean from the FITS header (``EXPTIME``).
+``cube.meta.exposure_time_average`` is only the mean from the FITS header (``EXPTIME``).
 These are the first two exposures:
 
 .. code-block:: python

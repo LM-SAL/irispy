@@ -114,7 +114,7 @@ The result is NaN where the effective area is zero.
    >>> from irispy.calibration import calculate_dn_to_radiance_factor
 
    >>> factor = calculate_dn_to_radiance_factor(
-   ...     iris_response=get_response(cube.meta.date_reference),
+   ...     iris_response=get_response(cube.meta.date_start),
    ...     wavelength=wavelength,
    ...     detector_band=cube.meta.detector_band,
    ...     spectral_dispersion=cube.spectral_dispersion,

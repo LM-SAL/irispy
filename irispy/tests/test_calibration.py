@@ -29,7 +29,7 @@ from irispy.tests.helpers import make_test_spectrogram_cube
 def test_radiance_factor_invalid_pixel_size(si_iv_scans, name):
     cube = si_iv_scans[0]
     inputs = {
-        "iris_response": get_response(cube.meta.date_reference),
+        "iris_response": get_response(cube.meta.date_start),
         "wavelength": cube.spectral_axis,
         "detector_band": cube.meta.detector_band,
         "spectral_dispersion": cube.spectral_dispersion,
@@ -266,7 +266,7 @@ def test_apply_radiometric_calibration_binned_sji(sns_sjicube_1330):
 
 def test_apply_radiometric_calibration_sji(sns_sji_1330_file):
     cube = read_sji(sns_sji_1330_file, uncertainty=True)
-    response = get_response(cube.meta.date_reference)
+    response = get_response(cube.meta.date_start)
     wavelength, area = response["LAMBDA"], response["AREA_SJI"][0]
     # 12 photons per DN in the FUV slit-jaw passbands
     photon_rate = (

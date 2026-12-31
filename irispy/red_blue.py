@@ -156,7 +156,7 @@ def calculate_red_blue_asymmetry(
         msg = f"wing_range must not contain negative velocities, but it is {wing_range}"
         raise ValueError(msg)
 
-    wavelength_axis = cube.wavelength_axis
+    wavelength_axis = cube._wavelength_axis
     wavelengths = cube.spectral_axis
     velocity = ((wavelengths - rest_wavelength) / rest_wavelength * constants.c).to_value(u.km / u.s)
     low, high = wing_range.to_value(u.km / u.s)

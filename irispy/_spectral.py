@@ -90,7 +90,7 @@ def _default_rest_wavelength(cube):
     Return `None` if the crop contains several separate lines.
     """
     # Use the outer edges of the pixels, as the line can lie between the center and the edge of the last pixel
-    wavelengths = cube.axis_world_coords(cube.wavelength_axis)[0]
+    wavelengths = cube.axis_world_coords(cube._wavelength_axis)[0]
     half = abs(cube.spectral_dispersion) / 2
     low, high = wavelengths.min() - half, wavelengths.max() + half
     rest = getattr(cube.meta, "rest_wavelength", None)

@@ -432,8 +432,6 @@ def test_time_from_extra_coordinates_after_slicing():
 def test_raster_pixel_scales(sns_sg_file):
     window = read_raster(sns_sg_file, spectral_windows="C II 1336")["C II 1336"]
     header = fits.getheader(sns_sg_file, 1)
-    assert window.wavelength_axis == 3
-    assert window[0].wavelength_axis == 2
     assert_quantity_allclose(window.spectral_dispersion, header["CDELT1"] * u.AA)
     by_hand = SGCube(window.data, window.wcs, unit=window.unit)
     assert_quantity_allclose(by_hand[0, :2].spectral_dispersion, header["CDELT1"] * u.AA)
@@ -457,7 +455,7 @@ def test_length_one_step_axis(sns_sg_file):
     cube = read_raster(sns_sg_file)["C II 1336"][0]
     cube.extra_coords.add("velocity", 0, cube.meta["observer radial velocity"])
     cube = cube[:1]
-    assert cube.wavelength_axis == 2
+    assert cube.spectral_axis.shape == cube.shape[-1:]
     assert "('em.wl',)" in str(cube)
 
 
@@ -466,7 +464,7 @@ def test_spectral_properties_without_wavelength_axis(sns_sg_file):
     step = cube.spectral_axis[1] - cube.spectral_axis[0]
     assert_quantity_allclose(cube[..., 3:4].spectral_dispersion, step)
     for image in (cube[..., 3], calculate_intensity(cube, [1402, 1404] * u.AA)):
-        for name in ("wavelength_axis", "spectral_dispersion"):
+        for name in ("spectral_axis", "spectral_dispersion"):
             with pytest.raises(ValueError, match="wavelength axis"):
                 getattr(image, name)
 

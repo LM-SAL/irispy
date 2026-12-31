@@ -53,9 +53,9 @@ def test_read_sji(request, file_fixture):
 
     meta = cube.meta
     assert len(meta.fits_header) == len(header)
-    assert_quantity_allclose(meta.spectral_range, [header["TWMIN1"], header["TWMAX1"]] * u.AA)
+    assert_quantity_allclose(meta.wavelength_range, [header["TWMIN1"], header["TWMAX1"]] * u.AA)
     assert (meta.detector, meta.detector_band) == (header["TDET1"], "SJI")
-    assert f"SJI_{meta.spectral_window}" == header["TDESC1"]
+    assert f"SJI_{meta.passband}" == header["TDESC1"]
 
 
 def test_sji_summing_and_missing_frames(dust_sji_2796_summed_file):
@@ -239,7 +239,7 @@ def test_read_aia_cube(aia_1700_file):
     assert aia.meta.observatory is aia.meta.data_unit is aia.meta.data_status is None
     assert aia.meta.mostly_in_saa is None
     assert aia.meta.high_latitude_zone_code is None
-    assert aia.meta.spectral_range is None
+    assert aia.meta.wavelength_range is None
     assert "3620106076" in str(aia.meta)
     assert aia.meta.cadence_executed_average is None
     # The file has zeros in place of a slit position and a velocity
@@ -360,7 +360,7 @@ def test_read_sot_cube_and_to_maps(kind, unit, date, request):
     np.testing.assert_array_equal(cube.data, raw)
     np.testing.assert_array_equal(cube.mask, np.isnan(raw))
     assert np.isnan(raw).any() == (kind != "MG")
-    assert cube.meta.date_reference.isot == date
+    assert cube.meta.date_start.isot == date
     center, first = (view.meta["exposure FOV center"] for view in (cube, cube[0]))
     assert_quantity_allclose(center.Tx, aux[:, columns["XCENIX"]] * u.arcsec)
     assert_quantity_allclose(center.Ty, aux[:, columns["YCENIX"]] * u.arcsec)

@@ -248,7 +248,7 @@ def test_line_shifts_masked_pixels():
 def test_drift_cropped_window():
     raster = read_raster(CROP)
     cut = raster["Mg II k 2796"][..., :5]
-    assert cut.meta.spectral_range[1] > _LINES["Ni I"][0] * u.AA  # fixture check: the header still covers Ni I
+    assert cut.meta.wavelength_range[1] > _LINES["Ni I"][0] * u.AA  # fixture check: the header still covers Ni I
     first_cut = NDCollection([("cut", cut), *raster.items()], aligned_axes=(0, 1, 2))
     np.testing.assert_array_equal(
         calculate_wavelength_drift(first_cut)["Ni I"], calculate_wavelength_drift(raster)["Ni I"]

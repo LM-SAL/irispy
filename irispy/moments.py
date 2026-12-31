@@ -97,7 +97,7 @@ def calculate_moments(cube, *, rest_wavelength: u.AA = None, velocity_range: u.k
     if min_intensity is not None:
         min_intensity = _to_unit(min_intensity, cube.unit, "min_intensity")
     rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength)
-    wavelength_axis = cube.wavelength_axis
+    wavelength_axis = cube._wavelength_axis
     wavelengths = cube.spectral_axis
     used = [slice(None)] * cube.data.ndim
     check_velocity_range(velocity_range)
@@ -218,7 +218,7 @@ def calculate_intensity(cube, wavelength_range: u.AA, *, method="mean"):
     if method not in {"mean", "sum"}:
         msg = f'method must be "mean" or "sum", not {method!r}'
         raise ValueError(msg)
-    wavelength_axis = cube.wavelength_axis
+    wavelength_axis = cube._wavelength_axis
     window = _wavelength_indices(cube.axis_world_coords(wavelength_axis)[0], wavelength_range)
     cube = _in_memory(cube)
     data = np.take(cube.data, window, axis=wavelength_axis).astype(float)

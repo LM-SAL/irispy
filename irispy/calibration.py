@@ -95,7 +95,7 @@ def apply_radiometric_calibration(
             raise ValueError(msg)
         # Binned pixels are means in DN, so use the solid angle of one detector row.
         solid_angle /= factors["slit row"]
-    wavelength = cube.axis_world_coords(cube.wavelength_axis)[0]
+    wavelength = cube.axis_world_coords(cube._wavelength_axis)[0]
 
     def conversion(date):
         return calculate_dn_to_radiance_factor(
@@ -106,7 +106,7 @@ def apply_radiometric_calibration(
             solid_angle=solid_angle,
         )
 
-    dates = cube.meta.date_reference
+    dates = cube.meta.date_start
     if dates is None or dates.isscalar:
         factor = conversion(dates)
     else:
@@ -131,13 +131,13 @@ def _calibrate(cube, factor, unit):
 
 
 def _calibrate_sji(cube, line_wavelength):
-    response = get_response(cube.meta.date_reference)
+    response = get_response(cube.meta.date_start)
     # NAME_SJI holds the first three digits of each passband, "133" to "283"
     names = [name.decode() for name in response["NAME_SJI"]]
-    if cube.meta.spectral_window[:3] not in names:
-        msg = f"There is no IRIS slit-jaw response for {cube.meta.spectral_window}"
+    if cube.meta.passband[:3] not in names:
+        msg = f"There is no IRIS slit-jaw response for {cube.meta.passband}"
         raise ValueError(msg)
-    band = names.index(cube.meta.spectral_window[:3])
+    band = names.index(cube.meta.passband[:3])
     area, wavelength = response["AREA_SJI"][band], response["LAMBDA"]
     # The intensity for one detected photon, times the exposure time t and the solid angle Ω
     if line_wavelength is None:
@@ -148,7 +148,7 @@ def _calibrate_sji(cube, line_wavelength):
         # Wavelengths outside the response table have no effective area
         line_area = np.interp(line_wavelength, wavelength, area, left=0, right=0)
         if not line_area > 0:
-            msg = f"The {cube.meta.spectral_window} slit-jaw passband has no effective area at {line_wavelength}"
+            msg = f"The {cube.meta.passband} slit-jaw passband has no effective area at {line_wavelength}"
             raise ValueError(msg)
         per_photon = constants.h * constants.c / line_wavelength / line_area
         unit = RADIANCE_UNIT * u.AA
@@ -195,7 +195,7 @@ def calculate_radiation_temperature(cube: SGCube) -> SGCube:
       are masked. The input mask is kept. Noise just above zero still gives several thousand kelvin.
     * The uncertainty is propagated to first order, so it is unreliable where it is comparable to the radiance.
     """
-    wavelength = cube.axis_world_coords(cube.wavelength_axis)[0]
+    wavelength = cube.axis_world_coords(cube._wavelength_axis)[0]
     try:
         to_radiance = cube.unit.to(RADIANCE_UNIT_PER_HZ, equivalencies=u.spectral_density(wavelength))
     except u.UnitConversionError:
@@ -301,7 +301,7 @@ def subtract_background(cube, wavelength_ranges, *, degree=1):
 
     Saturated pixels (see :ref:`irispy-tutorial-saturated-data`) are left out of the fit and stay marked.
     """
-    wavelengths = cube.axis_world_coords(cube.wavelength_axis)[0]
+    wavelengths = cube.axis_world_coords(cube._wavelength_axis)[0]
     index = np.flatnonzero(_in_ranges(wavelengths, wavelength_ranges))
     cube = _in_memory(cube)
     background = _fit_background(cube, wavelengths, index, degree)
@@ -345,7 +345,7 @@ def _fit_background(cube, wavelengths, index, degree):
     result has the shape of ``cube``. Spectra with ``degree`` or fewer pixels to fit are
     NaN.
     """
-    wavelength_axis = cube.wavelength_axis
+    wavelength_axis = cube._wavelength_axis
     # Wavelengths centered on the fitted pixels keep the fit well conditioned
     vander = np.polynomial.polynomial.polyvander((wavelengths - wavelengths[index].mean()).to_value(u.AA), degree)
     values = np.moveaxis(cube.data, wavelength_axis, -1)[..., index].astype(float)

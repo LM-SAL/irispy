@@ -673,7 +673,7 @@ def test_make_fit_maps_other_wavelength_axis():
         cube.data,
         np.ones(cube.data.shape),
         unit=cube.unit,
-        fitting_axes=cube.wavelength_axis,
+        fitting_axes=1,
     )
     maps = make_fit_maps(fitted, cube, fitter=fitter)
     assert maps.aligned_axes["residual"] == (0, 2)

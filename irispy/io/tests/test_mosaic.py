@@ -93,7 +93,7 @@ def test_read_mosaic(mosaic_file):
     assert str(cube)
     # Solar X, solar Y and wavelength, as in Level 2 rasters
     assert cube.data.shape == (3, 4, 5)
-    assert cube.wavelength_axis == 2
+    assert cube.spectral_axis.shape == (5,)
     assert cube.data.dtype == np.float32
     assert cube.data[1, 1, 2] == 28.25
     with pytest.raises(ValueError, match="no exposure time"):

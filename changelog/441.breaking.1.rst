@@ -1,2 +1,2 @@
-``irispy.response.get_response`` now needs exactly one observation time, such as ``scan.meta.date_reference``, or ``"now"`` for the present.
+``irispy.response.get_response`` now needs exactly one observation time, such as ``scan.meta.date_start``, or ``"now"`` for the present.
 If you passed an array of times to 0.9.1, calculate the responses and the radiances again, because some of them had the effective areas of the last time.
