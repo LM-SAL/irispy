@@ -54,7 +54,7 @@ for ax, window in zip(axes, raster.keys(), strict=True):
     spectrum = np.full(len(wavelength), np.nan)
     spectrum[valid] = np.nanpercentile(data[..., valid], 99, axis=(0, 1))
     ax.plot(wavelength.value, spectrum, color="black", linewidth=0.8)
-    lines = get_lines(wavelength[[0, -1]], region="flare", abundance="coronal", minimum_strength=0.01)
+    lines = get_lines(wavelength[[0, -1]], region="flare", abundance="coronal", min_strength=0.01)
     lines.sort("wavelength")
     for i, line in enumerate(lines):
         position = line["wavelength"].value

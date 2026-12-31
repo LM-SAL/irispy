@@ -19,7 +19,7 @@ def test_wavelength_range(unit):
 
 
 def test_ranking():
-    table = get_lines(region="flare", abundance="coronal", minimum_strength=0)
+    table = get_lines(region="flare", abundance="coronal", min_strength=0)
     assert len(table) == len(get_lines())
     band_order = np.array([("FUV1", "FUV2", "NUV").index(band) for band in table["passband"]])
     assert np.all(np.diff(band_order) >= 0)
@@ -32,8 +32,8 @@ def test_ranking():
         assert not np.any(ranked[ranked.sum() :])
 
 
-def test_minimum_strength():
-    everything = get_lines(region="active_region", abundance="photospheric", minimum_strength=0)
+def test_min_strength():
+    everything = get_lines(region="active_region", abundance="photospheric", min_strength=0)
     strength = everything["intensity_active_region_photospheric"]
     keep = everything["main"] | ((everything["ion_stage"] >= 3) & (strength >= 0.02))
     # Undocumented cool ions such as Cr II pass the threshold but are left out.
@@ -67,7 +67,7 @@ def test_results_are_independent():
     [
         ({"region": "sunspot", "abundance": "coronal"}, "quiet_sun.*coronal"),
         ({"region": "flare"}, "pass both region"),
-        ({"minimum_strength": 0.1}, "minimum_strength needs"),
+        ({"min_strength": 0.1}, "min_strength needs"),
         ({"wavelength_range": 1400 * u.angstrom}, "two wavelengths"),
         ({"wavelength_range": [np.nan, 1400] * u.angstrom}, "two wavelengths"),
     ],

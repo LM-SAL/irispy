@@ -16,8 +16,8 @@ __all__ = ["get_lines"]
 _REGIONS = ("quiet_sun", "active_region", "flare", "flare_1e16")
 _ABUNDANCES = ("coronal", "photospheric")
 _PASSBANDS = ("FUV1", "FUV2", "NUV")
-# Default of ``minimum_strength`` in `get_lines`
-_MINIMUM_STRENGTH = 0.02
+# Default of ``min_strength`` in `get_lines`
+_MIN_STRENGTH = 0.02
 # Documented lines closer than this count as one blended line. The blends in the catalog (C II 1335.66 and 1335.71,
 # O IV and S IV 1404.81, and the Mg II triplet lines at 2798.75 and 2798.82) are at most 0.07 Å wide. Other documented
 # lines are at least 0.2 Å apart.
@@ -35,7 +35,7 @@ def get_lines(
     *,
     region=None,
     abundance=None,
-    minimum_strength=None,
+    min_strength=None,
     main_only=False,
 ):
     """
@@ -54,7 +54,7 @@ def get_lines(
         in wavelength order.
     abundance : `str`, optional
         ``'coronal'`` or ``'photospheric'``. Requires ``region``.
-    minimum_strength : `float`, optional
+    min_strength : `float`, optional
         Requires ``region``. Keep the documented lines, and the lines of ionization stage III
         and higher with at least this fraction of the strength of the strongest one in the
         passband. Defaults to 0.02. With 0, every line is kept, and lines without a predicted
@@ -80,10 +80,10 @@ def get_lines(
     if ranked and (region not in _REGIONS or abundance not in _ABUNDANCES):
         msg = f"To rank lines, pass both region, one of {_REGIONS}, and abundance, one of {_ABUNDANCES}."
         raise ValueError(msg)
-    if minimum_strength is None:
-        minimum_strength = _MINIMUM_STRENGTH
+    if min_strength is None:
+        min_strength = _MIN_STRENGTH
     elif not ranked:
-        msg = "minimum_strength needs region and abundance."
+        msg = "min_strength needs region and abundance."
         raise ValueError(msg)
     table = _load_lines()
     selected = np.ones(len(table), dtype=bool)
@@ -102,10 +102,10 @@ def get_lines(
     if not ranked:
         return table[selected].copy()
     strength = table[f"intensity_{region}_{abundance}"]
-    if minimum_strength > 0:
+    if min_strength > 0:
         # The models do not apply to cool ions. For the quiet Sun, they make Mg II k 2e6 times stronger than the
         # strongest NUV coronal line. So keep only the documented lines of these ions.
-        hot = (table["ion_stage"] >= 3) & np.isfinite(strength) & (strength >= minimum_strength)
+        hot = (table["ion_stage"] >= 3) & np.isfinite(strength) & (strength >= min_strength)
         selected &= table["main"] | hot
 
     passband = np.array([_PASSBANDS.index(band) for band in table["passband"]])
