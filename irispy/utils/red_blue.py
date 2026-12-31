@@ -20,13 +20,13 @@ from irispy.utils.utils import _boolean_mask, _in_memory, _saturated_pixels
 
 __all__ = ["RBAQualityFlag", "calculate_red_blue_asymmetry"]
 
-# The number of profiles measured at a time, as that holds several copies of them
+# The number of spectra measured at a time, to limit the memory used by the several copies made of them
 _CHUNK_ROWS = 10000
 
 
 class RBAQualityFlag(_QualityFlag):
     """
-    Quality flags for the red-blue asymmetry of each profile.
+    Quality flags for the red-blue asymmetry of each spectrum.
     """
 
     OK = (0, "ok")
@@ -46,11 +46,11 @@ class RBAQualityFlag(_QualityFlag):
 
 def _limited_slope(profiles):
     """
-    The change of intensity across each pixel, from its two neighbors.
+    Estimate the change of intensity across each pixel from its two neighbors.
 
-    A line can be so steep that the part of a pixel inside a wing is much fainter than
-    the rest. The smaller step to a neighbor limits the slope, as a cosmic ray next to a
-    wing would otherwise leak in.
+    This is needed for pixels that are only partly inside a wing, because the intensity
+    of a steep line changes strongly within a pixel. The smaller difference to a
+    neighbor limits the slope, so that a cosmic ray next to a wing has little effect.
     """
     rise = np.diff(profiles, axis=-1, prepend=np.nan, append=np.nan)
     before, after = rise[:, :-1], rise[:, 1:]
@@ -76,19 +76,19 @@ def calculate_red_blue_asymmetry(
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
-        Keep at least one axis besides wavelength for the output maps.
+        Input cube with a wavelength axis and at least one other axis.
         For one spectrum from a single scan, use ``scan[3, 24:25]``.
     rest_wavelength : `astropy.units.Quantity`, optional
-        Doppler reference. Supply it when the :ref:`default rest wavelength <irispy-default-rest-wavelength>`
+        Rest wavelength of the line. Pass it if the :ref:`default rest wavelength <irispy-default-rest-wavelength>`
         is ambiguous or unavailable.
     velocity_range : `astropy.units.Quantity`, optional
-        Two positive velocities. The red wing spans these velocities and the blue wing their
-        negatives, both measured from the peak of each profile, which is looked for no farther
-        than the upper velocity from ``rest_wavelength`` (see Notes).
+        Two positive velocities, measured from the peak of each spectrum. The red wing lies between
+        them, and the blue wing between their negatives. The peak is searched for within the upper
+        velocity of ``rest_wavelength`` (see Notes).
     min_intensity : `astropy.units.Quantity`, optional
-        Minimum intensity of the peak pixel (see Notes). We flag weaker profiles as
+        Minimum intensity of the peak pixel (see Notes). Weaker spectra are flagged as
         `~irispy.utils.red_blue.RBAQualityFlag.LOW_SIGNAL`. By default there is no intensity cutoff.
-        ``u.DN`` stands for the data's DN.
+        ``u.DN`` means the DN of the data.
 
     Returns
     -------
@@ -98,46 +98,48 @@ def calculate_red_blue_asymmetry(
         `~irispy.utils.red_blue.RBAQualityFlag.OK`.
         ``meta["rest wavelength"]`` of each map is the rest wavelength that was used.
 
-        The outputs have ``uncertainty=None``. See :ref:`irispy-red-blue-noise`
-        for an example of how to test sensitivity to noise.
+        The maps have no uncertainty. See :ref:`irispy-red-blue-noise` for an example of how to
+        test the effect of noise.
 
     Raises
     ------
     ValueError
-        If no wavelength lies within ``velocity_range[1]`` of ``rest_wavelength``, as when the cube
-        does not cover it.
+        If the cube has no wavelength within ``velocity_range[1]`` of ``rest_wavelength``.
 
     Notes
     -----
-    Red-blue asymmetries were used to find the upflows of the transition region and corona by
-    :cite:t:`depontieu2009` and :cite:t:`tian2011`. This function is not a port of either method.
-    These choices are its own, and the papers should be consulted before comparing values with
-    theirs: the wings are means of the measured pixels, and the default wing range of 50 to 150 km/s
-    has no source.
+    :cite:t:`depontieu2009` and :cite:t:`tian2011` used red-blue asymmetries to find upflows in the
+    transition region and corona. This function is not a port of either method, so read the papers
+    before comparing values with theirs. Here, the wings are means of the measured pixels. The default
+    range of 50 to 150 km/s is not taken from a publication.
 
-    The peak pixel of a profile is its brightest pixel within ``velocity_range[1]`` of
-    ``rest_wavelength``. A profile with no finite pixel there is flagged
-    `~irispy.utils.red_blue.RBAQualityFlag.NO_FINITE_DATA`. A peak pixel that is the first or last
-    there is measured when the next pixel beyond it is lower, and flagged
-    `~irispy.utils.red_blue.RBAQualityFlag.PEAK_AT_EDGE` when that pixel is as bright or brighter,
-    missing or past the end of the window, as the profile may still rise there. The peak is the
-    vertex of the parabola through the peak pixel and the pixels on either side, or the peak
-    pixel when one of those is missing, and ``I_p`` is its height, at most 1.125 times the peak
-    pixel. A profile whose peak pixel is not above zero is flagged
-    `~irispy.utils.red_blue.RBAQualityFlag.NO_POSITIVE_PEAK`. ``I_R`` and ``I_B`` are the means over
-    ``velocity_range`` either side of the peak, each pixel weighted by how much of it lies in the
-    range. Across a pixel that a wing cuts, the intensity follows the slope between its neighbors.
-    Negative pixels are kept, as noise about zero averages to zero. A profile with a missing pixel
-    in a wing is flagged `~irispy.utils.red_blue.RBAQualityFlag.INCOMPLETE_WINGS`.
+    The asymmetry of each spectrum is calculated in these steps:
+
+    * The peak pixel is the brightest pixel within ``velocity_range[1]`` of ``rest_wavelength``.
+      The spectrum is flagged `~irispy.utils.red_blue.RBAQualityFlag.NO_FINITE_DATA` if it has no finite
+      pixel there, and `~irispy.utils.red_blue.RBAQualityFlag.NO_POSITIVE_PEAK` if the peak pixel is not
+      above zero.
+    * If the peak pixel is the first or last pixel of this range, the next pixel outside the range must be
+      fainter. Otherwise the intensity may still rise there, and the spectrum is flagged
+      `~irispy.utils.red_blue.RBAQualityFlag.PEAK_AT_EDGE`.
+    * The peak is the vertex of the parabola through the peak pixel and its two neighbors, or the peak
+      pixel itself if a neighbor is missing. ``I_p`` is the height of the peak, limited to 1.125 times the
+      peak pixel.
+    * ``I_R`` and ``I_B`` are the means over ``velocity_range`` on the red and blue side of the peak. Each
+      pixel is weighted by the part of it inside the range. If only a part is inside, its intensity is
+      corrected with the slope between the neighboring pixels. Negative pixels are kept, because noise around
+      zero averages to zero. The spectrum is flagged
+      `~irispy.utils.red_blue.RBAQualityFlag.INCOMPLETE_WINGS` if a pixel in a wing is missing.
 
     In a line with two peaks of similar brightness, such as Mg II k, noise or spectral binning can
     change which peak is the brightest, and with it the sign of the asymmetry.
 
-    Profiles with a saturated pixel (see :ref:`irispy-tutorial-saturated-data`) within
-    ``velocity_range[1]`` of ``rest_wavelength``, where the peak is looked for, or within
-    ``velocity_range[1]`` of the peak, are flagged `~irispy.utils.red_blue.RBAQualityFlag.SATURATED`.
-    Subtract a background first with `~irispy.utils.spectrograph.subtract_background` if the line
-    sits on one.
+    Spectra with a saturated pixel (see :ref:`irispy-tutorial-saturated-data`) within
+    ``velocity_range[1]`` of ``rest_wavelength`` or of the peak are flagged
+    `~irispy.utils.red_blue.RBAQualityFlag.SATURATED`.
+
+    If the spectrum has a background, subtract it first with
+    `~irispy.utils.spectrograph.subtract_background`.
 
     To compare several bands using the same peak for each profile, see
     :ref:`irispy-red-blue-velocity-bands`.
@@ -156,12 +158,11 @@ def calculate_red_blue_asymmetry(
     velocity_range_kms = tuple(velocity_range.to_value(u.km / u.s))
     low, high = velocity_range_kms
     step = (cube.spectral_dispersion / rest_wavelength * constants.c).to_value(u.km / u.s)
-    # The peak is within high of rest, a wing ends within high of the peak, and the pixel it ends in
-    # needs its neighbor
+    # The peak is at most high from the rest wavelength and a wing ends at most high from the peak. The last
+    # pixel of the wing also needs its neighbor.
     reach = np.abs(velocity) <= 2 * high + 2 * step
     velocity = velocity[reach]
-    # The pixels the peak is looked for in, so that another line, the end of the window or a
-    # spike brighter than the line is not taken for it
+    # Search for the peak only in these pixels, so that another line or a spike elsewhere is not used instead
     limits = rest_wavelength * (1 + [-high, high] * u.km / u.s / constants.c)
     searched = _wavelength_indices(wavelengths[reach], limits, allow_empty=True)
     if not searched.size:
@@ -190,19 +191,17 @@ def calculate_red_blue_asymmetry(
         rows = slice(start_row, start_row + _CHUNK_ROWS)
         profiles = data[rows]
         peak_index = first + np.argmax(np.nan_to_num(profiles[:, in_range], nan=-np.inf), axis=-1)
-        # The peak pixel and its neighbors; at an end of the window, the peak pixel stands in for the
-        # missing neighbor
+        # The peak pixel and its neighbors. At an end of the window, the peak pixel replaces the missing neighbor.
         around = np.clip(peak_index[:, None] + [-1, 0, 1], 0, velocity.size - 1)
         below, top, above = np.take_along_axis(profiles, around, axis=-1).T
         rising = ((peak_index == first) & ~(below < top)) | ((peak_index == last) & ~(above < top))
-        # Each profile is centered on the vertex of the parabola through its peak pixel and the two
-        # neighbors, or on the peak pixel when a neighbor is missing. Centered on the peak pixel, a
-        # symmetric line between two pixels had an asymmetry as large as real ones.
-        # The vertex is within half a pixel, but for a rising profile, which is flagged
+        # Center each spectrum on the vertex of the parabola through its peak pixel and the two neighbors. If it
+        # were centered on the peak pixel, a symmetric line that peaks between two pixels would get an asymmetry
+        # as large as real ones. The vertex is within half a pixel, except for rising spectra, which are flagged.
         with np.errstate(divide="ignore", invalid="ignore"):
             offset = np.nan_to_num(np.clip(0.5 * (below - above) / (below - 2 * top + above), -0.5, 0.5))
-        # Its height is at most an eighth above a peak pixel with neighbors above zero. A dip beside a
-        # cosmic ray would take it far higher
+        # If the neighbors are positive, the vertex is at most 1/8 higher than the peak pixel. Limit it to that, as
+        # a dip next to a cosmic ray would make it much higher.
         height = np.minimum(top + np.nan_to_num(offset * (above - below) / 4), 1.125 * top)
         from_center = velocity - (velocity[peak_index] + offset * step)[:, None]
 
@@ -211,20 +210,20 @@ def calculate_red_blue_asymmetry(
         for start, stop in ((low, high), (-high, -low)):
             left = np.maximum(from_center - step / 2, start)
             right = np.minimum(from_center + step / 2, stop)
-            # Each pixel counts by how much of it lies in the wing
+            # Weight each pixel by the part of it inside the wing
             weight = np.clip(right - left, 0, None)
             intensity = profiles + slope * ((left + right) / 2 - from_center)
-            # NaN if a pixel of the wing is missing or the window ends inside it, as the mean of the rest of
-            # a sloping wing is not its mean
+            # NaN if a pixel of the wing is missing or outside the window, as the mean of the other pixels
+            # would be biased
             total = np.where(weight > 0, weight * intensity, 0).sum(axis=-1)
             means.append(np.where(np.isclose(weight.sum(axis=-1), high - low), total, np.nan) / (high - low))
         difference = means[0] - means[1]
 
-        # A saturated pixel counts where the peak is looked for, as a masked saturated peak leaves a fainter
-        # one to be found, and in the wings, but not elsewhere, as C II 1334 is for C II 1336
+        # Flag saturated pixels in the wings and where the peak is searched for, as a fainter peak is found if the
+        # real one is saturated and masked. Ignore them elsewhere, such as in C II 1334 when measuring C II 1336.
         near = np.abs(from_center) <= high + step / 2
         near[:, in_range] = True
-        # The first that applies
+        # The first flag that applies is used
         flags = {
             RBAQualityFlag.SATURATED: (saturated[rows] & near).any(axis=-1),
             RBAQualityFlag.LOW_SIGNAL: top < (-np.inf if min_intensity is None else min_intensity.value),

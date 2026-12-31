@@ -16,11 +16,11 @@ __all__ = ["get_lines"]
 _REGIONS = ("quiet_sun", "active_region", "flare", "flare_1e16")
 _ABUNDANCES = ("coronal", "photospheric")
 _PASSBANDS = ("FUV1", "FUV2", "NUV")
-# The share of a passband's strongest predicted line below which a ranked query leaves a line out
+# A ranked query leaves out lines weaker than this fraction of the strongest predicted line in the passband
 _MINIMUM_STRENGTH = 0.02
-# Documented lines closer than this are one blended line: the catalog's blends, C II 1335.66 and 1335.71, O IV and
-# S IV 1404.81 and the Mg II triplet lines at 2798.75 and 2798.82, are at most 0.07 Å wide, and its other lines at
-# least 0.2 Å apart.
+# Documented lines closer than this count as one blended line. The blends in the catalog (C II 1335.66 and 1335.71,
+# O IV and S IV 1404.81, and the Mg II triplet lines at 2798.75 and 2798.82) are at most 0.07 Å wide. Other documented
+# lines are at least 0.2 Å apart.
 _BLEND_WIDTH = 0.1 * u.AA
 
 
@@ -50,16 +50,17 @@ def get_lines(
         Rank by predicted strength in the ``'quiet_sun'``, ``'active_region'``,
         ``'flare'`` or ``'flare_1e16'`` reference model, strongest first within each
         passband. ``'flare_1e16'`` is the flare model at an electron pressure of
-        1e16 K cm-3 instead of 3e15. Requires ``abundance``. Without it, lines are
+        1e16 K cm-3 instead of 3e15. Requires ``abundance``. By default, lines are
         in wavelength order.
     abundance : `str`, optional
         ``'coronal'`` or ``'photospheric'``. Requires ``region``.
     minimum_strength : `float`, optional
-        With ``region``, keep the documented lines and the stage III and higher
-        lines at least this fraction of the passband's strongest. Defaults to 0.02.
-        Pass 0 for every line, with unpredicted lines last.
+        Requires ``region``. Keep the documented lines, and the lines of ionization stage III
+        and higher with at least this fraction of the strength of the strongest one in the
+        passband. Defaults to 0.02. With 0, every line is kept, and lines without a predicted
+        strength come last.
     main_only : `bool`, optional
-        Only the documented IRIS lines; ``reference`` holds their citation keys.
+        Return only the documented IRIS lines. Their citation keys are in the ``reference`` column.
 
     Returns
     -------
@@ -67,8 +68,8 @@ def get_lines(
         A copy of the selected lines. Strengths (``intensity_<region>_<abundance>``)
         are relative to the strongest stage III or higher line in each passband.
         ``category`` is ``'flare'``, ``'coronal'``, ``'transition_region'``,
-        ``'chromospheric'``, ``'cool_metal'`` or ``''``; filter on it to keep a
-        category, as in ``lines[lines["category"] == "cool_metal"]``.
+        ``'chromospheric'``, ``'cool_metal'`` or ``''``. To select one category, use
+        ``lines[lines["category"] == "cool_metal"]``.
 
     Notes
     -----
@@ -91,7 +92,7 @@ def get_lines(
         if endpoints.shape != (2,) or np.isnan(endpoints).any():
             msg = f"wavelength_range must be two wavelengths, such as [1400, 1405] * u.AA, not {wavelength_range}."
             raise ValueError(msg)
-        # Widen by a few ulps so endpoints survive spectral-unit round trips.
+        # Allow for the rounding of endpoints converted from another spectral unit.
         low, high = np.sort(endpoints) * (1 + 4 * np.finfo(float).eps * np.array([-1, 1]))
         wavelength = table["wavelength"].to_value(u.angstrom)
         selected &= (wavelength >= low) & (wavelength <= high)
@@ -102,8 +103,8 @@ def get_lines(
         return table[selected].copy()
     strength = table[f"intensity_{region}_{abundance}"]
     if minimum_strength > 0:
-        # The cool ions' strengths are far outside the model's range (Mg II k at 1e5 times the strongest NUV
-        # coronal line), so only the documented ones make the short list
+        # The models do not apply to cool ions (they make Mg II k 1e5 times stronger than the strongest NUV coronal
+        # line), so keep only the documented lines of these ions
         hot = (table["ion_stage"] >= 3) & np.isfinite(strength) & (strength >= minimum_strength)
         selected &= table["main"] | hot
 

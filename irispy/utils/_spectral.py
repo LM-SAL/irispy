@@ -1,5 +1,5 @@
 """
-Shared helpers for spectral map outputs.
+Helpers for the functions that make maps from spectra.
 """
 
 from copy import copy, deepcopy
@@ -32,17 +32,17 @@ class _QualityFlag(IntEnum):
 
 def _to_unit(value, unit, name):
     """
-    The `~astropy.units.Quantity` ``value`` in ``unit``, reading ``u.DN`` as the DN of
-    ``unit``, such as ``DN_IRIS_FUV``.
+    Convert the `~astropy.units.Quantity` ``value`` to ``unit``.
 
-    Raise a `TypeError` naming ``name`` if ``value`` is not a Quantity, and a
-    `~astropy.units.UnitConversionError` if it does not convert.
+    ``u.DN`` is read as the DN of ``unit``, such as ``DN_IRIS_FUV``. Errors call the
+    value ``name``: a `TypeError` if it is not a Quantity, and a
+    `~astropy.units.UnitConversionError` if it cannot be converted.
     """
     target = unit.to_string() or "dimensionless"
     if not isinstance(value, u.Quantity):
         msg = f"{name} must be an astropy Quantity convertible to {target}, not {value!r}"
         raise TypeError(msg)
-    # u.DN stands for the DN_IRIS_* unit of unit, in DN, DN/s or DN Å alike
+    # Read u.DN as the DN_IRIS_* unit in unit, also inside DN/s or DN Å
     dn = next((base for base in unit.bases if base.name.startswith("DN_IRIS")), None)
     equivalencies = [] if dn is None else [(u.DN * unit / dn, unit)]
     try:
@@ -63,11 +63,10 @@ def check_velocity_range(velocity_range):
 
 def in_windows(wavelengths, windows):
     """
-    `True` for the ``wavelengths`` within any of the ``(lower, upper)`` ``windows``,
-    ends included.
+    Return a boolean array, `True` where ``wavelengths`` are inside any of ``windows``.
 
-    Windows that hold no wavelength of the cube are ignored. Raise a `ValueError` if
-    none hold one.
+    Each window is ``(lower, upper)``, ends included. Windows without any of the
+    wavelengths are ignored. Raise a `ValueError` if no window has one.
     """
     windows = u.Quantity(windows)
     if not windows.unit.is_equivalent(u.AA):
@@ -89,10 +88,11 @@ def in_windows(wavelengths, windows):
 
 def _fit_background(cube, wavelengths, index, degree):
     """
-    The background `~irispy.utils.spectrograph.subtract_background` fits to the pixels
-    ``index`` of the ``wavelengths`` of ``cube``, an array of its shape.
+    Fit the background that `~irispy.utils.spectrograph.subtract_background` removes.
 
-    Spectra with no more than ``degree`` pixels to fit are NaN.
+    The polynomial is fitted to the pixels ``index`` along the wavelength axis. The
+    result has the shape of ``cube``. Spectra with ``degree`` or fewer pixels to fit are
+    NaN.
     """
     wavelength_axis = cube.wavelength_axis
     # Wavelengths centered on the fitted pixels keep the fit well conditioned
@@ -100,20 +100,19 @@ def _fit_background(cube, wavelengths, index, degree):
     values = np.moveaxis(cube.data, wavelength_axis, -1)[..., index].astype(float)
     kept = np.isfinite(values)
     kept &= ~np.moveaxis(_boolean_mask(cube), wavelength_axis, -1)[..., index]
-    # Center each spectrum on its first kept pixel. A constant that the pixels hold exactly is then
-    # fitted exactly, whatever order the contractions round in, so its residuals stay zero instead
-    # of crossing the sign cutoff in calculate_moments by a few ulps.
+    # Subtract the first usable pixel of each spectrum, so that a constant spectrum gives residuals of exactly
+    # zero. Rounding could make them slightly negative, and calculate_moments drops negative pixels.
     anchor = np.take_along_axis(values, np.argmax(kept, axis=-1)[..., np.newaxis], axis=-1)
     anchor = np.where(kept.any(axis=-1)[..., np.newaxis], anchor, 0.0)
     values = np.where(kept, values - anchor, 0)
-    # The normal equations of each spectrum, with its own pixels
+    # The normal equations differ between spectra, as each has its own usable pixels
     normal = np.einsum("...k,ki,kj->...ij", kept, vander[index], vander[index], optimize=True)
     enough = kept.sum(axis=-1) > degree
     normal[~enough] = np.eye(degree + 1)
     rhs = np.einsum("...k,ki->...i", values, vander[index], optimize=True)
     coefficients = np.linalg.solve(normal, rhs[..., np.newaxis])[..., 0]
-    # The background is the size of the cube: hold it in the data's floating-point type, evaluated in float64 a
-    # block of spectra at a time, as float32 sums of large polynomial terms lose the background at degree 3 and up
+    # The background is as large as the cube, so store it in the floating-point type of the data. Evaluate it in
+    # float64, in blocks of spectra, because float32 is not precise enough for polynomials of degree 3 and higher.
     background = np.empty((*coefficients.shape[:-1], len(vander)), np.promote_types(cube.data.dtype, np.float32))
     flat, flat_coefficients, flat_anchor = (
         background.reshape(-1, len(vander)),
@@ -135,7 +134,10 @@ def check_positive_scalar(quantity, name):
 
 def resolve_rest_wavelength(cube, rest_wavelength=None, *, required=True):
     """
-    Use the explicit reference or infer one from the wavelengths in the cube.
+    Return ``rest_wavelength``, or the default of ``cube`` if it is `None`.
+
+    If there is no default, raise a `ValueError`, or return `None` if it is not
+    ``required``.
     """
     if rest_wavelength is None:
         rest_wavelength = _default_rest_wavelength(cube)
@@ -149,10 +151,12 @@ def resolve_rest_wavelength(cube, rest_wavelength=None, *, required=True):
 
 def _default_rest_wavelength(cube):
     """
-    Return the window's rest wavelength or the catalog reference for a crop.
+    Return the rest wavelength of the window or, if a crop leaves it out, of the catalog
+    line in the crop.
+
+    Return `None` if the crop contains several separate lines.
     """
-    # A crop of a window can leave out its line, as a crop to Mg II h leaves out Mg II k. The cube covers
-    # its pixels' full width, as a crop at a line keeps the pixel holding it although its center can be past it.
+    # Use the outer edges of the pixels, as the line can lie between the center and the edge of the last pixel
     wavelengths = cube.axis_world_coords(cube.wavelength_axis)[0]
     half = abs(cube.spectral_dispersion) / 2
     low, high = wavelengths.min() - half, wavelengths.max() + half
@@ -161,16 +165,16 @@ def _default_rest_wavelength(cube):
         return rest
     lines = get_lines([low, high], main_only=True)
     if not len(lines):
-        return rest  # A crop of a line wing keeps the parent reference.
+        return rest  # A crop to the wing of a line keeps the rest wavelength of the window
     if np.ptp(lines["wavelength"]) > _BLEND_WIDTH:
         return None
-    # Every reference model of the catalog ranks the lines of each blend alike.
+    # All reference models of the catalog rank the lines of a blend in the same order, so any of them will do
     return lines["wavelength"][np.argmax(lines["intensity_quiet_sun_coronal"])]
 
 
 def standard_deviation(cube, *, dtype=float):
     """
-    The standard deviation of each pixel of ``cube``, in its unit, or `None`.
+    Return the standard deviation of each pixel in the unit of ``cube``, or `None`.
     """
     uncertainty = cube.uncertainty
     if uncertainty is None:
@@ -234,7 +238,7 @@ def make_spatial_template(cube, wavelength_axis):
         template_wcs = sliced_template.wcs
         if isinstance(template_wcs.low_level_wcs, _RasterSlice):
             template_wcs.low_level_wcs._spectral_reduction = True
-    # The first wavelength can lie outside the measured range.
+    # Drop the marks of the first wavelength, which the maps may not use
     meta = sliced_template.meta
     if meta is cube.meta:
         meta = meta.copy()  # ndcube shares plain dictionaries when slicing.

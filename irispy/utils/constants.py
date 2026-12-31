@@ -14,24 +14,24 @@ __all__ = [
     "SPECTRAL_BAND",
 ]
 
-# The Level 2 fill value and the floor that lower pixels are clipped to, in DN: the readers make both NaN.
-# Treating -199 as missing is an IRIS SolarSoft convention.
+# Level 2 files store missing pixels as -200 DN and raise all lower values to -199 DN. The readers replace both with
+# NaN, because IRIS routines in SolarSoft also treat -199 as missing.
 BAD_PIXEL_VALUES_SCALED = (-200, -199)
 # Camera gain (electrons per DN), yield (electrons per photon) and readout noise (DN) by spectrograph detector and
-# slit-jaw passband: De Pontieu et al. (2014) Sect. 7.1. The photons per DN, 4 (FUV) and 18 (NUV) for the spectrograph
-# and 12 (1330, 1400) and 18 (2796, 2832) for the slit-jaw imager, are those of Wülser et al. (2018) Table 1 and of
-# the response files (DN2PHOT_SG and DN2PHOT_SJI).
+# slit-jaw passband: De Pontieu et al. (2014) Sect. 7.1. They give 4 (FUV) and 18 (NUV) photons per DN for the
+# spectrograph, and 12 (1330, 1400) and 18 (2796, 2832) for the slit-jaw imager. These agree with Wülser et al. (2018)
+# Table 1 and with the response files (DN2PHOT_SG and DN2PHOT_SJI).
 DETECTOR_GAIN = {"NUV": 18.0, "FUV": 6.0, "SJI_1330": 18.0, "SJI_1400": 18.0, "SJI_2796": 18.0, "SJI_2832": 18.0}
 DETECTOR_YIELD = {"NUV": 1.0, "FUV": 1.5, "SJI_1330": 1.5, "SJI_1400": 1.5, "SJI_2796": 1.0, "SJI_2832": 1.0}
-#: The DN unit of each spectrograph detector and slit-jaw passband, which converts to photons.
+#: The DN unit of each spectrograph detector and slit-jaw passband. It can be converted to photons.
 DN_UNIT = {
     band: u.def_unit(f"DN_IRIS_{band}", DETECTOR_GAIN[band] / DETECTOR_YIELD[band] * u.photon) for band in DETECTOR_GAIN
 }
 #: The readout noise of each spectrograph detector and slit-jaw passband, in its DN unit.
 READOUT_NOISE = {band: (3.1 if band == "FUV" else 1.2) * DN_UNIT[band] for band in DETECTOR_GAIN}
-# irisl12_savesjidata.pro (545-552) and irisl12_savespectraldata.pro (935-945) clip finite values at code 32760.
+# irisl12_savesjidata.pro (545-552) and irisl12_savespectraldata.pro (935-945) clip finite values at the integer 32760.
 # With FITS scaling, 32760 * BSCALE + BZERO = 32760 * 0.25 + 7992 = 16182 DN.
-#: The Level 2 clipping ceiling. Saturated and bright unsaturated pixels can share this value.
+#: The value at which Level 2 data are clipped. Saturated pixels and bright unsaturated pixels can both have it.
 SATURATION_LIMIT = 16182 * u.DN
 #: The unit of radiometrically calibrated spectra, and of slit-jaw images calibrated without ``line``.
 RADIANCE_UNIT = u.erg / u.cm**2 / u.s / u.steradian / u.Angstrom
@@ -40,8 +40,8 @@ RADIANCE_UNIT_PER_HZ = u.erg / u.cm**2 / u.s / u.steradian / u.Hz
 #: The width of the spectrograph slit.
 SLIT_WIDTH = 0.33 * u.arcsec
 # Spectral resolution (FWHM) of the spectrograph by passband: De Pontieu et al. (2014) Table 1.
-# Their Sect. 7.3.3 measures 25.85 mÅ (FUV1) and 50.54 mÅ (NUV) on solar lines, upper bounds that include the
-# solar width; the 31.8 mÅ often used for FUV2 is a pre-launch laboratory value (Tian et al. 2014, Text S5).
+# Their Sect. 7.3.3 measures 25.85 mÅ (FUV1) and 50.54 mÅ (NUV) on solar lines. These are upper limits, as they include
+# the width of the lines. The 31.8 mÅ often used for FUV2 is a pre-launch laboratory value (Tian et al. 2014, Text S5).
 #: The spectral resolution (FWHM) of each spectrograph passband.
 INSTRUMENTAL_FWHM = {"FUV1": 26 * u.mAA, "FUV2": 26 * u.mAA, "NUV": 53 * u.mAA}
 # Vacuum wavelength limits of the spectrograph passbands: De Pontieu et al. (2014) Table 2.

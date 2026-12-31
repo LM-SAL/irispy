@@ -72,8 +72,8 @@ def generate_wobble_movie(
     -----
     `iris_check_wobble.pro <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/ucar/iris_check_wobble.pro>`__
     recommends the 2832 passband for wobble movies.
-    Its axes multiply the pixel numbers by the summing (2 for 2x2) to count detector pixels; here they
-    count the pixels of the cube, so that they match its indices unless ``trim=True``.
+    Its axes are in detector pixels, the pixel numbers multiplied by the summing. Here they are in pixels
+    of the cube, so they match its indices unless ``trim=True``.
     """
     cube = _in_memory(cube)
     mask = _boolean_mask(cube)
@@ -112,8 +112,7 @@ def generate_wobble_movie(
     fig = plt.figure()
     ax = fig.add_subplot()
     colormap = iris_sji_color_table(str(int(cube.meta["TWAVE1"])))
-    # 0.15% at each end, the default cutoff of the image_clipping irispy used here before (V. Hansteen's
-    # port of an IDL routine by P. Suetterlin)
+    # Clip 0.15% of the pixels at each end, the default of V. Hansteen's port of an IDL routine by P. Suetterlin
     vmin, vmax = AsymmetricPercentileInterval(0.15, 99.85).get_limits(cube.data[~mask])
     image = ax.imshow(
         cube.data[frames[0]],

@@ -28,7 +28,7 @@ from irispy.utils.utils import _in_memory, _missing_pixels
 __all__ = ["find_bright_image_events", "find_bright_spectral_events"]
 
 _SI_IV = 1402.77 * u.AA
-# The 500 DN/s default threshold was set on this observation, summed by 2 in wavelength.
+# The default threshold of 500 DN/s was chosen for this observation, which is summed by 2 in wavelength
 _REFERENCE_TIME = Time("2013-10-22T21:00")
 _EIGHT_CONNECTED = np.ones((3, 3), dtype=bool)
 
@@ -45,14 +45,14 @@ def find_bright_spectral_events(
     """
     Find compact bright events, such as UV bursts, in the spectra of one line.
 
-    At each step and slit row, the mean intensity within ``velocity_range`` of
-    ``rest_wavelength`` must reach ``threshold`` and stay below ``median_factor``
-    times the median intensity. The second condition rejects particle hits.
+    A step and slit row is part of an event if the mean intensity within ``velocity_range`` is
+    at least ``threshold`` and less than ``median_factor`` times the median intensity.
+    The second condition rejects particle hits.
 
     Neighboring pixels, including diagonal neighbors, form one event within a scan.
     In sit-and-stare data, adjacent steps are consecutive exposures.
-    Saturated pixels count at their recorded value (see :ref:`irispy-tutorial-saturated-data`).
-    Masked bins are always excluded.
+    Saturated pixels are used at their recorded value (see :ref:`irispy-tutorial-saturated-data`).
+    Other masked pixels are left out, and so are all masked pixels of binned data.
 
     Parameters
     ----------
@@ -61,33 +61,33 @@ def find_bright_spectral_events(
         or (raster, step, slit, wavelength). To select one step across all rasters,
         keep the step axis with a slice such as ``cube[:, 5:6]``.
     threshold : `~astropy.units.Quantity`, optional
-        Threshold per wavelength bin of the data, applied as given, such as ``80 * u.DN / u.s``.
-        ``u.DN`` stands for the data's DN; any other unit must convert to the DN of the
-        window's detector per second, ``DN_UNIT[band] / u.s`` from `irispy.utils.constants`.
-        Only Si IV 1402.77 Å has a default, that of ``iris_burst_check.pro``: 500 DN/s for data
-        summed by 2 in wavelength and not along the slit on 2013-10-22 21:00, scaled by the summing
-        of the data and by the effective area on the date of the first selected raster.
+        Threshold for the mean intensity per wavelength pixel, such as ``80 * u.DN / u.s``. It is not
+        scaled for summing. ``u.DN`` means the DN of the data. Any other unit must be convertible to
+        ``DN_UNIT[band] / u.s``, with ``DN_UNIT`` from `irispy.utils.constants`.
+        Only Si IV 1402.77 Å has a default, which comes from ``iris_burst_check.pro``: 500 DN/s for data
+        of 2013-10-22 21:00 that are summed by 2 in wavelength and not along the slit. The default is
+        scaled to the summing of the data and to the effective area on the date of the first selected raster.
     rest_wavelength : `~astropy.units.Quantity`, optional
-        Doppler reference. Supply it when the :ref:`default rest wavelength <irispy-default-rest-wavelength>`
+        Rest wavelength of the line. Pass it if the :ref:`default rest wavelength <irispy-default-rest-wavelength>`
         is ambiguous or unavailable.
     velocity_range : `~astropy.units.Quantity`, optional
-        ``(lower, upper)`` Doppler velocities from ``rest_wavelength`` of the averaged wavelength
-        bins, ends included.
+        ``(lower, upper)`` Doppler velocities relative to ``rest_wavelength``. The pixels between them,
+        ends included, are averaged.
     median_factor : `float` or `None`, optional
-        Particle-hit test factor; `None` switches the test off.
+        Factor for the particle-hit test. `None` turns the test off.
 
     Returns
     -------
     labels : `~irispy.spectrograph.SpectrogramCube`
-        A label map for each scan. A four-dimensional window gives one label
-        cube with axes (raster, step, slit row). Events are numbered consecutively
-        across scans starting at 1. Pixels outside events have label 0.
+        Map of event labels with axes (step, slit row), or (raster, step, slit row) for a
+        four-dimensional window. Events are numbered from 1 across all scans.
+        Pixels outside events have label 0.
     events : `~astropy.table.QTable`
         One row per event: ``label``, ``raster`` index, number of pixels ``npix``, and the
         ``step``, ``y``, ``time``, ``coordinate`` and mean ``intensity`` of its brightest pixel.
         Indices are relative to the input. Coordinates use the cube's reference frame.
         ``events.meta["threshold"]`` gives the detection threshold and
-        ``events.meta["rest_wavelength"]`` gives the Doppler reference in Å.
+        ``events.meta["rest_wavelength"]`` gives the rest wavelength in Å.
 
     Notes
     -----
@@ -95,17 +95,17 @@ def find_bright_spectral_events(
     `iris_burst_check.pro <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/nrl/iris_burst_check.pro>`__.
     It finds the same burst pixels and events as IDL on the reference data, with these deliberate differences:
 
-    * IDL multiplies every threshold by the summing along the slit; here only the default is scaled,
-      and by the summing in wavelength as well.
-    * The median leaves out missing bins; IDL's includes the -200 fill values.
-    * The median of an even number of bins is the mean of the two middle values, not IDL's
+    * IDL multiplies every threshold by the summing along the slit. Here only the default is scaled,
+      by the summing along the slit and in wavelength.
+    * The median leaves out missing pixels. IDL includes the -200 fill values.
+    * The median of an even number of pixels is the mean of the two middle values. IDL uses the
       upper one.
-    * IDL's ``/no_median`` sets the factor to 1e10, which, unlike ``median_factor=None``, still
-      rejects every pixel whose median is not positive.
-    * Labels are 32-bit integers numbered by step, then slit position; IDL numbers them by slit
-      position, then step, in bytes that wrap after 255.
-    * Times are exposure midpoints and coordinates follow the per-step pointing of the WCS;
-      IDL reports the shutter-open time, the per-step XCEN in x and a header grid along the slit.
+    * IDL's ``/no_median`` sets the factor to 1e10, which still rejects every pixel whose median is
+      not positive. ``median_factor=None`` does not reject them.
+    * Labels are 32-bit integers numbered by step, then slit position. IDL numbers them by slit
+      position, then step, in bytes that overflow after 255.
+    * Times are the midpoints of the exposures, and coordinates use the pointing of each step from the WCS.
+      IDL reports the start of each exposure, its XCEN, and positions along the slit computed from the header.
 
     References
     ----------
@@ -114,7 +114,7 @@ def find_bright_spectral_events(
     if isinstance(raster, MosaicCube):
         msg = "The burst finders need the exposure time of each raster step, which a mosaic does not have"
         raise TypeError(msg)
-    # A fixed-step series also has three dimensions, but adjacent rasters are separate visits.
+    # One step selected across rasters also gives three dimensions, but neighboring rasters are not neighboring steps
     if raster._raster_binning and not {"step", "slit row"}.issubset(raster.wcs.low_level_wcs.pixel_axis_names):
         msg = "Burst detection needs both step and slit axes. To keep either axis, slice with a range such as 5:6."
         raise ValueError(msg)
@@ -123,7 +123,7 @@ def find_bright_spectral_events(
     rest_wavelength = resolve_rest_wavelength(first, rest_wavelength)
     unit = DN_UNIT[meta.detector_band] / u.s
     if threshold is None:
-        # Only rounding, to float32 in the headers: other lines start 0.001 Å away
+        # Allow only for the float32 rounding of the headers, as the nearest other line is 0.001 Å away
         if not u.isclose(rest_wavelength, _SI_IV, rtol=1e-7):
             msg = f"Pass a threshold for the line at {rest_wavelength.to(u.AA):.3f}; only Si IV 1402.77 Å has a default"
             raise ValueError(msg)
@@ -151,7 +151,7 @@ def find_bright_spectral_events(
     for index, cube in enumerate(raster if raster.data.ndim == 4 else [raster]):
         duration = cube.exposure_time.to_value(u.s)
         data = cube.data[..., bins]
-        # NaN and, as in iris_getwindata.pro, any value below -10
+        # Leave out NaN and, as iris_getwindata.pro does, values below -10
         data = np.ma.masked_where(~(data >= -10), data)
         if cube.mask is not None:
             data[_missing_pixels(cube)[..., bins]] = np.ma.masked
@@ -193,26 +193,27 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
     """
     Find compact bright events in images.
 
-    A pixel is part of an event when it is at least ``sigma_factor`` standard deviations above
-    the median of its frame. Pixels that touch within a frame, diagonally included, form one event,
-    so an event that lasts several frames is one event in each. To join them in time, label the
-    event pixels again: ``scipy.ndimage.label(labels.data > 0, structure=np.ones((3, 3, 3)))``.
-    Saturated pixels count at their recorded value (see :ref:`irispy-tutorial-saturated-data`).
-    Masked bins are always excluded.
+    A pixel is part of an event if it is at least ``sigma_factor`` standard deviations above
+    the median of its frame. Neighboring pixels in a frame, including diagonal neighbors, form one event.
+    An event gets a new label in each frame. To join events in time, label the event pixels again:
+    ``scipy.ndimage.label(labels.data > 0, structure=np.ones((3, 3, 3)))``.
+    Saturated pixels are used at their recorded value (see :ref:`irispy-tutorial-saturated-data`).
+    Other masked pixels are left out, and so are all masked pixels of binned data.
 
     Parameters
     ----------
     cube : `~irispy.sji.SJICube`
         Slit-jaw images of any band, or IRIS-aligned AIA images, with axes (frame, y, x).
     sigma_factor : `float`, optional
-        Threshold, in standard deviations.
+        Threshold above the median, in standard deviations.
     min_pixels : `int`, optional
         Events with fewer pixels are dropped.
 
     Returns
     -------
     labels : `~irispy.sji.SJICube`
-        Event labels with the WCS and metadata of ``cube``: 0 outside events, and 1 to N for the N events.
+        Event labels with the WCS and metadata of ``cube``. Events are numbered from 1,
+        and pixels outside events have label 0.
     events : `~astropy.table.QTable`
         One row per event: ``label``, ``frame``, number of pixels ``npix``, the frame's ``threshold``,
         and the ``y``, ``x``, ``time``, ``coordinate`` and ``intensity`` of its brightest pixel.
@@ -220,21 +221,20 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
     Notes
     -----
     The defaults are for UV bursts in 1400 Å slit-jaw images.
-    Port of `iris_sji_burst_check.pro <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/nrl/iris_sji_burst_check.pro>`__,
-    which fixes the parameters at these defaults. These differences from IDL are deliberate:
+    This is a port of `iris_sji_burst_check.pro <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/nrl/iris_sji_burst_check.pro>`__,
+    which always uses these values. The differences from IDL are deliberate:
 
-    * Edge pixels can belong to events; IDL's ``REGION_GROW`` leaves them out of every region,
-      and an above-threshold edge pixel makes the IDL loop never end.
-    * Masked pixels other than saturated ones, including both -200 and -199 fill values, are left
-      out of the statistics and are never event pixels. IDL excludes only -200, so the frame
-      thresholds can differ.
-    * The median of an even number of pixels is the mean of the two middle values, not IDL's
-      upper one, and the standard deviation is accumulated in double precision.
-    * Labels are unique through the cube; IDL numbers the events of each frame from 1, in bytes
-      that wrap after 255.
+    * Pixels at the edge of a frame can belong to events. IDL's ``REGION_GROW`` ignores them, and the IDL
+      loop never ends if one is above the threshold.
+    * Missing pixels, stored as -200 or -199, are left out of the median and the standard deviation.
+      IDL leaves out only -200, so its thresholds can differ.
+    * The median of an even number of pixels is the mean of the two middle values, where IDL uses the
+      upper one. The standard deviation is calculated in double precision.
+    * Labels are unique in the whole cube. IDL numbers the events of each frame from 1, in bytes
+      that overflow after 255.
 
-    The 10-sigma default is a quick look: on active-region data it flags events in every frame,
-    and :cite:t:`young2018` recommend a threshold chosen for each dataset.
+    The default of 10 standard deviations is only a quick look, as it finds events in every frame of
+    active-region data. :cite:t:`young2018` recommend a threshold chosen for each dataset.
 
     References
     ----------
@@ -249,7 +249,7 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
         data = np.where(_missing_pixels(cube), np.nan, data)
     frames = data.reshape(len(data), -1)
     with warnings.catch_warnings():
-        # Frames without valid pixels, or with only one
+        # Expected for frames with no valid pixel or only one
         warnings.filterwarnings("ignore", "All-NaN slice encountered", RuntimeWarning)
         warnings.filterwarnings("ignore", "Degrees of freedom <= 0", RuntimeWarning)
         threshold = np.nanmedian(frames, axis=1) + sigma_factor * np.nanstd(frames, axis=1, ddof=1, dtype=float)
@@ -279,9 +279,9 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
 
 def _events(values, labels, count):
     """
-    The label, number of pixels and array index of the brightest pixel of each event.
+    Return the label, size and array index of the brightest pixel of each event.
     """
-    # Only the labeled pixels: maximum_position makes several copies of whatever it is given
+    # Pass only the labeled pixels, as maximum_position makes several copies of its input
     where = np.flatnonzero(labels)
     event = labels.ravel()[where]
     label = np.arange(1, count + 1)
