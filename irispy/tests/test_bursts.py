@@ -51,13 +51,18 @@ def assert_si_iv_matches_idl(labels, events, idl, y_offset):
         assert np.isclose(event["intensity"].value, group["intensity"].max(), rtol=1e-6)
 
 
-@pytest.mark.parametrize("threshold", [40 * u.DN / u.s, 2400 * DN_UNIT["FUV"] / u.min])
-def test_si_iv_matches_idl(bursts_si_iv_raster, idl_si_iv, threshold):
-    labels, events = find_bright_spectral_events(cube=bursts_si_iv_raster, threshold=threshold)
+@pytest.mark.parametrize(
+    ("item", "threshold"),
+    [(np.s_[:], 40 * u.DN / u.s), (0, 2400 * DN_UNIT["FUV"] / u.min)],
+    ids=["raster", "one scan"],
+)
+def test_si_iv_matches_idl(bursts_si_iv_raster, idl_si_iv, item, threshold):
+    labels, events = find_bright_spectral_events(cube=bursts_si_iv_raster[item], threshold=threshold)
     assert isinstance(labels, SpectrogramCube)
     assert events.meta["threshold"].value == 40
-    assert_si_iv_matches_idl(labels.data[0], events, idl_si_iv, idl_si_iv.meta["y_offset"])
+    assert labels.shape == bursts_si_iv_raster[item].shape[:-1]
     cube = bursts_si_iv_raster[0]
+    assert_si_iv_matches_idl(labels.data.reshape(cube.shape[:2]), events, idl_si_iv, idl_si_iv.meta["y_offset"])
     step = events["step"]
     assert isinstance(events["time"], Time)
     assert all(events["time"] == cube.meta["auxiliary times"][step] + cube.meta["exposure time"][step] / 2)
@@ -65,18 +70,9 @@ def test_si_iv_matches_idl(bursts_si_iv_raster, idl_si_iv, threshold):
     assert all(events["coordinate"] == cube.wcs.array_index_to_world(step, events["y"], 0)[1])
 
 
-def test_raster_gwcs_burst_coordinates(bursts_si_iv_file, idl_si_iv):
-    cube = read_raster(bursts_si_iv_file)["Si IV 1403"][0]
-    labels, events = find_bright_spectral_events(cube, threshold=40 * u.DN / u.s)
-    assert_si_iv_matches_idl(labels.data, events, idl_si_iv, idl_si_iv.meta["y_offset"])
-    step = events["step"]
-    assert all(events["time"] == cube.time[step])
-    assert all(events["coordinate"] == cube.wcs.array_index_to_world(step, events["y"], 0)[1])
-
-
 def test_bursts_missing_axis(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    for cut in (cube[:, 5], cube[:, :, 50]):
+    for cut in (cube[:, 5], cube[:, :, 50], cube[0, 3]):
         with pytest.raises(ValueError, match="slice with a range"):
             find_bright_spectral_events(cut, threshold=80 * u.DN / u.s)
 
@@ -188,8 +184,6 @@ def test_si_iv_errors(bursts_si_iv_raster):
         find_bright_spectral_events(bursts_si_iv_raster[0], velocity_range=50 * u.km / u.s)
     with pytest.raises(TypeError, match="threshold"):
         find_bright_spectral_events(bursts_si_iv_raster[0], threshold=80)
-    with pytest.raises(ValueError, match="slice with a range"):
-        find_bright_spectral_events(bursts_si_iv_raster[0][3])
     with pytest.raises(ValueError, match="must be in DN"):
         find_bright_spectral_events(bursts_si_iv_raster[0].apply_exposure_time_correction())
 
@@ -212,10 +206,15 @@ def test_bright_spectral_events_mg_ii_h(raster_sg_files):
     labels, events = find_bright_spectral_events(h, threshold=100 * u.DN / u.s)
     expected, _ = find_bright_spectral_events(h, threshold=100 * u.DN / u.s, rest_wavelength=2803.53 * u.AA)
     assert len(events) > 0
+    assert events.meta["threshold"] == 100 * DN_UNIT["NUV"] / u.s
     assert events.meta["rest_wavelength"].unit == u.AA
     assert u.allclose(events.meta["rest_wavelength"], 2803.53 * u.AA)
     assert labels.meta.rest_wavelength == 2803.53 * u.AA
     np.testing.assert_array_equal(labels.data, expected.data)
+    with pytest.raises(ValueError, match=r"only Si IV 1402\.77 Å has a default"):
+        find_bright_spectral_events(h)
+    with pytest.raises(ValueError, match="no wavelength bins"):
+        find_bright_spectral_events(h, threshold=100 * u.DN / u.s, rest_wavelength=1402.77 * u.AA)
 
 
 def test_bright_spectral_events_include_the_ends_of_velocity_range(si_iv_cube):
@@ -226,20 +225,6 @@ def test_bright_spectral_events_include_the_ends_of_velocity_range(si_iv_cube):
         for velocity_range in ([-1, 0] * u.km / u.s + velocity, [0, 1] * u.km / u.s + velocity):
             _, events = find_bright_spectral_events(cube, velocity_range=velocity_range, threshold=1 * u.DN / u.s)
             assert len(events) > 0
-
-
-def test_bright_spectral_events_nuv():
-    mg_ii = read_raster(
-        get_test_filepath("sns/iris_l2_20210905_001833_3620258102_raster_t000_r00000_test.fits"),
-        spectral_windows="Mg II k 2796",
-    )["Mg II k 2796"][0]
-    labels, events = find_bright_spectral_events(mg_ii, threshold=100 * u.DN / u.s)
-    assert events.meta["threshold"] == 100 * DN_UNIT["NUV"] / u.s
-    assert labels.data.shape == mg_ii.data.shape[:2]
-    with pytest.raises(ValueError, match=r"only Si IV 1402\.77 Å has a default"):
-        find_bright_spectral_events(mg_ii)
-    with pytest.raises(ValueError, match="no wavelength bins"):
-        find_bright_spectral_events(mg_ii, threshold=100 * u.DN / u.s, rest_wavelength=1402.77 * u.AA)
 
 
 def test_sji_matches_idl(bursts_sjicube_1400):
