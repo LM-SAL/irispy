@@ -156,6 +156,14 @@ This section uses sample files from `an observation of active region NOAA 12880
     With ``lazy=True``, they read the pixels of uncompressed files only when you use them.
     See :ref:`irispy-known-issues-memory` for ways to reduce memory use.
 
+An observation can have more than a thousand raster files, which take some time to read.
+Pass ``tqdm`` as ``progress`` to show a progress bar that counts the files:
+
+.. code-block:: python
+
+    >>> from tqdm import tqdm
+    >>> raster = read_raster(sample_data.RASTER_TAR, progress=tqdm)  # doctest: +REMOTE_DATA
+
 The raster collection lists the spectral windows and their shared dimensions.
 
 .. code-block:: python
