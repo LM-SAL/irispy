@@ -1,6 +1,6 @@
 """
 ========================================================
-Fit Spectral Models to Spectra - Double Gaussian Fitting
+Fit spectral models to spectra - double Gaussian fitting
 ========================================================
 
 We fit two Gaussians to the Mg II k line core with `~irispy.fitting.make_line_model`.

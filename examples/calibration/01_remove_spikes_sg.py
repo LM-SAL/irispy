@@ -1,7 +1,7 @@
 """
-====================================
-Remove Cosmic Rays from IRIS SG data
-====================================
+==============================================
+Remove cosmic rays from IRIS spectrograph data
+==============================================
 
 We use ``rsliding`` to remove cosmic-ray hits from IRIS spectrograms.
 See :ref:`irispy-install-extras` for installation instructions and the

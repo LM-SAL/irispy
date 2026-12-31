@@ -1,10 +1,10 @@
 .. _irispy-tutorial-calibration:
 
 ********************************
-Calibration of IRIS Observations
+Calibration of IRIS observations
 ********************************
 
-Wavelength Calibration
+Wavelength calibration
 ======================
 
 The wavelengths of Level 2 data are calibrated automatically.
@@ -25,7 +25,7 @@ The :ref:`Mg II Dopplergram example <sphx_glr_generated_gallery_analysis_02_mg_i
 `~irispy.wavelength_drift.remove_wavelength_drift` interpolates the spectra of every exposure to the same wavelengths, which makes narrow lines slightly wider.
 To measure lines, fit the original raster and add the drift to the fitted centers.
 
-Radiometric Calibration
+Radiometric calibration
 =======================
 
 IRIS Level 2 files store the detector signal in data numbers (DN).
@@ -177,7 +177,7 @@ The sample has 555 columns, so trim the last column before binning.
    >>> calibrated.rebin((1, 2, 2)).shape  # doctest: +REMOTE_DATA
    (20, 274, 277)
 
-Radiation Temperature
+Radiation temperature
 =====================
 
 `irispy.calibration.calculate_radiation_temperature` converts a radiometrically calibrated cube to radiation temperature by inverting the Planck function.

@@ -1,6 +1,6 @@
 """
 =============================
-Apply Radiometric Calibration
+Apply radiometric calibration
 =============================
 
 We convert IRIS Level 2 spectra from data numbers (DN) to spectral radiance

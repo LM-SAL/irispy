@@ -19,7 +19,7 @@ import astropy.units as u
 from astropy.coordinates import SpectralCoord
 from astropy.time import Time
 
-from irispy.bursts import find_bright_image_events, find_bright_spectral_events
+from irispy.bright_events import find_bright_image_events, find_bright_spectral_events
 from irispy.io import read_raster, read_sji
 
 ###############################################################################

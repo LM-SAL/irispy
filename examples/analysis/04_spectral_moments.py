@@ -1,6 +1,6 @@
 """
 ===============================
-Calculate Spectral Line Moments
+Calculate spectral line moments
 ===============================
 
 In this example we calculate the spectral moments of the Si IV 1403 line from IRIS raster data.

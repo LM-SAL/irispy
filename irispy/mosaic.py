@@ -28,7 +28,7 @@ class MosaicCube(SGCube):
     `~irispy.rgb.plot_rgb`, `~irispy.mg_features.calculate_mg_features` and
     `~irispy.calibration.subtract_background` work on a mosaic.
     `~irispy.calibration.apply_radiometric_calibration` and
-    `~irispy.bursts.find_bright_spectral_events` do not, as they need the exposure time
+    `~irispy.bright_events.find_bright_spectral_events` do not, as they need the exposure time
     of each raster step, which a mosaic does not have.
     """
 
@@ -37,11 +37,11 @@ class MosaicCube(SGCube):
             f"""
             MosaicCube
             ----------
-            Obs ID:          {self.meta.get("OBSID")}
+            OBS ID:          {self.meta.get("OBSID")}
             Rest wavelength: {self.meta.get("LAMREF")} Angstrom
-            Obs Date:        {self.meta.get("DATE_OBS")} -- {self.meta.get("DATE_END")}
+            OBS date:        {self.meta.get("DATE_OBS")} -- {self.meta.get("DATE_END")}
             Data shape:      {self.shape}
-            Axis Types:      {self.array_axis_physical_types}
+            Axis types:      {self.array_axis_physical_types}
             """,
         )
 

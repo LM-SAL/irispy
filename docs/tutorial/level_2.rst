@@ -1,7 +1,7 @@
 .. _irispy-tutorial-lev2:
 
 *****************
-IRIS Level 2 Data
+IRIS Level 2 data
 *****************
 
 IRIS Level 2 data can be downloaded from the `mission web page <https://iris.lmsal.com/search>`__ or through the `European Hinode/IRIS Science Data Center <https://sdc.uio.no/sdc/>`__.
@@ -136,7 +136,7 @@ Hinode/SOT data
 The returned `~irispy.sji.SOTCube` supports the same slicing and plotting methods as `~irispy.sji.SJICube` and can be converted to SunPy maps with `~irispy.sji.SOTCube.to_maps`.
 The data retain their units, and missing pixels are masked and NaN.
 
-Reading Level 2 Data
+Reading Level 2 data
 ====================
 
 See :ref:`irispy-tutorial-acquiring-data` to find and download an observation.
@@ -177,8 +177,8 @@ The raster collection lists the spectral windows and their shared dimensions.
     Aligned dimensions: [5 16 548]
     Aligned physical types: [('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat', 'time'), ...]
 
-Selecting a raster or a fixed step
-----------------------------------
+Selecting a scan or a fixed step
+--------------------------------
 
 Each spectral window of the spectrograph (SG) is one `~irispy.spectrograph.SGCube` with array axes (scan, step, slit row, wavelength).
 A single file has one scan, so the first axis has length 1.
@@ -361,12 +361,12 @@ Select a spectral window and a scan to inspect the metadata of one cube.
     Observatory:     IRIS
     Instrument:      SPEC
     Detector:        FUV1
-    Spectral Window: C II 1336
+    Spectral window: C II 1336
     Wavelengths:     [1331.70275015 1358.28579039] Angstrom
     Dimensions:      [ 16 548 513]
     Date:            2021-10-01T06:09:25.090
     OBS ID:          3683602040
-    OBS Description: Very large sparse 16-step raster 15x175 16s   Deep x 0.5 Spatial x 2
+    OBS description: Very large sparse 16-step raster 15x175 16s   Deep x 0.5 Spatial x 2
     <BLANKLINE>
 
 Both raster and slit-jaw cubes expose the primary FITS header through ``meta.fits_header``.
@@ -388,11 +388,11 @@ Use `~irispy.io.read_sji` to read one slit-jaw file as a cube.
     -------
     Observatory:           IRIS
     Instrument:            SJI
-    Bandpass:              1330
-    Obs Date:              2021-10-01T06:09:25.270 -- 2021-10-01T06:11:37.830
-    Obs ID:                3683602040
-    Obs Description:       Very large sparse 16-step raster 15x175 16s   Deep x 0.5 Spatial x 2
-    Axis Types:            [('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat', 'time'), ('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat'), ('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat')]
+    Passband:              1330
+    OBS date:              2021-10-01T06:09:25.270 -- 2021-10-01T06:11:37.830
+    OBS ID:                3683602040
+    OBS description:       Very large sparse 16-step raster 15x175 16s   Deep x 0.5 Spatial x 2
+    Axis types:            [('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat', 'time'), ('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat'), ('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat')]
     Roll:                  0.000464606
     Cube dimensions:       (20, 548, 555)
     <BLANKLINE>
@@ -535,7 +535,7 @@ They do not always include the constant shift of the passband.
 Use ``rebin`` to average spatial pixels within each frame. Keep the frame bin size at 1.
 You can apply radiometric calibration before or after binning.
 
-Visualizing Level 2 Data
+Visualizing Level 2 data
 ========================
 
 .. plot::

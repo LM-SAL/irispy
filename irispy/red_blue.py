@@ -40,6 +40,7 @@ class RedBlueQualityFlag(_QualityFlag):
             "with the profile still rising beyond it"
         ),
     )
+    # 3 and 4 belonged to flags that are gone. The others keep their numbers, so saved maps keep their meaning.
     NO_POSITIVE_PEAK = (5, "no pixel above zero within wing_range[1] of rest_wavelength")
     INCOMPLETE_WINGS = (6, "incomplete red or blue wing coverage")
     LOW_SIGNAL = (7, "below min_peak_intensity")

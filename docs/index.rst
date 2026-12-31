@@ -39,7 +39,7 @@ They also have a method for exposure time correction.
           :maxdepth: 1
 
           iris
-          line_database
+          line_catalog
           tutorial/index
           generated/gallery/index
 

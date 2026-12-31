@@ -3,7 +3,7 @@
 Identify lines in IRIS spectra
 ==============================
 
-We find candidate transitions in an IRIS flare raster with the spectral line database.
+We find candidate transitions in an IRIS flare raster with the spectral line catalog.
 """
 
 import matplotlib.pyplot as plt
@@ -88,7 +88,7 @@ plt.show()
 ###############################################################################
 # Fe XXI 1354.08 Å is the broad line from the hot loops. Cl I and C I have no
 # predicted strength. The flare model is a fixed reference atmosphere, so the
-# observed line ratios differ from it (see :doc:`/line_database`).
+# observed line ratios differ from it (see :doc:`/line_catalog`).
 #
 # We search around the two unlabeled peaks near 1357 Å, including unranked candidates.
 # The feature at 1386.7 Å falls below the catalog's FUV2 limit of 1389 Å.

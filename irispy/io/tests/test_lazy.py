@@ -15,7 +15,7 @@ from astropy.table import Table
 
 from ndcube import NDCollection
 
-from irispy.bursts import find_bright_image_events, find_bright_spectral_events
+from irispy.bright_events import find_bright_image_events, find_bright_spectral_events
 from irispy.calibration import apply_radiometric_calibration, subtract_background
 from irispy.cosmic_rays import remove_cosmic_rays
 from irispy.data.test import get_test_filepath

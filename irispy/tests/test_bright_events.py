@@ -9,7 +9,7 @@ from astropy.coordinates import SkyCoord, SpectralCoord
 from astropy.table import Table
 from astropy.time import Time
 
-from irispy.bursts import find_bright_image_events, find_bright_spectral_events
+from irispy.bright_events import find_bright_image_events, find_bright_spectral_events
 from irispy.constants import DN_UNIT, SATURATION_LIMIT
 from irispy.data.test import get_test_filepath
 from irispy.io.sji import read_sji

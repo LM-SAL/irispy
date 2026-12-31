@@ -1,6 +1,6 @@
 """
 ==============================
-Fit Spectral Models to Spectra
+Fit spectral models to spectra
 ==============================
 
 We use `~irispy.fitting.make_line_model` to build a Gaussian model for Si IV 1403.

@@ -1,5 +1,5 @@
 """
-Query the packaged IRIS spectral line database.
+Query the packaged IRIS spectral line catalog.
 """
 
 from functools import cache
@@ -75,7 +75,7 @@ def get_lines(
     Notes
     -----
     Strengths are optically thin estimates from fixed reference atmospheres; see
-    :doc:`/line_database` for what they assume.
+    :doc:`/line_catalog` for what they assume.
     """
     ranked = region is not None or abundance is not None
     if ranked and (region not in _REGIONS or abundance not in _ABUNDANCES):

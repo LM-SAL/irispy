@@ -1,6 +1,6 @@
 """
 ============================
-Calculate Red-Blue Asymmetry
+Calculate red-blue asymmetry
 ============================
 
 We calculate the Red-Blue Asymmetry (RBA) for an IRIS raster.

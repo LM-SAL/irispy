@@ -15,7 +15,7 @@ __all__ = [
 
 # Level 2 files store missing pixels as -200 DN and clip measured values below -199 DN to -199 DN. The readers
 # replace both with NaN, because IRIS routines in SolarSoft also treat -199 as missing.
-BAD_PIXEL_VALUES_SCALED = (-200, -199)
+MISSING_PIXEL_VALUES = (-200, -199)
 # Camera gain (electrons per DN), yield (electrons per photon) and readout noise (DN) by spectrograph detector and
 # slit-jaw passband: De Pontieu et al. (2014) Sect. 7.1. They give 4 (FUV) and 18 (NUV) photons per DN for the
 # spectrograph, and 12 (1330, 1400) and 18 (2796, 2832) for the slit-jaw imager. These agree with Wülser et al. (2018)

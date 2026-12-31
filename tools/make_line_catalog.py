@@ -3,9 +3,9 @@ Regenerate irispy/data/iris_lines.ecsv.gz from current NIST and CHIANTI data.
 
 Requires fiasco 0.8.2 or later and a full CHIANTI database in fiasco's configured
 location (https://fiasco.readthedocs.io/en/latest/quick_start.html).
-Model assumptions are documented in docs/line_database.rst.
+Model assumptions are documented in docs/line_catalog.rst.
 
-python tools/make_line_database.py
+python tools/make_line_catalog.py
 
 A run uses every core for an hour or two and overwrites the catalog. NIST responses are not saved, so a later run can
 give different lines. The meta of the table records the versions and the NIST queries.
@@ -37,7 +37,7 @@ from irispy.constants import PASSBAND_LIMITS
 OUTPUT = Path(__file__).resolve().parents[1] / "irispy" / "data" / "iris_lines.ecsv.gz"
 NIST_URL = "https://physics.nist.gov/cgi-bin/ASD/lines1.pl"
 NIST_VERSION_URL = "https://physics.nist.gov/PhysRefData/ASD/Html/verhist.shtml"
-USER_AGENT = {"User-Agent": "Mozilla/5.0 (irispy line database generator)"}
+USER_AGENT = {"User-Agent": "Mozilla/5.0 (irispy line catalog generator)"}
 # Vacuum limits in Å from De Pontieu et al. (2014), Table 2. They do not include the FUV2 readout below 1389 Å.
 PASSBANDS = {band: limits.to_value(u.angstrom).tolist() for band, limits in PASSBAND_LIMITS.items()}
 # Reference models: the CHIANTI DEM file and the electron pressure n_e T in K cm^-3. The flare DEM is run at the

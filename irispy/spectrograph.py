@@ -144,11 +144,11 @@ class SGCube(_IRISCube):
             f"""
             SGCube
             ------
-            Obs ID:             {self.meta.get("OBSID")}
-            Obs Description:    {self.meta.get("OBS_DESC")}
-            Obs Date:           {instance_start} -- {instance_end}
+            OBS ID:             {self.meta.get("OBSID")}
+            OBS description:    {self.meta.get("OBS_DESC")}
+            OBS date:           {instance_start} -- {instance_end}
             Data shape:         {self.shape}
-            Axis Types:         {_wcs_array_axis_physical_types(self)}
+            Axis types:         {_wcs_array_axis_physical_types(self)}
             Roll:               {self.meta.get("SAT_ROT")}
             """,
         )

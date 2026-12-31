@@ -12,7 +12,7 @@ import sunpy.map
 from sunpy.coordinates import Helioprojective
 
 from irispy._visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
-from irispy.bursts import find_bright_image_events
+from irispy.bright_events import find_bright_image_events
 from irispy.calibration import apply_radiometric_calibration
 from irispy.constants import RADIANCE_UNIT
 from irispy.io import read_raster, read_sji
@@ -27,14 +27,14 @@ def test_sjicube_str(sns_sjicube_1330, sot_fg_file):
     times = sns_sjicube_1330.time
     summary = str(sns_sjicube_1330[:, 5])
     sky = ("custom:pos.helioprojective.lon", "custom:pos.helioprojective.lat")
-    assert "Bandpass:              1330\n" in summary
-    assert f"Obs ID:                {sns_sjicube_1330.meta['OBSID']}\n" in summary
-    assert f"Obs Date:              {times[0]} -- {times[-1]}\n" in summary
-    assert f"Axis Types:            {[(*sky, 'time'), sky]}\n" in summary
+    assert "Passband:              1330\n" in summary
+    assert f"OBS ID:                {sns_sjicube_1330.meta['OBSID']}\n" in summary
+    assert f"OBS date:              {times[0]} -- {times[-1]}\n" in summary
+    assert f"Axis types:            {[(*sky, 'time'), sky]}\n" in summary
     # TWAVE1 is 0 in this file.
-    assert "Bandpass:              G band 4305\n" in str(read_sji(sot_fg_file))
+    assert "Passband:              G band 4305\n" in str(read_sji(sot_fg_file))
     frame = sns_sjicube_1330[0]
-    assert "Bandpass:              None\n" in str(SJICube(frame.data, frame.wcs))
+    assert "Passband:              None\n" in str(SJICube(frame.data, frame.wcs))
 
 
 def test_sji_frame_plot_clip_interval(sns_sjicube_1400):

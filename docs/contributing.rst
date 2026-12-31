@@ -6,14 +6,14 @@ Contributing to ``irispy``
 You can contribute in several ways: by providing feedback, reporting bugs, contributing code, and reviewing pull requests.
 There is a role for almost any level of engagement.
 
-Providing Feedback
+Providing feedback
 ==================
 
 We could always use more voices and opinions in the discussions about ``irispy`` and its development from both users and developers.
 To make your voice heard open an issue on our `issue tracker`_.
 Whether it be (non)constructive criticism, inquiries about current or future capabilities, or flattering praise, we would love to hear from you.
 
-Reporting Bugs
+Reporting bugs
 ==============
 
 If you run into unexpected behavior or a bug, report it.
@@ -21,7 +21,7 @@ All bugs are raised and stored on our `issue tracker`_.
 If you are not sure whether your problem is a bug, a deficiency in functionality, or something else, you can email ``nabil.freij@gmail.com``.
 Ideally, we would like a short code example so we can run into the bug on our own machines.
 
-Contributing Code
+Contributing code
 =================
 
 If you would like to contribute code, we strongly recommend that you first discuss your aims with the ``irispy`` community.

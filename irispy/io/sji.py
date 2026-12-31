@@ -10,7 +10,7 @@ from sunpy.util import MetaDict
 
 from irispy._gwcs import _create_sji_gwcs
 from irispy.calibration import calculate_uncertainty
-from irispy.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
+from irispy.constants import DN_UNIT, MISSING_PIXEL_VALUES, READOUT_NOISE, SATURATION_LIMIT
 from irispy.io._archive import _download_error
 from irispy.io._lazy import _lazy_images, _stored_image
 from irispy.io._level2 import _file_path, _open_level2
@@ -205,7 +205,7 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
         # Negative SOT magnetic values are valid measurements; only NaN marks missing pixels.
         mask = np.isnan(data)
         if not is_sot:
-            mask |= np.isin(data, BAD_PIXEL_VALUES_SCALED)
+            mask |= np.isin(data, MISSING_PIXEL_VALUES)
         data[mask] = np.nan
         if is_iris:
             saturated = data >= SATURATION_LIMIT.value

@@ -34,7 +34,7 @@ The file contains one scan, which ``[0]`` selects.
     >>> raster = read_raster(sample_data.RASTER_FITS, spectral_windows="Si IV 1394", uncertainty=True)  # doctest: +REMOTE_DATA
     >>> cube = raster["Si IV 1394"][0]  # doctest: +REMOTE_DATA
 
-To name a line for `~irispy.fitting.make_line_model`, give its ion and its wavelength in Å, as in the :doc:`line catalog </line_database>`.
+To name a line for `~irispy.fitting.make_line_model`, give its ion and its wavelength in Å, as in the :doc:`line catalog </line_catalog>`.
 The names ``"Mg II k"`` and ``"Mg II h"`` give two Gaussians each.
 The model contains only the lines that you name, so crop the cube to these lines.
 The Si IV 1394 window also contains Fe II, Ni II and O IV lines, which the catalog lists.

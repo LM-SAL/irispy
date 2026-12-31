@@ -1,7 +1,7 @@
 .. _irspy_known_issues:
 
 ************
-Known Issues
+Known issues
 ************
 
 This page describes behavior of ``irispy``, or of the packages it uses, that you may not expect.

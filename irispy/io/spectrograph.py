@@ -15,7 +15,7 @@ from sunpy.coordinates.frames import Helioprojective
 
 from irispy._gwcs import _create_raster_gwcs
 from irispy.calibration import calculate_uncertainty
-from irispy.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
+from irispy.constants import DN_UNIT, MISSING_PIXEL_VALUES, READOUT_NOISE, SATURATION_LIMIT
 from irispy.io._archive import _download_error, _extract_tarfile
 from irispy.io._lazy import _lazy_images, _stored_image
 from irispy.io._level2 import _file_paths, _fits_errors, _open_level2, _window_names
@@ -114,7 +114,7 @@ def _pixel_arrays(data, band, *, uncertainty):
     Return the data, mask, uncertainties and saturation flags for a NumPy or Dask array
     in DN.
     """
-    missing = np.isin(data, BAD_PIXEL_VALUES_SCALED)
+    missing = np.isin(data, MISSING_PIXEL_VALUES)
     saturated = data >= SATURATION_LIMIT.value
     data[missing] = np.nan
     arrays = {"data": data, "mask": missing | saturated}

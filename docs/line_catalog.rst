@@ -1,8 +1,8 @@
-.. _irispy-line-database:
+.. _irispy-line-catalog:
 
-***************************
-IRIS spectral line database
-***************************
+**************************
+IRIS spectral line catalog
+**************************
 
 ``irispy`` includes a catalog of the atomic lines in the three IRIS spectrograph passbands, taken from the NIST Atomic Spectra Database and CHIANTI.
 For lines in CHIANTI, it also gives the predicted strength in a few reference solar atmospheres.
@@ -115,7 +115,7 @@ For Doppler velocities, irispy uses ``cube.meta.rest_wavelength`` if the spectru
 If a crop excludes this wavelength, the default depends on which :ref:`published lines <published-lines>` remain.
 
 * With one line, irispy uses its rest wavelength.
-* For a blend spanning at most 0.1 Å, irispy uses the line with the highest :ref:`predicted quiet-Sun intensity <line-strengths>` in ``strength_quiet_sun_coronal``.
+* For a blend spanning at most 0.1 Å, irispy uses the line with the highest :ref:`predicted quiet-Sun strength <line-strengths>` in ``strength_quiet_sun_coronal``.
   For example, the C II pair uses 1335.7079 Å even if the observed peak is closer to 1335.6626 Å.
 * With no published lines, irispy uses the rest wavelength of the window.
 * If the lines span more than 0.1 Å, functions that need a velocity raise `ValueError` unless you specify the reference.

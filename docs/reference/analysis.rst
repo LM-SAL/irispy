@@ -45,7 +45,7 @@ Spectral analysis
 Events
 ======
 
-.. automodapi:: irispy.bursts
+.. automodapi:: irispy.bright_events
 
 Atomic data
 ===========

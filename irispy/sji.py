@@ -108,11 +108,11 @@ class SJICube(_IRISCube):
             -------
             Observatory:           {self.meta.get("TELESCOP", "IRIS")}
             Instrument:            {self.meta.get("INSTRUME")}
-            Bandpass:              {getattr(self.meta, "passband", None)}
-            Obs Date:              {instance_start} -- {instance_end}
-            Obs ID:                {self.meta.get("OBSID")}
-            Obs Description:       {self.meta.get("OBS_DESC")}
-            Axis Types:            {_wcs_array_axis_physical_types(self)}
+            Passband:              {getattr(self.meta, "passband", None)}
+            OBS date:              {instance_start} -- {instance_end}
+            OBS ID:                {self.meta.get("OBSID")}
+            OBS description:       {self.meta.get("OBS_DESC")}
+            Axis types:            {_wcs_array_axis_physical_types(self)}
             Roll:                  {self.meta.get("SAT_ROT")}
             Cube dimensions:       {self.shape}
             """,

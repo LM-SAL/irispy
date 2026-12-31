@@ -9,7 +9,7 @@ from astropy.time import Time
 
 from sunpy.coordinates import get_earth
 
-from irispy.bursts import find_bright_spectral_events
+from irispy.bright_events import find_bright_spectral_events
 from irispy.constants import DN_UNIT
 from irispy.data.test import get_test_filepath
 from irispy.io import fits_info, read_mosaic, read_observation

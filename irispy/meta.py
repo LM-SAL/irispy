@@ -653,7 +653,7 @@ class SJIMeta(BaseMeta):
                 Dimensions:      {self.data_shape}
                 Date:            {self.date_start}
                 OBS ID:          {self.observing_mode_id}
-                OBS Description: {self.observing_mode_description}
+                OBS description: {self.observing_mode_description}
                 """,
         )
 
@@ -990,12 +990,12 @@ class SGMeta(_SpectralMeta):
                 Observatory:     {self.observatory}
                 Instrument:      {self.instrument}
                 Detector:        {self.detector}
-                Spectral Window: {self.spectral_window}
+                Spectral window: {self.spectral_window}
                 Wavelengths:     {self.wavelength_range}
                 Dimensions:      {self.data_shape}
                 Date:            {self.date_start}
                 OBS ID:          {self.observing_mode_id}
-                OBS Description: {self.observing_mode_description}
+                OBS description: {self.observing_mode_description}
                 """,
         )
 
