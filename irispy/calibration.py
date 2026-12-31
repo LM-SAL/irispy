@@ -110,7 +110,7 @@ def apply_radiometric_calibration(
     if dates is None or dates.isscalar:
         factor = conversion(dates)
     else:
-        # Each raster has its own response even when only one step per raster remains.
+        # Each scan has its own response, even when only one step per scan remains.
         factor = np.stack([conversion(date) for date in dates])
         factor = factor.reshape(len(dates), *([1] * (cube.data.ndim - 2)), -1)
     return _calibrate(cube, factor, RADIANCE_UNIT)

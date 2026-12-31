@@ -188,7 +188,7 @@ class _RasterWindow:
             arrays = _pixel_arrays(_lazy_images(self.images), meta.detector_band, uncertainty=uncertainty)
         if "saturated" in arrays:
             meta.add("saturated", arrays["saturated"], axes=(0, 1, 2, 3))
-        # Link the slit geometry to the raster, step and slit axes, so that it is sliced with the cube.
+        # Link the slit geometry to the scan, step and slit axes, so that it is sliced with the cube.
         meta.add("slit geometry", np.rec.fromarrays(geometry, names="x,y,dx,dy"), axes=(0, 1))
         meta.add("slit row", np.arange(header["NAXIS2"]), axes=2)
         meta["slit reference pixel"] = header["CRPIX2"]

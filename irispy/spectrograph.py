@@ -65,15 +65,15 @@ class _RasterSlice(SlicedLowLevelWCS):
         # A mosaic has no scans. If the cube was sliced and then rebinned, the inner slice already makes this check.
         if tuple(self._wcs.pixel_axis_names[-2:]) != ("step", "scan"):
             return super().world_to_pixel_values(*world_arrays)
-        raster, step = self._slices_array[:2]
-        if isinstance(raster, slice) == isinstance(step, slice):
+        scan, step = self._slices_array[:2]
+        if isinstance(scan, slice) == isinstance(step, slice):
             return super().world_to_pixel_values(*world_arrays)
-        *pixels, at_step, at_raster = self._all_exposures.world_to_pixel_values(*world_arrays)
+        *pixels, at_step, at_scan = self._all_exposures.world_to_pixel_values(*world_arrays)
         if isinstance(step, slice):
             pixels.append(at_step)
-            selected = at_raster == raster
+            selected = at_scan == scan
         else:
-            pixels.append(at_raster)
+            pixels.append(at_scan)
             selected = np.abs(at_step - step) <= _PIXEL_TOLERANCE
         for i, name in enumerate(self.pixel_axis_names):
             if name != "wavelength":

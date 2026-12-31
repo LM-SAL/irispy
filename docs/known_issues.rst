@@ -81,7 +81,7 @@ Observation time of the sky frame
 
 The WCS uses the pointing of each exposure and returns its midpoint as the time coordinate.
 However, all sky coordinates of a cube share one `~sunpy.coordinates.Helioprojective` frame with one ``obstime``.
-For slit-jaw data this is the time of the first exposure, and for spectra the reference time of the first raster.
+For slit-jaw data this is the time of the first exposure, and for spectra the reference time of the first scan.
 The difference matters when you transform to frames that depend on time, such as heliographic coordinates.
 A gWCS cannot yet have a different ``obstime`` for each pixel (`#43 <https://github.com/LM-SAL/irispy/issues/43>`__).
 
