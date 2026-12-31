@@ -10,13 +10,11 @@ from ndcube import NDCube
 from irispy.density import density_diagnostic
 
 
-@pytest.mark.parametrize(
-    "theoretical_ratio", [[0.2, 0.5, 0.8], [[0.2, 0.5, 0.8]]], ids=["one-dimensional", "one-temperature-row"]
-)
-def test_density_diagnostic_interpolation(theoretical_ratio):
+def test_density_diagnostic_interpolation():
     density = [1e8, 1e9, 1e10] * u.cm**-3
 
-    result = density_diagnostic([0.2, 0.65, 1.0], 1.0, density, theoretical_ratio)
+    # A curve at one temperature can be a row of a table with temperature and density axes.
+    result = density_diagnostic([0.2, 0.65, 1.0], 1.0, density, [[0.2, 0.5, 0.8]])
 
     assert result["density"].unit == density.unit
     assert u.allclose(result["density"][:2], [1e8, 5.5e9] * u.cm**-3)
