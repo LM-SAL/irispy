@@ -239,17 +239,13 @@ def calculate_red_blue_asymmetry(
     red_blue = red_blue.reshape(output_shape)
     quality = quality.reshape(output_shape)
 
-    meta = {
-        "rest wavelength": rest_wavelength,
-        "rba_velocity_range": velocity_range_kms,
-    }
-
     template = make_spatial_template(cube, wavelength_axis)
+    # Each map copies the template's meta
+    template.meta["rest wavelength"] = rest_wavelength
+    template.meta["rba_velocity_range"] = velocity_range_kms
     result_cubes = [
         ("red_blue_asymmetry", make_map_cube(template, red_blue, u.dimensionless_unscaled, mask_invalid=True)),
         ("quality", make_map_cube(template, quality, u.dimensionless_unscaled)),
     ]
-    for _, map_cube in result_cubes:
-        map_cube.meta.update(meta)
 
     return RasterCollection(result_cubes, aligned_axes=(tuple(range(len(output_shape))),) * 2)

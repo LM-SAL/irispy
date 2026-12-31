@@ -537,7 +537,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         error = None if terms is None else StdDevUncertainty(scale * np.sqrt(terms))
         map_cube = make_map_cube(template, scale * value, unit, mask_invalid=True, uncertainty=error)
         if rest is not None:
-            map_cube.meta["rest wavelength"] = rest
+            map_cube.meta["rest wavelength"] = rest.copy()
         cubes.append((name, map_cube))
 
     for name in names:
@@ -696,4 +696,6 @@ def non_thermal_velocity(
         # dv/dW = scale**2 W / v
         with np.errstate(invalid="ignore", divide="ignore"):
             uncertainty = StdDevUncertainty(scale**2 * width * width_error / velocity)
-    return make_map_cube(fwhm, velocity, u.km / u.s, mask_invalid=True, uncertainty=uncertainty)
+    result = make_map_cube(fwhm, velocity, u.km / u.s, mask_invalid=True, uncertainty=uncertainty)
+    result.meta["rest wavelength"] = rest_wavelength.to(u.AA)
+    return result

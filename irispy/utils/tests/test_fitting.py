@@ -627,6 +627,8 @@ def test_maps_from_fit_of_a_moffat_without_a_width():
     fitted.alpha.value[0, :3] = [-0.1, 0, 1e-4]  # As some fits to faint spectra end.
     maps = maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength=1402.77 * u.AA)
     assert np.isnan(maps["fwhm_0"].data[0, :3]).all()
+    # The parameters of a single component have no number in their names
+    assert maps["x_0"].meta["rest wavelength"] == 1402.77 * u.AA
 
 
 def test_maps_from_fit_with_another_background():
@@ -856,7 +858,9 @@ def test_maps_from_fit_velocities_against_each_line():
         for name in ("mean", "velocity", "fwhm", "fwhm_velocity", "integrated_intensity"):
             assert maps[f"{name}_{index}"].meta.rest_wavelength == rest * u.AA
     # A rest wavelength given for one component leaves the others at their lines.
-    k2v = maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength={"k2v": 2796.0 * u.AA}, residual=False)
+    k2v = maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength={"k2v": 279.6 * u.nm}, residual=False)
+    assert k2v["mean_1"].meta.rest_wavelength.unit == u.AA
+    assert u.isclose(k2v["mean_1"].meta.rest_wavelength, 2796 * u.AA)
     np.testing.assert_allclose(k2v["velocity_1"].data, (maps["mean_1"].data / 2796.0 - 1) * C_KMS)
     np.testing.assert_array_equal(k2v["velocity_3"].data, maps["velocity_3"].data)
     for rest in ({"k2v": 0 * u.AA}, [2796.352, 2803.53] * u.AA):
@@ -914,6 +918,7 @@ def test_non_thermal_velocity_formula():
     keywords = {"ion": "Si IV", "temperature": 0 * u.K, "instrumental_fwhm": widths[0, 2] * u.AA}
     velocity = non_thermal_velocity(_width_map(sigma, error=1e-3), 1402.77 * u.AA, **keywords)
     assert velocity.unit == u.km / u.s
+    assert velocity.meta["rest wavelength"] == 1402.77 * u.AA
     radicand = widths**2 - widths[0, 2] ** 2
     expected = C_KMS / (1402.77 * np.sqrt(4 * np.log(2))) * np.sqrt(np.where(radicand > 0, radicand, np.nan))
     np.testing.assert_allclose(velocity.data, expected)

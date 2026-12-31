@@ -183,6 +183,7 @@ def find_bright_spectral_events(
         tables.append(table)
         offset += count
     template = make_spatial_template(raster, raster.wavelength_axis)
+    template.meta["rest wavelength"] = rest_wavelength.to(u.AA)
     if raster.data.ndim == 4:
         return make_map_cube(template, np.stack(maps), u.one), vstack(tables)
     return make_map_cube(template, maps[0], u.one), tables[0]
