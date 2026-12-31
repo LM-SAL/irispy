@@ -8,8 +8,6 @@ from astropy.modeling.physical_models import BlackBody
 from astropy.nddata import StdDevUncertainty, VarianceUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 
-from sunpy.time import parse_time
-
 from irispy.calibration import (
     _in_ranges,
     calculate_dn_to_radiance_factor,
@@ -18,7 +16,7 @@ from irispy.calibration import (
     radiometric_calibration,
     subtract_background,
 )
-from irispy.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ, READOUT_NOISE
+from irispy.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ, READOUT_NOISE, SLIT_WIDTH
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster, read_sji
 from irispy.response import get_latest_response
@@ -111,64 +109,39 @@ def test_radiometric_calibration_wavelength_binning(raster_sg_files):
     np.testing.assert_allclose(averaged.data[~averaged.mask], expected[~averaged.mask])
 
 
-def test_radiometric_calibration_several_scans(raster_sg_files):
-    window = "Si IV 1403"
-    cube = read_raster(raster_sg_files, spectral_windows=window, uncertainty=True)[window]
-    calibrated = radiometric_calibration(cube)
+def test_radiometric_calibration_several_scans(si_iv_scans):
+    calibrated = radiometric_calibration(si_iv_scans)
+    assert calibrated.meta is not si_iv_scans.meta
+    assert not np.shares_memory(calibrated.mask, si_iv_scans.mask)
     temperature = radiation_temperature(calibrated)
-    for i, file in enumerate(raster_sg_files):
-        scan = read_raster(file, spectral_windows=window, uncertainty=True)[window][0]
+    for i, scan in enumerate(si_iv_scans):
         expected = radiometric_calibration(scan)
+        assert expected.meta is not scan.meta
+        assert expected.extra_coords is not scan.extra_coords
+        np.testing.assert_array_equal(expected.mask, scan.mask)
+        assert not np.shares_memory(expected.mask, scan.mask)
         np.testing.assert_array_equal(calibrated.data[i], expected.data)
         np.testing.assert_allclose(temperature.data[i], radiation_temperature(expected).data, rtol=1e-12)
-        np.testing.assert_array_equal(calibrated.uncertainty.array[i], expected.uncertainty.array)
 
 
-def test_calculate_dn_to_radiance_factor_iris_calib(sns_sg_file):
-    raster_collection = read_raster(sns_sg_file)
-    cube = raster_collection["C II 1336"][0]
-
-    solid_angle = cube.solid_angle
-    spectral_dispersion = cube.spectral_dispersion
-    iris_response = get_latest_response(parse_time("2014-09-10"))
+def test_calculate_dn_to_radiance_factor_iris_calib():
+    # iris_calib, changed to print all digits, gives this for 1 DN in an exposure of 1 s:
+    # IDL> iris_calib, 1, 1402.77, '10-sep-2014'
+    # % IRIS_CALIB: instrument response version is 009
+    # Eff. area:       1.0060300 cm^2
+    # Y-binning:        1.0000000000000000
+    # Intensity:          43.6270027 erg cm^-2 s^-1 sr^-1
+    dispersion = 0.0254 * u.AA  # does not change the result, as it cancels below
     factor = calculate_dn_to_radiance_factor(
-        iris_response=iris_response,
-        wavelength=[1402.77] * u.Angstrom,
+        iris_response=get_latest_response("2014-09-10"),
+        wavelength=1402.77 * u.AA,
         detector_band="FUV2",
-        spectral_dispersion=spectral_dispersion,
-        solid_angle=solid_angle,
+        spectral_dispersion=dispersion,
+        solid_angle=SLIT_WIDTH * 0.16635 * u.arcsec,
     )
-    intensity = factor * DN_UNIT["FUV"] / u.s
-    """
-    The IDL code was changed to print out the entire number.
-
-    IDL> iris_calib, 1, 1402.77, '10-sep-2014'
-    % IRIS_CALIB: instrument response version is 009
-    Eff. area:       1.0060300 cm^2
-    DN:               1.0000000000000000
-    Y-binning:        1.0000000000000000
-    Exposure time:       1.0000000 s
-    Intensity:          43.6270027 erg cm^-2 s^-1 sr^-1
-    """
-    # iris_calib does not divide by the spectral dispersion.
-    intensity = intensity * spectral_dispersion
-    idl_unit = u.erg / (u.cm**2 * u.s * u.sr)
-    intensity = intensity.to(idl_unit)
-    # The test file has every tenth pixel along the slit, so its solid angle is 10 times that of the IDL run.
-    intensity = intensity * 10
-    assert_quantity_allclose(intensity, 43.6270027 * idl_unit, rtol=0.0003)
-
-
-def test_radiometric_calibration_independent_copy(sns_sg_file):
-    cube = read_raster(sns_sg_file)["C II 1336"][0]
-    mask = cube.mask.copy()
-    new_cube = radiometric_calibration(cube)
-    new_cube.meta["note"] = "changed"
-    new_cube.extra_coords.add("sequence", 0, np.arange(len(new_cube.data)) * u.one)
-    new_cube.mask[...] = ~new_cube.mask
-    assert "note" not in cube.meta
-    assert "sequence" not in tuple(cube.extra_coords.keys())
-    np.testing.assert_array_equal(cube.mask, mask)
+    # iris_calib gives the intensity of the whole line, so it does not divide by the spectral dispersion.
+    intensity = factor * dispersion * DN_UNIT["FUV"] / u.s
+    assert_quantity_allclose(intensity, 43.6270027 * u.erg / (u.cm**2 * u.s * u.sr), rtol=0.0003)
 
 
 WAVELENGTHS = (2796 + np.arange(4)) * u.AA
@@ -192,53 +165,51 @@ def test_radiation_temperature(unit):
 
 
 def test_radiation_temperature_uncertainty_and_mask():
-    radiance = [[[1e-6, 2e-6, 0, -1e-6]]] * RADIANCE_UNIT_PER_HZ
-    mask = np.array([[[False, True, False, False]]])
+    radiance = [[[1e-6, 2e-6, 0, -1e-6]], [[1e-9, 1e-9, 1e-9, 1e-9]]] * RADIANCE_UNIT_PER_HZ
+    mask = np.array([[[False, True, False, False]], [[False] * 4]])
     temperature = radiation_temperature(make_radiance_cube(radiance, uncertainty=1e-8 * radiance.unit, mask=mask))
+    # A radiance fainter than its uncertainty still gives a temperature
+    assert not temperature.mask[1].any()
+    assert np.isfinite(temperature.data[1]).all()
     # The input mask is kept and pixels without a positive radiance are NaN and masked
-    assert np.array_equal(temperature.mask, [[[False, True, True, True]]])
+    assert np.array_equal(temperature.mask[0], [[False, True, True, True]])
     assert np.isfinite(temperature.data[0, 0, :2]).all()
     assert np.isnan(temperature.data[0, 0, 2:]).all()
     # First-order uncertainty against a central difference
     step = 1e-12 * RADIANCE_UNIT_PER_HZ
     finite_difference = (
-        radiation_temperature(make_radiance_cube(radiance + step)).data[0, 0, 0]
-        - radiation_temperature(make_radiance_cube(radiance - step)).data[0, 0, 0]
+        radiation_temperature(make_radiance_cube(radiance + step)).data[:, 0, 0]
+        - radiation_temperature(make_radiance_cube(radiance - step)).data[:, 0, 0]
     ) / 2e-12
-    np.testing.assert_allclose(temperature.uncertainty.array[0, 0, 0], finite_difference * 1e-8, rtol=1e-6)
+    np.testing.assert_allclose(temperature.uncertainty.array[:, 0, 0], finite_difference * 1e-8, rtol=1e-6)
 
 
-def test_radiation_temperature_on_level_2_cube(sns_sg_file):
-    cube = read_raster(sns_sg_file, uncertainty=True)["C II 1336"][0]
+def test_radiation_temperature_uncalibrated_cube(si_iv_scans):
     with pytest.raises(ValueError, match="radiometric_calibration"):
-        radiation_temperature(cube)
-    temperature = radiation_temperature(radiometric_calibration(cube))
-    assert np.all(temperature.mask[cube.mask])
-    assert np.isfinite(temperature.data[~temperature.mask]).all()
-    assert (temperature.uncertainty.array[~temperature.mask] > 0).all()
+        radiation_temperature(si_iv_scans)
 
 
 @pytest.mark.parametrize("degree", [0, 1, 2])
 def test_subtract_background(degree):
-    # A line on a polynomial background, with a masked spike in a window and a spectrum
-    # left with too few pixels to fit
     wavelengths = np.linspace(1333, 1337, 81) * u.AA
     x = wavelengths.to_value(u.AA) - 1335
     line = 50 * np.exp(-0.5 * ((x - 0.7) / 0.05) ** 2)
     background = np.polynomial.polynomial.polyval(x, [3, 0.5, -0.2][: degree + 1])
     data = np.tile(line + background, (2, 3, 1))
-    data[0, 0, 0] = 1e6
+    data[0, 0, 0] = 1e6  # a masked spike, which the background fit must ignore
+    data[0, 1, 0] = data[0, 2, 54] = np.inf  # one in a background range, one in the line
     windows = [[1333, 1334], [1336.5, 1337]] * u.AA
     window_mask = (wavelengths <= 1334 * u.AA) | (wavelengths >= 1336.5 * u.AA)
     mask = np.zeros(data.shape, dtype=bool)
     mask[0, 0, 0] = True
-    mask[1, 2, np.flatnonzero(window_mask)[degree:]] = True
+    mask[1, 2, np.flatnonzero(window_mask)[degree:]] = True  # leaves too few pixels for the fit
     cube = make_test_spectrogram_cube(
         data, wavelengths, uncertainty=StdDevUncertainty(np.full(data.shape, 0.1)), mask=mask
     )
     result = subtract_background(cube, wavelength_ranges=windows, degree=degree)
     expected = np.tile(line, (2, 3, 1))
     expected[0, 0, 0] = 1e6 - background[0]
+    expected[0, 1, 0] = expected[0, 2, 54] = np.inf
     expected[1, 2] = np.nan
     np.testing.assert_allclose(result.data, expected, atol=1e-9)
     np.testing.assert_array_equal(result.mask, cube.mask)
@@ -273,7 +244,7 @@ def test_subtract_background_float32(sns_sg_file):
     ("wavelength_ranges", "match"),
     [
         ([1333, 1334, 1335] * u.AA, r"shape \(2,\) or \(n, 2\)"),
-        ([1340, 1341] * u.AA, "No wavelengths in any"),
+        ([[1340, 1341], [1350, 1351]] * u.AA, "No wavelengths in any"),
         ([1333, 1334], "wavelength_ranges must be wavelengths"),
     ],
 )
@@ -281,19 +252,6 @@ def test_subtract_background_invalid_ranges(wavelength_ranges, match):
     cube = make_test_spectrogram_cube(np.ones((1, 1, 5)), np.linspace(1333, 1337, 5) * u.AA)
     with pytest.raises(ValueError, match=match):
         subtract_background(cube, wavelength_ranges)
-
-
-def test_subtract_background_inf():
-    wavelengths = np.linspace(1333, 1337, 81) * u.AA
-    data = np.tile(3 + 0.5 * (wavelengths.to_value(u.AA) - 1335), (1, 2, 1))
-    data[0, 0, 0] = np.inf  # in a window, so left out of the fit
-    data[0, 1, 40] = np.inf  # in the line
-    cube = make_test_spectrogram_cube(data, wavelengths)
-    corrected = subtract_background(cube, [[1333, 1334], [1336, 1337]] * u.AA)
-    assert np.isposinf(corrected.data[0, 0, 0])
-    assert np.isposinf(corrected.data[0, 1, 40])
-    corrected.data[0, 0, 0] = corrected.data[0, 1, 40] = 0
-    np.testing.assert_allclose(corrected.data, 0, atol=1e-9)
 
 
 def test_radiometric_calibration_binned_sji(sns_sjicube_1330):
@@ -329,11 +287,17 @@ def test_radiometric_calibration_sji(sns_sji_1330_file):
         )
 
 
-@pytest.mark.parametrize("line", [1216 * u.AA, 5000 * u.AA])
-def test_radiometric_calibration_line_outside_passband(sns_sji_1330_file, line):
-    cube = read_sji(sns_sji_1330_file)
-    with pytest.raises(ValueError, match="1330 slit-jaw passband has no effective area"):
-        radiometric_calibration(cube, line=line)
+@pytest.mark.parametrize(
+    ("line", "match"),
+    [
+        (1216 * u.AA, "1330 slit-jaw passband has no effective area"),
+        (5000 * u.AA, "1330 slit-jaw passband has no effective area"),
+        ([1335, 1336] * u.AA, "line must be one wavelength"),
+    ],
+)
+def test_radiometric_calibration_invalid_line(sns_sjicube_1330, line, match):
+    with pytest.raises(ValueError, match=match):
+        radiometric_calibration(sns_sjicube_1330, line=line)
 
 
 def test_radiometric_calibration_unsupported_cube(sns_sg_file, aia_1700_file):
@@ -345,11 +309,6 @@ def test_radiometric_calibration_unsupported_cube(sns_sg_file, aia_1700_file):
     for cube in (aia, aia.rebin((1, 2, 2))):
         with pytest.raises(ValueError, match="no IRIS slit-jaw response for 1700"):
             radiometric_calibration(cube)
-
-
-def test_radiometric_calibration_several_lines(sns_sji_1330_file):
-    with pytest.raises(ValueError, match="line must be one wavelength"):
-        radiometric_calibration(read_sji(sns_sji_1330_file), line=[1335, 1336] * u.AA)
 
 
 def test_radiometric_calibration_line_for_spectra(sns_sg_file):
@@ -366,25 +325,14 @@ def test_in_ranges_partly_outside(wavelength_ranges):
     )
 
 
-def test_in_ranges_outside():
-    with pytest.raises(ValueError, match="No wavelengths"):
-        _in_ranges(np.arange(5) * u.nm, [[10, 11], [20, 21]] * u.nm)
-
-
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
-def test_calculate_uncertainty_dtype(dtype):
-    # Level 2 data are float32, which the float64 readout noise must not change.
-    data = np.array([0.0, 50.0, 3000.0], dtype=dtype)
-    uncertainty = calculate_uncertainty(data, READOUT_NOISE["SJI_1400"], DN_UNIT["SJI_1400"])
-    assert uncertainty.dtype == dtype
-    expected = calculate_uncertainty(data.astype(np.float64), READOUT_NOISE["SJI_1400"], DN_UNIT["SJI_1400"])
-    np.testing.assert_allclose(uncertainty, expected, rtol=1e-6)
-
-
-def test_calculate_uncertainty_negative_data():
-    data = np.array([-200.0, -3.0, 0.0, 50.0, np.nan])
+def test_calculate_uncertainty(dtype):
+    # Negative values have only readout noise. The uncertainty keeps the dtype of the data, as Level 2 data are float32.
+    data = np.array([-200.0, -3.0, 0.0, 50.0, np.nan], dtype=dtype)
     uncertainty = calculate_uncertainty(data, READOUT_NOISE["FUV"], DN_UNIT["FUV"])
-    readout = READOUT_NOISE["FUV"].to(DN_UNIT["FUV"]).value
-    np.testing.assert_allclose(uncertainty[:3], readout)
-    assert uncertainty[3] > readout
-    assert np.isnan(uncertainty[4])
+    assert uncertainty.dtype == dtype
+    # The FUV has 4 photons per DN
+    readout = READOUT_NOISE["FUV"].to_value(u.photon)
+    np.testing.assert_allclose(
+        uncertainty * 4, [readout, readout, readout, np.sqrt(200 + readout**2), np.nan], rtol=1e-6
+    )

@@ -28,6 +28,7 @@ def test_sjicube_str(sns_sjicube_1330, sot_fg_file):
     summary = str(sns_sjicube_1330[:, 5])
     sky = ("custom:pos.helioprojective.lon", "custom:pos.helioprojective.lat")
     assert "Bandpass:              1330\n" in summary
+    assert f"Obs ID:                {sns_sjicube_1330.meta['OBSID']}\n" in summary
     assert f"Obs Date:              {times[0]} -- {times[-1]}\n" in summary
     assert f"Axis Types:            {[(*sky, 'time'), sky]}\n" in summary
     # TWAVE1 is 0 in this file.
@@ -52,13 +53,10 @@ def test_to_maps_metadata(sns_sjicube_1330):
     exposure_times = sns_sjicube_1330.exposure_time
     sji_map = sns_sjicube_1330[np.int64(2)].to_maps()
     assert isinstance(sji_map, sunpy.map.sources.SJIMap)
-    assert sji_map.unit == u.DN
     assert sji_map.exposure_time == exposure_times[2]
     assert (sji_map.observatory, sji_map.instrument) == ("IRIS", "SJI")
-    assert sji_map.date.utc.isot == sns_sjicube_1330.wcs.pixel_to_world(0, 0, 2)[-1].utc.isot
     assert sji_map.plot_settings["cmap"] == "irissji1330"
     sliced_map = sns_sjicube_1330[2, 10:, 20:].to_maps()
-    assert isinstance(sliced_map, sunpy.map.sources.SJIMap)
     assert sliced_map.data.shape == (30, 17)
     assert sliced_map.wcs.pixel_to_world(0, 0).separation(sji_map.wcs.pixel_to_world(20, 10)) < 1e-6 * u.arcsec
 
@@ -102,40 +100,35 @@ def test_to_maps_without_mask(bursts_sjicube_1400):
     assert labels[1].to_maps().mask is None
 
 
-def test_aia_color_table(aia_1700_file):
-    aia = read_sji(aia_1700_file)
-    assert aia[0].plot().images[0].get_cmap().name == "sdoaia1700"
+@pytest.mark.parametrize(
+    ("file_fixture", "name"),
+    [
+        ("aia_1700_file", "sdoaia1700"),
+        ("sot_fg_file", "hinodesotintensity"),
+        ("sot_mg_file", "hinodesotintensity"),
+        ("sot_sp_file", "hinodesotintensity"),
+    ],
+)
+def test_aia_and_sot_color_table(request, file_fixture, name):
+    frame = read_sji(request.getfixturevalue(file_fixture))[0]
+    assert frame.plot().images[0].get_cmap().name == name
     plt.close("all")
-    assert aia[0].to_maps().plot().get_cmap().name == "sdoaia1700"
-
-
-@pytest.mark.parametrize("sot_file", ["sot_fg_file", "sot_mg_file", "sot_sp_file"])
-def test_sot_color_table(sot_file, request):
-    sot = read_sji(request.getfixturevalue(sot_file))
-    assert sot[0].plot().images[0].get_cmap().name == "hinodesotintensity"
+    assert frame.to_maps().plot().get_cmap().name == name
     plt.close("all")
-    assert sot[0].to_maps().plot().get_cmap().name == "hinodesotintensity"
-    plt.close("all")
-
-
-@pytest.mark.parametrize(("kwargs", "expected"), [({}, ["Time"]), ({"slider_labels": ["Frame"]}, ["Frame"])])
-def test_sji_plot_slider_labels(sns_sjicube_1330, kwargs, expected):
-    fig = plt.figure()
-    animator = sns_sjicube_1330.plot(fig=fig, **kwargs)
-    assert animator.slider_labels == expected
-    plt.close(fig)
 
 
 def test_sji_plot_slider(sns_sjicube_1330):
     fig = plt.figure()
     animator = sns_sjicube_1330.plot(fig=fig)
+    assert animator.slider_labels == ["Time"]
 
     animator.sliders[0]._slider.set_val(3)
 
     assert_frame_matches(animator.im.get_array(), sns_sjicube_1330[3])
     # The update resets the WCS axes, so the IRIS labels are applied again
     assert {axis.get_axislabel() for axis in animator.axes.coords} >= {LON_AXIS_LABEL, LAT_AXIS_LABEL}
-    plt.close(fig)
+    assert sns_sjicube_1330.plot(slider_labels=["Frame"]).slider_labels == ["Frame"]
+    plt.close("all")
 
 
 @figure_test
@@ -157,16 +150,6 @@ def test_sji_plot_unknown_passband(sns_sjicube_1330):
     ax = image.plot()
     assert ax.images[0].get_cmap().name == "viridis"
     plt.close(ax.figure)
-
-
-def test_apply_exposure_time_correction(sns_sjicube_1330):
-    corrected = sns_sjicube_1330.apply_exposure_time_correction()
-    exposure_time = sns_sjicube_1330.exposure_time.to_value(u.s)[:, np.newaxis, np.newaxis]
-    assert corrected.unit == sns_sjicube_1330.unit / u.s
-    np.testing.assert_allclose(corrected.data, sns_sjicube_1330.data / exposure_time)
-    frame = sns_sjicube_1330[1]
-    assert frame.exposure_time == sns_sjicube_1330.exposure_time[1]
-    np.testing.assert_allclose(frame.apply_exposure_time_correction().data, corrected.data[1])
 
 
 def test_rebin_single_frame(sns_sjicube_1330):

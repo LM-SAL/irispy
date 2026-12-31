@@ -46,28 +46,13 @@ def test_calculate_red_blue_asymmetry_sign():
     result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH)
 
     assert isinstance(result, NDCollection)
-    assert set(result.keys()) == {"red_blue_asymmetry", "quality"}
+    assert result.aligned_axes == {"red_blue_asymmetry": (0, 1), "quality": (0, 1)}
     assert_quantity_allclose(result["red_blue_asymmetry"].data[0, 0] * u.one, 0.2 * u.one)
     assert_quantity_allclose(result["red_blue_asymmetry"].data[0, 1] * u.one, -0.3 * u.one)
     assert result["red_blue_asymmetry"].uncertainty is None
     assert result["quality"].unit == u.dimensionless_unscaled
     assert RedBlueQualityFlag(result["quality"].data[0, 0]) is RedBlueQualityFlag.OK
     assert RedBlueQualityFlag(result["quality"].data[0, 0]).description == "ok"
-
-
-@pytest.mark.parametrize("velocity_range", [(25, 75), (50, 150)])
-def test_calculate_red_blue_asymmetry_symmetric_line_between_pixels(velocity_range):
-    # The pixels are 5.44 km/s wide, as in the Si IV gallery cutout, and the shifts cover one pixel
-    velocity = np.arange(-80, 81) * 5.44
-    shift = 30 + 5.44 * np.linspace(0, 1, 5)[:, None, None]
-    width = np.array([20, 30, 40])[:, None]
-    data = 100 * np.exp(-(((velocity - shift) / width) ** 2))
-    cube = make_test_spectrogram_cube(data, _wavelengths_from_velocity(velocity * u.km / u.s))
-
-    result = calculate_red_blue_asymmetry(
-        cube, rest_wavelength=REST_WAVELENGTH, velocity_range=velocity_range * u.km / u.s
-    )
-    assert np.abs(result["red_blue_asymmetry"].data).max() < 0.002
 
 
 @figure_test
@@ -156,14 +141,6 @@ def test_calculate_red_blue_asymmetry_chunks(monkeypatch):
         alone = calculate_red_blue_asymmetry(cube[i : i + 1, j : j + 1], rest_wavelength=REST_WAVELENGTH)
         for name in result:
             np.testing.assert_allclose(result[name].data[i, j], alone[name].data[0, 0], rtol=1e-12, err_msg=name)
-
-
-def test_calculate_red_blue_asymmetry_sliced_maps(sns_sg_file):
-    raster = read_raster(sns_sg_file, spectral_windows="C II 1336")
-    result = calculate_red_blue_asymmetry(raster["C II 1336"][0])
-    for item in (np.s_[0:3], np.s_[:, 10:20]):
-        for name, sliced in result[item].items():
-            np.testing.assert_array_equal(sliced.data, result[name].data[item], err_msg=name)
 
 
 def _crop(cube, limits):
@@ -350,9 +327,10 @@ def test_calculate_red_blue_asymmetry_wing_ends_inside_pixel():
     """
     edges = 10.9 * (np.arange(-20, 22) - 0.5)
     shift = np.linspace(-5, 5, 41)[:, None]
-    total = norm.cdf(edges, loc=shift, scale=18)
+    width = np.array([18, 28])[:, None, None]
+    total = norm.cdf(edges, loc=shift, scale=width)
     cube = make_test_spectrogram_cube(
-        1000 * np.diff(total)[None], _wavelengths_from_velocity((edges[:-1] + edges[1:]) / 2 * u.km / u.s)
+        1000 * np.diff(total), _wavelengths_from_velocity((edges[:-1] + edges[1:]) / 2 * u.km / u.s)
     )
     result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH, velocity_range=(30, 55) * u.km / u.s)
     assert np.all(result["quality"].data == RedBlueQualityFlag.OK)

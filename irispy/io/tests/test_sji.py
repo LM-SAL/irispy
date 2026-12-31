@@ -345,7 +345,7 @@ def test_frame_wcs_headers(sns_sji_1400_file):
     ],
     ids=["FG", "MG", "SP"],
 )
-def test_read_sot_cube(kind, unit, date, request):
+def test_read_sot_cube_and_to_maps(kind, unit, date, request):
     filename = request.getfixturevalue(f"sot_{kind.lower()}_file")
     cube = read_sji(filename)
     with fits.open(filename) as hdulist:
@@ -353,7 +353,6 @@ def test_read_sot_cube(kind, unit, date, request):
         aux, columns = np.atleast_2d(hdulist[1].data), hdulist[1].header
 
     assert isinstance(cube, SOTCube)
-    assert "SOTCube" in str(cube)
     assert cube.unit == unit
     # NaN marks missing pixels
     np.testing.assert_array_equal(cube.data, raw)
@@ -375,6 +374,22 @@ def test_read_sot_cube(kind, unit, date, request):
     times = Time(header["STARTOBS"]) + (aux[:, columns["TIME"]] + aux[:, columns["EXPTIMES"]] / 2) * u.s
     assert_quantity_allclose((cube.axis_world_coords("time")[0] - times).to(u.s), 0 * u.s, atol=1 * u.us)
 
+    # A slice of one frame keeps the time axis and gives a sequence of one map.
+    last = cube[-1:]
+    assert "SOTCube" in str(last)
+    (sot_map,) = last.to_maps()
+    # sunpy recognizes only the instrument name of the magnetogram, SOT/NB.
+    assert isinstance(sot_map, SOTMap) == (kind == "MG")
+    assert sot_map.unit == unit
+    assert sot_map.wcs.wcs.ctype[0] == header["CTYPE1"]
+    assert sot_map.instrument == header["INSTRUME"]
+    assert sot_map.observatory.upper() == header["TELESCOP"]
+    assert sot_map.exposure_time == aux[-1, columns["EXPTIMES"]] * u.s
+    assert sot_map.meta["TWAVE1"] == header["TWAVE1"]
+    assert sot_map.date.utc.isot == cube.time[-1].utc.isot
+    # The SOT files use TWAVE1 = 0 for an unspecified wavelength.
+    assert sot_map.wavelength is None
+
 
 def test_read_sot_magnetic_values(tmp_path, sot_sp_file):
     filename = tmp_path / "magnetic.fits"
@@ -386,24 +401,6 @@ def test_read_sot_magnetic_values(tmp_path, sot_sp_file):
 
     np.testing.assert_array_equal(cube.data, expected)
     np.testing.assert_array_equal(cube.mask, np.isnan(expected))
-
-
-@pytest.mark.parametrize("kind", ["FG", "MG", "SP"])
-def test_sot_cube_to_maps(kind, request):
-    cube = read_sji(request.getfixturevalue(f"sot_{kind.lower()}_file"))
-    index = cube.shape[0] - 1
-    sot_map = cube[-1].to_maps()
-    # sunpy recognizes only the instrument name of the magnetogram, SOT/NB.
-    assert isinstance(sot_map, SOTMap) == (cube.meta["INSTRUME"] == "SOT/NB")
-    assert sot_map.unit == cube.unit
-    assert sot_map.instrument == cube.meta["INSTRUME"]
-    assert sot_map.observatory.upper() == cube.meta["TELESCOP"]
-    assert sot_map.exposure_time == cube.exposure_time[index]
-    assert sot_map.meta["TWAVE1"] == cube.meta["TWAVE1"]
-    assert sot_map.date.utc.isot == cube.wcs.pixel_to_world(0, 0, index)[-1].utc.isot
-    assert sot_map.wcs.wcs.ctype[0] == cube.meta["CTYPE1"]
-    # The SOT files use TWAVE1 = 0 for an unspecified wavelength.
-    assert sot_map.wavelength is None
 
 
 def test_crop_time_outside_cube(sns_sjicube_1400):
@@ -452,10 +449,3 @@ def test_world_to_pixel_single_frame(sot_sp_file):
     )
     lower, upper = cube[0].wcs.pixel_to_world(5, 7), cube[0].wcs.pixel_to_world(40, 42)
     assert cube[0].crop(lower, upper).data.shape == (36, 36)
-
-
-def test_length_one_time_slice(sns_sjicube_1330):
-    cube = sns_sjicube_1330[0:1]
-    assert cube.data.shape[0] == 1
-    assert "Obs ID" in str(cube)
-    assert len(cube.to_maps()) == 1

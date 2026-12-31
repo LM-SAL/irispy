@@ -78,12 +78,20 @@ def assert_same_cube(lazy, loaded):
     ("file_fixture", "uncertainty"),
     [("bursts_sji_1400_file", True), ("aia_1700_file", False), ("sot_fg_file", False)],
 )
-def test_lazy_sji(request, reads, file_fixture, uncertainty):
+def test_lazy_sji_and_maps(request, reads, file_fixture, uncertainty):
     filename = request.getfixturevalue(file_fixture)
     lazy, loaded = (read_sji(filename, lazy=lazy, uncertainty=uncertainty) for lazy in (True, False))
     assert reads == []
+    lazy_map, loaded_map = (cube[1].to_maps() for cube in (lazy, loaded))
+    assert {step for *_, step in reads} == {1}
     assert_same_cube(lazy[1:2], loaded[1:2])
     assert {step for *_, step in reads} == {1}
+    assert isinstance(lazy_map.data, np.ndarray)
+    assert lazy_map.meta == loaded_map.meta
+    np.testing.assert_array_equal(lazy_map.data, loaded_map.data)
+    np.testing.assert_array_equal(lazy_map.mask, loaded_map.mask)
+    if uncertainty:
+        np.testing.assert_array_equal(lazy_map.uncertainty.array, loaded_map.uncertainty.array)
     assert_same_cube(lazy, loaded)
 
 
@@ -173,33 +181,21 @@ def arrays(result):
     return [result.data, result.mask]
 
 
-@pytest.mark.parametrize(
-    "analyze",
-    [
-        lambda cube: intensity_map(cube, [1402.6, 1402.9] * u.AA),
-        lambda cube: calculate_moments(cube, velocity_range=(-100, 100) * u.km / u.s, **SI_IV),
-        lambda cube: calculate_red_blue_asymmetry(cube, velocity_range=(20, 60) * u.km / u.s, **SI_IV),
-        lambda cube: find_bright_spectral_events(cube, threshold=20 * u.DN / u.s, **SI_IV),
-        lambda cube: subtract_background(cube, [1402.5, 1402.6] * u.AA),
-        lambda cube: cube.apply_exposure_time_correction(),
-        radiometric_calibration,
-        lambda cube: cube.rebin((1, 1, -1)),
-        pytest.param(remove_cosmic_rays, marks=needs("rsliding")),
-        pytest.param(calculate_rgb, marks=needs("colorsynth")),
-    ],
-    ids=[
-        "average",
-        "moments",
-        "red-blue",
-        "bursts",
-        "background",
-        "exposure",
-        "calibration",
-        "rebin",
-        "cosmic-rays",
-        "rgb",
-    ],
-)
+RASTER_ANALYSES = {
+    "intensity": lambda cube: intensity_map(cube, [1402.6, 1402.9] * u.AA),
+    "moments": lambda cube: calculate_moments(cube, velocity_range=(-100, 100) * u.km / u.s, **SI_IV),
+    "red-blue": lambda cube: calculate_red_blue_asymmetry(cube, velocity_range=(20, 60) * u.km / u.s, **SI_IV),
+    "bursts": lambda cube: find_bright_spectral_events(cube, threshold=20 * u.DN / u.s, **SI_IV),
+    "background": lambda cube: subtract_background(cube, [1402.5, 1402.6] * u.AA),
+    "exposure": lambda cube: cube.apply_exposure_time_correction(),
+    "calibration": radiometric_calibration,
+    "rebin": lambda cube: cube.rebin((1, 1, -1)),
+    "cosmic-rays": pytest.param(remove_cosmic_rays, marks=needs("rsliding")),
+    "rgb": pytest.param(calculate_rgb, marks=needs("colorsynth")),
+}
+
+
+@pytest.mark.parametrize("analyze", RASTER_ANALYSES.values(), ids=RASTER_ANALYSES)
 def test_raster_analysis_lazy(bursts_si_iv_file, reads, analyze):
     lazy, loaded = (
         read_raster(bursts_si_iv_file, lazy=lazy, uncertainty=True)["Si IV 1403"][0] for lazy in (True, False)
@@ -278,21 +274,6 @@ def test_sji_analysis_lazy(bursts_sji_1400_file, reads, analyze):
     assert len(reads) == len(set(reads)) == lazy.shape[0]
     for actual, expected in zip(result, arrays(analyze(loaded)), strict=True):
         np.testing.assert_array_equal(actual, expected)
-
-
-@pytest.mark.parametrize("file_fixture", ["bursts_sji_1400_file", "aia_1700_file", "sot_fg_file"])
-def test_lazy_to_maps(request, reads, file_fixture):
-    filename = request.getfixturevalue(file_fixture)
-    uncertainty = file_fixture == "bursts_sji_1400_file"
-    lazy, loaded = (read_sji(filename, lazy=lazy, uncertainty=uncertainty)[1].to_maps() for lazy in (True, False))
-    assert {step for *_, step in reads} == {1}
-    assert type(lazy) is type(loaded)
-    assert isinstance(lazy.data, np.ndarray)
-    assert lazy.meta == loaded.meta
-    np.testing.assert_array_equal(lazy.data, loaded.data)
-    np.testing.assert_array_equal(lazy.mask, loaded.mask)
-    if uncertainty:
-        np.testing.assert_array_equal(lazy.uncertainty.array, loaded.uncertainty.array)
 
 
 @pytest.mark.parametrize(("lazy_data", "lazy_mask"), [(False, True), (True, False)])

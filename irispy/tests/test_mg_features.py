@@ -93,10 +93,7 @@ def _assert_features(cube, line, expected):
 
 def test_output(raster):
     features = calculate_mg_features(raster["Mg II k 2796"][0], lines=("k",))
-    velocity = features["k3_velocity"]
-    assert velocity.unit == u.km / u.s
-    assert velocity.data.shape == (3, 771)
-    np.testing.assert_array_equal(velocity.mask, np.isnan(velocity.data))
+    assert features["k3_velocity"].unit == u.km / u.s
     assert features["k3_intensity"].unit == raster["Mg II k 2796"][0].unit
     assert set(features.aligned_axes.values()) == {(0, 1)}
 

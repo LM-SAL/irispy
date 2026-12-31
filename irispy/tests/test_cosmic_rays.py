@@ -11,23 +11,6 @@ from irispy.io.spectrograph import read_raster
 from irispy.tests.helpers import mark_saturated
 
 
-def test_remove_cosmic_rays_rsliding(sns_sjicube_1330):
-    pytest.importorskip("rsliding")
-    cube = sns_sjicube_1330[0, :3, :3]
-    data = np.array([[1.0, 2.0, 3.0], [4.0, 100.0, 6.0], [7.0, 8.0, 9.0]])
-    mask = np.array([[False, False, False], [False, False, False], [True, False, False]])
-    cube.data[...] = data
-    cube.mask = mask.copy()
-
-    options = {"kernel": 3, "threads": 1, "sigma": 2.5, "max_iters": 7}
-    cleaned_cube = remove_cosmic_rays(cube, method_kwargs=options)
-    assert "masked_array" not in options
-    assert remove_cosmic_rays(cube, method_kwargs={"sigma": 100}).data[1, 1] == 100
-
-    np.testing.assert_allclose(cleaned_cube.data[1, 1], 5.0, atol=2.0)
-    np.testing.assert_array_equal(cleaned_cube.mask, mask)
-
-
 def test_remove_cosmic_rays_bright_step(raster_sg_files):
     pytest.importorskip("rsliding")
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
@@ -112,13 +95,13 @@ def test_remove_cosmic_rays_missing_optional_dependency(sns_sjicube_1330, monkey
 
 
 @pytest.mark.parametrize(
-    ("method", "kwargs"),
+    ("method", "kwargs", "threshold"),
     [
-        ("rsliding", {"kernel": 3, "threads": 1, "sigma": 2.5, "max_iters": 7}),
-        ("astroscrappy", {"readnoise": 1.0, "sigclip": 2.0, "niter": 3}),
+        ("rsliding", {"kernel": 3, "threads": 1, "sigma": 2.5, "max_iters": 7}, "sigma"),
+        ("astroscrappy", {"readnoise": 1.0, "sigclip": 2.0, "niter": 3}, "sigclip"),
     ],
 )
-def test_remove_cosmic_rays_saturated(sns_sjicube_1330, method, kwargs):
+def test_remove_cosmic_rays_options_and_saturated_pixels(sns_sjicube_1330, method, kwargs, threshold):
     pytest.importorskip(method)
     cube = sns_sjicube_1330[0, :10, :10]
     data = np.full((10, 10), 10.0)
@@ -128,8 +111,15 @@ def test_remove_cosmic_rays_saturated(sns_sjicube_1330, method, kwargs):
     cube.data[...] = data
     cube.mask = np.zeros((10, 10), dtype=bool)
     mark_saturated(cube, data == SATURATION_LIMIT.value)  # as the readers mark clipped pixels
-    cleaned = remove_cosmic_rays(cube, method=method, method_kwargs=kwargs)
+    cube.mask[3, 3] = True
+    options = kwargs.copy()
+    cleaned = remove_cosmic_rays(cube, method=method, method_kwargs=options)
+    assert options == kwargs
     assert np.isposinf(cleaned.data[2, 2])
+    assert cleaned.mask[3, 3]
     assert cleaned.data[7, 7] == SATURATION_LIMIT.value
     np.testing.assert_allclose(cleaned.data[5, 5], 10.0, atol=2.0)
     assert np.isfinite(np.delete(cleaned.data, 22)).all()
+    # With a high threshold, the cosmic ray stays.
+    options[threshold] = 1000
+    assert remove_cosmic_rays(cube, method=method, method_kwargs=options).data[5, 5] == 500
