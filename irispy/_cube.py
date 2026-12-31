@@ -52,29 +52,26 @@ class _IRISCube(NDCube):
             raise ValueError(msg)
         return exposure_time
 
-    def apply_exposure_time_correction(self, undo=False, force=False):  # NOQA: FBT002
+    def apply_exposure_time_correction(self):
         """
         Divide the data and uncertainty by the exposure time.
 
-        Use ``undo=True`` to multiply by the exposure time instead. A `ValueError` is
-        raised if the unit already includes a time, or with ``undo=True`` if it is not
-        per second. Use ``force=True`` to skip this check. Variances are returned as
-        standard deviations.
+        A `ValueError` is raised if the unit already includes a time. Variances are
+        returned as standard deviations.
         """
         # Add axes of length 1, so that the exposure times broadcast along the slit and wavelength
         exposure = self.exposure_time.to(u.s)
         exposure = exposure.reshape(exposure.shape + (1,) * (self.data.ndim - exposure.ndim))
         exposure[exposure == 0] = np.nan  # dropped frames, to avoid dividing by zero
-        if not force and u.s in (self.unit * u.s if undo else self.unit).decompose().bases:
-            reason = "is not per second, so there is no correction to undo" if undo else "already includes a time"
-            msg = f"The unit {self.unit} {reason}. Use force=True to skip this check."
+        if u.s in self.unit.decompose().bases:
+            msg = f"The unit {self.unit} already includes a time."
             raise ValueError(msg)
         cube = self
         if isinstance(self.uncertainty, VarianceUncertainty | InverseVariance):
             # ndcube scales the uncertainty in the same way as the data, which is only right for standard deviations
             cube = copy(self)
             cube.uncertainty = self.uncertainty.represent_as(StdDevUncertainty)
-        return cube * exposure if undo else cube / exposure
+        return cube / exposure
 
     def rebin(self, bin_shape, *, propagate_uncertainties=False):
         if not isinstance(propagate_uncertainties, bool):
