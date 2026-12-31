@@ -290,7 +290,7 @@ def get_interpolated_effective_area(iris_response, detector_band, obs_wavelength
     iris_response : dict
         The IRIS response from `irispy.utils.response.get_latest_response` for the time of the observation.
     detector_band : `str`
-        Detector type: ``"FUV"`` or ``"NUV"``.
+        The detector band: ``"FUV"`` or ``"NUV"``.
     obs_wavelength : `astropy.units.Quantity`
         The wavelengths at which to give the effective area.
 

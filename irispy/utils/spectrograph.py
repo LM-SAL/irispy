@@ -302,7 +302,7 @@ def calculate_dn_to_radiance_factor(
     wavelength: `astropy.units.Quantity`
         Wavelengths for which the factor is to be calculated.
     detector_band: `str`
-        The detector: ``"FUV"`` or ``"NUV"``. ``"FUV1"`` and ``"FUV2"`` also mean ``"FUV"``.
+        The detector band: ``"FUV"`` or ``"NUV"``. The detector names ``"FUV1"`` and ``"FUV2"`` also work.
     spectral_dispersion: scalar `astropy.units.Quantity`
         Wavelength interval of one pixel, in units such as Å.
     solid_angle: scalar `astropy.units.Quantity`
@@ -311,7 +311,7 @@ def calculate_dn_to_radiance_factor(
     Returns
     -------
     `astropy.units.Quantity`
-        Factor from DN/s of this detector to `~irispy.utils.constants.RADIANCE_UNIT` at each wavelength.
+        The factor at each wavelength. It converts DN/s of this detector to `~irispy.utils.constants.RADIANCE_UNIT`.
         Values outside the response range are NaN.
 
     Raises
@@ -324,7 +324,7 @@ def calculate_dn_to_radiance_factor(
     area = get_interpolated_effective_area(iris_response, detector_band, wavelength)
     photon_energy = constants.h * constants.c / wavelength / u.photon
     factor = photon_energy / spectral_dispersion / area / solid_angle
-    # The detector can be "FUV1" or "FUV2"
+    # FUV1 and FUV2 share the DN unit of the FUV
     return factor.to(RADIANCE_UNIT / (DN_UNIT[detector_band[:3]] / u.s))
 
 
