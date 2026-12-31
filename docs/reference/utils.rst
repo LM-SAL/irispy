@@ -4,7 +4,7 @@ utils (`irispy.utils`)
 
 .. py:module:: irispy.utils
 
-The `irispy.utils` modules, grouped by task.
+This page lists the `irispy.utils` modules by task.
 
 Cleaning
 ========

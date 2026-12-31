@@ -33,7 +33,7 @@ SHORT = "too short for an orbital fit"
 def drift_file(request):
     if request.param == "cutout":
         return CROP
-    # Otherwise each pytest worker downloads the same file on a cold cache.
+    # Without the lock, parallel pytest workers would all download the file.
     with FileLock(pooch.os_cache("pooch") / ".irispy-wavelength-drift.lock"):
         return pooch.retrieve(
             f"{IRISPY_DATA}/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift.fits.gz",
@@ -49,15 +49,16 @@ def idl_reference(obsid):
 
 def assert_shifts_match_idl(table, idl, lines=LINES):
     """
-    IDL's CURVEFIT stops early, which moves its centers on these files by up to 2 mÅ.
+    Compare the shifts with those of IDL, whose CURVEFIT stops early and moves the line
+    centers in these files by up to 2 mÅ.
     """
     assert all(np.abs((table["time"] - idl["time"]).to_value(u.s)) < 1e-6)
     for name in lines:
         ours, theirs = table[name].to_value(u.AA), idl[name].to_value(u.AA)
         difference = np.abs(ours - theirs)[np.isfinite(ours) & np.isfinite(theirs)]
         if name == "Fe II":
-            # Fits to the weak Fe II line can land on spikes, and are kept or rejected near the range limit.
-            # IDL skips more exposures as too faint, as it counts bad pixels as zero.
+            # Fits to the weak Fe II line can find spikes, and some are close to the limit for rejection.
+            # IDL counts bad pixels as zero, so it skips more exposures as too faint.
             assert np.mean(np.isnan(ours) == np.isnan(theirs)) >= 0.9
             assert np.mean(difference < 1e-3) >= 0.75
         else:
@@ -71,14 +72,15 @@ def seconds(table):
 
 def synthetic_o_i_shifts(size, sign=1, pixel=0.15, slope=0, scale=1):
     """
-    The O I shifts of a line 0.02 Å redward of rest and 0.8 pixels wide, on ``size``
-    pixels of ``pixel`` Å from 1355.05 Å and a background sloping by ``slope`` DN/Å, all
-    times ``scale``.
+    Return the shifts of synthetic O I lines 0.02 Å redward of rest and 0.8 pixels wide.
+
+    The spectra have ``size`` pixels of ``pixel`` Å from 1355.05 Å and a background with
+    a slope of ``slope`` DN/Å. ``scale`` multiplies the intensities.
     """
     wavelengths = 1355.05 + pixel * np.arange(size)
     x = wavelengths - 1355.62
     profile = scale * (100 + slope * x + sign * 50 * np.exp(-0.5 * (x / (0.8 * pixel)) ** 2))
-    profile[wavelengths > 1356.2] += 1000  # beyond the fit range, so it must not move the fit
+    profile[wavelengths > 1356.2] += 1000  # beyond the fit range
     cube = make_test_spectrogram_cube(np.broadcast_to(profile, (2, 3, size)).copy(), wavelengths * u.AA)
     return _line_shifts(cube, cube.spectral_axis.value, *_LINES["O I"])
 
@@ -99,7 +101,7 @@ def test_shifts_match_idl(drift_file):
         np.testing.assert_allclose(table[drift].to_value(u.AA), idl[drift].to_value(u.AA), atol=atol)
 
 
-def test_drift_orders_reversed_steps_by_time(v34_sg_file):
+def test_drift_v34(v34_sg_file):
     # The default orientation reverses the step axis of this raster.
     with pytest.warns(UserWarning, match=SHORT):
         flipped = calculate_wavelength_drift(read_raster(v34_sg_file))
@@ -113,7 +115,7 @@ def test_drift_orders_reversed_steps_by_time(v34_sg_file):
         np.testing.assert_array_equal(flipped[name], original[name])
 
 
-def test_drift_identifies_each_exposure(raster_sg_files):
+def test_drift_several_scans(raster_sg_files):
     raster = read_raster(raster_sg_files, spectral_windows="Mg II k 2796")
     # These subsampled spectra retain the times but have too few bins to fit Ni I.
     with pytest.warns(UserWarning, match="Too few shifts to fit the NUV drift"):
@@ -131,7 +133,7 @@ def test_drift_fit_matches_idl():
         np.testing.assert_allclose(fitted, idl[drift].to_value(u.AA), atol=1e-8)
 
 
-def test_drift_fit_leaves_out_missing_shifts():
+def test_drift_fit_missing_shifts():
     # IDL keeps the exposure without a Ni I shift in its fit, so MPFIT returns its starting guess:
     # the IDL NUV drift is 0.1 + 0.01 sin(2πt/5856 s + 1) Å, about 0.1 Å from the shifts.
     idl = idl_reference("4000005156")
@@ -142,17 +144,17 @@ def test_drift_fit_leaves_out_missing_shifts():
     np.testing.assert_allclose(fitted, np.nanmean(shifts))
 
 
-def test_drift_fit_of_a_line_hidden_by_noise():
-    # The O I shifts of 3602506433 r00004, whose mean gave a drift of -82 mÅ
+def test_drift_fit_noise():
+    # The O I shifts of 3602506433 r00004, where noise hides the line
     times = np.arange(8) * 5.0
     shifts = np.array([np.nan, np.nan, np.nan, 1.5, np.nan, -109.4, -22.5, -115.2]) * 1e-3
     with pytest.warns(UserWarning, match="fit the FUV drift, or they are too scattered"):
         assert np.isnan(_fit_drift(times, shifts, 0.05, "FUV")).all()
 
 
-# 221 or 1450 s of a raster lasting over three hours, the second just under a quarter orbit, which smoothing exceeds
+# The shifts cover 221 or 1450 s of a raster of over three hours. A quarter of an orbit is 1464 s.
 @pytest.mark.parametrize("measured", [8, 47])
-def test_drift_fit_of_short_measured_coverage(measured):
+def test_drift_fit_short_coverage(measured):
     idl = idl_reference("3824262996")
     shifts = idl["Ni I"].to_value(u.AA).copy()
     shifts[measured:] = np.nan
@@ -163,7 +165,7 @@ def test_drift_fit_of_short_measured_coverage(measured):
     assert shifts[:measured].min() <= fitted[0] <= shifts[:measured].max()
 
 
-def test_drift_fit_polynomial_order_uses_measured_coverage():
+def test_drift_fit_partial_coverage():
     times = np.arange(100) * 300.0
     orbits = times / 5856
     shifts = np.full(len(times), np.nan)
@@ -183,7 +185,7 @@ def test_drift_fit_polynomial_order_uses_measured_coverage():
         pytest.param(8, 210.0, 4, True, id="orbital-four-shifts"),
     ],
 )
-def test_drift_fit_needs_more_shifts_than_parameters(steps, cadence, measured, fits):
+def test_drift_fit_few_shifts(steps, cadence, measured, fits):
     times = np.arange(steps) * cadence
     shifts = np.full(len(times), np.nan)
     bins = np.linspace(0, len(times) - 1, measured, dtype=int)
@@ -195,7 +197,7 @@ def test_drift_fit_needs_more_shifts_than_parameters(steps, cadence, measured, f
             assert np.isnan(_fit_drift(times, shifts, 0.05, "FUV")).all()
 
 
-def test_drift_fit_drops_outliers_on_both_sides():
+def test_drift_fit_outliers():
     times = np.arange(200) * 30.0
     drift = 0.01 * np.sin(2 * np.pi * times / 5856 + 0.3)
     shifts = drift.copy()
@@ -203,7 +205,7 @@ def test_drift_fit_drops_outliers_on_both_sides():
     np.testing.assert_allclose(_fit_drift(times, shifts, 0.08, "NUV"), _fit_drift(times, drift, 0.08, "NUV"), atol=1e-5)
 
 
-def test_drift_fit_polynomial_order_is_at_most_3():
+def test_drift_fit_polynomial_order():
     # 4.5 orbits at a cadence of 300 s, where the running mean is one exposure wide
     times = np.arange(88) * 300.0
     orbits = times / 5856
@@ -213,7 +215,7 @@ def test_drift_fit_polynomial_order_is_at_most_3():
     assert not np.allclose(_fit_drift(times, shifts, 0.08, "NUV"), shifts, atol=1e-5)
 
 
-def test_drift_fit_across_a_gap():
+def test_drift_fit_gap():
     times = np.arange(40) * 60.0
     shifts = 0.01 * np.sin(times / 180)
     shifts[10:25] = np.nan  # longer than the 5-minute smoothing window
@@ -233,12 +235,12 @@ def test_drift_fit_across_a_gap():
         pytest.param({"size": 30, "pixel": 0.05, "slope": 20}, -0.02, id="sloping-background"),
     ],
 )
-def test_line_shifts_of_a_synthetic_line(parameters, expected):
+def test_line_shifts(parameters, expected):
     np.testing.assert_allclose(synthetic_o_i_shifts(**parameters), expected, atol=1e-9)
 
 
-def test_masked_pixels_are_left_out():
-    # As in the windows whose red end is masked in more rows from bin to bin
+def test_line_shifts_masked_pixels():
+    # In some windows, more rows are masked at each wavelength toward the red end
     wavelengths = 1355.40 + 0.026 * np.arange(17)
     data = np.tile(2 + 5 * np.exp(-0.5 * ((wavelengths - 1355.62) / 0.035) ** 2), (2, 11, 1))
     slanted = np.broadcast_to(np.arange(17) > np.arange(5, 16)[:, np.newaxis], data.shape)
@@ -247,13 +249,13 @@ def test_masked_pixels_are_left_out():
         data[slanted] = bad
         cube = make_test_spectrogram_cube(data, wavelengths * u.AA, mask=mask)
         np.testing.assert_allclose(_line_shifts(cube, wavelengths, *_LINES["O I"]), -0.02, atol=1e-6)
-    # Masked rows do not make the exposure too faint to measure either
+    # Masked rows must not make the exposure count as too faint
     unwanted = slanted | (np.arange(11) != 10)[:, np.newaxis]
     cube = make_test_spectrogram_cube(data, wavelengths * u.AA, mask=unwanted)
     np.testing.assert_allclose(_line_shifts(cube, wavelengths, *_LINES["O I"]), -0.02, atol=1e-6)
 
 
-def test_window_chosen_by_its_wavelengths():
+def test_drift_cropped_window():
     raster = read_raster(CROP)
     cut = raster["Mg II k 2796"][..., :5]
     assert cut.meta.spectral_range[1] > _LINES["Ni I"][0] * u.AA  # fixture check: the header still covers Ni I
@@ -263,7 +265,7 @@ def test_window_chosen_by_its_wavelengths():
     )
 
 
-def test_drift_in_a_masked_region():
+def test_drift_masked_region():
     key = "Mg II k 2796"
     shifts = []
     for lazy in (False, True):
@@ -279,21 +281,21 @@ def test_drift_in_a_masked_region():
     np.testing.assert_array_equal(*shifts)
 
 
-def test_drift_requires_all_axes():
+def test_drift_missing_axis():
     raster = read_raster(CROP, spectral_windows="Mg II k 2796")
     for selection in (raster[0], raster[:, 1], raster[:, :, 1]):
         with pytest.raises(ValueError, match=r"retain.*scan.*step.*slit.*wavelength"):
             calculate_wavelength_drift(selection)
 
 
-def test_lazy_data_give_the_same_table(drift_file):
+def test_drift_lazy(drift_file):
     table = calculate_wavelength_drift(read_raster(drift_file))
     lazy = calculate_wavelength_drift(read_raster(drift_file, lazy=True))
     for name in [*LINES, "NUV", "FUV"]:
         np.testing.assert_array_equal(lazy[name], table[name])
 
 
-def test_missing_lines():
+def test_drift_missing_lines():
     nuv_only = read_raster(CROP, spectral_windows="Mg II k 2796")
     table = calculate_wavelength_drift(nuv_only)  # no warning: the FUV lines are in no window
     assert np.isnan(table["O I"]).all()
@@ -326,7 +328,7 @@ def test_remove_drift():
 
 
 @pytest.mark.parametrize("variance", [False, True])
-def test_remove_drift_moves_bad_pixels_and_uncertainties(variance):
+def test_remove_drift_mask_and_uncertainty(variance):
     key = "Mg II k 2796"
     raster = read_raster(CROP, spectral_windows=key, uncertainty=True)[0, :2, 0]
     cube = raster[key]
@@ -336,7 +338,7 @@ def test_remove_drift_moves_bad_pixels_and_uncertainties(variance):
     if variance:
         cube.uncertainty = cube.uncertainty.represent_as(VarianceUncertainty)
     mark_saturated(cube, np.broadcast_to(np.arange(size) == 10, cube.shape))
-    # Moved redward by a quarter of a pixel, and blueward by one and a half
+    # The first exposure moves redward by 0.25 pixels and the second blueward by 1.5 pixels
     drift = QTable({"time": cube.meta["auxiliary times"], "NUV": [0.25, -1.5] * cube.spectral_dispersion})
     moved = remove_wavelength_drift(raster, drift)[key]
     for step, bad, saturated in ((0, [0, 5, 6, 10, 11], [10, 11]), (1, [3, 4, 8, 9, size - 2, size - 1], [8, 9])):
@@ -347,7 +349,7 @@ def test_remove_drift_moves_bad_pixels_and_uncertainties(variance):
     np.testing.assert_allclose(moved.uncertainty.array[:, 15], [np.hypot(1.5, 0.5), np.hypot(1, 1)], rtol=1e-5)
 
 
-def test_remove_drift_wider_than_the_window():
+def test_remove_drift_larger_than_window():
     raster = read_raster(CROP, spectral_windows="Mg II k 2796")
     drift = calculate_wavelength_drift(raster)
     drift["NUV"] = [5, -5] * 4 * raster["Mg II k 2796"].spectral_dispersion
@@ -355,7 +357,7 @@ def test_remove_drift_wider_than_the_window():
     assert remove_wavelength_drift(narrow, drift)["Mg II k 2796"].mask.all()
 
 
-def test_remove_drift_leaves_a_detector_without_a_drift():
+def test_remove_drift_unknown_drift():
     raster = read_raster(CROP, spectral_windows=["Mg II k 2796", "Si IV 1394"])  # O I is in neither window
     with pytest.warns(UserWarning, match="FUV drift is not known"):
         corrected = remove_wavelength_drift(raster)
@@ -365,7 +367,7 @@ def test_remove_drift_leaves_a_detector_without_a_drift():
     assert "wavelength drift" in corrected["Mg II k 2796"].meta
 
 
-def test_remove_drift_finds_exposures_by_time(v34_sg_file):
+def test_remove_drift_sliced_raster(v34_sg_file):
     # The steps of the slice are numbered from 0 and run backward in time
     key = "Mg II k 2796"
     forward, backward = (read_raster(v34_sg_file, spectral_windows=key, revert_v34=revert) for revert in (True, False))

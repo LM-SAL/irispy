@@ -28,7 +28,7 @@ def test_remove_cosmic_rays_rsliding(sns_sjicube_1330):
     np.testing.assert_array_equal(cleaned_cube.mask, mask)
 
 
-def test_remove_cosmic_rays_keeps_a_brightening_of_one_step(raster_sg_files):
+def test_remove_cosmic_rays_bright_step(raster_sg_files):
     pytest.importorskip("rsliding")
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     rows, wavelengths = np.mgrid[: cube.shape[2], : cube.shape[3]]
@@ -43,13 +43,13 @@ def test_remove_cosmic_rays_keeps_a_brightening_of_one_step(raster_sg_files):
 
 @pytest.mark.parametrize("method", ["rsliding", "astroscrappy"])
 @pytest.mark.parametrize("cut", [np.s_[:, :, 10], np.s_[..., 10], np.s_[0, :, 10, 10]])
-def test_remove_cosmic_rays_needs_the_slit_and_wavelengths(raster_sg_files, cut, method):
+def test_remove_cosmic_rays_missing_axis(raster_sg_files, cut, method):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][cut]
     with pytest.raises(ValueError, match="slit and wavelength axes"):
         remove_cosmic_rays(cube, method=method)
 
 
-def test_remove_cosmic_rays_keeps_scans_separate(raster_sg_files):
+def test_remove_cosmic_rays_several_scans(raster_sg_files):
     pytest.importorskip("rsliding")
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     for view in (cube, cube[:, 3]):
@@ -60,7 +60,7 @@ def test_remove_cosmic_rays_keeps_scans_separate(raster_sg_files):
         assert not np.array_equal(stacked.data, expected, equal_nan=True)
 
 
-def test_remove_cosmic_rays_astroscrappy_cleans_each_image_alone(sns_sjicube_1330):
+def test_remove_cosmic_rays_astroscrappy(sns_sjicube_1330):
     pytest.importorskip("astroscrappy")
     options = {"readnoise": 4.0, "sigclip": 2.0, "niter": 3}
     cleaned = remove_cosmic_rays(sns_sjicube_1330, method="astroscrappy", method_kwargs=options)
@@ -70,7 +70,7 @@ def test_remove_cosmic_rays_astroscrappy_cleans_each_image_alone(sns_sjicube_133
         np.testing.assert_array_equal(alone.data, expected.data)
 
 
-def test_remove_cosmic_rays_does_not_share_meta_coordinates_or_mask(sns_sjicube_1330):
+def test_remove_cosmic_rays_independent_copy(sns_sjicube_1330):
     pytest.importorskip("rsliding")
     cube = sns_sjicube_1330
     mask = cube.mask.copy()
@@ -84,7 +84,7 @@ def test_remove_cosmic_rays_does_not_share_meta_coordinates_or_mask(sns_sjicube_
 
 
 @pytest.mark.parametrize("method", ["rsliding", "astroscrappy"])
-def test_remove_cosmic_rays_keeps_masked_and_nan_pixels(sns_sg_file, sns_sjicube_1330, method):
+def test_remove_cosmic_rays_masked_and_nan_pixels(sns_sg_file, sns_sjicube_1330, method):
     pytest.importorskip(method)
     spectrogram = read_raster(sns_sg_file)["Si IV 1403"][0, :2]  # missing pixels
     for cube in (spectrogram, sns_sjicube_1330[0]):  # NaN outside the field of view
@@ -99,7 +99,7 @@ def test_remove_cosmic_rays_keeps_masked_and_nan_pixels(sns_sg_file, sns_sjicube
         assert np.all(cleaned.time == cube.time)
 
 
-def test_remove_cosmic_rays_rejects_unknown_method(sns_sjicube_1330):
+def test_remove_cosmic_rays_unknown_method(sns_sjicube_1330):
     with pytest.raises(ValueError, match=r"Unsupported method 'median'.*\['astroscrappy', 'rsliding'\]"):
         remove_cosmic_rays(sns_sjicube_1330, method="median")
 
@@ -118,7 +118,7 @@ def test_remove_cosmic_rays_missing_optional_dependency(sns_sjicube_1330, monkey
         ("astroscrappy", {"readnoise": 1.0, "sigclip": 2.0, "niter": 3}),
     ],
 )
-def test_remove_cosmic_rays_keeps_clipped_pixels(sns_sjicube_1330, method, kwargs):
+def test_remove_cosmic_rays_saturated(sns_sjicube_1330, method, kwargs):
     pytest.importorskip(method)
     cube = sns_sjicube_1330[0, :10, :10]
     data = np.full((10, 10), 10.0)

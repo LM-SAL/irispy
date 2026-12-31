@@ -155,7 +155,7 @@ def test_read_mosaic_wavelength_range(mosaic_file):
     np.testing.assert_array_equal(cube.mask, full.mask[..., 2:4])
     assert_quantity_allclose(cube.axis_world_coords("em.wl")[0], full.axis_world_coords("em.wl")[0][2:4])
     assert cube.meta.data_shape.tolist() == [3, 4, 2]
-    # Bounds typed from the grid are kept despite the rounding of the unit conversion.
+    # The range includes both of its limits, although the unit conversion rounds them.
     assert read_mosaic(mosaic_file, wavelength_range=[2796.317, 2796.387] * u.AA).data.shape == (3, 4, 3)
     with pytest.raises(ValueError, match="No wavelengths between"):
         read_mosaic(mosaic_file, wavelength_range=[2700, 2701] * u.AA)
@@ -166,12 +166,12 @@ def test_read_mosaic_wavelength_range(mosaic_file):
         read_mosaic(mosaic_file, wavelength_range=[2796.35, 2796.40])
 
 
-def test_read_mosaic_rejects_other_files(sns_sji_2832_file, mosaic_file):
+def test_read_mosaic_other_files(sns_sji_2832_file, mosaic_file):
     with pytest.raises(ValueError, match="is not an IRIS mosaic"):
         read_mosaic(sns_sji_2832_file)
     with pytest.raises(ValueError, match="full-disk mosaic"):
         read_observation(mosaic_file)
-    # The name pooch caches a download under.
+    # pooch puts a hash before the file name in its cache.
     cached = mosaic_file.rename(mosaic_file.with_name(f"d41d8cd98f00b204e9800998ecf8427e-{mosaic_file.name}"))
     with pytest.raises(ValueError, match="full-disk mosaic"):
         read_observation(cached)
@@ -228,7 +228,7 @@ def test_mosaic_detector(tmp_path, keywords, detector, spectral_summing, cmap):
     assert cube.to_map(cube.meta.rest_wavelength).plot_settings["cmap"] == cmap
 
 
-def test_mosaic_rebin_keeps_times_only_for_wavelength_bins():
+def test_mosaic_rebin():
     cube = read_mosaic(get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits"))
     assert cube.rebin((1, 1, 2))[1, 0].time == cube.time[1, 0]
     spectrum = cube[1, 0]
@@ -257,7 +257,7 @@ def test_mosaic_moments_give_the_rest_wavelength_used(mosaic_file):
     assert cube.meta.rest_wavelength == 2796.352 * u.AA
 
 
-def test_mosaic_rejected_by_burst_finders(mosaic_file):
+def test_find_bright_spectral_events_mosaic(mosaic_file):
     with pytest.raises(TypeError, match="exposure time"):
         find_bright_spectral_events(read_mosaic(mosaic_file))
 

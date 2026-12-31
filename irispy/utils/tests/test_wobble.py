@@ -63,12 +63,12 @@ def test_generate_wobble_movie(sns_sjicube_2832, tmp_path, figures, trim, spatia
 
 def test_generate_wobble_movie_one_frame(sns_sjicube_2832, tmp_path, figures):
     assert generate_wobble_movie(sns_sjicube_2832[:1], outdir=tmp_path).exists()
-    # The figure is closed, so making more than 20 movies does not trip matplotlib's open-figure warning
+    # matplotlib warns when more than 20 figures are open, so each movie must close its figure.
     assert not plt.get_fignums()
     np.testing.assert_array_equal(figures[0].axes[0].images[0].get_array(), sns_sjicube_2832[0].data)
 
 
-def test_generate_wobble_movie_overwrites_clips_from_same_observation(sns_sjicube_2832, tmp_path):
+def test_generate_wobble_movie_same_observation(sns_sjicube_2832, tmp_path):
     # The fourth frame was taken at 01:53:35, but the observation began at 00:18:33.
     movie = generate_wobble_movie(sns_sjicube_2832[3:4], outdir=tmp_path)
     assert movie == tmp_path / "iris_l2_20210905_001833_3620258102_SJI_2832_wobble.mp4"
@@ -95,7 +95,7 @@ def test_generate_wobble_movie_trim_without_common_data(sns_sjicube_2832, tmp_pa
 
 
 @pytest.mark.parametrize(("trim", "spatial"), [(False, np.s_[:, :]), (True, np.s_[7:60, 23:80])])
-def test_generate_wobble_movie_skips_empty_frames(tmp_path, figures, trim, spatial):
+def test_generate_wobble_movie_empty_frames(tmp_path, figures, trim, spatial):
     # SolarSoft's iris_check_wobble.pro gives the same crop for the five nonempty frames.
     cube = read_sji(get_test_filepath(DATA_GAP_FILE))
 

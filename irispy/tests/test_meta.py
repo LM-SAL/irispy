@@ -28,7 +28,7 @@ def test_sgmeta_requires_full_window_name(sns_sg_file):
         SGMeta(fits.getheader(sns_sg_file), "Mg II k")
 
 
-def test_sgmeta_observer_uses_campaign_start_when_date_obs_is_blank(sns_sg_file):
+def test_sgmeta_observer_blank_date_obs(sns_sg_file):
     header = fits.getheader(sns_sg_file)
     header["DATE_OBS"] = ""
     meta = SGMeta(header, "Si IV 1403")
@@ -68,7 +68,7 @@ def test_sgmeta_exposure_mu(raster_sg_file):
     cube = read_raster(raster_sg_file)["C II 1336"][0]
     exposure_mu = cube.meta.exposure_mu
     assert exposure_mu.shape == cube.data.shape[:1]
-    # The raster steps across its center, so mu at the center lies within the per-step range
+    # mu at the center of the raster lies between the values of its steps
     assert exposure_mu.min() < cube.meta.mu < exposure_mu.max()
     np.testing.assert_array_equal(cube[1:3].meta.exposure_mu, exposure_mu[1:3])
 
@@ -163,7 +163,7 @@ def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
         ("TSPIKE1", 7, "window_spikes", 7),
     ],
 )
-def test_sgmeta_reads_one_keyword(sns_sg_file, keyword, value, name, expected):
+def test_sgmeta_keywords(sns_sg_file, keyword, value, name, expected):
     header = fits.getheader(sns_sg_file)
     header[keyword] = value
     result = getattr(SGMeta(header, "C II 1336"), name)

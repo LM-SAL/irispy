@@ -14,7 +14,8 @@ For more information, see the instrument paper, which is available `online for f
 
 `The data is publicly available <https://iris.lmsal.com/data.html>`__.
 
-Install it with ``pip install irispy-lmsal`` or ``conda install -c conda-forge irispy-lmsal``, and read and plot slit-jaw images and rasters:
+Install it with ``pip install irispy-lmsal`` or ``conda install -c conda-forge irispy-lmsal``.
+This example reads an observation and plots its 1330 Å slit-jaw images:
 
 .. code-block:: python
 

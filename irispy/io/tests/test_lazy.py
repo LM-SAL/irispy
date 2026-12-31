@@ -41,7 +41,9 @@ SI_IV = {"rest_wavelength": 1402.77 * u.AA}
 @pytest.fixture
 def reads(monkeypatch):
     """
-    The exposures read, with one exposure per chunk.
+    Record the exposures that are read.
+
+    Each chunk holds one exposure.
     """
     reads = []
     getitem = _StoredImage.__getitem__
@@ -76,7 +78,7 @@ def assert_same_cube(lazy, loaded):
     ("file_fixture", "uncertainty"),
     [("bursts_sji_1400_file", True), ("aia_1700_file", False), ("sot_fg_file", False)],
 )
-def test_lazy_images_have_the_values_of_a_normal_read(request, reads, file_fixture, uncertainty):
+def test_lazy_sji(request, reads, file_fixture, uncertainty):
     filename = request.getfixturevalue(file_fixture)
     lazy, loaded = (read_sji(filename, lazy=lazy, uncertainty=uncertainty) for lazy in (True, False))
     assert reads == []
@@ -87,10 +89,8 @@ def test_lazy_images_have_the_values_of_a_normal_read(request, reads, file_fixtu
 
 @pytest.mark.parametrize("compressed", [False, True])
 @pytest.mark.parametrize("chunk_bytes", [1, 400_000])  # one exposure or a few of the 8
-def test_lazy_rasters_have_the_values_of_a_normal_read(
-    tmp_path, monkeypatch, v34_sg_file, reads, compressed, chunk_bytes
-):
-    # Scaled integers, and the reader reverses the steps
+def test_lazy_raster(tmp_path, monkeypatch, v34_sg_file, reads, compressed, chunk_bytes):
+    # This file has scaled integers, and the reader reverses its steps
     monkeypatch.setattr("irispy.io._lazy._CHUNK_BYTES", chunk_bytes)
     filename = Path(v34_sg_file)
     if compressed:
@@ -103,7 +103,7 @@ def test_lazy_rasters_have_the_values_of_a_normal_read(
         assert "saturated" in lazy[window].meta
 
 
-def test_lazy_raster_reads_only_the_selected_step_of_each_scan(raster_sg_files, reads, monkeypatch):
+def test_lazy_selected_step(raster_sg_files, reads, monkeypatch):
     # Dask does not expand "~" when it opens the files later
     folder = Path(raster_sg_files[0]).parent
     monkeypatch.setenv("HOME", str(folder))
@@ -116,7 +116,7 @@ def test_lazy_raster_reads_only_the_selected_step_of_each_scan(raster_sg_files, 
     assert_same_cube(series, read_raster(files, spectral_windows=window)[window][:, 3])
 
 
-def test_lazy_rebin_reads_only_the_pixels_used(raster_sg_files, reads):
+def test_lazy_rebin(raster_sg_files, reads):
     lazy, loaded = (read_raster(raster_sg_files, lazy=lazy)["Si IV 1403"] for lazy in (True, False))
     lazy, loaded = (cube.rebin((1, 1, 1, -1))[1, 3] for cube in (lazy, loaded))
     assert reads == []
@@ -125,7 +125,7 @@ def test_lazy_rebin_reads_only_the_pixels_used(raster_sg_files, reads):
     assert {step for *_, step in reads} == {3}
 
 
-def test_lazy_cubes_of_one_shape_read_their_own_files(raster_sg_files):
+def test_lazy_cubes_of_one_shape(raster_sg_files):
     cubes = [read_raster(files, lazy=True)["C II 1336"] for files in (raster_sg_files[:2], raster_sg_files[1:])]
     for data, filename in zip(da.compute(*(cube.data[0, 3] for cube in cubes)), raster_sg_files, strict=False):
         expected = fits.getdata(filename, 1)[3]
@@ -133,7 +133,7 @@ def test_lazy_cubes_of_one_shape_read_their_own_files(raster_sg_files):
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows has no /dev/fd")
-def test_lazy_cubes_keep_no_file_open(raster_sg_files):
+def test_lazy_open_files(raster_sg_files):
     # Thousands of scans would otherwise exceed the limit on open files
     before = len(list(Path("/dev/fd").iterdir()))
     raster = read_raster(raster_sg_files, lazy=True)
@@ -143,12 +143,12 @@ def test_lazy_cubes_keep_no_file_open(raster_sg_files):
 
 
 @pytest.mark.parametrize(("added_bytes", "added_seconds"), [(2880, 0), (0, 1)], ids=["size", "time"])
-def test_lazy_cube_reports_a_changed_file(raster_sg_file, tmp_path, monkeypatch, added_bytes, added_seconds):
+def test_lazy_changed_file(raster_sg_file, tmp_path, monkeypatch, added_bytes, added_seconds):
     filename = tmp_path / "scan.fits"
     filename.write_bytes(Path(raster_sg_file).read_bytes())
     monkeypatch.chdir(tmp_path)
     cube = read_raster("scan.fits", lazy=True)["C II 1336"]
-    # The files are found after a change of folder
+    # The file must be found after a change of folder
     monkeypatch.chdir(tmp_path.parent)
     cube.data[0, 3].compute()
     modified = filename.stat().st_mtime_ns + added_seconds * 10**9
@@ -160,7 +160,7 @@ def test_lazy_cube_reports_a_changed_file(raster_sg_file, tmp_path, monkeypatch,
 
 def arrays(result):
     """
-    Every array in the result of an analysis step.
+    Return every array in the result of an analysis step.
     """
     if isinstance(result, tuple):
         return [array for part in result for array in arrays(part)]
@@ -200,7 +200,7 @@ def arrays(result):
         "rgb",
     ],
 )
-def test_raster_analysis_accepts_lazy_cubes(bursts_si_iv_file, reads, analyze):
+def test_raster_analysis_lazy(bursts_si_iv_file, reads, analyze):
     lazy, loaded = (
         read_raster(bursts_si_iv_file, lazy=lazy, uncertainty=True)["Si IV 1403"][0] for lazy in (True, False)
     )
@@ -222,7 +222,7 @@ def test_raster_analysis_accepts_lazy_cubes(bursts_si_iv_file, reads, analyze):
     ],
     ids=["moments", "bursts", "mg-features", "background", "fit-starts", "rgb"],
 )
-def test_lazy_analysis_checks_its_arguments_before_reading(raster_sg_files, reads, analyze):
+def test_analysis_lazy_invalid_arguments(raster_sg_files, reads, analyze):
     raster = read_raster(raster_sg_files, lazy=True)
     with pytest.raises(ValueError, match=r"increasing|threshold|Too few|No wavelengths|outside|convertible"):
         analyze(raster)
@@ -231,14 +231,16 @@ def test_lazy_analysis_checks_its_arguments_before_reading(raster_sg_files, read
 
 # The three scans are too short for the drift itself
 @pytest.mark.filterwarnings("ignore:Too few shifts to fit:UserWarning")
-def test_wavelength_drift_reads_each_exposure_once(raster_sg_files, reads):
-    # Three of the lines share the Mg II window
+def test_wavelength_drift_lazy(raster_sg_files, reads):
+    # Three of the lines are in the Mg II window, which must be read only once
     calculate_wavelength_drift(read_raster(raster_sg_files, lazy=True))
     assert len(reads) == len(set(reads)) > 0
 
 
-def test_fit_maps_read_each_exposure_once(bursts_si_iv_file, reads):
-    lazy, loaded = (read_raster(bursts_si_iv_file, lazy=lazy)["Si IV 1403"][0, :2, 40:43] for lazy in (True, False))
+def test_maps_from_fit_lazy(bursts_si_iv_file, reads):
+    lazy, loaded = (
+        read_raster(bursts_si_iv_file, lazy=lazy)["Si IV 1403"][0, :2, 40:43] for lazy in (True, False)
+    )
     fitter = TRFLSQFitter()
     fitted = parallel_fit_dask(
         model=starts_from_model(line_model(["Si IV 1403"]), loaded),
@@ -258,7 +260,7 @@ def test_fit_maps_read_each_exposure_once(bursts_si_iv_file, reads):
     np.testing.assert_array_equal(maps["residual"].data, expected["residual"].data)
 
 
-def test_mg_features_accept_lazy_cubes(reads):
+def test_mg_features_lazy(reads):
     file = get_test_filepath("mg_features/iris_l2_20130902_182935_4000005156_raster_t000_r00000_mg_features_test.fits")
     lazy, loaded = (calculate_mg_features(read_raster(file, lazy=lazy)["Mg II k 2796"][0]) for lazy in (True, False))
     assert len(reads) == len(set(reads)) > 0
@@ -266,13 +268,13 @@ def test_mg_features_accept_lazy_cubes(reads):
         np.testing.assert_array_equal(actual, expected)
 
 
-def test_wobble_movie_reads_each_frame_once(bursts_sji_1400_file, reads, tmp_path):
+def test_wobble_movie_lazy(bursts_sji_1400_file, reads, tmp_path):
     generate_wobble_movie(read_sji(bursts_sji_1400_file, lazy=True), outdir=tmp_path)
     assert len(reads) == len(set(reads)) > 0
 
 
 @pytest.mark.parametrize("analyze", [find_bright_image_events, remove_dust, radiometric_calibration])
-def test_slit_jaw_analysis_accepts_lazy_cubes(bursts_sji_1400_file, reads, analyze):
+def test_sji_analysis_lazy(bursts_sji_1400_file, reads, analyze):
     lazy, loaded = (read_sji(bursts_sji_1400_file, lazy=lazy) for lazy in (True, False))
     result = dask.compute(*arrays(analyze(lazy)))
     assert len(reads) == len(set(reads)) == lazy.shape[0]
@@ -281,7 +283,7 @@ def test_slit_jaw_analysis_accepts_lazy_cubes(bursts_sji_1400_file, reads, analy
 
 
 @pytest.mark.parametrize("file_fixture", ["bursts_sji_1400_file", "aia_1700_file", "sot_fg_file"])
-def test_lazy_frames_give_the_same_maps(request, reads, file_fixture):
+def test_lazy_to_maps(request, reads, file_fixture):
     filename = request.getfixturevalue(file_fixture)
     uncertainty = file_fixture == "bursts_sji_1400_file"
     lazy, loaded = (read_sji(filename, lazy=lazy, uncertainty=uncertainty)[1].to_maps() for lazy in (True, False))
@@ -296,7 +298,7 @@ def test_lazy_frames_give_the_same_maps(request, reads, file_fixture):
 
 
 @pytest.mark.parametrize(("lazy_data", "lazy_mask"), [(False, True), (True, False)])
-def test_shared_mask_follows_raster_slice_and_rebin(raster_sg_files, lazy_data, lazy_mask):
+def test_broadcast_mask_slice_and_rebin(raster_sg_files, lazy_data, lazy_mask):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403", lazy=lazy_data)["Si IV 1403"]
     mask = np.arange(cube.shape[-1]) == 5
     cube.mask = da.from_array(mask) if lazy_mask else mask

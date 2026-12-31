@@ -42,7 +42,7 @@ def assert_same_results(results, expected, item=...):
 @pytest.mark.parametrize(
     "item", [np.s_[:], np.s_[1], np.s_[1, 1], np.s_[:, 1]], ids=["all scans", "one scan", "one exposure", "one step"]
 )
-def test_analyses_treat_scans_and_exposures_alone(si_iv_scans, analyze, item):
+def test_analyses_sliced(si_iv_scans, analyze, item):
     results = analyze(si_iv_scans[item])
     assert_same_results(results, analyze(si_iv_scans), item)
     for result in results.values():
@@ -51,12 +51,12 @@ def test_analyses_treat_scans_and_exposures_alone(si_iv_scans, analyze, item):
 
 @every_analysis
 @pytest.mark.parametrize("form", ["trailing axis", "integers"])
-def test_analyses_take_any_form_of_mask(si_iv_scans, analyze, form):
+def test_analyses_mask_forms(si_iv_scans, analyze, form):
     trailing = np.arange(si_iv_scans.shape[-1]) % 6 == 1
     si_iv_scans.mask = np.broadcast_to(trailing, si_iv_scans.shape).copy()
     data = si_iv_scans.data.copy()
     expected = analyze(si_iv_scans)
-    # `~` complements integers bitwise
+    # For integers, `~` inverts the bits and does not negate the mask
     mask = trailing if form == "trailing axis" else si_iv_scans.mask.astype(np.uint8)
     si_iv_scans.mask = mask
     assert_same_results(analyze(si_iv_scans), expected)
@@ -65,14 +65,14 @@ def test_analyses_take_any_form_of_mask(si_iv_scans, analyze, form):
 
 
 @every_analysis
-def test_analyses_take_a_variance(si_iv_scans, analyze):
+def test_analyses_variance(si_iv_scans, analyze):
     expected = analyze(si_iv_scans)
     si_iv_scans.uncertainty = si_iv_scans.uncertainty.represent_as(VarianceUncertainty)
     assert_same_results(analyze(si_iv_scans), expected)
 
 
 @pytest.mark.parametrize("name", ["moments", "average", "red_blue"])
-def test_analyses_blank_saturated_spectra(si_iv_scans, name):
+def test_analyses_saturated(si_iv_scans, name):
     saturated = np.zeros(si_iv_scans.shape, dtype=bool)
     saturated[1, 0, 1, np.argmin(np.abs(si_iv_scans.spectral_axis - 1402.77 * u.AA))] = True
     others = ~saturated.any(axis=-1)
@@ -95,11 +95,11 @@ def test_analyses_blank_saturated_spectra(si_iv_scans, name):
     ("dn", "unit"),
     [(u.DN, DN_UNIT["FUV"]), (u.DN / u.s, DN_UNIT["NUV"] / u.s), (u.DN * u.AA, DN_UNIT["FUV"] * u.AA)],
 )
-def test_to_unit_reads_dn_as_the_dn_of_the_data(dn, unit):
+def test_to_unit_dn(dn, unit):
     assert _to_unit(75 * dn, unit, "threshold") == 75 * unit
 
 
-def test_to_unit_names_the_argument():
+def test_to_unit_invalid():
     with pytest.raises(TypeError, match="threshold must be an astropy Quantity"):
         _to_unit(75, DN_UNIT["FUV"], "threshold")
     with pytest.raises(u.UnitConversionError, match="threshold must be in units convertible to erg"):
@@ -107,12 +107,12 @@ def test_to_unit_names_the_argument():
 
 
 @pytest.mark.parametrize("windows", [[[1, 2], [10, 11]], [[10, 11], [1, 2]]])
-def test_in_windows_ignores_unavailable_windows(windows):
+def test_in_windows_partly_outside(windows):
     wavelengths = np.arange(5) * u.nm
     np.testing.assert_array_equal(in_windows(wavelengths, u.Quantity(windows, u.nm)), [False, True, True, False, False])
 
 
-def test_in_windows_rejects_empty_union():
+def test_in_windows_outside():
     with pytest.raises(ValueError, match="No wavelengths"):
         in_windows(np.arange(5) * u.nm, [[10, 11], [20, 21]] * u.nm)
 
@@ -142,7 +142,7 @@ def test_standard_deviation_of_a_plain_array():
         standard_deviation(cube)
 
 
-def test_make_map_cube_preserves_independent_coordinates():
+def test_make_map_cube_coordinates():
     cube = make_test_spectrogram_cube(np.ones((3, 4, 2)), [1402.77, 1402.80] * u.AA)
     times = Time("2026-10-07") + np.arange(3) * u.s
     cube.extra_coords.add("time", 0, times, physical_types="time")

@@ -33,7 +33,7 @@ def idl_si_iv():
 
 def assert_same_events(labels, pixels, groups):
     """
-    The labeled pixels are ``pixels``, and they split into events as ``groups`` does.
+    Check that the labeled pixels are ``pixels`` and form the same events as ``groups``.
     """
     assert labels[pixels].all()
     assert np.count_nonzero(labels) == len(groups)
@@ -74,16 +74,16 @@ def test_raster_gwcs_burst_coordinates(bursts_si_iv_file, idl_si_iv):
     assert all(events["coordinate"] == cube.wcs.array_index_to_world(step, events["y"], 0)[1])
 
 
-def test_bursts_require_step_and_slit_axes(raster_sg_files):
+def test_bursts_missing_axis(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     for cut in (cube[:, 5], cube[:, :, 50]):
         with pytest.raises(ValueError, match="slice with a range"):
             find_bright_spectral_events(cut, threshold=80 * u.DN / u.s)
 
 
-def test_bursts_at_one_step_stay_separate_between_rasters(raster_sg_files):
+def test_bursts_one_step_of_several_scans(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    # Row 50 is bright at step 5 on each visit. Index the cutout relative to its own origin.
+    # Row 50 is bright at step 5 of each scan. The event table has the pixel indices of the cutout.
     cut = cube[:, 5:6, 40:60]
     labels, events = find_bright_spectral_events(cut, threshold=80 * u.DN / u.s)
     assert isinstance(labels, SpectrogramCube)
@@ -100,7 +100,7 @@ def test_bursts_at_one_step_stay_separate_between_rasters(raster_sg_files):
         assert event["time"] == label_time == time
 
 
-def test_bursts_number_events_across_scans(raster_sg_files):
+def test_bursts_several_scans(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     labels, events = find_bright_spectral_events(cube, threshold=80 * u.DN / u.s)
     np.testing.assert_array_equal(np.bincount(events["raster"]), [2, 5, 2])
@@ -110,7 +110,7 @@ def test_bursts_number_events_across_scans(raster_sg_files):
     np.testing.assert_array_equal(np.bincount(labels.data.ravel())[1:], events["npix"])
 
 
-def test_burst_window_uses_first_selected_scan(raster_sg_files):
+def test_bursts_sliced_scans(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     labels, events = find_bright_spectral_events(cube[1:])
     _, first = find_bright_spectral_events(cube[1])
@@ -132,8 +132,8 @@ def test_bursts_without_events(raster_sg_files):
     assert events.meta["threshold"] == 1e6 * cube.unit / u.s
 
 
-def test_default_threshold_is_for_si_iv_only(si_iv_cube):
-    # Pt V is the closest other line of the catalog, and headers hold Si IV as float32
+def test_default_threshold_other_line(si_iv_cube):
+    # Pt V at 1402.769 Å is the line of the catalog closest to Si IV. Headers store wavelengths as float32.
     with pytest.raises(ValueError, match=r"Pass a threshold for the line at 1402\.769"):
         find_bright_spectral_events(si_iv_cube, rest_wavelength=1402.769 * u.AA)
     find_bright_spectral_events(si_iv_cube, rest_wavelength=np.float32(1402.77) * u.AA)
@@ -151,7 +151,7 @@ def test_si_iv_default_threshold(si_iv_cube, idl_si_iv):
     assert u.isclose(summed.meta["threshold"], 8 * events.meta["threshold"])
 
 
-def test_si_iv_median_test_rejects_spikes(si_iv_cube):
+def test_si_iv_median_factor(si_iv_cube):
     si_iv_cube.data[5, 100, 20] = 10_000  # a one-bin spike, like a particle hit
     _, events = find_bright_spectral_events(si_iv_cube, threshold=40 * u.DN / u.s)
     assert 5 not in events["step"]
@@ -159,7 +159,7 @@ def test_si_iv_median_test_rejects_spikes(si_iv_cube):
     assert list(events[events["step"] == 5]["y"]) == [100]
 
 
-def test_si_iv_ignores_missing_data():
+def test_si_iv_missing_data():
     path = get_test_filepath("data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r00067_test.fits")
     cube = read_raster(path, spectral_windows="Si IV 1403")["Si IV 1403"][0]
     threshold = 1 * cube.unit / u.s
@@ -170,7 +170,7 @@ def test_si_iv_ignores_missing_data():
     np.testing.assert_array_equal(labels.data > 0, expected)
 
 
-def test_si_iv_excludes_low_and_masked_samples(si_iv_cube):
+def test_si_iv_low_and_masked_pixels(si_iv_cube):
     cube = si_iv_cube[34:35, 160:161]
     # Including the -10.25 DN sample drops the mean below threshold. The other 36 bins sum to 63 DN.
     _, events = find_bright_spectral_events(cube, threshold=0.75 * u.DN / u.s)
@@ -194,19 +194,19 @@ def test_si_iv_errors(bursts_si_iv_raster):
         find_bright_spectral_events(bursts_si_iv_raster[0].apply_exposure_time_correction())
 
 
-def test_bright_spectral_events_average_saturated_pixels(si_iv_cube):
+def test_bright_spectral_events_saturated(si_iv_cube):
     saturated = np.zeros(si_iv_cube.data.shape, dtype=bool)
     saturated[5, 100, 20] = True
     si_iv_cube.data[saturated] = SATURATION_LIMIT.value
     unmasked = copy.deepcopy(si_iv_cube)
-    mark_saturated(si_iv_cube, saturated)  # as the readers mark clipped pixels: masked, but averaged at their value
+    mark_saturated(si_iv_cube, saturated)  # like clipped pixels, which are masked but still averaged
     _, events = find_bright_spectral_events(si_iv_cube, threshold=40 * u.DN / u.s, median_factor=None)
     _, expected = find_bright_spectral_events(unmasked, threshold=40 * u.DN / u.s, median_factor=None)
     assert list(events[events["step"] == 5]["y"]) == [100]
     assert events.pformat(max_lines=-1, max_width=-1) == expected.pformat(max_lines=-1, max_width=-1)
 
 
-def test_bright_spectral_events_on_mg_ii_h(raster_sg_files):
+def test_bright_spectral_events_mg_ii_h(raster_sg_files):
     mg = read_raster(raster_sg_files[:3], spectral_windows="Mg II k 2796")["Mg II k 2796"]
     h = mg.crop(*([SpectralCoord(w * u.AA), None, None] for w in (2802, 2805)))
     labels, events = find_bright_spectral_events(h, threshold=100 * u.DN / u.s)
@@ -242,15 +242,15 @@ def test_bright_spectral_events_nuv():
         find_bright_spectral_events(mg_ii, threshold=100 * u.DN / u.s, rest_wavelength=1402.77 * u.AA)
 
 
-def test_sji_matches_idl_with_updated_fill_mask(bursts_sjicube_1400):
+def test_sji_matches_idl(bursts_sjicube_1400):
     idl = Table.read(get_test_filepath("bursts/iris_sji_burst_check_4000255147_pixels.ecsv"))
     summary = Table.read(SJI_SUMMARY)
     labels, events = find_bright_image_events(bursts_sjicube_1400)
     for frame in range(len(bursts_sjicube_1400.data)):
         pixels = idl[idl["frame"] == frame]
         if frame == 0:
-            # IDL included -199 in its statistics: its threshold was 927.1769 DN.
-            # Excluding that fill lowers it to 926.9041 DN, adding the 927 DN pixel at (291, 93) to group 9.
+            # IDL includes the fill value -199 in its statistics and gets a threshold of 927.1769 DN.
+            # irispy gets 926.9041 DN, which adds the 927 DN pixel at (291, 93) to group 9.
             pixels.add_row({"pixel": 113001, "group": 9})
         assert_same_events(labels.data[frame].ravel(), pixels["pixel"], pixels["group"])
         idl_npix = np.unique(pixels["group"], return_counts=True)[1]
@@ -271,7 +271,7 @@ def test_sji_matches_idl_with_updated_fill_mask(bursts_sjicube_1400):
     assert all(labels.meta["slit x position"] == bursts_sjicube_1400.meta["slit x position"])
 
 
-def test_bursts_skip_incomplete_bins(bursts_sjicube_1400):
+def test_sji_masked_bins(bursts_sjicube_1400):
     cube = bursts_sjicube_1400[:, :, 1:387].rebin((1, 1, 2))
     labels, _ = find_bright_image_events(cube)
     assert not labels.data[cube.mask].any()
@@ -280,7 +280,7 @@ def test_bursts_skip_incomplete_bins(bursts_sjicube_1400):
 def test_sji_edge_and_small_events(bursts_sjicube_1400):
     sji = copy.deepcopy(bursts_sjicube_1400)
     sji.data[0, :2, :2] = 10_000  # IDL's REGION_GROW leaves edge pixels out of every region
-    sji.mask[0, :2, :2] = False  # they are fill in this file
+    sji.mask[0, :2, :2] = False  # these pixels are fill values in this file
     sji.data[0, 200, 200] = 10_000
     labels, _ = find_bright_image_events(sji)
     assert labels.data[0, :2, :2].all()
@@ -292,13 +292,13 @@ def test_sji_edge_and_small_events(bursts_sjicube_1400):
 def test_sji_frames_without_valid_pixels(bursts_sjicube_1400):
     sji = copy.deepcopy(bursts_sjicube_1400)
     sji.mask[1] = True
-    sji.meta["saturated"][1] = False  # nor saturated ones, which count at their value though masked
+    sji.meta["saturated"][1] = False  # saturated pixels would count, although they are masked
     _, events = find_bright_image_events(sji)
     assert 1 not in events["frame"]
     saturated = np.zeros(sji.data.shape, dtype=bool)
     saturated[0, 100, 100:102] = True
     sji.data[saturated] = SATURATION_LIMIT.value
-    mark_saturated(sji, saturated)  # as the readers mark clipped pixels: masked, but bright at their value
+    mark_saturated(sji, saturated)  # like clipped pixels, which are masked but still count as bright
     labels, events = find_bright_image_events(sji)
     assert np.isfinite(events["threshold"]).all()
     assert labels.data[0, 100, 100] == labels.data[0, 100, 101] > 0
@@ -309,7 +309,7 @@ def test_sji_errors(bursts_sjicube_1400):
         find_bright_image_events(bursts_sjicube_1400[0])
 
 
-def test_bright_image_events_labels_do_not_share_meta_or_coordinates(sns_sjicube_1330):
+def test_bright_image_events_independent_copy(sns_sjicube_1330):
     labels, _ = find_bright_image_events(sns_sjicube_1330)
     labels.meta["note"] = "changed"
     labels.extra_coords.add("sequence", 0, np.arange(len(labels.data)) * u.one)
@@ -329,8 +329,8 @@ def test_si_iv_whole_file_matches_idl(idl_si_iv):
 
 
 @pytest.mark.remote_data
-def test_sji_first_frames_match_idl_with_updated_fill_mask():
-    # The first 50 of the 400 frames; IDL treats each frame on its own
+def test_sji_first_frames_match_idl():
+    # The first 50 of the 400 frames. IDL treats each frame separately.
     filename = pooch.retrieve(
         f"{IRISPY_DATA}/iris_l2_20130902_163935_4000255147_SJI_1400_t000_f050.fits.gz",
         known_hash="b9a0b8cf2d98f5e1121000a14168079b113fdb0b169668ec1213411915afdb8f",
@@ -339,7 +339,7 @@ def test_sji_first_frames_match_idl_with_updated_fill_mask():
     cube = read_sji(filename)
     labels, events = find_bright_image_events(cube)
     np.testing.assert_array_equal(np.bincount(events["frame"], minlength=50), summary["nevents"])
-    # IDL included -199 in the statistics. Excluding it lowers the thresholds in
+    # IDL includes the fill value -199 in its statistics. irispy does not, which lowers the thresholds in
     # frames 0, 37 and 49 from 927.1769, 1115.0644 and 936.1964 DN to
     # 926.9041, 1114.8519 and 935.9868 DN, adding one pixel to an existing event.
     expected_npix = summary["npix"].copy()

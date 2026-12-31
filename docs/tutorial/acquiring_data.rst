@@ -6,15 +6,16 @@ Acquiring Data
 
 IRIS data are kept in the `IRIS archive <https://iris.lmsal.com/data.html>`__ at LMSAL.
 ``irispy`` searches the archive and downloads its files with sunpy's `~sunpy.net.Fido`.
-The `IRIS data search webpage <https://iris.lmsal.com/search/>`__ browses the same archive, with images of each observation; the second part of this section shows how to use it.
+You can also browse the archive on the `IRIS data search webpage <https://iris.lmsal.com/search/>`__, which shows images of each observation.
+See the second part of this page.
 
 Searching and downloading with ``Fido``
 =======================================
 
 To search the archive from Python, install the ``net`` extra with ``pip install "irispy-lmsal[net]"``.
 
-`~sunpy.net.Fido` is sunpy's interface for searching and downloading solar data; :ref:`sunpy-tutorial-acquiring-data-index` introduces it.
-Importing `irispy.net` adds `~irispy.net.IRISClient`, which searches the IRIS archive, to ``Fido``, and the IRIS search attributes to ``a.iris``:
+`~sunpy.net.Fido` is sunpy's interface for searching and downloading solar data. See :ref:`sunpy-tutorial-acquiring-data-index` for an introduction.
+When you import `irispy.net`, ``Fido`` can also search the IRIS archive (with `~irispy.net.IRISClient`), and the IRIS search attributes are available as ``a.iris``:
 
 .. code-block:: python
 
@@ -23,8 +24,10 @@ Importing `irispy.net` adds `~irispy.net.IRISClient`, which searches the IRIS ar
 
     >>> import irispy.net
 
-A search needs a time range, `a.Time <sunpy.net.attrs.Time>`, and ``a.Instrument.iris`` or ``a.Provider("LMSAL")``; it finds the observations that overlap the time range, and the ``a.iris`` attributes below narrow it.
-Here are the active region observations of the morning of 1 October 2021:
+A search needs a time range, `a.Time <sunpy.net.attrs.Time>`, and either ``a.Instrument.iris`` or ``a.Provider("LMSAL")``.
+It finds the observations that overlap the time range.
+Use the ``a.iris`` attributes below to narrow the search.
+This example finds the active region observations between 06:00 and 07:00 on 1 October 2021:
 
 .. code-block:: python
 
@@ -40,7 +43,7 @@ Check ``result.errors`` before reading the table. A failed search can return a t
 
 By default, each observation has one row for the raster archive and one for each slit-jaw file.
 Use ``result["iris"].keys()`` to list the columns and ``show`` to select which ones to display.
-The archive reports file sizes in whole MiB and missing values appear as dashes.
+The archive gives file sizes in whole MiB. Missing values are shown as dashes.
 
 .. code-block:: python
 
@@ -60,15 +63,20 @@ The other search attributes are:
 * `a.iris.Description <irispy.net.attrs.Description>`: text in the title, goal or science objectives.
 * `a.iris.Target <irispy.net.attrs.Target>`: the target, such as ``"AR"`` or ``"QS"``.
 * `a.iris.XCen <irispy.net.attrs.XCen>` and `a.iris.YCen <irispy.net.attrs.YCen>`: a range of the pointing.
-* `a.iris.Product <irispy.net.attrs.Product>`: other files in place of the raster tarball and slit-jaw files, such as the co-aligned AIA cubes (``"sdo"``).
-* `a.iris.NearRealTime <irispy.net.attrs.NearRealTime>`: also the near-real-time files of the last few days.
+* `a.iris.Product <irispy.net.attrs.Product>`: the type of file to find instead of the raster tarball and slit-jaw files, such as the co-aligned AIA cubes (``"sdo"``).
+* `a.iris.NearRealTime <irispy.net.attrs.NearRealTime>`: whether to also find the near-real-time files of the last few days.
 
 The archive lists an observation's near-real-time files for its first few days and its final files after that.
-A search finds only final files unless it has ``a.iris.NearRealTime(True)``, and its ``NRT`` column marks the near-real-time ones.
-They have the names of the final files and nothing in their headers tells the two apart, so ``Fido.fetch`` puts them in a folder of their own, the observation's with ``_nrt`` added; search again a few days later for the final files.
+A search finds only final files unless you add ``a.iris.NearRealTime(True)``. The ``NRT`` column then shows which files are near-real-time.
+A near-real-time file has the same name as the final file, and its header does not say which one it is.
+``Fido.fetch`` therefore puts near-real-time files in a separate folder, with ``_nrt`` added to the name of the observation.
+Search again a few days later to get the final files.
 
-The Virtual Solar Observatory lists the same files under the same instrument and provider, so a search without an ``a.iris`` attribute returns its table too; fetch ``result["iris"]`` to download the IRIS archive's files only.
-A search of a month takes about a minute and finds at most 5000 observations; ``ObsID``, ``Target``, ``XCen`` and ``YCen`` make it faster.
+The Virtual Solar Observatory lists the same files with the same instrument and provider, so a search without an ``a.iris`` attribute also returns its table.
+To download only the files from the IRIS archive, fetch ``result["iris"]``.
+
+A search of one month takes about a minute, or less if you add ``ObsID``, ``Target``, ``XCen`` or ``YCen``.
+Each search finds at most 5000 observations.
 
 This search finds observations made with Hinode near the west limb on 3 March 2020.
 Combining the two products with ``|`` returns one table for Hinode/SOT and another for SDO/AIA.
@@ -92,7 +100,7 @@ Combining the two products with ``|`` returns one table for Hinode/SOT and anoth
 Downloading data
 ----------------
 
-`Fido.fetch <sunpy.net.fido_factory.UnifiedDownloaderFactory.fetch>` downloads the files of a search result, a table of it or one row.
+`Fido.fetch <sunpy.net.fido_factory.UnifiedDownloaderFactory.fetch>` downloads the files of a whole search result, of one of its tables or of one row.
 This example downloads the 1400 Å slit-jaw file (3 MiB) from the active region observation.
 
 .. code-block:: python
@@ -116,8 +124,9 @@ To retry, pass the `parfive.Results` object back to `Fido.fetch <sunpy.net.fido_
 Organizing downloaded data
 --------------------------
 
-``Fido`` downloads into sunpy's download folder, ``~/sunpy/data``, unless ``path`` names another.
-Each observation has its own folder named for the date, time and OBS ID. Pass it to `~irispy.io.read_observation` to read the downloaded products.
+``Fido`` downloads into sunpy's download folder, ``~/sunpy/data``, unless you give another folder with ``path``.
+It puts the files of each observation in a folder named after the date, time and OBS ID.
+Pass this folder to `~irispy.io.read_observation` to read the downloaded files.
 
 .. code-block:: python
 
@@ -130,15 +139,16 @@ Each observation has its own folder named for the date, time and OBS ID. Pass it
     >>> read_observation(folder)["SJI_1400"].meta.observing_mode_id  # doctest: +REMOTE_DATA
     3683602040
 
-To keep the archive's own layout, ``level2/YYYY/MM/DD/<observation>/``, put the date of the observation, from the hidden ``Observation Start`` column, in ``path``:
+To use the same folders as the archive, ``level2/YYYY/MM/DD/<observation>/``, put the date of the observation in ``path``.
+The date comes from the ``Observation Start`` column, which is hidden by default:
 
 .. code-block:: python
 
     >>> files = Fido.fetch(result, path="~/iris/level2/{observation_start.datetime:%Y/%m/%d}/{file}")  # doctest: +SKIP
 
-which puts the files in ``~/iris/level2/2021/10/01/20211001_060925_3683602040/``.
+This puts the files in ``~/iris/level2/2021/10/01/20211001_060925_3683602040/``.
 
-`~irispy.io.read_observation` extracts missing files from raster, SDO and Hinode/SOT archives into the ``irispy`` cache.
+`~irispy.io.read_observation` extracts the raster, SDO and Hinode/SOT archives into the ``irispy`` cache.
 See :ref:`irispy-known-issues-extracted-archives` for disk space requirements and how to change the cache location.
 
 IRIS data search website

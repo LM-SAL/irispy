@@ -32,7 +32,7 @@ SJI_FILES = [
 
 
 @pytest.mark.parametrize("file_fixture", SJI_FILES)
-def test_read_sji_matches_the_file(request, file_fixture):
+def test_read_sji(request, file_fixture):
     filename = request.getfixturevalue(file_fixture)
     cube = read_sji(filename)
     with fits.open(filename) as hdulist:
@@ -67,15 +67,15 @@ def test_sji_summing_and_missing_frames(dust_sji_2796_summed_file):
     assert meta.number_of_missing_observation_files == 3
 
 
-def test_read_sji_reads_an_unquoted_nan():
-    # CADPL_DV = NAN, as files made before June 2018 write a NaN (see unparsable_card/overview.txt)
+def test_read_sji_unquoted_nan():
+    # Files made before June 2018 write a NaN without quotes, such as CADPL_DV = NAN (unparsable_card/overview.txt)
     filename = get_test_filepath("unparsable_card/iris_l2_20210905_001833_3620258102_SJI_1400_t000_nan_test.fits")
     meta = read_sji(filename).meta
     assert meta["CADPL_DV"] == "NAN"
     assert np.isnan(meta.cadence_planned_stddev.to_value(u.s))
 
 
-def test_read_sji_masks_both_fill_values():
+def test_read_sji_fill_values():
     filename = get_test_filepath("bursts/iris_l2_20130902_163935_4000255147_SJI_1400_t000_test.fits")
     with fits.open(filename, memmap=False, do_not_scale_image_data=True) as hdulist:
         raw = hdulist[0].data.copy()
@@ -98,7 +98,7 @@ def test_read_sji_masks_both_fill_values():
 
 
 @pytest.mark.parametrize(("file_fixture", "photons_per_dn"), [("sns_sji_1400_file", 12), ("sns_sji_2796_file", 18)])
-def test_read_sji_uncertainty_uses_the_photons_per_dn_of_the_passband(request, file_fixture, photons_per_dn):
+def test_read_sji_uncertainty(request, file_fixture, photons_per_dn):
     # Wülser et al. (2018) Table 1: 12 photons per DN in the FUV slit-jaw passbands, 18 in the NUV ones
     cube = read_sji(request.getfixturevalue(file_fixture), uncertainty=True)
     assert cube.unit.to(u.photon) == photons_per_dn
@@ -109,7 +109,7 @@ def test_read_sji_uncertainty_uses_the_photons_per_dn_of_the_passband(request, f
     assert cube.uncertainty.array[brightest] == pytest.approx(expected, rel=1e-6)
 
 
-def test_read_sji_other_passband_stays_in_dn(tmp_path, sns_sji_1400_file):
+def test_read_sji_passband_without_photons_per_dn(tmp_path, sns_sji_1400_file):
     # SJI_5000W and SJI_1600W have no published photons per DN
     filename = tmp_path / "sji_5000w.fits"
     with fits.open(sns_sji_1400_file, memmap=False) as hdulist:
@@ -125,7 +125,7 @@ def dropped_sji_file():
     return get_test_filepath("data_gap/iris_l2_20150622_212524_3620104038_SJI_2832_t000_test.fits")
 
 
-def test_read_sji_fills_dropped_pointing_rows(dropped_sji_file):
+def test_read_sji_dropped_pointing_rows(dropped_sji_file):
     cube = read_sji(dropped_sji_file)
     assert cube.mask[2:5].all()
     with fits.open(dropped_sji_file) as hdul:
@@ -148,7 +148,7 @@ def test_apply_exposure_time_correction_dropped_frames(dropped_sji_file):
     np.testing.assert_allclose(corrected.data[~dropped], expected)
 
 
-def test_rebin_keeps_frames_separate(dropped_sji_file):
+def test_rebin_dropped_frame(dropped_sji_file):
     pair = read_sji(dropped_sji_file, uncertainty=True)[4:6]
     assert pair.exposure_time[0] == 0 * u.s < pair.exposure_time[1]
     with pytest.raises(ValueError, match="frame"):
@@ -163,7 +163,7 @@ def test_rebin_keeps_frames_separate(dropped_sji_file):
 
 # The pixels of the SOT SP map are not square, so its PC matrix must be scaled by rows
 @pytest.mark.parametrize("file", ["sns_sji_1400_file", "aia_1700_file", "sot_fg_file", "sot_sp_file"])
-def test_sji_gwcs_matches_the_fits_pointing(request, file):
+def test_sji_gwcs_pointing(request, file):
     # CRVAL is at the 1-based FITS CRPIX, that is, the 0-based pixel CRPIX - 1
     file = request.getfixturevalue(file)
     cube = read_sji(file)
@@ -172,7 +172,7 @@ def test_sji_gwcs_matches_the_fits_pointing(request, file):
         header, aux, columns = hdulist[0].header, np.atleast_2d(hdulist[1].data), hdulist[1].header
     n_frames, ny, nx = cube.data.shape
     assert cube.wcs.array_shape == cube.data.shape
-    # The same names as on a raster and a mosaic, and a name for each table of the direction
+    # Rasters and mosaics use the same names. Each lookup table of the direction has a name too.
     assert cube.wcs.world_axis_names[:2] == ("Longitude", "Latitude")
     assert cube.wcs.low_level_wcs.forward_transform["per_x_0"].lookup_table.shape == (n_frames + 2,)
     x = np.array([0, nx - 1, 0, nx - 1, (nx - 1) / 2])
@@ -224,7 +224,7 @@ def test_read_sji_exposure_metadata(sns_sji_1400_file):
 
 
 def test_read_aia_cube(aia_1700_file):
-    # Three frames of the AIA 1700 Å cube the IRIS team co-aligned with OBS 3620106076
+    # Three frames of the AIA 1700 Å cube that the IRIS team co-aligned with OBS 3620106076
     with fits.open(aia_1700_file) as hdulist:
         data, start = hdulist[0].data, Time(hdulist[0].header["STARTOBS"])
         aux, columns = hdulist[1].data, hdulist[1].header
@@ -248,7 +248,7 @@ def test_read_aia_cube(aia_1700_file):
     assert aia.meta.observer_radial_velocity is None
     np.testing.assert_array_equal(aia.data, data)
     assert not aia.mask.any()
-    # The frame headers carry the file's instrument, so sunpy picks its AIA map class
+    # The frame headers name the instrument, so sunpy makes an AIAMap
     aia_map = aia.to_maps()[1]
     assert isinstance(aia_map, AIAMap)
     assert aia_map.date.isot == aia.time[1].isot
@@ -260,7 +260,7 @@ def test_read_aia_cube(aia_1700_file):
 
 
 @pytest.mark.parametrize("lazy", [False, True])
-def test_read_aia_missing_pixels_are_nan(tmp_path, aia_1700_file, lazy):
+def test_read_aia_missing_pixels(tmp_path, aia_1700_file, lazy):
     filename = tmp_path / "aia.fits"
     with fits.open(aia_1700_file) as hdulist:
         hdulist[0].data[0, 0, :2] = -200, -199
@@ -273,7 +273,7 @@ def test_read_aia_missing_pixels_are_nan(tmp_path, aia_1700_file, lazy):
     np.testing.assert_array_equal(mask, np.isnan(data))
 
 
-def test_map_of_a_dropped_aia_frame_can_be_plotted(aia_1700_file):
+def test_plot_map_of_dropped_aia_frame(aia_1700_file):
     aia = read_sji(aia_1700_file)[:2]
     aia.data[0] = np.nan
     for aia_map in aia.to_maps():
@@ -282,14 +282,14 @@ def test_map_of_a_dropped_aia_frame_can_be_plotted(aia_1700_file):
         plt.close()
 
 
-def test_sji_first_and_last_frames_round_trip(sns_sjicube_1400):
+def test_sji_gwcs_round_trip(sns_sjicube_1400):
     cube = sns_sjicube_1400
     assert np.isfinite(cube.axis_world_coords("time", pixel_corners=True)[0].jd).all()
     for index in ((0, 5, 3), (cube.shape[0] - 1, 39, 36)):
         assert cube.wcs.world_to_array_index(*cube.wcs.array_index_to_world(*index)) == index
 
 
-def test_sji_gwcs_interpolates_between_frames_and_survives_asdf(sns_sjicube_1400, tmp_path):
+def test_sji_gwcs_between_frames_and_asdf(sns_sjicube_1400, tmp_path):
     wcs = sns_sjicube_1400.wcs
     frames = np.array([3.0, 3.5, 4.0])
     world = np.array(wcs.pixel_to_world_values(5.0, 7.0, frames))
@@ -305,8 +305,8 @@ def test_sji_gwcs_interpolates_between_frames_and_survives_asdf(sns_sjicube_1400
         np.testing.assert_allclose(saved.world_to_pixel_values(*world[:, ::2]), [[5.0] * 2, [7.0] * 2, frames[::2]])
 
 
-def test_frame_wcs_headers_match_per_frame_make_fitswcs_header(sns_sji_1400_file):
-    # The headers are built from one template; each frame must equal a header made for that frame alone.
+def test_frame_wcs_headers(sns_sji_1400_file):
+    # The reader makes all headers from one template. Each must equal a header made for its frame alone.
     with fits.open(sns_sji_1400_file) as hdulist:
         hdulist.verify("silentfix")
         t_obs = _t_obs(hdulist)
@@ -377,7 +377,7 @@ def test_read_sot_cube(kind, unit, date, request):
     assert_quantity_allclose((cube.axis_world_coords("time")[0] - times).to(u.s), 0 * u.s, atol=1 * u.us)
 
 
-def test_read_sot_magnetic_values_are_not_fill_values(tmp_path, sot_sp_file):
+def test_read_sot_magnetic_values(tmp_path, sot_sp_file):
     filename = tmp_path / "magnetic.fits"
     with fits.open(sot_sp_file) as hdulist:
         hdulist[0].data.flat[:3] = [-200, -199, np.nan]
@@ -394,7 +394,7 @@ def test_sot_cube_to_maps(kind, request):
     cube = read_sji(request.getfixturevalue(f"sot_{kind.lower()}_file"))
     index = cube.shape[0] - 1
     sot_map = cube[-1].to_maps()
-    # Of these files, only the magnetogram has the narrowband instrument name SunPy recognizes.
+    # sunpy recognizes only the instrument name of the magnetogram, SOT/NB.
     assert isinstance(sot_map, SOTMap) == (cube.meta["INSTRUME"] == "SOT/NB")
     assert sot_map.unit == cube.unit
     assert sot_map.instrument == cube.meta["INSTRUME"]
@@ -407,21 +407,19 @@ def test_sot_cube_to_maps(kind, request):
     assert sot_map.wavelength is None
 
 
-def test_crop_with_a_time_outside_the_cube_is_clipped_to_the_data(sns_sjicube_1400):
+def test_crop_time_outside_cube(sns_sjicube_1400):
     cube = sns_sjicube_1400
     lower, upper = cube.wcs.pixel_to_world(5, 5, 0), cube.wcs.pixel_to_world(20, 15, cube.data.shape[0] - 1)
     inside = cube.crop(lower, upper).data.shape
     assert inside[0] == cube.data.shape[0]
-    # A time outside the cube gave NaN pixels, and the crop raised
     assert cube.crop(lower, [upper[0], upper[1] + 1 * u.hour]).data.shape == inside
     assert cube.crop([lower[0], lower[1] - 1 * u.hour], upper).data.shape == inside
-    # The frame of such a time is outside the cube, as from a FITS WCS
+    # As with a FITS WCS, the frame index of such a time is outside the cube
     assert cube.wcs.world_to_pixel(upper[0], upper[1] + 1 * u.hour)[2] > cube.data.shape[0]
 
 
-def test_celestial_frame_is_the_frame_of_the_gwcs_off_the_limb(raster_sji_1400_file):
-    # The frame of the FITS header of the first frame is not that of the gWCS, and sunpy cannot move a position off
-    # the limb between two frames: it became NaN
+def test_celestial_frame_off_limb(raster_sji_1400_file):
+    # sunpy cannot transform a position off the limb to another frame, so celestial_frame must be that of the gWCS.
     cube = read_sji(raster_sji_1400_file)
     (lower, first_time), (upper, last_time) = cube.wcs.pixel_to_world(0, 10, 0), cube.wcs.pixel_to_world(10, 108, 1)
     assert upper.Ty > 1000 * u.arcsec
@@ -430,7 +428,7 @@ def test_celestial_frame_is_the_frame_of_the_gwcs_off_the_limb(raster_sji_1400_f
     assert cube.crop([lower, first_time], [upper, last_time]).data.shape == (2, 99, 11)
 
 
-def test_file_with_no_pointing_reads_with_no_sky_positions(dropped_sji_file, tmp_path):
+def test_read_sji_without_pointing(dropped_sji_file, tmp_path):
     # Keep just the three dropped exposures. Their pointing matrices have no inverse.
     with fits.open(dropped_sji_file, memmap=False) as hdul:
         for hdu in hdul:
@@ -445,8 +443,8 @@ def test_file_with_no_pointing_reads_with_no_sky_positions(dropped_sji_file, tmp
     assert seconds > 0
 
 
-def test_file_of_one_frame_has_a_world_to_pixel(sot_sp_file):
-    # The time table of one frame does not invert, which left the gWCS of a Hinode/SOT SP map without an inverse
+def test_world_to_pixel_single_frame(sot_sp_file):
+    # A lookup table with a single time has no inverse.
     cube = read_sji(sot_sp_file)
     assert cube.data.shape[0] == 1
     pixel = (5.0, 7.0, 0.0)
@@ -457,7 +455,7 @@ def test_file_of_one_frame_has_a_world_to_pixel(sot_sp_file):
     assert cube[0].crop(lower, upper).data.shape == (36, 36)
 
 
-def test_length_one_time_slice_prints_and_maps(sns_sjicube_1330):
+def test_length_one_time_slice(sns_sjicube_1330):
     cube = sns_sjicube_1330[0:1]
     assert cube.data.shape[0] == 1
     assert "Obs ID" in str(cube)

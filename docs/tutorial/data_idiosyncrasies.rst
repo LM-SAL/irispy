@@ -4,7 +4,7 @@
 Data Idiosyncrasies
 *******************
 
-This page describes some of the particularities of IRIS data that you should be aware of when working with it.
+This page describes some features of IRIS data that can affect your analysis.
 
 Background in FUV data
 ======================
@@ -15,8 +15,9 @@ The light leak effectively acts as an extra "dark current", although it appears 
 This background has been characterized and is automatically removed by ``iris_prep.pro``, so it is subtracted in Level 1.5 and Level 2 data.
 
 A background or continuum left under a line can be removed with `~irispy.utils.spectrograph.subtract_background`.
-The windows are your choice: take them from the spectra of your observation, clear of the lines, their wings and any weaker lines.
-For example, for the C II 1334.53 and 1335.71 Å lines the windows could be 150 to 300 km/s beyond each line.
+You choose the wavelength windows that it fits.
+Look at the spectra of your observation, and choose windows that contain no line, line wing or weaker line.
+For example, for the C II 1334.53 and 1335.71 Å lines you could use windows 150 to 300 km/s beyond each line.
 
 The plot compares one spectrum from the first raster step before and after a straight-line background is subtracted.
 The shaded regions on either side of the C II lines are the background fit windows.
@@ -64,8 +65,8 @@ Co-alignment between passbands and SJI & spectra
 ================================================
 
 The Level 2 pipeline aligns slit-jaw images across passbands.
-For precise measurements, check the alignment using the two marks on the slit, called fiducials.
-These marks block light and should appear at the same positions along the slit in each image.
+For precise measurements, check the alignment with the two marks on the slit, called fiducials.
+These marks block light and should be at the same positions along the slit in each image.
 A small field of view may include only one mark.
 
 .. note::
@@ -89,13 +90,17 @@ Its position along the slit should match across spectral windows.
 
     Position of fiducial marks on an NUV spectrogram.
 
-The marks are two gaps in the slit, each two pixels (0.33″) long, one in each half of the CCD :cite:p:`depontieu2014`, and the Level 2 pipeline shifts the spectra so that the marks fall on the same rows in every spectral window :cite:p:`wulser2018`.
-In the ten observations from 2013 to 2026 we checked, the marks are 89.7″ apart, within about a row of 238.0 and 777.1 (counting from 0) of a window that covers the whole slit without spatial summing.
-They are clear in the NUV windows but often not visible in the FUV windows: only three of the ten observations show them there (2014-07-08, 2015-01-30 and 2021-04-29).
+The marks are two gaps in the slit, each two pixels (0.33″) long, one in each half of the CCD :cite:p:`depontieu2014`.
+The Level 2 pipeline shifts the spectra so that the marks are on the same rows in every spectral window :cite:p:`wulser2018`.
+
+In ten observations from 2013 to 2026, the marks are 89.7″ apart.
+They are within about one row of 238.0 and 777.1 (counting from 0) in a window that covers the whole slit without spatial summing.
+They are clear in the NUV windows but often not visible in the FUV windows. Only three of the ten observations show them in the FUV (2014-07-08, 2015-01-30 and 2021-04-29).
 Some FUV windows also show a dark row that is not a mark, about 61 rows (10″) below the lower mark.
 
 :ref:`sphx_glr_generated_gallery_how_to_07_find_fiducials.py` finds the marks in the spectral windows of a raster.
-In the three observations with marks in the FUV windows, the FUV marks are within 0.2 pixels (0.03″) of those in Mg II k, under a tenth of the 0.33″ spatial resolution in the FUV :cite:p:`depontieu2014`.
+In the three observations with marks in the FUV windows, the FUV marks are within 0.2 pixels (0.03″) of those in Mg II k.
+This is less than a tenth of the 0.33″ spatial resolution in the FUV :cite:p:`depontieu2014`.
 If the alignment of the windows matters to your analysis, compare the rows of the marks in your own observation.
 
 Cosmic rays
@@ -105,7 +110,7 @@ Energetic particles can leave bright spikes on the CCD, especially when IRIS pas
 To avoid introducing artifacts, the Level 2 pipeline leaves these spikes in the data.
 
 ``cube.meta.mostly_in_saa`` tells you whether IRIS spent most of the observation in the SAA :cite:p:`nelson2022`.
-Even when it returns ``False``, individual exposures may have been taken during a passage.
+Even if it is ``False``, IRIS may have taken some of the exposures in the SAA.
 
 Use `~irispy.utils.cosmic_rays.remove_cosmic_rays` to clean a raster or slit-jaw cube.
 The :ref:`spectrograph example <sphx_glr_generated_gallery_calibration_01_remove_spikes_sg.py>` uses sliding sigma clipping with `rsliding <https://git.ias.u-psud.fr/avoyeux/rsliding>`__.
@@ -115,10 +120,12 @@ Particles on slit-jaw images
 ============================
 
 Dust particles on the slit-jaw CCD produce dark spots up to a few arcseconds across.
+The IRIS pipeline has a list of these bad pixels, and ``iris_prep`` sets them to zero before it interpolates the images to the Level 2 grid.
+In Level 2 data, the center of a dust spot is therefore zero or close to zero, and its edges are a mixture of zeros and measured values.
+
 The particles stay fixed on the detector.
-``iris_prep`` sets the pixels that the IRIS pipeline lists as bad to zero before it warps the images to the Level 2 grid, so in Level 2 data the dust is zero, or close to it, inside and blends into the measured values at its edges.
-The warp shifts each image by up to a few pixels to hold the slit in place, so the dust moves against the slit from one observation to the next.
-Faint images have zeros elsewhere too, so find the dust with `~irispy.utils.dust.calculate_dust_mask`, not by its value.
+However, ``iris_prep`` also shifts each image by up to a few pixels to keep the slit at the same place, so the distance between the dust and the slit differs between observations.
+Faint images also have zeros outside the dust, so use `~irispy.utils.dust.calculate_dust_mask` to find the dust.
 The particles are most prominent in the FUV images (1400 Å and 1330 Å) and much less visible in the NUV images (2796 Å and 2832 Å).
 
 CCD camera readout noise
@@ -141,20 +148,21 @@ Strong signals can saturate the CCD or the analog-to-digital converter, especial
 A saturated pixel and a bright unsaturated pixel can both be stored at the Level 2 clipping ceiling of 16182 DN (`irispy.utils.constants.SATURATION_LIMIT`).
 The stored value alone cannot tell them apart.
 
-The IRIS slit-jaw and raster readers mask pixels at or above this ceiling and keep their values.
-The mosaic reader does the same.
-If any pixels meet this limit, ``cube.meta["saturated"]`` marks them so you can distinguish them from missing pixels, which are masked too but hold NaN.
-With ``lazy=True``, it is always present, as looking for these pixels would load the data.
-The mark survives slicing, `~irispy.utils.spectrograph.subtract_background`, exposure time correction and calibration.
-A bin retains the saturation flag if any input pixel was flagged.
-When a pixel is both masked and marked as saturated, its effect depends on the analysis.
+The readers mask slit-jaw, raster and mosaic pixels at or above this ceiling and keep their values.
+If there are any such pixels, ``cube.meta["saturated"]`` is `True` for them.
+Use it to distinguish them from missing pixels, which are also masked but are NaN.
+With ``lazy=True``, it is always present, because the reader would have to load the data to look for these pixels.
+
+Slicing, `~irispy.utils.spectrograph.subtract_background`, exposure time correction and calibration keep these flags.
+After ``rebin``, a bin is flagged if any of its pixels was flagged.
+The effect of a pixel that is both masked and flagged as saturated depends on the analysis.
 
 * `~irispy.utils.moments.calculate_moments`, `~irispy.utils.mg_features.calculate_mg_features` and `~irispy.utils.red_blue.calculate_red_blue_asymmetry` flag the spectrum and return no measurement if the pixel falls in the range they use.
 * `~irispy.utils.moments.average_window` masks the result if the pixel falls in the selected window.
-* The burst finders use the stored value of a saturated pixel, as IDL does. They skip masked bins.
+* The burst finders use the stored value of a saturated pixel, as IDL does. In a binned cube, they skip the bins that contain one.
 
 To include these values, unmask the pixels before binning.
-To apply a stricter limit, mask the additional pixels and mark them as saturated.
+To apply a stricter limit, mask the additional pixels and flag them as saturated.
 When fitting spectra, replace masked pixels with a finite number and give them zero weight, as shown in :ref:`irispy-tutorial-fitting`.
 
 .. dropdown:: Why does irispy use 16182 DN when ``iris_prep`` uses 16000 DN?
@@ -177,7 +185,7 @@ Cosmetic finishing in quicklook movies
 ======================================
 
 The quicklook movies on the IRIS website use a standard set of color tables and intensity scales that have been designed to give a consistent, recognizable and generally pleasing appearance to IRIS observations of a range of solar features.
-To replicate the appearance of off-the-shelf IRIS movies with your own processed data, you need to do some work.
+To make your own data look like these movies, use the same color tables and choose an intensity scale.
 
 Color Tables
 ------------
@@ -198,7 +206,7 @@ The color tables can be used in plotting routines, for example:
     >>> cmap
     <matplotlib.colors.LinearSegmentedColormap object at ...>
 
-This is used by default for plotting IRIS slit-jaw images with ``irispy`` plotting routines, but can be used in any plotting routine that accepts a colormap.
+``irispy`` uses them by default to plot slit-jaw images. You can also use them in any plotting routine that accepts a colormap.
 
 Intensity Scaling
 -----------------
@@ -212,6 +220,8 @@ This limits the effect of very bright or dark pixels on the displayed contrast.
 Cleaning Up
 -----------
 
-The dust spots described in `Particles on slit-jaw images`_ can be cosmetically corrected in slit-jaw images and movies with `irispy.utils.dust.remove_dust`, which takes their positions from the IRIS pipeline's bad-pixel table and replaces them with values from neighboring frames or, failing that, a local median.
-To mask them and keep their values, use ``cube.mask | calculate_dust_mask(cube)`` as the cube's mask.
+To make slit-jaw images and movies look better, you can fill the dust spots described in `Particles on slit-jaw images`_ with `irispy.utils.dust.remove_dust`.
+It takes the positions of the dust from the bad-pixel table of the IRIS pipeline.
+It replaces the dust with the median of the neighboring frames or, where the dust covers those too, with a local median of the same image.
+To mask the dust and keep its values, use ``cube.mask | calculate_dust_mask(cube)`` as the cube's mask.
 See :ref:`sphx_glr_generated_gallery_calibration_04_remove_dust.py`.

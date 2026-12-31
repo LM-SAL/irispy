@@ -19,7 +19,7 @@ __all__ = ["assert_frame_matches", "make_test_spectrogram_cube", "mark_saturated
 
 def get_hash_library_name():
     """
-    Generate the hash library name for this env.
+    Return the file name of the hash library for the installed versions.
     """
     ft2_version = f"{mpl.ft2font.__freetype_version__.replace('.', '')}"
     mpl_version = (
@@ -35,12 +35,10 @@ def get_hash_library_name():
 
 def figure_test(test_function):
     """
-    A decorator for a test that verifies the hash of the current figure or the returned
-    figure, with the name of the test function as the hash identifier in the library. A
-    PNG is also created in the 'result_image' directory, which is created on the current
-    path.
+    Compare the hash of the figure that a test returns, or of the current figure, with
+    the hash stored under the name of the test function.
 
-    All such decorated tests are marked with `pytest.mark.mpl_image` for convenient filtering.
+    The decorated tests have the marker ``mpl_image_compare``.
 
     Examples
     --------
@@ -72,9 +70,10 @@ def assert_frame_matches(displayed, expected):
 
 def make_test_spectrogram_cube(data, wavelengths, *, uncertainty=None, unit=u.DN, mask=None):
     """
-    Build an analytic spectrum on a linear wavelength grid for numerical tests.
+    Build a cube with ``data`` on a linear wavelength grid.
 
-    Use a reader fixture for pointing, detector metadata or exposure times.
+    It has no pointing, detector metadata or exposure times. Tests that need them read a
+    test file.
     """
     data = np.asarray(data)
     header = fits.Header()
@@ -113,14 +112,13 @@ def make_test_spectrogram_cube(data, wavelengths, *, uncertainty=None, unit=u.DN
 
 def mark_saturated(cube, saturated):
     """
-    Mark the ``saturated`` pixels of ``cube`` as the readers mark clipped ones.
+    Mark the ``saturated`` pixels of ``cube`` as the readers mark clipped pixels.
 
-    They go in its mask and in ``meta["saturated"]``, which keeps any pixels marked
-    already. A plain `dict` meta, which slicing leaves as it is, holds the array as it
-    is.
+    The pixels are added to the mask and to ``meta["saturated"]``. Slicing the cube does
+    not slice this array if ``meta`` is a plain `dict`.
     """
     saturated = np.asarray(saturated, dtype=bool) | cube.meta.get("saturated", False)
-    cube.mask = np.asarray(cube.mask, dtype=bool) | saturated  # a copy, so either can change alone
+    cube.mask = np.asarray(cube.mask, dtype=bool) | saturated  # a new array, not shared with the flags
     if hasattr(cube.meta, "add"):
         cube.meta.add("saturated", saturated, None, tuple(range(saturated.ndim)), overwrite=True)
     else:

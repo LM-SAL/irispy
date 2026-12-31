@@ -4,22 +4,22 @@
 Fitting spectral lines
 **********************
 
-``irispy`` does not provide line fitting, as astropy already handles this.
-What ``irispy`` adds, in `irispy.utils.fitting`, are starting models for IRIS lines and maps of the results:
+You fit spectral lines with astropy.
+The functions in `irispy.utils.fitting` make starting models for IRIS lines and maps of the results:
 
-* `~irispy.utils.fitting.line_model`: a Gaussian for each documented line you name, on a constant background, with two for the emission peaks of Mg II k and h.
-* `~irispy.utils.fitting.starts_from_model`: that model, or any model fitted to one spectrum, started for every spectrum from its own background and peaks.
-* `~irispy.utils.fitting.maps_from_fit`: the fitted parameters, velocities, widths and intensities as maps with their uncertainties.
-* `~irispy.utils.fitting.non_thermal_velocity`: the non-thermal velocity from a map of the fitted width.
+* `~irispy.utils.fitting.line_model` makes a model with a constant background and a Gaussian for each documented line that you name. Mg II k and h get two Gaussians each, for their two emission peaks.
+* `~irispy.utils.fitting.starts_from_model` estimates the starting values of a model for each spectrum of a cube.
+* `~irispy.utils.fitting.maps_from_fit` makes maps of the fitted parameters, velocities, widths and intensities, with their uncertainties.
+* `~irispy.utils.fitting.non_thermal_velocity` calculates the non-thermal velocity from a map of the fitted width.
 
-This section explains how to use them on the sample raster.
+This page explains how to use them on the sample raster.
 The gallery examples :ref:`sphx_glr_generated_gallery_analysis_01_spectral_fitting.py` and :ref:`sphx_glr_generated_gallery_analysis_07_mg_ii_two_gaussian_fitting.py` apply them to Si IV and Mg II k and plot the maps.
 
 Fitting a cube
 ==============
 
-We fit the Si IV 1394 line in a small part of the sample raster.
-The file contains one scan, which we select with ``[0]``.
+This example fits the Si IV 1394 line in a small part of the sample raster.
+The file contains one scan, which ``[0]`` selects.
 
 .. code-block:: python
 
@@ -34,10 +34,10 @@ The file contains one scan, which we select with ``[0]``.
     >>> raster = read_raster(sample_data.RASTER_FITS, spectral_windows="Si IV 1394", uncertainty=True)  # doctest: +REMOTE_DATA
     >>> cube = raster["Si IV 1394"][0]  # doctest: +REMOTE_DATA
 
-`~irispy.utils.fitting.line_model` names the lines by their ion and wavelength in Å, as in the :doc:`line catalog </line_database>`.
-The model has only the lines that you name, so the cube has to be cropped to them.
-The Si IV 1394 window holds Fe II, Ni II and O IV lines as well as Si IV 1393.76 Å; the catalog lists them.
-This crop keeps the wavelengths halfway to the Ni II and O IV lines on either side of Si IV:
+To name a line for `~irispy.utils.fitting.line_model`, give its ion and its wavelength in Å, as in the :doc:`line catalog </line_database>`.
+The model contains only the lines that you name, so crop the cube to these lines.
+The Si IV 1394 window also contains Fe II, Ni II and O IV lines, which the catalog lists.
+This example crops the cube halfway between Si IV and the Ni II and O IV lines on either side:
 
 .. code-block:: python
 
@@ -50,8 +50,9 @@ This crop keeps the wavelengths halfway to the Ni II and O IV lines on either si
     >>> cube = cube.crop([SpectralCoord(window[0]), None, None], [SpectralCoord(window[1]), None, None])  # doctest: +REMOTE_DATA
     >>> cube = cube[:, 410:470]  # doctest: +REMOTE_DATA
 
-`~irispy.utils.fitting.line_model` puts a Gaussian at the rest wavelength of Si IV, with a standard deviation of 0.05 Å, on a constant background.
-`~irispy.utils.fitting.starts_from_model` starts it in every spectrum at that spectrum's peak above its background, searched within two widths of the rest wavelength, here 0.1 Å or about 20 km/s:
+`~irispy.utils.fitting.line_model` places a Gaussian with a standard deviation of 0.05 Å at the rest wavelength of Si IV.
+`~irispy.utils.fitting.starts_from_model` then finds the peak of the line in each spectrum and starts the Gaussian there.
+It searches within two standard deviations of the rest wavelength, here 0.1 Å or about 20 km/s:
 
 .. code-block:: python
 
@@ -59,7 +60,7 @@ This crop keeps the wavelengths halfway to the Ni II and O IV lines on either si
     >>> model.param_names  # doctest: +REMOTE_DATA
     ('amplitude_0', 'amplitude_1', 'mean_1', 'stddev_1')
 
-The background is component 0 and the line component 1.
+The background is component 0 and the line is component 1.
 Now fit every spectrum:
 
 .. code-block:: python
@@ -81,14 +82,17 @@ Now fit every spectrum:
     >>> fitted.mean_1.quantity.shape  # doctest: +REMOTE_DATA
     (16, 60)
 
-Each parameter of ``fitted`` holds one value per spectrum, and ``fitter.fit_info.get_property_as_array`` gives the other results of each fit, such as ``"status"``, ``"success"`` and ``"nfev"``.
-The default ``scheduler`` uses several processes; ``"single-threaded"`` keeps this example simple, and any dask scheduler or a ``dask.distributed.Client`` can be passed instead.
+Each parameter of ``fitted`` has one value per spectrum.
+To get other results of each fit, such as ``"status"``, ``"success"`` and ``"nfev"``, use ``fitter.fit_info.get_property_as_array``.
+This example uses the ``"single-threaded"`` scheduler to keep it simple. The default ``scheduler`` uses several processes, and you can also pass any other dask scheduler or a ``dask.distributed.Client``.
 
 Maps from the fit
 =================
 
 `~irispy.utils.fitting.maps_from_fit` turns the fitted model into a `~irispy.spectrograph.RasterCollection` of maps with the spatial coordinates of the cube.
-It takes the fitter that ran with ``fit_info=True``: parameter maps carry the 1σ uncertainties from the fit, and derived maps propagate them; both are NaN for fixed and tied parameters and for the derived maps that use one:
+Pass it the fitter that you used with ``fit_info=True``.
+The parameter maps then have the 1σ uncertainties of the fit, and the uncertainties of the other maps are propagated from them.
+The uncertainty is NaN for a fixed or tied parameter, and for every map that is calculated from one:
 
 .. code-block:: python
 
@@ -99,20 +103,20 @@ It takes the fitter that ran with ``fit_info=True``: parameter maps carry the 1�
     >>> maps["velocity_1"].unit, maps["integrated_intensity_1"].unit  # doctest: +REMOTE_DATA
     (Unit("km / s"), Unit("Angstrom DN_IRIS_FUV"))
 
-By default, irispy measures the velocity of a component named after a catalog line relative to that line's rest wavelength.
-Each map of the component gives this wavelength as ``meta.rest_wavelength``.
-Here the line is Si IV.
+If a component is named after a catalog line, its velocity is relative to the rest wavelength of that line.
+Each map of the component gives this wavelength as ``meta.rest_wavelength``, here that of Si IV:
 
 .. code-block:: python
 
     >>> maps["velocity_1"].meta.rest_wavelength  # doctest: +REMOTE_DATA
     <Quantity 1393.76 Angstrom>
 
-A line component without the name of a documented line needs ``rest_wavelength``: a dictionary by component name, such as ``rest_wavelength={"broad": si_iv}``, or a single wavelength, which then applies to every line component, named lines included.
+If a line component is not named after a documented line, you have to pass ``rest_wavelength``.
+Use a dictionary with the names of the components, such as ``rest_wavelength={"broad": si_iv}``, or a single wavelength for all lines of the model.
 
-``"quality"`` holds a `~irispy.utils.fitting.FitQualityFlag` for each spectrum: whether it has no fit (its fit failed or it has no usable pixel), its fit did not converge or stopped at a bound, or it has masked pixels.
-``"residual"`` is the cube minus the fitted model, to check the fits.
-It retains the cube's uncertainty and coordinates.
+``"quality"`` has a `~irispy.utils.fitting.FitQualityFlag` for each spectrum.
+The flag shows if the fit failed, did not converge or stopped at a bound, and if the spectrum has masked pixels or no usable pixel.
+``"residual"`` is the cube minus the fitted model, with the uncertainty and coordinates of the cube. Use it to check the fits.
 
 Judging the fits
 ----------------
@@ -152,14 +156,14 @@ Fitting the mean spectrum of a region
 =====================================
 
 If a line is too faint to fit in individual spectra, fit the mean spectrum of a region first.
-Use that fit to initialize the individual fits.
-The IDL routines ``iris_sum_spec`` and ``dgf_1lp`` also use a regional mean spectrum.
-Here we average over the entire raster.
+Then use the result to start the individual fits.
+The IDL routines ``iris_sum_spec`` and ``dgf_1lp`` also use the mean spectrum of a region.
+This example averages over the entire raster.
 
 Cosmic-ray hits remain in Level 2 data and can bias the mean.
 Before averaging, remove them with `~irispy.utils.cosmic_rays.remove_cosmic_rays`, which requires the ``cosmic-rays`` extra (see :ref:`irispy-install-extras`).
-At each wavelength, we average the :math:`n` finite, unmasked values.
-The uncertainty of the mean is :math:`\sqrt{\sum \sigma^2} / n`.
+The mean at each wavelength is over the :math:`n` finite, unmasked values.
+Its uncertainty is :math:`\sqrt{\sum \sigma^2} / n`.
 
 .. code-block:: python
 
@@ -180,9 +184,10 @@ Fit the same model to it:
     >>> print(f"{mean_fit.stddev_1.quantity:.2f}")  # doctest: +REMOTE_DATA
     0.09 Angstrom
 
-Remove the cosmic rays from the cube as well; `~irispy.utils.fitting.starts_from_model` starts each of its spectra from its own background and peak, keeping the widths, fixed parameters and ties of this fit.
-These spectra are too faint to fit every parameter, so fix the width at that of the mean spectrum.
-It also holds the spread of Doppler shifts over the region, so it describes the region and not each spectrum:
+Now remove the cosmic rays from the cube as well, and pass this fit to `~irispy.utils.fitting.starts_from_model`.
+It estimates the background and the peak of each spectrum, and keeps the widths, fixed parameters and ties of the fit.
+These spectra are too faint to fit every parameter, so fix the width to that of the mean spectrum.
+This width can be larger than that of a single spectrum, because the mean combines spectra with different Doppler shifts:
 
 .. code-block:: python
 
@@ -202,17 +207,21 @@ It also holds the spread of Doppler shifts over the region, so it describes the 
     >>> cube_fit.amplitude_1.shape  # doctest: +REMOTE_DATA
     (16, 60)
 
-Even so, about half of the fitted amplitudes are consistent with zero within 1σ.
-The fit of the mean spectrum describes the region; to map a line this faint, average neighboring spectra first, as the Si IV gallery example does.
+Even with a fixed width, about half of the fitted amplitudes are consistent with zero within 1σ.
+To map a line this faint, average neighboring spectra first, as in the Si IV gallery example.
 
 Non-thermal velocities
 ======================
 
-A fitted width holds the instrumental and thermal widths of the line as well.
-`~irispy.utils.fitting.non_thermal_velocity` removes both in quadrature from a ``fwhm_<n>`` map of `~irispy.utils.fitting.maps_from_fit`, using the spectral resolution of the passband and, for the thermal width, the ion's mass and its temperature of maximum abundance from the line catalog, log T = 4.9 for Si IV in CHIANTI's ionization equilibrium :cite:p:`dere2023`.
-Pass ``temperature`` to use another, or for an ion without one in the catalog, such as O I, and ``instrumental_fwhm`` for spectra summed in wavelength.
-Use only Gaussian widths here.
-Quadrature subtraction does not apply to Lorentzian or Moffat profiles.
+A fitted width also includes the instrumental and thermal widths of the line.
+`~irispy.utils.fitting.non_thermal_velocity` subtracts both in quadrature from a ``fwhm_<n>`` map of `~irispy.utils.fitting.maps_from_fit`.
+The instrumental width is the spectral resolution of the passband. For spectra summed in wavelength, pass ``instrumental_fwhm``.
+
+The thermal width is calculated from the mass of the ion and its temperature of maximum abundance in the line catalog.
+For Si IV this is log T = 4.9, from CHIANTI's ionization equilibrium :cite:p:`dere2023`.
+Pass ``temperature`` to use another value, or if the catalog has none for the ion, such as O I.
+
+Use only Gaussian widths, because subtraction in quadrature is not correct for Lorentzian or Moffat profiles.
 
 .. code-block:: python
 
@@ -221,54 +230,63 @@ Quadrature subtraction does not apply to Lorentzian or Moffat profiles.
     >>> non_thermal.unit  # doctest: +REMOTE_DATA
     Unit("km / s")
 
-The velocity is masked where the width is masked, missing or not above the other two;
-``non_thermal.mask & ~maps["fwhm_1"].mask & np.isfinite(maps["fwhm_1"].data)`` picks out the pixels where the line is too narrow.
+The velocity is masked where the width is masked or missing, and where the line is narrower than its instrumental and thermal widths combined.
+To find these narrow lines, use ``non_thermal.mask & ~maps["fwhm_1"].mask & np.isfinite(maps["fwhm_1"].data)``.
 
 Things to know
 ==============
 
 * **One value per parameter**
-  Build a model with one value per parameter and let `~irispy.utils.fitting.starts_from_model` give each spectrum its own: a compound model built with array parameters fits every spectrum to NaN without an error (`astropy#20554 <https://github.com/astropy/astropy/issues/20554>`__).
+  Build a model with one value per parameter, and use `~irispy.utils.fitting.starts_from_model` to get the values for each spectrum.
+  If you build a compound model with array parameters, every fit gives NaN without an error (`astropy#20554 <https://github.com/astropy/astropy/issues/20554>`__).
 * **Pass the wavelengths in Å**
-  The starting models are in Å, and astropy converts a model's parameters to the unit of the wavelengths it is given but not their bounds, so with wavelengths in meters, the unit of the cube's WCS, every fit of a model with bounds, such as that of Mg II k, fails and comes back NaN, and `~irispy.utils.fitting.maps_from_fit` raises a `ValueError`.
-  `~astropy.modeling.fitting.TRFLSQFitter` also does not rescale the parameters, so without bounds it can stop before the line centers and widths converge.
-  That is why the wavelengths are passed as ``world`` rather than the cube itself.
+  The starting models are in Å, and so is ``cube.spectral_axis``, but the WCS of the cube uses nm.
+  Pass ``cube.spectral_axis`` as ``world``, as above, instead of the cube or its WCS.
+
+  With wavelengths in another unit, astropy converts the parameters of the model but not their bounds.
+  Every fit of a model with bounds, such as that of Mg II k, then gives NaN, and `~irispy.utils.fitting.maps_from_fit` raises a `ValueError`.
+  Without bounds, `~astropy.modeling.fitting.TRFLSQFitter` can stop before the line center and width converge, because it does not rescale the parameters.
 * **Masked and missing pixels**
   The fitters do not accept NaN, so replace bad pixels with any number and give them zero weight, as above.
-  Fits that raise an error give NaN parameters and a zero covariance, a spectrum whose pixels are all masked keeps its start, and spectra left entirely NaN make ``fit_info.get_property_as_array`` fail; `~irispy.utils.fitting.maps_from_fit` flags all three `~irispy.utils.fitting.FitQualityFlag.NO_FIT`.
-  ``diagnostics="error"`` with a ``diagnostics_path`` writes each error to a folder.
+  `~irispy.utils.fitting.maps_from_fit` uses the flag `~irispy.utils.fitting.FitQualityFlag.NO_FIT` for a spectrum whose fit raised an error, and for one with only masked pixels or only NaN.
+
+  In the results of astropy, a fit with an error has NaN parameters and a zero covariance.
+  A spectrum with only masked pixels keeps its starting values, and one with only NaN makes ``fit_info.get_property_as_array`` fail.
+  To find out why a fit failed, pass ``diagnostics="error"`` and a ``diagnostics_path``, and astropy writes each error to that folder.
 * **Uncertainties**
-  With weights of 1/σ, the uncertainties of the maps are those of the parameters given the uncertainties of the cube, and only as good as them.
+  With weights of 1/σ, the uncertainties of the maps are calculated from the uncertainties of the cube, so they are only as accurate as those.
   Without weights, astropy scales the covariance of the parameters by the variance of the residuals, as `scipy.optimize.curve_fit` does with ``absolute_sigma=False``.
 * **A weighted fit puts the background slightly too low**
-  ``irispy`` works out the uncertainty of each pixel from its measured counts, so a pixel that noise happened to push up gets a larger uncertainty and counts for less in the fit.
-  The fit leans towards the pixels that noise pushed down, and the fitted background comes out too low: by about 0.1 DN in the FUV and 0.04 DN in the NUV when the true background is close to zero.
+  ``irispy`` calculates the uncertainty of each pixel from its measured counts.
+  A pixel in which noise increased the counts therefore has a larger uncertainty, and less weight in the fit, than one in which noise decreased them.
+  As a result, the fitted background is too low, by about 0.1 DN in the FUV and 0.04 DN in the NUV when the true background is close to zero.
 
   The fitted line is hardly affected.
   Fitting again, as described next, changes its amplitude and intensity by about 1% on average for a line with a signal-to-noise ratio of 5, and by less for brighter lines.
 
   If you need the background level itself, fit a second time.
-  Start from ``fitted`` and take the uncertainty from the fitted model instead of the data: the model is ``cube.data - maps["residual"].data``, and `~irispy.utils.calculate_uncertainty` turns it into an uncertainty with the `~irispy.utils.constants.READOUT_NOISE` of the detector.
-  This needs a cube in DN.
+  Start from ``fitted``, and calculate the uncertainty from the fitted model instead of the data.
+  The model is ``cube.data - maps["residual"].data``. Pass it to `~irispy.utils.calculate_uncertainty` with the `~irispy.utils.constants.READOUT_NOISE` of the detector.
+  This works only for a cube in DN.
   If you averaged n pixels with ``rebin``, divide the result by √n.
 * **Bounds**
-  `~astropy.modeling.fitting.TRFLSQFitter` keeps the parameters within their bounds while it fits;
-  `~astropy.modeling.fitting.LMLSQFitter`, which is faster, clips them to the bounds at each step.
+  `~astropy.modeling.fitting.TRFLSQFitter` keeps the parameters within their bounds while it fits.
+  `~astropy.modeling.fitting.LMLSQFitter` is faster, but it clips the parameters to their bounds at each step.
 * **Faint lines**
-  When a line is not much brighter than the noise, its fit is poorly constrained whatever its start.
+  If a line is not much brighter than the noise, better starting values do not improve its fit.
   Average pairs of slit rows in each exposure with ``cube.rebin((1, 2, 1))``.
   Trim the slit to an even number of rows first, as in the gallery examples.
 * **Two Gaussians can swap**
   With `~irispy.utils.fitting.line_model` and `~irispy.utils.fitting.starts_from_model`, the k2v Gaussian starts at the blue peak and the k2r one at the red peak, but both may move anywhere within 40 km/s of the rest wavelength.
-  A fit can end with them the other way round, so sort the components by velocity before combining their maps, as the :ref:`Mg II k gallery example <sphx_glr_generated_gallery_analysis_07_mg_ii_two_gaussian_fitting.py>` does.
+  The fitted k2v Gaussian can therefore end up at the red peak, and the k2r Gaussian at the blue one.
+  Sort the components by velocity before you combine their maps, as in the :ref:`Mg II k gallery example <sphx_glr_generated_gallery_analysis_07_mg_ii_two_gaussian_fitting.py>`.
 * **Several components**
-  `~irispy.utils.fitting.line_model` gives each line other than Mg II k and h one Gaussian.
-  Several components per line depend on what is observed:
-  a narrow and a broad Gaussian with one centroid in active-region loops :cite:p:`dudik2017`, a static and a redshifted component in flare ribbons :cite:p:`yu2020`, and components tens of km/s from the line center in UV bursts :cite:p:`peter2014,young2018`.
-  Build such a model with astropy and start it with `~irispy.utils.fitting.starts_from_model`.
+  `~irispy.utils.fitting.line_model` uses one Gaussian for every line except Mg II k and h.
+  Some spectra need more components for each line, such as a narrow and a broad Gaussian with the same centroid in active-region loops :cite:p:`dudik2017`, a static and a redshifted component in flare ribbons :cite:p:`yu2020`, and components tens of km/s from the line center in UV bursts :cite:p:`peter2014,young2018`.
+  Build such a model with astropy and pass it to `~irispy.utils.fitting.starts_from_model`.
 * **Other line profiles**
-  `~irispy.utils.fitting.starts_from_model` starts any profile with its peak at a parameter called ``mean`` or ``x_0`` and one height, ``amplitude`` or ``amplitude_L``.
-  `~irispy.utils.fitting.maps_from_fit` maps the parameters and the velocity of every profile, and the width and integrated intensity of Gaussian, Lorentzian and Moffat lines.
+  `~irispy.utils.fitting.starts_from_model` accepts any profile that has its peak at a parameter called ``mean`` or ``x_0`` and one height parameter, called ``amplitude`` or ``amplitude_L``.
+  `~irispy.utils.fitting.maps_from_fit` maps the parameters and the velocity of all these profiles, but the width and the integrated intensity only of Gaussian, Lorentzian and Moffat lines.
 * **Lines with broad wings**
   If a Gaussian underestimates the wings of a spectral line, try `~astropy.modeling.functional_models.Moffat1D` or `~astropy.modeling.functional_models.Voigt1D`.
   The :ref:`Si IV example <sphx_glr_generated_gallery_analysis_01_spectral_fitting.py>` compares the profiles for one spectrum.

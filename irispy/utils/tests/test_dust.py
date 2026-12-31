@@ -10,7 +10,7 @@ from irispy.tests.helpers import figure_test
 from irispy.utils.dust import _local_median, calculate_dust_mask, remove_dust
 
 
-def test_remove_dust_does_not_share_meta_or_coordinates(sns_sjicube_1330):
+def test_remove_dust_independent_copy(sns_sjicube_1330):
     cube = sns_sjicube_1330
     image = cube[0]
     cleaned, cleaned_image = remove_dust(cube), remove_dust(image)
@@ -30,11 +30,9 @@ def test_remove_dust_does_not_share_meta_or_coordinates(sns_sjicube_1330):
     ("unit", "values", "expected", "window_1"),
     [(u.DN, [5, 0, 40, 120, 1600], 20, 15), (u.DN / u.s, [5, 0, 10, 15, 100], 10, 7.5)],
 )
-def test_remove_dust_takes_the_median_of_two_frames_on_either_side(
-    sns_sjicube_1330, monkeypatch, unit, values, expected, window_1
-):
-    # 5, 10, 15 and 100 DN/s around the dust, in exposures of 1 to 16 s as under automatic exposure control.
-    # The last frame is three away from the dust, and would raise the median of the others from 10 to 12.5 DN/s.
+def test_remove_dust_temporal_window(sns_sjicube_1330, monkeypatch, unit, values, expected, window_1):
+    # The frames without dust have 5, 10, 15 and 100 DN/s, with exposures from 1 to 16 s.
+    # The last frame is three frames from the dust. Including it would raise the median from 10 to 12.5 DN/s.
     monkeypatch.setattr(type(sns_sjicube_1330), "exposure_time", property(lambda _self: [1, 2, 4, 8, 16] * u.s))
     cube = sns_sjicube_1330[:5, :1, :1]
     cube = cube.to_nddata(
@@ -95,7 +93,7 @@ def test_remove_dust_before_after_figure(sns_sjicube_1330, monkeypatch):
     return fig
 
 
-def test_local_median_matches_generic_filter():
+def test_local_median():
     rng = np.random.default_rng(0)
     frame = rng.normal(size=(30, 40))
     invalid = rng.random(frame.shape) < 0.3
@@ -106,7 +104,8 @@ def test_local_median_matches_generic_filter():
 
 def _dark_fraction(frame, where):
     """
-    The share of the pixels at ``where`` darker than half their 15 by 15 neighborhood.
+    Return the fraction of the pixels at ``where`` that are darker than half the median
+    of the 15 by 15 pixels around them.
     """
     frame = np.asarray(frame, dtype=float)
     local = ndimage.median_filter(np.nan_to_num(frame, nan=np.nanmedian(frame)), 15)
@@ -115,7 +114,7 @@ def _dark_fraction(frame, where):
 
 @pytest.mark.remote_data
 @pytest.mark.parametrize("channel", ["SJI_1330", "SJI_1400", "SJI_2796", "SJI_2832"])
-def test_remove_dust_repairs_the_dust_of_each_channel(channel):
+def test_remove_dust_sample_images(channel):
     from irispy.data import sample  # NOQA: PLC0415
 
     cube = read_sji(str(getattr(sample, channel)))
@@ -129,8 +128,8 @@ def test_remove_dust_repairs_the_dust_of_each_channel(channel):
 
 
 @pytest.mark.parametrize("fixture", ["dust_sji_2796_file", "dust_sji_2832_file"])
-def test_remove_dust_leaves_no_dust_in_unsummed_nuv_images(request, fixture):
-    # iris_prep shifts each image, and the bad pixels it zeroed, by an amount that the file records
+def test_remove_dust_unsummed_nuv(request, fixture):
+    # iris_prep sets the bad pixels to zero and then shifts each image. The file records the shift.
     cube = read_sji(request.getfixturevalue(fixture))
     dust_mask = calculate_dust_mask(cube)
     cleaned = remove_dust(cube)
@@ -141,8 +140,8 @@ def test_remove_dust_leaves_no_dust_in_unsummed_nuv_images(request, fixture):
         assert _dark_fraction(cleaned.data[frame], valid[frame]) == 0
 
 
-def test_calculate_dust_mask_covers_the_dust_of_images_summed_by_8(dust_sji_2796_summed_file):
-    # The center of a summed pixel lies (sum - 1) / 2 detector pixels into it; IRIS_DUSTBUSTER has it the other way
+def test_calculate_dust_mask_summed_by_8(dust_sji_2796_summed_file):
+    # The center of a summed pixel is at (sum - 1) / 2 detector pixels. IRIS_DUSTBUSTER shifts it the other way.
     cube = read_sji(dust_sji_2796_summed_file)
     dust_mask = calculate_dust_mask(cube)
     for frame in range(cube.shape[0]):
@@ -152,7 +151,7 @@ def test_calculate_dust_mask_covers_the_dust_of_images_summed_by_8(dust_sji_2796
 
 
 @pytest.mark.parametrize("fixture", ["bursts_sji_1400_file", "dust_sji_2796_summed_file"])
-def test_remove_dust_fills_specks_wider_than_the_box(request, fixture):
+def test_remove_dust_wide_spots(request, fixture):
     # The same dust spots cover these pixels in neighboring frames.
     cube = read_sji(request.getfixturevalue(fixture))
     in_every_frame = calculate_dust_mask(cube).all(axis=0)
@@ -163,7 +162,7 @@ def test_remove_dust_fills_specks_wider_than_the_box(request, fixture):
         assert _dark_fraction(cleaned.data[frame], in_every_frame) == 0
 
 
-def test_remove_dust_uses_the_first_box_with_valid_pixels(bursts_sji_1400_file):
+def test_remove_dust_spatial_box(bursts_sji_1400_file):
     image = read_sji(bursts_sji_1400_file)[0]
     valid = ~(image.mask | calculate_dust_mask(image))
     cleaned = remove_dust(image, spatial_box=3)
@@ -175,7 +174,7 @@ def test_remove_dust_uses_the_first_box_with_valid_pixels(bursts_sji_1400_file):
         assert not cleaned.mask[row, 294]
 
 
-def test_remove_dust_leaves_out_infinite_neighbors(bursts_sji_1400_file):
+def test_remove_dust_infinite_neighbors(bursts_sji_1400_file):
     # This pixel has dust in the last frame only.
     cube = read_sji(bursts_sji_1400_file)
     cube.data[0, 333, 284] = np.inf
@@ -185,7 +184,7 @@ def test_remove_dust_leaves_out_infinite_neighbors(bursts_sji_1400_file):
 
 
 @pytest.mark.remote_data
-def test_calculate_dust_mask_follows_slicing():
+def test_calculate_dust_mask_sliced():
     from irispy.data import sample  # NOQA: PLC0415
 
     cube = read_sji(str(sample.SJI_2832))
@@ -194,31 +193,31 @@ def test_calculate_dust_mask_follows_slicing():
     assert dust_mask.any()
     np.testing.assert_array_equal(calculate_dust_mask(cube[2:5, 30:, 40:]), dust_mask[2:5, 30:, 40:])
     np.testing.assert_array_equal(calculate_dust_mask(cube[3]), dust_mask[3])
-    # A crop whose edge is next to a bad pixel still gets the dilation into it
+    # The mask of a cutout includes the dilation of bad pixels just outside its edge
     rows, columns = np.nonzero(dust_mask[3])
     y0, x0 = rows.min() + 1, columns.min() + 1
     np.testing.assert_array_equal(calculate_dust_mask(cube[3, y0:, x0:]), dust_mask[3, y0:, x0:])
 
 
-def test_calculate_dust_mask_has_the_cube_shape(sns_sjicube_2832):
+def test_calculate_dust_mask_shape(sns_sjicube_2832):
     dust_mask = calculate_dust_mask(sns_sjicube_2832)
     assert dust_mask.shape == sns_sjicube_2832.shape
     assert dust_mask.dtype == bool
     assert not dust_mask[np.isnan(np.asarray(sns_sjicube_2832.data))].any()
 
 
-def test_calculate_dust_mask_rejects_other_instruments(aia_1700_file):
+def test_calculate_dust_mask_other_instrument(aia_1700_file):
     with pytest.raises(ValueError, match="No bad-pixel table"):
         calculate_dust_mask(read_sji(aia_1700_file))
 
 
-def test_calculate_dust_mask_rejects_reprojected_images(sns_sjicube_1330):
+def test_calculate_dust_mask_reprojected_image(sns_sjicube_1330):
     reprojected = sns_sjicube_1330[0].reproject_to(sns_sjicube_1330[40].wcs)
     with pytest.raises(ValueError, match="not rebinned or reprojected"):
         calculate_dust_mask(reprojected)
 
 
-def test_dust_mask_leaves_out_pixels_without_values(bursts_sji_1400_file):
+def test_calculate_dust_mask_nan_pixels(bursts_sji_1400_file):
     cube = read_sji(bursts_sji_1400_file)
     cube.data[calculate_dust_mask(cube)] = np.nan
     assert not calculate_dust_mask(cube).any()

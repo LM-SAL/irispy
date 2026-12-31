@@ -22,9 +22,7 @@ from irispy.visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
 
 def test_sjicube_str(sns_sjicube_1330, sot_fg_file):
     """
-    The summary names the passband, also of a SOT cube, whose TWAVE1 is 0, gives the
-    times of the first and last frames of a slice along them, and the axis types of the
-    WCS alone.
+    Check the passband, times and axis types in the summary.
     """
     times = sns_sjicube_1330.time
     summary = str(sns_sjicube_1330[:, 5])
@@ -32,6 +30,7 @@ def test_sjicube_str(sns_sjicube_1330, sot_fg_file):
     assert "Bandpass:              1330\n" in summary
     assert f"Obs Date:              {times[0]} -- {times[-1]}\n" in summary
     assert f"Axis Types:            {[(*sky, 'time'), sky]}\n" in summary
+    # TWAVE1 is 0 in this file.
     assert "Bandpass:              G band 4305\n" in str(read_sji(sot_fg_file))
     frame = sns_sjicube_1330[0]
     assert "Bandpass:              None\n" in str(SJICube(frame.data, frame.wcs))
@@ -39,8 +38,7 @@ def test_sjicube_str(sns_sjicube_1330, sot_fg_file):
 
 def test_sji_frame_plot_clip_interval(sns_sjicube_1400):
     """
-    ``clip_interval`` sets the stretch of a single frame, as of each frame of an
-    animation.
+    ``clip_interval`` sets the intensity limits of a single frame.
     """
     frame = sns_sjicube_1400[0]
     ax = frame.plot(clip_interval=(1, 99.5) * u.percent)
@@ -50,8 +48,7 @@ def test_sji_frame_plot_clip_interval(sns_sjicube_1400):
         frame.plot(clip_interval=(1, 50, 99.5) * u.percent)
 
 
-def test_to_maps_are_sji_maps_with_the_frame_metadata(sns_sjicube_1330):
-    # Maps were built from the WCS alone: GenericMap, no unit, the file-level EXPTIME in every frame
+def test_to_maps_metadata(sns_sjicube_1330):
     exposure_times = sns_sjicube_1330.exposure_time
     sji_map = sns_sjicube_1330[np.int64(2)].to_maps()
     assert isinstance(sji_map, sunpy.map.sources.SJIMap)
@@ -66,7 +63,7 @@ def test_to_maps_are_sji_maps_with_the_frame_metadata(sns_sjicube_1330):
     assert sliced_map.wcs.pixel_to_world(0, 0).separation(sji_map.wcs.pixel_to_world(20, 10)) < 1e-6 * u.arcsec
 
 
-def test_selecting_a_frame_only_copies_its_flags_on_deepcopy(bursts_sji_1400_file):
+def test_sliced_saturated_flags_deepcopy(bursts_sji_1400_file):
     cube = read_sji(bursts_sji_1400_file)
     copied = []
 
@@ -82,7 +79,7 @@ def test_selecting_a_frame_only_copies_its_flags_on_deepcopy(bursts_sji_1400_fil
     assert copied == [frame.shape]
 
 
-def test_to_maps_keep_the_unit_mask_and_uncertainty(bursts_sji_1400_file):
+def test_to_maps_unit_mask_uncertainty(bursts_sji_1400_file):
     sji = read_sji(bursts_sji_1400_file, uncertainty=True)[:2]
     assert sji.mask[1].any()  # fill values and the clipped pixels of the flare
     for cube, unit in (
@@ -98,15 +95,14 @@ def test_to_maps_keep_the_unit_mask_and_uncertainty(bursts_sji_1400_file):
             np.testing.assert_array_equal(sji_map.uncertainty.array, cube.uncertainty.array[1])
 
 
-def test_to_maps_of_a_cube_without_a_mask(bursts_sjicube_1400):
+def test_to_maps_without_mask(bursts_sjicube_1400):
     # The burst labels have no mask
     labels, _ = find_bright_image_events(bursts_sjicube_1400[:3])
     assert labels.to_maps()[1].mask is None
     assert labels[1].to_maps().mask is None
 
 
-def test_aia_cube_and_maps_plot_with_the_sdoaia_color_table(aia_1700_file):
-    # The maps asked matplotlib for the unknown aia1700, so plotting them raised, and the cube plotted in viridis
+def test_aia_color_table(aia_1700_file):
     aia = read_sji(aia_1700_file)
     assert aia[0].plot().images[0].get_cmap().name == "sdoaia1700"
     plt.close("all")
@@ -114,8 +110,7 @@ def test_aia_cube_and_maps_plot_with_the_sdoaia_color_table(aia_1700_file):
 
 
 @pytest.mark.parametrize("sot_file", ["sot_fg_file", "sot_mg_file", "sot_sp_file"])
-def test_sot_cube_plots_with_the_hinodesotintensity_color_table(sot_file, request):
-    # The cubes plotted in viridis, and the maps of the broadband and SP files in gray
+def test_sot_color_table(sot_file, request):
     sot = read_sji(request.getfixturevalue(sot_file))
     assert sot[0].plot().images[0].get_cmap().name == "hinodesotintensity"
     plt.close("all")
@@ -131,7 +126,7 @@ def test_sji_plot_slider_labels(sns_sjicube_1330, kwargs, expected):
     plt.close(fig)
 
 
-def test_sji_plot_slider_updates_the_frame(sns_sjicube_1330):
+def test_sji_plot_slider(sns_sjicube_1330):
     fig = plt.figure()
     animator = sns_sjicube_1330.plot(fig=fig)
 
@@ -148,15 +143,15 @@ def test_sji_frame_figure(sns_sjicube_1400):
     sns_sjicube_1400[0].plot()
 
 
-def test_sji_image_along_time_labels_its_time(sns_sjicube_1400):
-    # Unlike a raster plot, which shows the time only when asked for
+def test_sji_plot_time_label(sns_sjicube_1400):
+    # A raster plot hides the time labels by default, but this plot must show them.
     time = sns_sjicube_1400[:, :, 10].plot().coords["time"]
     assert time.get_ticklabel_visible()
     assert time.get_ticklabel_position()
     plt.close("all")
 
 
-def test_sji_plot_falls_back_to_viridis_without_an_iris_colormap(sns_sjicube_1330):
+def test_sji_plot_unknown_passband(sns_sjicube_1330):
     image = sns_sjicube_1330[0]
     image.meta["TWAVE1"] = 1234  # There is no irissji1234 colormap.
     ax = image.plot()
@@ -174,7 +169,7 @@ def test_apply_exposure_time_correction(sns_sjicube_1330):
     np.testing.assert_allclose(frame.apply_exposure_time_correction().data, corrected.data[1])
 
 
-def test_rebin_preserves_fixed_frame_coordinates(sns_sjicube_1330):
+def test_rebin_single_frame(sns_sjicube_1330):
     cube = sns_sjicube_1330
     frame = cube[1, :, :36]
     binned = frame.rebin((2, 2))
@@ -186,7 +181,7 @@ def test_rebin_preserves_fixed_frame_coordinates(sns_sjicube_1330):
     np.testing.assert_allclose(corrected.data, smaller.data / cube.exposure_time[1].to_value(u.s))
 
 
-def test_spatial_bins_preserve_saturation(bursts_sjicube_1400):
+def test_rebin_saturated(bursts_sjicube_1400):
     # The first pixel is clipped and its neighbor is usable.
     cube = bursts_sjicube_1400[:, :, 1:387]
     np.testing.assert_array_equal(cube.mask[1, 163, 144:146], [True, False])
@@ -198,8 +193,8 @@ def test_spatial_bins_preserve_saturation(bursts_sjicube_1400):
     assert cube.meta["saturated"].sum() == 2
 
 
-def test_spatial_bins_and_rows_have_no_maps(sns_sjicube_1330):
-    # The spatial axes and frame axis have the same length after binning.
+def test_to_maps_rebinned_or_row(sns_sjicube_1330):
+    # All three axes have length 4 after binning, so exposure times on the wrong axis would not raise an error.
     cube = sns_sjicube_1330[:4, 16:24, 12:20]
     cube.extra_coords.add("sequence", 0, np.arange(4) * u.one)
     rebinned = cube.rebin((1, 2, 2))
@@ -216,11 +211,11 @@ def test_spatial_bins_and_rows_have_no_maps(sns_sjicube_1330):
 
 
 @pytest.mark.parametrize("item", [np.s_[5], np.s_[:, 0], np.s_[:, 0, 0]])
-def test_celestial_frame_does_not_depend_on_slicing(sns_sjicube_1330, item):
+def test_celestial_frame_sliced(sns_sjicube_1330, item):
     assert sns_sjicube_1330[item].celestial_frame == sns_sjicube_1330.celestial_frame
 
 
-def test_sliced_frame_headers_keep_the_file_units(sns_sjicube_1330):
+def test_to_maps_sliced_header(sns_sjicube_1330):
     rows, columns = sns_sjicube_1330.data.shape[1:]
     original = sns_sjicube_1330[0].to_maps().meta
     sliced = sns_sjicube_1330[:2, 2:-3, 4:-5].to_maps()[0].meta
@@ -234,7 +229,7 @@ def test_sliced_frame_headers_keep_the_file_units(sns_sjicube_1330):
 
 
 @pytest.mark.parametrize("file_fixture", ["sns_sji_2832_file", "raster_sji_2796_file", "bursts_sji_1400_file"])
-def test_to_maps_match_the_frames(request, file_fixture):
+def test_to_maps_coordinates(request, file_fixture):
     frames = read_sji(request.getfixturevalue(file_fixture))[-2:]
     _, ny, nx = frames.shape
     x, y = [0, nx - 1, 0, nx - 1], [0, 0, ny - 1, ny - 1]
@@ -244,16 +239,16 @@ def test_to_maps_match_the_frames(request, file_fixture):
     for frame, sji_map in zip(frames, maps, strict=True):
         np.testing.assert_array_equal(sji_map.data, frame.data)
         assert sji_map.date.utc.isot == frame.time.utc.isot
-        # The frame headers put the pointing at the array center; the CRPIX of two of the files is off it
+        # The frame headers give the pointing of the array center. In two of the files, CRPIX is not at the center.
         from_map, from_cube = sji_map.wcs.pixel_to_world(x, y), frame.wcs.pixel_to_world(x, y)
         assert_quantity_allclose(from_map.Tx, from_cube.Tx, atol=1e-6 * u.arcsec)
         assert_quantity_allclose(from_map.Ty, from_cube.Ty, atol=1e-6 * u.arcsec)
 
 
-def test_sg_points_stay_in_place_in_the_sji_frame(sns_sg_file, sns_sjicube_1400):
+def test_raster_position_in_sji_frame(sns_sg_file, sns_sjicube_1400):
     """
-    SG and SJI see the Sun from the same place, so an SG point must not move in the SJI
-    frame.
+    The spectrograph and the slit-jaw imager observe from the same place, so a position
+    has the same coordinates in both.
     """
     frame = sns_sjicube_1400.celestial_frame
     assert isinstance(frame, Helioprojective)

@@ -48,10 +48,10 @@ Cite scientific references using the :doc:`bibliography` roles so they link to t
 Running the tests
 =================
 
-``pytest`` runs the offline suite, the documentation doctests included, and treats warnings as errors.
-``pytest --remote-data=any`` adds the tests that download data.
+``pytest`` runs the tests that need no network and the doctests of the documentation, and treats warnings as errors.
+``pytest --remote-data=any`` also runs the tests that download data.
 
-The offline suite compares irispy with saved SolarSoft results.
+Some tests compare irispy with saved SolarSoft results.
 To compare Mg II features and nonthermal velocities with a local IDL installation, install SolarSoft's IRIS and Hinode/EIS packages and set ``idl_home`` and ``ssw_home`` under ``[hissw]`` in ``~/.hissw/hisswrc``.
 Run ``pytest -k live_idl`` for just these comparisons.
 Each test has a 180-second timeout and skips if IDL is unavailable.
@@ -62,13 +62,16 @@ With the ``tox-uv`` plugin installed, ``tox -e py313-oldestdeps`` tests the mini
 Figure tests
 ------------
 
-The tests decorated with ``figure_test`` (in ``irispy.tests.helpers``) render a Matplotlib figure and compare its hash with the library in ``irispy/tests/``; ``pytest.ini`` deselects them by default with ``-m "not mpl_image_compare"``.
+The tests decorated with ``figure_test`` (in ``irispy.tests.helpers``) render a Matplotlib figure and compare its hash with the library in ``irispy/tests/``.
+``pytest.ini`` deselects them by default with ``-m "not mpl_image_compare"``.
 The Linux ``py313-figure`` tox environment generates ``figure_hashes_mpl_3112_ft_2143_astropy_803.json``.
 It pins Matplotlib 3.11.2 (which bundles FreeType 2.14.3) and astropy 8.0.3 because the hashes depend on these versions and the platform.
 The same versions on macOS or Windows render slightly differently and fail the hash comparison, so compare figures on Linux or read the image comparison page that CircleCI makes.
 
-CircleCI runs ``py313-figure`` on every pull request, and the Giles bot links its comparison page, which shows the baseline, the new figure and their difference for every failure, from a status check on the pull request.
-On ``main`` CircleCI also uploads the new figures and the hash library to `LM-SAL/figure-test-images <https://github.com/LM-SAL/figure-test-images>`__, the public repository the tox environment reads the baseline images back from with ``--mpl-baseline-path``; no secret is needed to run the environment yourself.
+CircleCI runs ``py313-figure`` on every pull request.
+A status check from the Giles bot links to the comparison page, which shows the baseline, the new figure and their difference for every failure.
+On ``main`` CircleCI also uploads the new figures and the hash library to the public repository `LM-SAL/figure-test-images <https://github.com/LM-SAL/figure-test-images>`__.
+The tox environment downloads the baseline images from there, so you can run it without any secret.
 
 To run the figure tests on Linux:
 
@@ -86,19 +89,24 @@ After an intended change to a figure, regenerate the library in that environment
 Releasing
 =========
 
-A release is a tag on ``main``; CI builds and publishes it.
+To make a release, tag a commit on ``main``. CI then builds and publishes it.
 
-#. Preview the changelog with ``towncrier build --draft --version X.Y.Z``, then run ``towncrier build --version X.Y.Z``, which writes the fragments into ``CHANGELOG.rst`` and deletes them, and merge that change through a pull request.
+#. Preview the changelog with ``towncrier build --draft --version X.Y.Z``.
+   Then run ``towncrier build --version X.Y.Z``, which moves the fragments into ``CHANGELOG.rst``, and merge that change through a pull request.
 #. Tag the merge commit ``vX.Y.Z`` (``vX.Y.ZbN`` or ``vX.Y.ZrcN`` for a pre-release) and push the tag.
-   Never tag a post-release: the CI workflow ignores ``*dev*``, ``*pre*`` and ``*post*`` tags, so ``v0.9.1post1`` made a GitHub release and a Zenodo version but no PyPI release, and ``setuptools_scm`` then reported ``0.9.1.post2.devN`` on ``main``.
-   A fix after a release, a documentation fix included, is a new patch release.
-#. The tag runs the CI workflow: the tests, the documentation build and ``build_dists``, which builds the sdist and the wheel and tests the installed wheel; the ``publish`` job then uploads both to PyPI through the ``pypi`` environment with trusted publishing.
+   Do not tag a post-release such as ``v0.9.1post1``: the CI workflow ignores ``*dev*``, ``*pre*`` and ``*post*`` tags, so nothing would reach PyPI.
+   To fix something after a release, even in the documentation, make a new patch release.
+#. The tag starts the CI workflow, which runs the tests and builds the documentation.
+   Its ``build_dists`` job builds the sdist and the wheel and tests the installed wheel.
+   The ``publish`` job then uploads both to PyPI through the ``pypi`` environment with trusted publishing.
    Watch the run and check the release on `PyPI <https://pypi.org/project/irispy-lmsal/>`__.
 #. Publish a GitHub release from the tag, with the changelog section as its notes.
-   The Zenodo integration archives it under the concept DOI `10.5281/zenodo.10443678 <https://doi.org/10.5281/zenodo.10443678>`__; check that the new version appears with the right version number and authors.
-#. Read the Docs builds the tag on its own; check that the new version is active, that ``stable`` points at it and that the changelog page shows the release.
+   The Zenodo integration archives it under the concept DOI `10.5281/zenodo.10443678 <https://doi.org/10.5281/zenodo.10443678>`__.
+   Check that the new version appears with the right version number and authors.
+#. Read the Docs builds the tag automatically.
+   Check that the new version is active, that ``stable`` points to it and that the changelog page shows the release.
 #. The conda-forge bot opens a pull request on the ``irispy-lmsal`` feedstock once the release is on PyPI.
-   Check the recipe's run requirements and ``python`` floor against ``dependencies`` and ``requires-python`` in ``pyproject.toml`` before merging it.
+   Before merging it, check the recipe's run requirements and minimum Python version against ``dependencies`` and ``requires-python`` in ``pyproject.toml``.
 
 .. _issue tracker: https://github.com/LM-SAL/irispy/issues
 .. _SunPy Newcomers Guide: http://docs.sunpy.org/en/latest/dev_guide/newcomers.html

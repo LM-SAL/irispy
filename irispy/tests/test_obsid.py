@@ -3,7 +3,7 @@ import pytest
 from irispy.obsid import ObsID
 
 
-# One OBS ID per table version; the docstring of ObsID decodes one of version 36
+# One OBS ID for each version of the table. The docstring of ObsID has an example of version 36.
 @pytest.mark.parametrize(
     ("obsid", "expected"),
     [

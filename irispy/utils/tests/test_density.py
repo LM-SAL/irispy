@@ -13,7 +13,7 @@ from irispy.utils.density import density_diagnostic
 @pytest.mark.parametrize(
     "theoretical_ratio", [[0.2, 0.5, 0.8], [[0.2, 0.5, 0.8]]], ids=["one-dimensional", "one-temperature-row"]
 )
-def test_density_diagnostic_interpolates_the_curve(theoretical_ratio):
+def test_density_diagnostic_interpolation(theoretical_ratio):
     density = [1e8, 1e9, 1e10] * u.cm**-3
 
     result = density_diagnostic([0.2, 0.65, 1.0], 1.0, density, theoretical_ratio)
@@ -43,12 +43,12 @@ def test_density_diagnostic_decreasing_curve():
     ],
     ids=["size", "finite-points", "plateau"],
 )
-def test_density_diagnostic_rejects_bad_curves(theoretical_ratio, message):
+def test_density_diagnostic_invalid_curve(theoretical_ratio, message):
     with pytest.raises(ValueError, match=message):
         density_diagnostic(0.35, 1.0, [1e8, 1e9, 1e10] * u.cm**-3, theoretical_ratio)
 
 
-def test_density_diagnostic_rejects_an_unordered_density_grid():
+def test_density_diagnostic_unordered_density_grid():
     with pytest.raises(ValueError, match="density_grid must"):
         density_diagnostic(0.25, 1.0, [1, 3, 2, 4] * u.cm**-3, [0.1, 0.2, 0.3, 0.4])
 
@@ -64,7 +64,7 @@ def test_density_diagnostic(shape, uncertainty, error):
     )
 
     np.testing.assert_allclose(result["ratio"].value, np.resize([0.6, 0.75], shape))
-    # Hand-calculated ratio variances; the linear density curve has slope 1.8e11 cm^-3.
+    # The ratio variances are calculated by hand. The slope of the density curve is 1.8e11 cm^-3.
     ratio_error = np.sqrt(np.resize([0.0061, 0.008125], shape)) * u.one
     expected_density = np.resize([2.8e10, 5.5e10], shape) * u.cm**-3
     density_error = ratio_error.value * 1.8e11 * u.cm**-3
@@ -76,7 +76,7 @@ def test_density_diagnostic(shape, uncertainty, error):
         assert result[key].shape == shape
 
 
-def test_density_diagnostic_takes_uncertainty_and_mask_from_cubes():
+def test_density_diagnostic_cube():
     numerator = NDCube(
         [0.0, 1.2, 1.5] * u.ct,
         wcs=WCS(naxis=1),
@@ -94,7 +94,7 @@ def test_density_diagnostic_takes_uncertainty_and_mask_from_cubes():
         assert np.isnan(result[key][-1])
 
 
-def test_density_diagnostic_error_bar_off_the_curve_gives_its_end():
+def test_density_diagnostic_error_bar_outside_curve():
     # The O IV 1399.78 / 1401.16 Å curve of SolarSoft's iris_ne_oiv.pro; 0.375 + 0.078 lies above it
     oiv_ratio = [
         0.16710843, 0.1670735, 0.16709631, 0.16718450, 0.16736760, 0.16770638, 0.16831132, 0.16937367, 0.17121214,
@@ -110,8 +110,8 @@ def test_density_diagnostic_error_bar_off_the_curve_gives_its_end():
     result = density_diagnostic(intensity, 1.0, density[1:], oiv_ratio[1:])
 
     assert result["density_upper"] == 1e13 * u.cm**-3
-    # iris_ne_oiv.pro gives log densities 11.523 and 10.889 from the nearest of 200 points, 0.03 dex apart,
-    # on a spline of its curve
+    # iris_ne_oiv.pro gives log densities of 11.523 and 10.889. It takes the nearest of 200 points, 0.03 dex apart,
+    # on a spline of its curve.
     np.testing.assert_allclose(
         np.log10(u.Quantity([result["density"], result["density_lower"]]).to_value(u.cm**-3)),
         [11.523, 10.889],
@@ -119,7 +119,7 @@ def test_density_diagnostic_error_bar_off_the_curve_gives_its_end():
     )
 
 
-def test_density_diagnostic_needs_a_positive_denominator():
+def test_density_diagnostic_non_positive_denominator():
     # Two negative intensities have a ratio on the curve, 0.75
     result = density_diagnostic([1.0, 1.5, -1.5] * u.ct, [2.0, 0.0, -2.0] * u.ct, [1e10, 1e11] * u.cm**-3, [0.5, 1.0])
 
