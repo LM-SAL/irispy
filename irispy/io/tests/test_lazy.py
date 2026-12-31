@@ -238,9 +238,7 @@ def test_wavelength_drift_lazy(raster_sg_files, reads):
 
 
 def test_maps_from_fit_lazy(bursts_si_iv_file, reads):
-    lazy, loaded = (
-        read_raster(bursts_si_iv_file, lazy=lazy)["Si IV 1403"][0, :2, 40:43] for lazy in (True, False)
-    )
+    lazy, loaded = (read_raster(bursts_si_iv_file, lazy=lazy)["Si IV 1403"][0, :2, 40:43] for lazy in (True, False))
     fitter = TRFLSQFitter()
     fitted = parallel_fit_dask(
         model=starts_from_model(line_model(["Si IV 1403"]), loaded),
