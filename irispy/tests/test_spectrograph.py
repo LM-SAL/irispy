@@ -444,26 +444,20 @@ def test_apply_exposure_time_correction_uncertainty(si_iv_scans, uncertainty_typ
     cube = si_iv_scans[0]
     expected = cube.uncertainty.array
     cube.uncertainty = cube.uncertainty.represent_as(uncertainty_type)
+    original = cube.uncertainty.array.copy()
 
     corrected = cube.apply_exposure_time_correction()
     exposure_time = cube.exposure_time.to_value(u.s)[:, None, None]
     np.testing.assert_allclose(corrected.uncertainty.array, expected / exposure_time, rtol=1e-6)
+    assert isinstance(corrected.uncertainty, StdDevUncertainty)
+    assert type(cube.uncertainty) is uncertainty_type
+    np.testing.assert_array_equal(cube.uncertainty.array, original)
 
-    corrected.uncertainty = corrected.uncertainty.represent_as(uncertainty_type)
-    undone = corrected.apply_exposure_time_correction(undo=True)
-    np.testing.assert_allclose(undone.uncertainty.array, expected, rtol=1e-6)
 
-
-def test_apply_exposure_time_correction_undo(si_iv_scans):
+def test_apply_exposure_time_correction_twice(si_iv_scans):
     corrected = si_iv_scans.apply_exposure_time_correction()
     with pytest.raises(ValueError, match="already includes a time"):
         corrected.apply_exposure_time_correction()
-
-    undone = corrected.apply_exposure_time_correction(undo=True)
-    assert undone.unit == si_iv_scans.unit
-    np.testing.assert_allclose(undone.data, si_iv_scans.data, rtol=1e-6)
-    with pytest.raises(ValueError, match="no correction to undo"):
-        undone.apply_exposure_time_correction(undo=True)
 
 
 def test_time_uses_wcs_before_extra_coords(si_iv_scans):

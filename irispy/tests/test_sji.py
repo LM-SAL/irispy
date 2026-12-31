@@ -169,9 +169,6 @@ def test_apply_exposure_time_correction(sns_sjicube_1330):
     exposure_time = sns_sjicube_1330.exposure_time.to_value(u.s)[:, np.newaxis, np.newaxis]
     assert corrected.unit == sns_sjicube_1330.unit / u.s
     np.testing.assert_allclose(corrected.data, sns_sjicube_1330.data / exposure_time)
-    undone = corrected.apply_exposure_time_correction(undo=True)
-    assert undone.unit == sns_sjicube_1330.unit
-    np.testing.assert_allclose(undone.data, sns_sjicube_1330.data)
     frame = sns_sjicube_1330[1]
     assert frame.exposure_time == sns_sjicube_1330.exposure_time[1]
     np.testing.assert_allclose(frame.apply_exposure_time_correction().data, corrected.data[1])
