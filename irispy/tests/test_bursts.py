@@ -208,8 +208,8 @@ def test_bright_spectral_events_mg_ii_h(raster_sg_files):
     expected, _ = find_bright_spectral_events(h, threshold=100 * u.DN / u.s, rest_wavelength=2803.53 * u.AA)
     assert len(events) > 0
     assert events.meta["threshold"] == 100 * DN_UNIT["NUV"] / u.s
-    assert events.meta["rest_wavelength"].unit == u.AA
-    assert u.allclose(events.meta["rest_wavelength"], 2803.53 * u.AA)
+    assert events.meta["rest wavelength"].unit == u.AA
+    assert u.allclose(events.meta["rest wavelength"], 2803.53 * u.AA)
     assert labels.meta.rest_wavelength == 2803.53 * u.AA
     np.testing.assert_array_equal(labels.data, expected.data)
     with pytest.raises(ValueError, match=r"only Si IV 1402\.77 Å has a default"):

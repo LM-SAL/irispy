@@ -95,10 +95,10 @@ def calculate_dust_mask(cube):
     # iris_prep.pro shifted each image, with its bad pixels, to bring the slit to its target. The shift is recorded in
     # summed pixels. If it came from the fiducial trend (bit 32), it includes the nominal shift, from the slit center of
     # the passband to the target, along each axis where the trend did not fail (bit 4 for x, bit 64 for y).
-    flag = np.atleast_1d(cube.meta["pofffsji"]).astype(int)
+    flag = np.atleast_1d(cube.meta["image shift flag"]).astype(int)
     shift_x, shift_y = to_level2(
-        per_frame("poffxsji") * sum_x - ((flag & 36) == 32) * (_TARGET_SLIT[0] - cpx1),
-        per_frame("poffysji") * sum_y - ((flag & 96) == 32) * (_TARGET_SLIT[1] - cpx2),
+        per_frame("image x shift") * sum_x - ((flag & 36) == 32) * (_TARGET_SLIT[0] - cpx1),
+        per_frame("image y shift") * sum_y - ((flag & 96) == 32) * (_TARGET_SLIT[1] - cpx2),
     )
     slit_x, slit_y = per_frame("slit x position"), per_frame("slit y position")
     ny, nx = cube.data.shape[-2:]

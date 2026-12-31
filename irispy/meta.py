@@ -61,7 +61,7 @@ class BaseMeta(NDMeta):
 
     The cubes from `irispy.io.read_observation` carry this dictionary as ``cube.meta``.
     Its properties give common keywords descriptive names, units and types.
-    A property that reads one keyword returns `None` when that keyword is missing.
+    A property that reads one keyword returns `None` when that keyword is missing or blank.
     Derived properties require their input keywords.
 
     Pixel counts and detector summing factors describe the original file, even after
@@ -157,19 +157,19 @@ class BaseMeta(NDMeta):
 
     @property
     def spectral_window(self):
-        return self.get(f"TDESC{self._iwin}")
+        return self._nonblank(f"TDESC{self._iwin}")
 
     @property
     def detector(self):
-        return self.get(f"TDET{self._iwin}")
+        return self._nonblank(f"TDET{self._iwin}")
 
     @property
     def instrument(self):
-        return self.get("INSTRUME")
+        return self._nonblank("INSTRUME")
 
     @property
     def observatory(self):
-        return self.get("TELESCOP")
+        return self._nonblank("TELESCOP")
 
     @property
     def processing_level(self):
@@ -183,7 +183,7 @@ class BaseMeta(NDMeta):
 
         Use `detector` for the selected window.
         """
-        return self.get("CAMERA")
+        return self._nonblank("CAMERA")
 
     @property
     def sun_angular_radius(self):
@@ -267,7 +267,7 @@ class BaseMeta(NDMeta):
     # ---------- IRIS-specific metadata properties ----------
     @property
     def observing_mode_description(self):
-        return self.get("OBS_DESC")
+        return self._nonblank("OBS_DESC")
 
     @property
     def observing_campaign_start(self):
@@ -306,28 +306,28 @@ class BaseMeta(NDMeta):
         """
         Number of times automatic exposure control triggered during observing campaign.
         """
-        return self.get("AECNOBS")
+        return self._nonblank("AECNOBS")
 
     @property
     def exposure_control_triggers_in_raster(self):
         """
         Number of times automatic exposure control was triggered during this raster.
         """
-        return self.get("AECNRAS")
+        return self._nonblank("AECNRAS")
 
     @property
     def number_of_unique_raster_positions(self):
         """
         Number of unique positions in raster.
         """
-        return self.get("NRASTERP")
+        return self._nonblank("NRASTERP")
 
     @property
     def number_of_raster_repetitions(self):
         """
         Total number of raster repetitions reported in the header (``RASNRPT``).
         """
-        return self.get("RASNRPT")
+        return self._nonblank("RASNRPT")
 
     @property
     def spectral_range(self):
@@ -469,35 +469,35 @@ class BaseMeta(NDMeta):
         """
         Type of data, such as ``'Intensity'``.
         """
-        return self.get("BTYPE")
+        return self._nonblank("BTYPE")
 
     @property
     def data_unit(self):
         """
         Unit of the data values.
         """
-        return self.get("BUNIT")
+        return self._nonblank("BUNIT")
 
     @property
     def data_status(self):
         """
         Processing status.
         """
-        return self.get("STATUS")
+        return self._nonblank("STATUS")
 
     @property
     def build_version(self):
         """
         Build version from ``jsoc_version.h``.
         """
-        return self.get("BLD_VERS")
+        return self._nonblank("BLD_VERS")
 
     @property
     def reformat_version(self):
         """
         Version of the software that reformatted the data to Level 2.
         """
-        return self.get("VER_RF2")
+        return self._nonblank("VER_RF2")
 
     @property
     def reformat_date(self):
@@ -511,42 +511,42 @@ class BaseMeta(NDMeta):
         """
         Observing list string.
         """
-        return self.get("OBSLABEL")
+        return self._nonblank("OBSLABEL")
 
     @property
     def observing_title(self):
         """
         Title given by the planner.
         """
-        return self.get("OBSTITLE")
+        return self._nonblank("OBSTITLE")
 
     @property
     def lut_id(self):
         """
         Look-up table ID.
         """
-        return self.get("LUTID")
+        return self._nonblank("LUTID")
 
     @property
     def number_of_exposures(self):
         """
         Number of exposures in this raster/SJI.
         """
-        return self.get("NEXP")
+        return self._nonblank("NEXP")
 
     @property
     def exposures_per_position(self):
         """
         Number of exposures per raster position reported in the header (``NEXP_PRP``).
         """
-        return self.get("NEXP_PRP")
+        return self._nonblank("NEXP_PRP")
 
     @property
     def number_of_exposures_observation(self):
         """
         Expected total number of exposures in the whole observation.
         """
-        return self.get("NEXPOBS")
+        return self._nonblank("NEXPOBS")
 
     @property
     def number_of_missing_observation_files(self):
@@ -560,14 +560,14 @@ class BaseMeta(NDMeta):
         """
         Number of saturated pixels.
         """
-        return self.get("NSATPIX")
+        return self._nonblank("NSATPIX")
 
     @property
     def number_of_spikes(self):
         """
         Number of pixels identified as noise (cosmic-ray) spikes.
         """
-        return self.get("NSPIKES")
+        return self._nonblank("NSPIKES")
 
     @property
     def file_recorded_pixels(self):
@@ -595,35 +595,35 @@ class BaseMeta(NDMeta):
         """
         Mean value of all pixels.
         """
-        return self.get("DATAMEAN")
+        return self._nonblank("DATAMEAN")
 
     @property
     def data_rms(self):
         """
         RMS deviation from the mean value of all pixels.
         """
-        return self.get("DATARMS")
+        return self._nonblank("DATARMS")
 
     @property
     def data_median(self):
         """
         Median value of all pixels.
         """
-        return self.get("DATAMEDN")
+        return self._nonblank("DATAMEDN")
 
     @property
     def data_min(self):
         """
         Minimum value of all pixels.
         """
-        return self.get("DATAMIN")
+        return self._nonblank("DATAMIN")
 
     @property
     def data_max(self):
         """
         Maximum value of all pixels.
         """
-        return self.get("DATAMAX")
+        return self._nonblank("DATAMAX")
 
 
 class SJIMeta(BaseMeta):
@@ -711,7 +711,7 @@ class _SpectralMeta(BaseMeta):
         """
         Number of detector pixels summed along the slit.
         """
-        return self.get("SUMSPAT")
+        return self._nonblank("SUMSPAT")
 
     @property
     def spectral_summing_factor(self):
@@ -719,8 +719,8 @@ class _SpectralMeta(BaseMeta):
         Number of detector pixels summed along the wavelength axis.
         """
         if "fuv" in self.detector.lower():
-            return self.get("SUMSPTRF")
-        return self.get("SUMSPTRN")
+            return self._nonblank("SUMSPTRF")
+        return self._nonblank("SUMSPTRN")
 
 
 class SGMeta(_SpectralMeta):
@@ -843,63 +843,63 @@ class SGMeta(_SpectralMeta):
         """
         Number of spectral windows in this observation.
         """
-        return self.get("NWIN")
+        return self._nonblank("NWIN")
 
     @property
     def raster_repetition(self):
         """
         Current raster repetition counter.
         """
-        return self.get("RASRPT")
+        return self._nonblank("RASRPT")
 
     @property
     def step_size_average(self):
         """
-        Average of the basic raster step size.
+        Average of the basic raster step size, in arcsec.
         """
-        return self.get("STEPS_AV")
+        return self._quantity("STEPS_AV", u.arcsec)
 
     @property
     def step_size_stddev(self):
         """
-        Standard deviation of the basic raster step size.
+        Standard deviation of the basic raster step size, in arcsec.
         """
-        return self.get("STEPS_DV")
+        return self._quantity("STEPS_DV", u.arcsec)
 
     @property
     def step_time_average(self):
         """
-        Average of the basic raster step time.
+        Average of the basic raster step time, in seconds.
         """
-        return self.get("STEPT_AV")
+        return self._quantity("STEPT_AV", u.s)
 
     @property
     def step_time_stddev(self):
         """
-        Standard deviation of the basic raster step time.
+        Standard deviation of the basic raster step time, in seconds.
         """
-        return self.get("STEPT_DV")
+        return self._quantity("STEPT_DV", u.s)
 
     @property
     def raster_type_index(self):
         """
         Raster type number.
         """
-        return self.get("RASTYPDX")
+        return self._nonblank("RASTYPDX")
 
     @property
     def raster_type_total(self):
         """
         Total number of raster types.
         """
-        return self.get("RASTYPNX")
+        return self._nonblank("RASTYPNX")
 
     @property
     def number_of_missing_raster_files(self):
         """
         Number of missing Level 1 files in this raster.
         """
-        return self.get("MISSRAS")
+        return self._nonblank("MISSRAS")
 
     @property
     def window_recorded_pixels(self):
@@ -927,49 +927,49 @@ class SGMeta(_SpectralMeta):
         """
         Mean value of all pixels in this spectral window.
         """
-        return self.get(f"TDMEAN{self._iwin}")
+        return self._nonblank(f"TDMEAN{self._iwin}")
 
     @property
     def window_rms(self):
         """
         RMS deviation from the mean value of all pixels in this spectral window.
         """
-        return self.get(f"TDRMS{self._iwin}")
+        return self._nonblank(f"TDRMS{self._iwin}")
 
     @property
     def window_median(self):
         """
         Median value of all pixels in this spectral window.
         """
-        return self.get(f"TDMEDN{self._iwin}")
+        return self._nonblank(f"TDMEDN{self._iwin}")
 
     @property
     def window_min(self):
         """
         Minimum value of all pixels in this spectral window.
         """
-        return self.get(f"TDMIN{self._iwin}")
+        return self._nonblank(f"TDMIN{self._iwin}")
 
     @property
     def window_max(self):
         """
         Maximum value of all pixels in this spectral window.
         """
-        return self.get(f"TDMAX{self._iwin}")
+        return self._nonblank(f"TDMAX{self._iwin}")
 
     @property
     def window_saturated_pixels(self):
         """
         Number of saturated pixels in this spectral window.
         """
-        return self.get(f"TSATPX{self._iwin}")
+        return self._nonblank(f"TSATPX{self._iwin}")
 
     @property
     def window_spikes(self):
         """
         Number of pixels identified as noise spikes in this spectral window.
         """
-        return self.get(f"TSPIKE{self._iwin}")
+        return self._nonblank(f"TSPIKE{self._iwin}")
 
     def __str__(self) -> str:
         return textwrap.dedent(

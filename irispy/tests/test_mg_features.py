@@ -118,6 +118,8 @@ def test_both_lines(both_lines):
     assert list(features) == list(separate)
     for line in "kh":
         assert np.isfinite(features[f"{line}3_velocity"].data).any()
+    for key, value in features.items():
+        assert u.isclose(value.meta.rest_wavelength, {"k": 2796.351, "h": 2803.530}[key[0]] * u.AA, atol=0.001 * u.AA)
     for key, value in separate.items():
         np.testing.assert_array_equal(features[key].data, value.data)
 

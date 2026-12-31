@@ -74,7 +74,7 @@ quality = red_blue["quality"]
 ###############################################################################
 # The ``meta`` of each result holds the rest wavelength and the wing range that were used.
 
-print(asymmetry.meta.rest_wavelength, asymmetry.meta["wing range"] * u.km / u.s)
+print(asymmetry.meta.rest_wavelength, asymmetry.meta["wing range"])
 
 ###############################################################################
 # We select a spectrum with stronger emission in the blue wing (negative RBA).

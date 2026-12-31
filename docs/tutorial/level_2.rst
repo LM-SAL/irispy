@@ -522,11 +522,12 @@ To calculate μ at each pixel of an image, use `~sunpy.coordinates.utils.get_hel
 The metadata also has other values for each frame, such as the pointing, the slit position and the velocity of the spacecraft.
 ``meta.axes`` lists the names of these entries.
 The slit positions are pixels of the original Level 2 image, even after cropping or binning. They count from 0, but FITS pixels count from 1.
+The image shifts, in summed pixels, are those that the Level 2 processing applied to align the images.
 
 .. code-block:: python
 
     >>> list(iris_sji.meta.axes)  # doctest: +REMOTE_DATA
-    ['exposure time', 'observer radial velocity', 'orbital phase', 'pofffsji', 'poffxsji', 'poffysji', 'pztx', 'pzty', 'slit x position', 'slit y position', 'exposure FOV center']
+    ['exposure time', 'observer radial velocity', 'orbital phase', 'image shift flag', 'image x shift', 'image y shift', 'PZT x offset', 'PZT y offset', 'slit x position', 'slit y position', 'exposure FOV center']
     >>> iris_sji.meta["slit x position"][:2]  # doctest: +REMOTE_DATA
     <Quantity [257.75      , 269.74543085] pix>
 

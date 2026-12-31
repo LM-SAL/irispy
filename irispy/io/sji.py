@@ -238,11 +238,11 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
                 "observer radial velocity": column("OBS_VRIX") * u.m / u.s,
                 "orbital phase": column("OPHASEIX"),
                 # The shift of each image recorded by iris_prep, in summed pixels, and the flag for what it includes
-                "pofffsji": column("POFFFSJI"),
-                "poffxsji": column("POFFXSJI") * u.pix,
-                "poffysji": column("POFFYSJI") * u.pix,
-                "pztx": column("PZTX") * u.arcsec,
-                "pzty": column("PZTY") * u.arcsec,
+                "image shift flag": column("POFFFSJI"),
+                "image x shift": column("POFFXSJI") * u.pix,
+                "image y shift": column("POFFYSJI") * u.pix,
+                "PZT x offset": column("PZTX") * u.arcsec,
+                "PZT y offset": column("PZTY") * u.arcsec,
                 # SLTPX1IX and SLTPX2IX are 1-based FITS pixels (the Level 1 CRPIX). The pixels of the cube are 0-based.
                 "slit x position": (column("SLTPX1IX") - 1) * u.pix,
                 "slit y position": (column("SLTPX2IX") - 1) * u.pix,

@@ -16,7 +16,7 @@ from irispy.spectrograph import SpectrogramCube
 
 __all__ = ["calculate_mg_features"]
 
-_REST_WAVELENGTH = {"k": 279.63509493 * u.nm, "h": 280.35297192 * u.nm}  # vacuum
+_REST_WAVELENGTH = {"k": 2796.3509493 * u.AA, "h": 2803.5297192 * u.AA}  # vacuum
 # Numbers of (minima, maxima) for which the line center is the middle minimum, or the lowest minimum between the two
 # highest maxima.
 _MIDDLE_MINIMUM = [(1, 2), (3, 1), (3, 2), (3, 4), (5, 4), (7, 6)]
@@ -54,7 +54,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
         ``"k2v"``, ``"k3"``, ``"k2r"`` and ``"h2v"``, ``"h3"``, ``"h2r"``. Features that are not
         found are NaN and masked. ``"{line}_saturated"`` is `True` where a pixel in the searched range
         is saturated (see :ref:`irispy-tutorial-saturated-data`). The features of that line are then
-        NaN too.
+        NaN too. ``meta["rest wavelength"]`` of each map is the rest wavelength of its line.
 
     Notes
     -----
@@ -127,6 +127,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     maps = []
     for line, inside in selected.items():
         velocity = covered[line]
+        template.meta["rest wavelength"] = _REST_WAVELENGTH[line]
         window = np.asarray(cube.data[..., inside])
         masked = _boolean_mask(cube)[..., inside]
         missing = ~np.isfinite(window) | masked

@@ -46,7 +46,7 @@ The output is a dictionary with the following keys:
    >>> response.keys()
    dict_keys(['DATE_OBS', 'LAMBDA', 'AREA_SG', 'NAME_SG', 'DN2PHOT_SG', 'AREA_SJI', 'NAME_SJI', 'DN2PHOT_SJI', 'COEFFS_FUV', 'C_F_TIME', 'C_F_LAMBDA', 'COEFFS_NUV', 'C_N_TIME', 'C_N_LAMBDA', 'COEFFS_SJI', 'C_S_TIME', 'GEOM_AREA', 'ELEMENTS', 'INDEX_EL_SG', 'INDEX_EL_SJI', 'COMMENT', 'VERSION', 'VERSION_DATE'])
 
-Here ``AREA_SG`` and ``AREA_SJI`` are the effective areas (in cm\ :sup:`2`) as a function of wavelength (``LAMBDA``) for the spectrograph and the slit-jaw camera, respectively.
+Here ``AREA_SG`` and ``AREA_SJI`` are the effective areas (in cm\ :sup:`2`) as a function of wavelength (``LAMBDA``, in Å) for the spectrograph and the slit-jaw camera, respectively.
 The ``DN2PHOT_*`` tags give the conversion from DN to photons.
 
 .. warning::

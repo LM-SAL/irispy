@@ -88,7 +88,7 @@ def find_bright_spectral_events(
         ``step``, ``y``, ``time``, ``coordinate`` and mean ``intensity`` of its brightest pixel.
         Indices are relative to the input. Coordinates use the cube's reference frame.
         ``events.meta["threshold"]`` gives the detection threshold and
-        ``events.meta["rest_wavelength"]`` gives the rest wavelength in Å.
+        ``events.meta["rest wavelength"]`` gives the rest wavelength in Å.
 
     Notes
     -----
@@ -178,7 +178,7 @@ def find_bright_spectral_events(
                 "coordinate": coordinate,
                 "intensity": intensity[step, y] * scan.unit / u.s,
             },
-            meta={"threshold": threshold, "rest_wavelength": rest_wavelength.to(u.AA)},
+            meta={"threshold": threshold, "rest wavelength": rest_wavelength.to(u.AA)},
         )
         maps.append(labels)
         tables.append(table)

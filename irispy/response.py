@@ -46,7 +46,7 @@ def get_latest_response(observation_time):
         ``DATE_OBS`` : `str`
             The observation time, in ISO format.
         ``LAMBDA`` : `astropy.units.Quantity`
-            Wavelength grid of the effective areas, shape ``(3601,)``.
+            Wavelength grid of the effective areas in Å, shape ``(3601,)``. The IDL structure has nm.
         ``AREA_SG``, ``AREA_SJI`` : `astropy.units.Quantity`
             Effective areas in square centimeters at the observation time, shape ``(2, 3601)`` for the
             spectrograph (FUV, NUV) and ``(4, 3601)`` for the slit-jaw passbands.
@@ -57,7 +57,7 @@ def get_latest_response(observation_time):
         ``COEFFS_FUV``, ``COEFFS_NUV``, ``COEFFS_SJI`` : `numpy.ndarray`
             Coefficients of the best-fit throughput function of time, one set per interval of
             ``C_F_TIME``, ``C_N_TIME`` and ``C_S_TIME`` (`astropy.time.Time`) and, for the spectrograph, per
-            wavelength ``C_F_LAMBDA`` and ``C_N_LAMBDA`` (`astropy.units.Quantity`).
+            wavelength ``C_F_LAMBDA`` and ``C_N_LAMBDA`` (`astropy.units.Quantity` in Å).
         ``GEOM_AREA`` : `astropy.units.Quantity`
             Geometric collecting area.
         ``ELEMENTS``, ``INDEX_EL_SG``, ``INDEX_EL_SJI`` : `numpy.recarray`, `numpy.ndarray`
@@ -230,6 +230,9 @@ def get_latest_response(observation_time):
         )
     iris_response["AREA_SG"] = Quantity(iris_response["AREA_SG"], unit=u.cm**2)
     iris_response["AREA_SJI"] = Quantity(iris_response["AREA_SJI"], unit=u.cm**2)
+    # The calculation above is in nm, like the limits in the IDL routine
+    for key in ("LAMBDA", "C_F_LAMBDA", "C_N_LAMBDA"):
+        iris_response[key] = iris_response[key].to(u.AA)
     return iris_response
 
 
@@ -316,7 +319,7 @@ def _interpolated_effective_area(iris_response, detector_band, obs_wavelength: u
         raise ValueError(msg)
     eff_area = iris_response["AREA_SG"][band_index, :]
     response_wavelength = iris_response["LAMBDA"]
-    obs_wavelength = obs_wavelength.to(u.nm)
+    obs_wavelength = obs_wavelength.to(u.AA)
     tck = make_interp_spline(
         response_wavelength,
         eff_area,

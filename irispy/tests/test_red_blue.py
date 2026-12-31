@@ -158,7 +158,7 @@ def test_calculate_red_blue_asymmetry_cube_without_metadata(sns_sg_file):
     assert (expected["quality"].data == RedBlueQualityFlag.OK).any()
     np.testing.assert_array_equal(result["quality"].data, expected["quality"].data)
     np.testing.assert_array_equal(result["red_blue_asymmetry"].data, expected["red_blue_asymmetry"].data)
-    assert result["quality"].meta["wing range"] == (25, 75)
+    assert (result["quality"].meta["wing range"] == (25, 75) * u.km / u.s).all()
 
 
 def test_calculate_red_blue_asymmetry_default_rest_wavelength(raster_sg_file):

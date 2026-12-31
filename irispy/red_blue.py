@@ -99,7 +99,7 @@ def calculate_red_blue_asymmetry(
         The asymmetry is NaN and masked wherever ``"quality"`` is not
         `~irispy.red_blue.RedBlueQualityFlag.OK`.
         ``meta["rest wavelength"]`` of each map is the rest wavelength that was used, and
-        ``meta["wing range"]`` is ``wing_range`` as two numbers in km/s.
+        ``meta["wing range"]`` is ``wing_range`` in km/s.
 
         The maps have no uncertainty. See :ref:`irispy-red-blue-noise` for an example of how to
         test the effect of noise.
@@ -159,8 +159,7 @@ def calculate_red_blue_asymmetry(
     wavelength_axis = cube.wavelength_axis
     wavelengths = cube.spectral_axis
     velocity = ((wavelengths - rest_wavelength) / rest_wavelength * constants.c).to_value(u.km / u.s)
-    wing_range_kms = tuple(wing_range.to_value(u.km / u.s))
-    low, high = wing_range_kms
+    low, high = wing_range.to_value(u.km / u.s)
     step = (cube.spectral_dispersion / rest_wavelength * constants.c).to_value(u.km / u.s)
     # The peak is at most high from the rest wavelength and a wing ends at most high from the peak. The last
     # pixel of the wing also needs its neighbor.
@@ -245,7 +244,7 @@ def calculate_red_blue_asymmetry(
     template = make_spatial_template(cube, wavelength_axis)
     # Each map copies the template's meta
     template.meta["rest wavelength"] = rest_wavelength
-    template.meta["wing range"] = wing_range_kms
+    template.meta["wing range"] = wing_range.to(u.km / u.s)
     result_cubes = [
         ("red_blue_asymmetry", make_map_cube(template, red_blue, u.dimensionless_unscaled, mask_invalid=True)),
         ("quality", make_map_cube(template, quality, u.dimensionless_unscaled)),
