@@ -105,6 +105,7 @@ def test_calculate_moments_default_rest_wavelength(raster_sg_file, limits, rest_
     if limits is not None:
         cube = cube.crop(*([SpectralCoord(wavelength * u.AA), None, None] for wavelength in limits))
     moments = calculate_moments(cube, velocity_range=None)
+    assert moments["velocity"].meta["moments_rest_wavelength"].unit == u.AA
     assert_quantity_allclose(moments["velocity"].meta["moments_rest_wavelength"], rest_wavelength)
     expected = calculate_moments(cube, rest_wavelength=rest_wavelength, velocity_range=None)
     np.testing.assert_allclose(moments["velocity"].data, expected["velocity"].data, rtol=1e-12)

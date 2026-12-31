@@ -543,7 +543,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     for index, rest in rests.items():
         leaf, parameters = components[index]
         amplitude, center = _height_and_center(leaf, parameters)
-        speed, reference = (_SPEED_OF_LIGHT / rest).to_value(u.km / u.s / u.AA), {"fit_rest_wavelength": rest.to(u.AA)}
+        speed, reference = (_SPEED_OF_LIGHT / rest).to_value(u.km / u.s / u.AA), {"fit_rest_wavelength": rest}
         shift = (values[center] - rest).to_value(u.AA)
         add_map(f"velocity_{index}", shift, u.km / u.s, {center: values[center].unit.to(u.AA)}, speed, **reference)
         if not isinstance(leaf, _LINE_PROFILES):

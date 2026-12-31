@@ -7,7 +7,7 @@ import numpy as np
 import astropy.units as u
 from astropy import constants
 
-from irispy.spectrograph import RasterCollection
+from irispy.spectrograph import RasterCollection, _wavelength_indices
 from irispy.utils._spectral import (
     _QualityFlag,
     _to_unit,
@@ -161,7 +161,8 @@ def calculate_red_blue_asymmetry(
     velocity = velocity[reach]
     # The pixels the peak is looked for in, so that another line, the end of the window or a
     # spike brighter than the line is not taken for it
-    searched = np.flatnonzero(np.abs(velocity) <= high)
+    limits = rest_wavelength * (1 + [-high, high] * u.km / u.s / constants.c)
+    searched = _wavelength_indices(wavelengths[reach], limits, allow_empty=True)
     if not searched.size:
         covered = np.sort(wavelengths.to_value(u.AA)[[0, -1]])
         msg = (

@@ -16,7 +16,6 @@ from irispy.utils.wavelength_drift import (
     _LINES,
     _fit_drift,
     _line_shifts,
-    _wavelengths,
     calculate_wavelength_drift,
     remove_wavelength_drift,
 )
@@ -81,7 +80,7 @@ def synthetic_o_i_shifts(size, sign=1, pixel=0.15, slope=0, scale=1):
     profile = scale * (100 + slope * x + sign * 50 * np.exp(-0.5 * (x / (0.8 * pixel)) ** 2))
     profile[wavelengths > 1356.2] += 1000  # beyond the fit range, so it must not move the fit
     cube = make_test_spectrogram_cube(np.broadcast_to(profile, (2, 3, size)).copy(), wavelengths * u.AA)
-    return _line_shifts(cube, _wavelengths(cube), *_LINES["O I"])
+    return _line_shifts(cube, cube.spectral_axis.value, *_LINES["O I"])
 
 
 def test_shifts_match_idl(drift_file):
@@ -315,7 +314,7 @@ def test_remove_drift():
     corrected = remove_wavelength_drift(raster)
     assert corrected.aligned_axes == raster.aligned_axes
     for key, cube in raster.items():
-        wavelengths, shifts = _wavelengths(cube), drift[cube.meta.detector_band]
+        wavelengths, shifts = cube.spectral_axis.value, drift[cube.meta.detector_band]
         for step, shift in enumerate(shifts.to_value(u.AA)):
             spectrum = np.where(cube.mask[0, step, 200], np.nan, cube.data[0, step, 200])
             expected = np.interp(wavelengths, wavelengths + shift, spectrum, left=np.nan, right=np.nan)

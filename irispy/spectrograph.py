@@ -459,7 +459,7 @@ class MosaicCube(SpectrogramCube):
                 "Use a slice such as mosaic[1:2] instead of mosaic[1] to keep the axis."
             )
             raise ValueError(msg)
-        wavelengths = u.Quantity(self.axis_world_coords(self.wavelength_axis)[0], u.AA)
+        wavelengths = u.Quantity(self.spectral_axis)
         if wavelength.isscalar:
             distance = np.abs(wavelengths - wavelength)
             if distance.min() > np.abs(self.spectral_dispersion) / 2:

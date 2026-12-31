@@ -94,13 +94,10 @@ wavelength_animation = animator.get_animation()
 
 ###############################################################################
 # We plot the spectrum at raster step 8 and slit row 200.
-# We read the wavelengths of the Mg window by calling
-# `ndcube.NDCube.axis_world_coords` for ``"wl"`` (wavelength).
-
-(mg_wave,) = mg_ii.axis_world_coords("wl")
+# ``spectral_axis`` holds the wavelengths of the window in Å.
 
 fig, ax = plt.subplots()
-ax.plot(mg_wave.to("AA"), np.ma.array(mg_ii.data, mask=mg_ii.mask)[8, 200])
+ax.plot(mg_ii.spectral_axis, np.ma.array(mg_ii.data, mask=mg_ii.mask)[8, 200])
 ax.set_xlabel("Wavelength [Å]")
 ax.set_ylabel(f"Intensity [{mg_ii.unit}]")
 

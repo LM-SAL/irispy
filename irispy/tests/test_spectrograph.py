@@ -574,7 +574,7 @@ def test_spectrogram_cube_plot_defaults(sns_sg_file):
 
 @pytest.mark.parametrize(
     ("kwargs", "labels"),
-    [({}, ["2832.0", "2833.5"]), ({"aspect": "auto"}, ["2832.0", "2832.5", "2833.0", "2833.5", "2834.0"])],
+    [({}, ["2832.00", "2834.00"]), ({"aspect": "auto"}, ["2832.00", "2832.50", "2833.00", "2833.50", "2834.00"])],
 )
 def test_spectrogram_plot_labels_narrow_window(sns_sg_file, kwargs, labels):
     # The 2832 window is 2.3 Å wide, and only 92 pixels wide in a plot with the default aspect
@@ -629,6 +629,15 @@ def test_plot_masked_slit_row_with_percentile_limits(cube):
     clip = (1, 99.5) * u.percent
     assert view[0].plot(clip_interval=clip).images[0].get_array().mask.all()
     assert view.plot(fig=plt.figure(), clip_interval=clip).im.get_array().mask.all()
+    plt.close("all")
+
+
+def test_plot_wavelength_label_follows_the_unit(si_iv_scans):
+    spectrum = si_iv_scans[0, 0, 0]
+    ax = spectrum.plot()
+    assert ax.coords[0].get_axislabel() == "Wavelength [Å]"
+    spectrum.plot(axes=ax, axes_units=[u.nm])
+    assert ax.coords[0].get_axislabel() == "Wavelength [nm]"
     plt.close("all")
 
 

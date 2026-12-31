@@ -56,16 +56,16 @@ def set_axis_properties(ax, units=()):
     if isinstance(ax, ArrayAnimatorWCS):
         ax = ax.axes
     for i, axis in enumerate(ax.coords):
-        # Slit spectra can be too narrow to label every tick.
+        unit = units[i] if i < len(units) else None
         if axis.default_label.lower() in WAVELENGTH_LABELS:
+            unit = u.Unit(unit or u.AA)
+            axis.set_format_unit(unit)
+            axis.set_axislabel(f"Wavelength [{unit:unicode}]")
+            # Slit spectra can be too narrow to label every tick.
             axis.set_ticklabel(exclude_overlapping=True)
-        # WCSAxes labels an explicit unit. Keep its label and tick formatting together.
-        if i < len(units) and units[i] is not None:
+        # WCSAxes writes the label of any other axis with an explicit unit.
+        elif unit is not None:
             continue
-        if axis.default_label.lower() in WAVELENGTH_LABELS:
-            axis.set_format_unit(u.AA)
-            axis.set_major_formatter("x.x")
-            axis.set_axislabel("Wavelength [$\\mathrm{\\AA}$]")
         elif axis.default_label in _RASTER_LABELS:
             axis.set_major_formatter("x")
             axis.set_axislabel(_RASTER_LABELS[axis.default_label])

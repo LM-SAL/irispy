@@ -75,7 +75,7 @@ for ax in axes:
 ###############################################################################
 # Finally, compare the line profile along the marked row.
 
-si_iv_wave = raster.axis_world_coords("wl")[0].to_value("angstrom")
+si_iv_wave = raster.spectral_axis.value
 
 fig, ax = plt.subplots(1, 1, figsize=(7, 5))
 ax.plot(si_iv_wave, raster.data[si_iv_idx, :], label="Original", linestyle="dotted", color="black")
