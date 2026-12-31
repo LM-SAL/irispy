@@ -44,7 +44,7 @@ sji_time = sji_frame.time
 sji_map = sji_frame.to_maps()
 
 ###############################################################################
-# We download the AIA 170 nm image from the Virtual Solar Observatory (VSO)
+# We download the AIA 1700 Å image from the Virtual Solar Observatory (VSO)
 # and update its pointing with `aiapy`.
 
 search_results = Fido.search(
@@ -81,15 +81,15 @@ aia_crop = aia_map.submap(
 # The pointing information is not accurate to the pixel, so the IRIS and AIA images are
 # slightly misaligned. We improve this by cross-correlating IRIS with AIA.
 # ``sunkit-image`` works on sunpy maps, so we use the SJI map rather than the cube. Both
-# images need the same plate scale, so we first resample AIA to the IRIS pixel size, then
-# co-align with the ``match_template`` method; see
+# images need the same plate scale, so we first resample AIA to the IRIS pixel size. We then
+# co-align them with the ``match_template`` method. See
 # `~sunkit_image.coalignment.match_template.match_template_coalign` for the details.
 
 nx = (aia_crop.scale.axis1 * aia_crop.dimensions.x) / sji_map.scale.axis1.to(u.arcsec / u.pix)
 ny = (aia_crop.scale.axis2 * aia_crop.dimensions.y) / sji_map.scale.axis2.to(u.arcsec / u.pix)
 aia_upsampled = aia_crop.resample(u.Quantity([nx, ny]))
 
-# We need to prepare the SJI data by removing NaNs.
+# The co-alignment needs finite values, so we replace NaNs in the SJI data with 0.
 sji_map_corrected_data = sji_map.data.copy()
 nan_mask = ~np.isfinite(sji_map_corrected_data)
 if np.any(nan_mask):

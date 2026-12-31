@@ -42,8 +42,8 @@ raster = read_raster(raster_filename, spectral_windows="Mg II k 2796", uncertain
 mg_ii_k = raster["Mg II k 2796"][0]
 
 ###############################################################################
-# We select a small region and fit only the line core. The model excludes
-# the extended wings and the nearby Mg II triplet.
+# We select a small region and fit only the line core, as the model does not describe
+# the extended wings or the nearby Mg II triplet.
 
 iris_frame = mg_ii_k.wcs.pixel_to_world(0, 0, 0)[1].frame
 top_left = [None, SkyCoord(-350 * u.arcsec, 310 * u.arcsec, frame=iris_frame), None]
@@ -58,10 +58,11 @@ n_rows = mg_ii_k.shape[1] // 2 * 2
 mg_ii_k = mg_ii_k[:, :n_rows].rebin((1, 2, 1))
 
 ###############################################################################
-# For Mg II k, `~irispy.utils.fitting.line_model` gives one Gaussian 0.15 Å blue of the
-# rest wavelength, for the k2v peak, and one 0.15 Å red of it, for the k2r peak, with their
-# centers kept within 40 km/s of the rest wavelength and their amplitudes not negative.
-# We start and fit them in every spectrum, as :ref:`irispy-tutorial-fitting` explains.
+# For Mg II k, `~irispy.utils.fitting.line_model` gives two Gaussians. One starts 0.15 Å
+# blueward of the rest wavelength, for the k2v peak, and the other 0.15 Å redward of it, for
+# the k2r peak. Their centers must stay within 40 km/s of the rest wavelength and their
+# amplitudes cannot be negative. We set the starting values for every spectrum and fit all
+# of them, as :ref:`irispy-tutorial-fitting` explains.
 
 model = starts_from_model(line_model(["Mg II k"]), mg_ii_k)
 wavelength = mg_ii_k.spectral_axis
@@ -83,7 +84,7 @@ mg_ii_model_fit = parallel_fit_dask(
 ###############################################################################
 # We compare the starting and the fitted model for one spectrum.
 
-# The models' parameters are maps, so we evaluate them on wavelengths shaped to broadcast against them.
+# Each parameter of the models is a map, so we add two axes to the wavelengths before we evaluate them.
 step, slit = (n // 2 for n in model.mean_1.shape)
 plt.figure()
 ax = mg_ii_k[step, slit].plot(label="Spectrum")
@@ -103,7 +104,7 @@ plt.legend()
 mg_ii_core = mg_ii_k.meta.rest_wavelength
 line_core = mg_ii_k.crop([SpectralCoord(mg_ii_core), None, None])
 
-# We turn the fit into maps, with the Doppler velocities against the Mg II k rest wavelength.
+# We turn the fit into maps, with Doppler velocities relative to the Mg II k rest wavelength.
 maps = maps_from_fit(mg_ii_model_fit, mg_ii_k, fitter=fitter)
 intensities = maps["integrated_intensity_1"].data, maps["integrated_intensity_2"].data
 velocities = maps["velocity_1"].data, maps["velocity_2"].data
@@ -119,7 +120,7 @@ total_intensity = np.where(valid, blue_intensity + red_intensity, np.nan)
 asymmetry = np.where(valid, (blue_intensity - red_intensity) / total_intensity, np.nan)
 component_separation = np.where(valid, np.abs(velocities[1] - velocities[0]), np.nan)
 
-# Use the fitted map's coordinates and metadata to keep the same image scale.
+# We use the coordinates and metadata of a fitted map for our own maps.
 template = maps["integrated_intensity_1"]
 fig, ax_dict = plt.subplot_mosaic(
     [["fov", "total_intensity"], ["asymmetry", "separation"]],
@@ -140,7 +141,7 @@ for key, data, title, label, symmetric in [
         f"Integrated intensity [{maps['integrated_intensity_1'].unit}]",
         False,
     ),
-    # Reversed colors, so that pixels where the blue component is stronger are blue.
+    # We reverse the colors, so that pixels with a stronger blue component are blue.
     ("asymmetry", asymmetry, "Blue-red intensity asymmetry", "(blue - red) / (blue + red)", True),
     ("separation", component_separation, "Peak separation", "Peak separation [km / s]", False),
 ]:

@@ -7,7 +7,7 @@ The Mg II h and k lines each have two emission peaks, such as k2v and k2r, on ei
 a central reversal, such as k3. They form at different heights in the chromosphere, so their
 positions and intensities trace its velocities and how these change with height.
 
-In this example we measure them and attempt to reproduce Figure 3 of
+In this example we measure these features and try to reproduce Figure 3 of
 :cite:t:`long2024`.
 """
 
@@ -37,7 +37,7 @@ mg_ii = read_raster(raster_filename)["Mg II k 2796"][0]
 # `~irispy.utils.mg_features.calculate_mg_features` finds the velocity and
 # intensity of the blue peak, line center and red peak of both lines, within
 # 40 km/s of their rest wavelengths. Each is a map with the spatial WCS of the raster.
-# To measure k alone, in half the time, pass ``lines=("k",)``.
+# With ``lines=("k",)``, it measures only the k line, in half the time.
 
 features = calculate_mg_features(mg_ii)
 features.keys()
@@ -57,9 +57,9 @@ maps = {
 
 ###############################################################################
 # The paper compares three regions: the leading and following polarities of the active region
-# and an area of emerging flux, each a 10 arcsec box. The maps in the paper have a linear x axis
-# from the header pointing, whereas the WCS follows the pointing of each exposure, which drifts
-# by 5 arcsec over the raster. These are the boxes of the paper where the WCS puts them.
+# and an area of emerging flux. Each is a box of 10 arcsec. The maps in the paper have a linear
+# x axis from the pointing in the header. The WCS uses the pointing of each exposure, which
+# drifts by 5 arcsec over the raster. We therefore give the boxes of the paper in WCS coordinates.
 
 coordinates = features["k3_velocity"].axis_world_coords()[0]
 solar_x, solar_y = coordinates.Tx.to_value(u.arcsec), coordinates.Ty.to_value(u.arcsec)
@@ -67,13 +67,14 @@ regions = {"Leading polarity": (-340.5, 526.7), "Following polarity": (-423.4, 5
 inside = {name: (np.abs(solar_x - x) <= 5) & (np.abs(solar_y - y) <= 5) for name, (x, y) in regions.items()}
 
 ###############################################################################
-# The top row shows the maps with the regions outlined, and the bottom row the
+# The top row shows the maps with the regions outlined. The bottom row shows the
 # distribution of each quantity within each region, drawn as in the paper. Each
 # curve is scaled by its share of the pixels, so the three together integrate to one.
-# It spans the full range of its sample, which is why the k-h separation, whose
-# range is set by a few outliers, is drawn in straight segments.
-# The k2 peaks are furthest apart in the emerging flux and closest in the
-# leading polarity, and the k3 velocities, k-h separations and asymmetries
+# Each curve has 200 points over the full range of its sample. A few outliers make
+# this range large for the k-h separation, so its curves have straight segments.
+#
+# The k2 peaks are farthest apart in the emerging flux and closest in the
+# leading polarity. The k3 velocities, k-h separations and asymmetries
 # are mostly small and positive.
 
 wcs = features["k3_velocity"].wcs
@@ -94,7 +95,7 @@ for column, (label, (values, cmap, vmin, vmax)) in enumerate(maps.items()):
         coord.set_axislabel_position(side)
     ax_kde = fig.add_subplot(2, 4, column + 5)
     n_finite = sum(np.isfinite(values[region]).sum() for region in inside.values())
-    # Drawn in reverse so that the leading polarity is in front and the emerging flux at the back.
+    # We draw the regions in reverse order, so that the leading polarity is in front.
     for color, (name, region) in reversed(list(zip(("C0", "C1", "C2"), inside.items(), strict=True))):
         # The maps are plotted with the raster steps along x, so the masks are transposed to match.
         ax.contour(region.T, levels=[0.5], colors=color, linewidths=2)

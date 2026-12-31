@@ -75,7 +75,7 @@ def _is_level2_file(path):
 
 
 def _folder_files(folder):
-    # Only search the archive layout. Other subfolders can hold processed copies.
+    # Only search the subfolders of the archive. Other subfolders can hold processed copies.
     for path in folder.iterdir():
         if _is_level2_file(path):
             yield path
@@ -90,7 +90,7 @@ def _observation_files(paths, extract_dir):
     files = {}
     for path in paths:
         for file in _folder_files(path) if path.is_dir() else [path]:
-            # Match archive members by the download name, even for symbolic links.
+            # Keep the name of a symbolic link instead of its target, as archive members are matched by name.
             files.setdefault(file.resolve(), file)
 
     archives = {p for p in files.values() if p.name.endswith(".tar.gz")}
@@ -148,15 +148,15 @@ def read_observation(
         An observation folder, individual files or a mix of both. A folder can contain
         FITS files, downloaded archives and extracted raster, SDO and Hinode/SOT folders.
         An extracted file takes precedence over an archive member with the same name.
-        If a file cannot be read, the whole call fails. To load a subset, pass the
-        paths of the files you want. Use `irispy.io.read_mosaic` for full-disk mosaics.
+        If one file cannot be read, nothing is returned. Pass a list of paths to read
+        only some of the files. Use `irispy.io.read_mosaic` for full-disk mosaics.
     spectral_windows : `str` or iterable of `str`, optional
         One or more raster window names. The default (``None``) reads all windows.
-        Images are unaffected.
+        This does not affect images.
     uncertainty : `bool`, optional
         Compute uncertainties for IRIS pixels. Defaults to `False`.
     lazy : `bool`, optional
-        If `True`, read the pixels from the file when they are used, as in
+        If `True`, pixels are read from the files only when they are used, as in
         `irispy.io.read_raster`. Defaults to `False`.
     revert_v34 : `bool`, optional
         Keep V34 raster steps in acquisition order. By default, `irispy.io.read_raster`
@@ -168,10 +168,10 @@ def read_observation(
     Returns
     -------
     `ndcube.NDCollection`
-        A collection even for one product. The ``"raster"`` entry holds a
+        The cubes of the observation. The ``"raster"`` entry holds a
         `~irispy.spectrograph.RasterCollection` keyed by spectral window.
-        Images use the passband or measured quantity, with the filename added
-        to distinguish repeated names. Only products present in the files appear.
+        The key of an image is its passband or measured quantity. If several images
+        have the same key, the filename is added to all but the first.
 
     Raises
     ------

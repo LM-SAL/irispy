@@ -4,7 +4,7 @@ Measure densities with O IV ratios
 ==================================
 
 In this example we measure the O IV 1399.78 / 1401.16 Å line ratio in a flare raster
-and map it onto theoretical density curves with
+and compare it with theoretical curves to get electron densities with
 `~irispy.utils.density.density_diagnostic`.
 
 .. warning::
@@ -31,8 +31,8 @@ from irispy.utils.spectrograph import subtract_background
 #
 # We draw the curves at the three temperatures of Fig. 4 of :cite:t:`dudik2014`.
 # `fiasco` computes the contribution function of every O IV transition at each
-# temperature and density. A line is the sum of the transitions within 0.02 Å
-# of its wavelength, as O IV 1401.149 and 1401.163 Å make up the 1401.157 Å line.
+# temperature and density. For each line, we add the transitions within 0.02 Å
+# of its wavelength. For example, O IV 1401.149 and 1401.163 Å make up the 1401.157 Å line.
 #
 # `~irispy.utils.density.density_diagnostic` interpolates linearly in electron density.
 # To reduce interpolation errors, we use 101 logarithmically spaced densities
@@ -54,9 +54,9 @@ def line(wavelength):
 theoretical_ratio = line(1399.776 * u.AA) / line(1401.157 * u.AA)
 
 ###############################################################################
-# We use the flare raster of :ref:`sphx_glr_generated_gallery_how_to_06_identify_lines.py`,
-# and read only its Si IV 1394 window, with ``uncertainty=True`` so that the line
-# intensities carry their uncertainties.
+# We use the flare raster of :ref:`sphx_glr_generated_gallery_how_to_06_identify_lines.py`
+# and read only its Si IV 1394 window. With ``uncertainty=True``, the line intensities
+# have uncertainties.
 
 raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20150130_055150_3893010094_cutout_raster.fits.gz",
@@ -65,9 +65,9 @@ raster_filename = pooch.retrieve(
 fuv2 = read_raster(raster_filename, spectral_windows="Si IV 1394", uncertainty=True)["Si IV 1394"][0]
 
 ###############################################################################
-# A constant fitted between the two lines, at 1400.2-1400.9 Å, removes the continuum.
-# Both lines come from the same ion, so we sum each over the same Doppler band. It runs
-# from -40 to +60 km/s to take in their red wings and stops short of S I 1401.51 Å
+# To remove the continuum, we fit a constant between the two lines, at 1400.2-1400.9 Å,
+# and subtract it. Both lines come from the same ion, so we sum each over the same Doppler
+# band. The band from -40 to +60 km/s includes their red wings but not S I 1401.51 Å
 # :cite:p:`polito2016`.
 
 fuv2 = subtract_background(fuv2, [1400.2, 1400.9] * u.AA, degree=0)
@@ -78,13 +78,12 @@ intensity_1399, intensity_1401 = [
 ]
 
 ###############################################################################
-# `~irispy.utils.density.density_diagnostic` maps the ratio of every pixel onto the
+# `~irispy.utils.density.density_diagnostic` finds the density of every pixel from the
 # curve at :math:`\log(T / \mathrm{K}) = 5.15`, the temperature of maximum abundance of
-# O IV :cite:p:`polito2016,dere2023`, and gives the densities at the ratio plus and minus
-# its uncertainty as bounds. We select pixels by the signal-to-noise ratio (SNR) of the
-# ratio. These uncertainties are those of the pixels: the uncertainty of the fitted background
-# constant, shared by every pixel of a band, is not included and would make the
-# uncertainty of the ratio about 12% larger.
+# O IV :cite:p:`polito2016,dere2023`. The bounds are the densities at the ratio plus and
+# minus its uncertainty. We select pixels by the signal-to-noise ratio (SNR) of the
+# ratio. The uncertainty does not include that of the fitted background, which would make
+# it about 12% larger.
 
 observed = density_diagnostic(intensity_1399, intensity_1401, density, theoretical_ratio[1])
 snr = observed["ratio"] / observed["ratio_uncertainty"]
@@ -98,8 +97,8 @@ for minimum_snr in [3, 10]:
     )
 
 ###############################################################################
-# We plot the pixels with SNR > 10 on the curves, with the uncertainty of their ratio
-# and their density bounds.
+# We plot the curves and the pixels with SNR > 10. The error bars show the uncertainty
+# of the ratio and the density bounds.
 
 good = (snr > 10) & on_curve
 log_density = np.log10(observed["density"][good].to_value(u.cm**-3))
@@ -139,8 +138,10 @@ ax.legend(loc="upper left")
 plt.show()
 
 ###############################################################################
-# Nine in ten of the pixels with SNR > 10 lie between about :math:`10^{10.5}` and
-# :math:`10^{11.3}` cm\ :sup:`-3`. Nearly a quarter of the pixels with SNR > 3, and
-# none with SNR > 10, have a ratio above the high-density limit of the curve, about 0.42,
-# where `~irispy.utils.density.density_diagnostic` gives NaN; all but 19 of them lie
-# within twice their uncertainty of it.
+# Of the pixels with SNR > 10, 90% have densities between about :math:`10^{10.5}` and
+# :math:`10^{11.3}` cm\ :sup:`-3`.
+#
+# `~irispy.utils.density.density_diagnostic` gives NaN if the ratio is above the
+# high-density limit of the curve, about 0.42. This is the case for nearly a quarter of
+# the pixels with SNR > 3 and for none with SNR > 10. All but 19 of these ratios are
+# within twice their uncertainty of the limit.

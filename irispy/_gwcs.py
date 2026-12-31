@@ -2,8 +2,8 @@
 Coordinate transforms for slit-jaw, AIA, SOT and spectrograph cubes.
 
 A raster array is indexed by (scan, step, slit row, wavelength). The WCS takes
-pixels in reverse order. The raster axis counts scans. Only its index must
-be an integer::
+pixels in reverse order. The scan index must be an integer. The other pixel
+coordinates can be fractional::
 
     wavelength pixel ---------------------------> wavelength
     slit row + (step, scan) -> line of sight ---> sky position
@@ -14,6 +14,7 @@ onto that slit gives the row. Crops use the full slit width and exposure
 duration because a region can overlap an exposure without covering its center.
 
 ASDF can store the full raster WCS. It cannot yet store a sliced raster WCS.
+
 The transforms use these Astropy model operators.
 
 ``a | b``
@@ -27,8 +28,8 @@ The transforms use these Astropy model operators.
 ``Identity(n)``
     Pass ``n`` inputs through unchanged.
 
-In ``value + (test | _within(bounds))``, a test inside the bounds adds zero.
-A test outside adds NaN, leaving independent coordinates unchanged.
+``value + (test | _within(bounds))`` gives ``value`` if ``test`` is within the
+bounds and NaN if it is not. The other coordinates do not change.
 
 The lookup tables in ``_table_lookup`` interpolate between frames or steps unless
 ``method="nearest"`` selects the nearest sample. ``_rows`` uses these tables as the
@@ -53,25 +54,26 @@ from irispy.utils.constants import SLIT_WIDTH
 
 # Match the pixel rounding in ndcube.utils.cube.get_crop_item_from_points.
 _PIXEL_TOLERANCE = 5e-7
-# ``Time.isot`` rounds to a millisecond and ``Time.jd`` to 0.04 ms. Shutters stay closed for 0.6 s or more.
+# A time can be rounded: ``Time.isot`` rounds to a millisecond and ``Time.jd`` to 0.04 ms. The tolerance cannot reach
+# the next exposure, as the shutter is closed for at least 0.6 s between exposures.
 _TIME_TOLERANCE = 1 * u.ms
-_FAR = 1e15  # pixels: further out than any index asked of a held lookup table
+_FAR = 1e15  # pixels, farther out than any index that a lookup table is used with
 
 
 def _table_lookup(values, name=None, method="linear", *, hold=False):
     """
-    Lookup of ``values``, such as the time of each exposure, over pixel indices, out to
-    the outer pixel edges.
+    Return a model that looks up ``values``, such as the time of each exposure, by pixel
+    index.
 
-    Extra nodes at -0.5 and n - 0.5 extend the table to the pixel edges.
+    Extra nodes at -0.5 and n - 0.5 extend the table to the outer pixel edges.
     The raster transform checks scan indices before using these tables.
 
-    ``method`` is ``"linear"``, which extrapolates to the edges, or ``"nearest"``, which
-    gives every point in a pixel the value of that pixel.
+    ``method`` is ``"linear"``, which interpolates and extrapolates to the edges, or
+    ``"nearest"``, which gives every point in a pixel the value of that pixel.
 
-    ``hold`` gives pixels further out the value at the outer edge, not NaN. It is for
-    the tables of a world to pixel transform: a NaN pixel breaks a crop whose bounds
-    are outside the cube.
+    With ``hold=True``, pixels farther out get the value at the outer edge instead of NaN.
+    World to pixel transforms need this, because a NaN pixel breaks a crop with bounds
+    outside the cube.
     """
     if method == "nearest":
         table = np.pad(values, 1, mode="edge")
@@ -95,16 +97,18 @@ def _table_lookup(values, name=None, method="linear", *, hold=False):
 
 def _rows(tables, offset=None, *, index=1, names=None, **lookup):
     """
-    The model ``offset[row] + a * tables[0][row] + b * tables[1][row] + ...`` of the
-    inputs ``(a, b, ..., *row)``, from lookup tables over the last ``index`` inputs,
-    such as the frame of a slit-jaw cube.
+    Return a linear model with coefficients from lookup tables.
 
-    ``names`` name the lookups, that of ``offset`` first, and ``lookup`` goes to
-    ``_table_lookup``.
+    The inputs are ``(a, b, ..., *row)`` and the output is ``offset[row] + a *
+    tables[0][row] + b * tables[1][row] + ...``. The last ``index`` inputs are the row,
+    for example the frame of a slit-jaw cube.
+
+    ``names`` are the names of the lookup tables, starting with that of ``offset``.
+    ``lookup`` is passed to ``_table_lookup``.
     """
     count = len(tables)
     n_inputs = count + index
-    # ``row | lookup`` is the value of a table at the row that the last inputs give
+    # ``row | lookup`` is the value of a table at the row given by the last inputs
     row = m.Mapping(tuple(range(count, n_inputs)), n_inputs=n_inputs)
     names = iter(names or [None] * (count + 1))
     terms = [] if offset is None else [row | _table_lookup(offset, name=next(names), **lookup)]
@@ -117,9 +121,11 @@ def _rows(tables, offset=None, *, index=1, names=None, **lookup):
 
 def _sky_and_time_frames(observer, obstime, start, sky_axes):
     """
-    The output frames of the gWCS: the helioprojective longitude and latitude that
-    ``observer`` sees at ``obstime``, in arcsec, on the world axes ``sky_axes``, and on
-    the axis after them the time, in seconds from ``start``.
+    Return the sky and time output frames of a gWCS.
+
+    The sky frame is helioprojective longitude and latitude in arcsec for ``observer``
+    at ``obstime``, on the world axes ``sky_axes``. The time frame is on the next axis,
+    in seconds from ``start``.
     """
     celestial = cf.CelestialFrame(
         axes_order=sky_axes,
@@ -145,7 +151,8 @@ def _tangent_basis(longitude, latitude):
 
 def _time_models(t_obs):
     """
-    Convert exposure indices to seconds since the first exposure and back.
+    Return the model from exposure index to seconds since the first exposure, and its
+    inverse.
     """
     temporal = _table_lookup((t_obs - t_obs[0]).to_value(u.s) * u.s)
     if len(t_obs) > 1:
@@ -153,14 +160,15 @@ def _time_models(t_obs):
         to_frame = temporal.inverse
         to_frame.fill_value = None
     else:
-        # The times of one frame do not invert: any time is that frame
+        # The time of a single frame has no inverse, so every time gives that frame
         to_frame = m.Multiply(0 * u.pix / u.s)
     return temporal, to_frame
 
 
 def _time_to_raster(seconds, filenames=None):
     """
-    Map detector times to steps and scans without interpolating across scans.
+    Return a model from detector time to step and scan that does not interpolate between
+    scans.
     """
     # Reversed V34 scans have decreasing times along the step axis.
     order = seconds.argsort(axis=None)
@@ -182,94 +190,95 @@ def _time_to_raster(seconds, filenames=None):
         )
         raise ValueError(msg)
 
-    # Each midpoint keeps its step within the tolerance. Other times are interpolated, but not between scans.
+    # A time within the tolerance of a midpoint gives the step of that exposure. Other times within a scan are
+    # interpolated.
     nodes = (times[:, None] + [-1, 1] * _TIME_TOLERANCE).ravel()
     steps = np.repeat(step, 2).astype(float)
     start = 2 * np.flatnonzero(np.diff(raster)) + 2
     nodes = np.insert(nodes, start, (nodes[start - 1] + nodes[start]) / 2)
     steps = np.insert(steps, start, np.nan)
     to_step = m.Tabular1D(nodes, steps * u.pix, bounds_error=False, fill_value=np.nan)
-    # Interpolating the scan index would round it off.
+    # Use the nearest scan, as interpolation would add rounding errors to the scan index.
     to_scan = m.Tabular1D(times, raster * u.pix, method="nearest", bounds_error=False, fill_value=None)
     return m.Mapping((0, 0)) | to_step & (to_scan + (to_step | m.Multiply(0)))
 
 
 def _create_sji_gwcs(pc_table, crval_table, crpix, cdelt, t_obs):
     """
-    The gWCS of a slit-jaw, AIA or SOT cube, from the pixels ``(x, y, frame)`` to the
-    helioprojective longitude and latitude and the time.
+    Create the gWCS of a slit-jaw, AIA or SOT cube, from pixels ``(x, y, frame)`` to
+    helioprojective longitude, latitude and time.
 
-    Each frame has a FITS WCS of its own: a TAN projection about the pointing of the
-    frame (Calabretta & Greisen 2002, A&A 395, 1077). The gWCS gives the sky positions
-    of that WCS. The file records the pointing (``XCENIX``, ``YCENIX``) and the ``PC``
-    matrix of every frame: ``crval_table``, of shape (frame, 2) in arcsec, and
-    ``pc_table``, of shape (frame, 2, 2). So each name below with ``[frame]`` is a lookup
-    table with a row for each frame. ``crpix`` is the reference pixel, counted from 0,
-    ``cdelt`` the plate scales in arcsec and ``t_obs`` the time of each frame.
+    Each frame has its own FITS WCS, a TAN projection centered on the pointing of the
+    frame (Calabretta & Greisen 2002, A&A 395, 1077). The gWCS gives the same sky
+    positions as these.
+
+    ``crval_table`` holds the pointing of each frame (``XCENIX``, ``YCENIX``), of shape
+    (frame, 2) in arcsec, and ``pc_table`` its ``PC`` matrix, of shape (frame, 2, 2).
+    ``crpix`` is the reference pixel, counted from 0, ``cdelt`` the plate scales in
+    arcsec and ``t_obs`` the time of each frame. Below, ``[frame]`` marks a lookup table
+    with one row per frame.
 
     **Pixel to sky**, in three steps:
 
-    1. Where the pixel is on the plane of the projection. A TAN projection draws the
-       image on the plane that touches the sky sphere, of radius 1, at the pointing.
-       The linear part of the FITS WCS puts a pixel at ``(X, Y)`` on that plane: its
-       distances east and north of the pointing (toward greater longitude and
-       latitude). ``CDELT`` gives them in arcsec, and in radians they are lengths on
-       the plane. FITS scales row i of ``PC`` by ``CDELT`` i::
+    1. Find the point of the pixel on the projection plane, which touches the sky
+       sphere, of radius 1, at the pointing. ``X`` and ``Y`` are its distances east and
+       north of the pointing (toward greater longitude and latitude), in radians. FITS
+       multiplies row i of ``PC`` by ``CDELT`` i, here converted from arcsec::
 
            (X, Y) = to_plane[frame] @ (pixel - crpix)
 
            to_plane = | CDELT1 * PC1_1    CDELT1 * PC1_2 |
                       | CDELT2 * PC2_1    CDELT2 * PC2_2 |
 
-    2. Where that point is in space, from the observer at the center of the sphere::
+    2. Find the direction of that point from the observer, who is at the center of the
+       sphere::
 
            direction = toward[frame] + X * east[frame] + Y * north[frame]
 
        ``toward`` is the unit vector from the observer to the pointing, at longitude
-       ``lon`` and latitude ``lat``, and ``east`` and ``north`` are the unit vectors
-       along the plane. The first axis of the three points to longitude and latitude
-       0, the second to longitude 90 degrees and the third to the north pole::
+       ``lon`` and latitude ``lat``. ``east`` and ``north`` are the unit vectors along
+       the plane. The first of the three axes points to longitude and latitude 0, the
+       second to longitude 90 degrees and the third to the north pole::
 
            toward = (cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat))
            east = (-sin(lon), cos(lon), 0)
            north = (-sin(lat) * cos(lon), -sin(lat) * sin(lon), cos(lat))
 
-    3. The sky position is the direction to that point, whatever its distance::
+    3. Convert the direction to a sky position. The length of the vector does not matter::
 
            longitude = arctan2(direction[1], direction[0])
            latitude = arctan2(direction[2], hypot(direction[0], direction[1]))
 
-    Steps 1 and 2 together are linear in the pixel, so lookup tables can hold them::
+    Steps 1 and 2 together are linear in the pixel, so lookup tables can hold their
+    coefficients::
 
         direction = origin[frame] + x * per_x[frame] + y * per_y[frame]
 
     ``per_x`` and ``per_y`` are the change of the direction for one pixel along x and
     y, and ``origin`` is the direction of pixel (0, 0). Each has three components, so
     there are nine tables, named ``origin_k``, ``per_x_k`` and ``per_y_k`` for component
-    ``k``. Between frames, the tables and the time are interpolated.
-    astropy's own TAN and rotation models take one
-    pointing, not one for each frame.
+    ``k``. Between frames, the tables and the time are interpolated. The TAN and
+    rotation models of Astropy are not used, as they take only one pointing.
 
-    **World to pixel.** The time gives the frame, and the sky position a unit vector
-    ``d``, by step 3 backward. The plane of the frame is every point with
-    ``point @ toward = 1``, so the line from the observer along ``d`` meets it at
-    ``d / (d @ toward)``. Then steps 2 and 1 backward::
+    **World to pixel.** The time gives the frame, and the reverse of step 3 gives a unit
+    vector ``d`` for the sky position. The line from the observer along ``d`` meets the
+    projection plane at ``d / (d @ toward)``. The reverse of steps 2 and 1 is then::
 
         X = (d @ east[frame]) / (d @ toward[frame])
         Y = (d @ north[frame]) / (d @ toward[frame])
         pixel = crpix + inverse(to_plane[frame]) @ (X, Y)
 
-    Between frames this is within 1e-4 pixel of the inverse of the forward transform,
-    as the tables of each direction are interpolated on their own. A time outside the
-    cube gives a frame outside it, with the tables of the nearest frame, so that a crop
-    with such a bound is clipped to the data.
+    Between frames, the result is within 1e-4 pixel of the exact inverse, because the
+    two transforms interpolate different tables. A time outside the cube gives a frame
+    outside the cube and uses the tables of the nearest frame, so that a crop with such
+    a bound is clipped to the data.
     """
     # Step 2: the unit vectors at the pointing of each frame, each (frame, 3)
     toward, east_north = _tangent_basis(*crval_table.T)
     # Step 1: (frame, 2, 2), from arcsec to radians
     to_plane = np.deg2rad(pc_table * cdelt[:, np.newaxis] / 3600)
-    # Steps 1 and 2 as one. per_pixel[frame, j] = to_plane[frame, 0, j] * east + to_plane[frame, 1, j] * north is
-    # per_x at j = 0 and per_y at j = 1, and (frame, 2, 3) in all.
+    # Steps 1 and 2 together: per_pixel[frame, j] = to_plane[frame, 0, j] * east + to_plane[frame, 1, j] * north.
+    # It is per_x at j = 0 and per_y at j = 1. The shape is (frame, 2, 3).
     per_pixel = np.swapaxes(to_plane, 1, 2) @ east_north
     origin = toward - crpix @ per_pixel
     # Component k of the direction, from its three tables
@@ -289,10 +298,10 @@ def _create_sji_gwcs(pc_table, crval_table, crpix, cdelt, t_obs):
         m.Mapping((0, 1, 2) * 3 + (2,))
         | (direction[0] & direction[1] & direction[2] | CartesianToSpherical(wrap_lon_at=180)) & temporal
     )
-    # World to pixel. ``to_pixel[frame, k]`` is ``inverse(to_plane)[k, 0] * east + inverse(to_plane)[k, 1] * north``,
-    # so ``pixel[k]`` is one division of two sums: ``crpix[k] + (d @ to_pixel[frame, k]) / (d @ toward[frame])``
+    # World to pixel. ``to_pixel[frame, k]`` is ``inverse(to_plane)[k, 0] * east + inverse(to_plane)[k, 1] * north``.
+    # Then ``pixel[k] = crpix[k] + (d @ to_pixel[frame, k]) / (d @ toward[frame])``.
     to_pixel = np.linalg.inv(to_plane) @ east_north
-    # A frame outside the cube takes the tables of the nearest frame
+    # A frame outside the cube uses the tables of the nearest frame
     pixel = [
         _rows(list(to_pixel[:, k].T * u.pix), hold=True) / _rows(list(toward.T * u.one), hold=True)
         | m.Shift(crpix[k] * u.pix)
@@ -369,19 +378,20 @@ def _slit_coverage(header, slit_geometry, exposure_time, corners):
 
 def _slit_row(toward, per_row, ref):
     """
-    Recover the slit row from the sky direction, step and scan.
+    Return a model from sky direction, step and scan to slit row.
 
-    Interpolate the vectors before inverting so a fractional step uses the same slit as
-    the forward transform.
+    The vectors are interpolated before the inversion, so that a fractional step uses
+    the same slit as the forward transform.
 
-    A ray meets the slit plane where a multiple of d equals toward + offset * per_row +
-    distance * across. Solve for the row offset and distance in slit half-widths with
-    scalar triple products (Cramer's rule).
+    A line along the direction ``d`` meets the projection plane where a multiple of
+    ``d`` equals ``toward + offset * per_row + distance * across``. Scalar triple
+    products (Cramer's rule) give the row offset and the distance across the slit in
+    half-widths.
     """
     across = np.cross(toward, per_row)
     length = np.linalg.norm(across, axis=-1, keepdims=True)
     np.divide(across, length, out=across, where=length != 0)
-    # Scale the normal to one slit half-width plus the local pixel roundoff allowance.
+    # Scale the vector across the slit to half the slit width, plus a tolerance for rounding.
     across *= SLIT_WIDTH.to_value(u.rad) / 2 + _PIXEL_TOLERANCE * length
     vectors = (toward * u.one, per_row / u.pix, across * u.one)
     tables = reduce(operator.and_, [_table_lookup(v) for vec in vectors for v in np.moveaxis(vec, -1, 0)])
@@ -399,7 +409,7 @@ def _slit_row(toward, per_row, ref):
     denominator = triple(along, normal)
     offset = triple(normal, center) / denominator
     distance = triple(center, along) / denominator
-    # An antipodal ray has the same ratios but meets the plane behind the observer.
+    # The opposite direction has the same ratios but meets the plane behind the observer.
     in_front = denominator | _within([0, np.inf] / u.pix)
     in_slit = distance | _within([-1, 1] * u.one)
     row = (offset | m.Shift(ref * u.pix)) + in_front + in_slit
@@ -408,10 +418,10 @@ def _slit_row(toward, per_row, ref):
 
 def _raster_index(count):
     """
-    Return the scan index at integer pixels and NaN between scans.
+    Return a model that keeps integer scan indices and gives NaN between scans.
 
-    A detector time can locate a step within one scan. Allowing both indices to vary
-    continuously would give the same time to many pairs of indices.
+    If both the step and the scan could be fractional, many pairs of indices would have
+    the same time.
     """
     index = m.Identity(1)
     nearest = _table_lookup(np.arange(count) * u.pix, method="nearest")
@@ -422,31 +432,32 @@ def _raster_index(count):
 
 def _create_raster_gwcs(header, slit_geometry, t_obs, observer, *, filenames=None):
     """
-    The gWCS of one window, from (wavelength pixel, slit row, step, raster) to
-    wavelength, helioprojective longitude and latitude, and detector time.
+    Create the gWCS of one spectral window, from (wavelength pixel, slit row, step,
+    raster) to wavelength, helioprojective longitude and latitude, and detector time.
 
-    Each exposure is one line in the TAN plane of its pointing. As for the slit-jaw
-    images, a row offset s from the reference pixel gives a direction in space::
+    The slit of each exposure is a line in the TAN plane of its pointing. As for the
+    slit-jaw images, a row offset s from the reference pixel gives a direction in space::
 
         direction = toward + s * per_row
 
-    Time selects a step and an integer scan even at a repeated position. The
-    sky direction d meets the tangent plane at d / (d @ toward). Its component along
-    the slit gives the row offset and its perpendicular component must lie within
-    the slit. Missing pointing leaves the wavelength and time transforms intact.
+    In reverse, the time gives the step and an integer scan, even if the slit was at the
+    same position more than once. The sky direction d meets the tangent plane at
+    d / (d @ toward). Its component along the slit gives the row offset. Its component
+    across the slit must lie within the slit. Exposures without pointing still have
+    wavelengths and times.
     """
     # The lookup axes are in pixel order (step, raster), opposite to the data.
     x, y, dx, dy = (v.T for v in slit_geometry)
     ref = header["CRPIX2"] - 1
-    # The FITS date survives ASDF serialization exactly. Exposure midpoints can have sub-ns fractions.
+    # Count from the date in the header, which ASDF stores exactly. Exposure midpoints can have fractions of a ns.
     start = observer.obstime
     # Match TemporalFrame's TimeDelta.sec, which converts the two parts of the date separately.
     seconds = (t_obs - start).sec * u.s
     temporal = _table_lookup(seconds.T)
     to_exposure = _time_to_raster(seconds, filenames)
     missing = np.isnan(x) | np.isnan(y)
-    # A NaN in a linear table also spoils the preceding valid center. Mask the step
-    # separately wherever either endpoint of the interpolation is missing, but not for roundoff in the step.
+    # A NaN in a linear table would also make the valid step before it NaN. Instead, mask the steps where either end
+    # of the interpolation has no pointing. The tolerance allows for rounding of the step.
     sky_indices = m.Identity(2)
     if missing.any():
         mask = _table_lookup(missing.astype(float) * u.one) | _within([0, _PIXEL_TOLERANCE] * u.one)
@@ -464,7 +475,7 @@ def _create_raster_gwcs(header, slit_geometry, t_obs, observer, *, filenames=Non
         | direction[0] & direction[1] & direction[2]
         | CartesianToSpherical(wrap_lon_at=180)
     )
-    # Pass only integer scans to both tables so they interpolate along steps alone.
+    # Pass only integer scans to both tables, so that they interpolate only between steps.
     spatial_time = m.Identity(2) & _raster_index(t_obs.shape[0]) | m.Mapping((0, 1, 2, 1, 2)) | sky & temporal
 
     spatial_time.inverse = (
@@ -474,9 +485,9 @@ def _create_raster_gwcs(header, slit_geometry, t_obs, observer, *, filenames=Non
         | _slit_row(toward, per_row, ref) & m.Identity(2)
     )
 
-    # The VOUnit spelling used by gWCS deprecates Angstrom.
+    # Use nm, as Angstrom is deprecated in the VOUnit standard that gWCS uses.
     unit = u.Quantity(1, header["CUNIT1"]).to(u.nm)
-    # Shift in pixels first so cutouts sharing a wavelength grid give identical wavelengths.
+    # Shift in pixels first, so that cutouts with the same wavelength grid give identical wavelengths.
     spectral = m.Shift((1 - header["CRPIX1"]) * u.pix) | m.Linear1D(
         slope=header["CDELT1"] * unit / u.pix,
         intercept=header["CRVAL1"] * unit,

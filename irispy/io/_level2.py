@@ -37,7 +37,8 @@ def _file_paths(filenames):
 @contextmanager
 def _fits_errors(filename, product=None):
     """
-    Handle file errors only while reading FITS headers.
+    Replace errors from reading the FITS headers with ones that say what is wrong with
+    the file.
     """
     try:
         yield
@@ -65,7 +66,7 @@ def _open_level2(filename, product):
                 fits.open(stream, memmap=False, decompress_in_memory=True, lazy_load_hdus=False)
             )
         _check_level2(filename, hdulist[0].header, product)
-        # Astropy checks the length of plain FITS files only. The gzip data are already in memory.
+        # Astropy only checks the length of uncompressed files. The gzip data are already in memory.
         last = hdulist[-1].fileinfo()
         if last["file"].compression:
             last["file"].seek(0, SEEK_END)
@@ -108,7 +109,7 @@ def _classify(header):
     if instrume == "SPEC":
         product = "raster"
     elif instrume in ("SJI", "IRIS") or instrume.startswith(("AIA", "SOT")):
-        # Level 3 files also have INSTRUME="IRIS"; the level tells them apart.
+        # Level 3 files also have INSTRUME="IRIS". Only their level is different.
         product = "SJI"
     else:
         product = None
@@ -129,10 +130,10 @@ def _check_level2(file, header, product=None):
         ``"SJI"`` or ``"raster"`` when the file must be of that product.
     """
     if header is None and not file.is_dir():
-        # A missing or unreadable path raises what opening it raises, as in irispy 0.9.1
+        # Open the file, so that a missing or unreadable path raises its usual error
         with file.open("rb") as stream:
             signature = stream.read(8)
-        # A broken FITS or gzip download needs different advice from an unrelated input.
+        # Tell an incomplete download apart from a file that is not FITS.
         if file.name.endswith((".fits", ".fits.gz")) and (
             signature in (b"", b"SIMPLE  ") or signature.startswith(b"\x1f\x8b")
         ):

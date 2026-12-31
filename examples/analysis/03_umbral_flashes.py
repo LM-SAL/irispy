@@ -56,11 +56,11 @@ mg_crop.plot(axes=ax, aspect="auto")
 # In this sit-and-stare observation, the right axis shows elapsed time.
 # The small change in longitude on the left reflects tracking of solar rotation.
 #
-# The middle section between 60" and 75" is on the umbra of a sunspot, even though it is
-# not obvious from this image. The umbral oscillations show as a regular pattern of
+# The middle section between 60" and 75" is on the umbra of a sunspot, although this is
+# not obvious in this image. The umbral oscillations are the regular pattern of
 # dark and bright streaks.
 #
-# The 1400 SJI gives the context.
+# We plot a 1400 SJI for context.
 
 plt.figure()
 sji_1400[0].plot(vmin=-8, vmax=492)
@@ -69,24 +69,24 @@ plt.title("1400 SJI")
 ###############################################################################
 # Slit pixel 220 is on the sunspot's umbra.
 # We compare the k3 intensity (spectral pixel 103 of ``mg_ii``), the
-# core of the brightest C II line (spectral pixel 90 of ``c_ii``), and the
-# SJI intensity against time (showing the first ~10 minutes only).
+# core of the brightest C II line (spectral pixel 90 of ``c_ii``) and the
+# SJI intensity over time. We show only the first ~10 minutes.
 
 # Matplotlib's date formatting works with numpy datetimes, so we convert the times.
 mg_ii_times = mg_ii.time[:200].datetime64
 c_ii_times = c_ii.time[:200].datetime64
 
 ###############################################################################
-# The SJI images are typically taken at a different cadence, so we also
-# need the corresponding times for the 1400 SJI.
+# The SJI images usually have a different cadence, so we also need the times of
+# the 1400 SJI.
 #
-# We take the first 50 to cut down on the size of the data for this example.
+# We take only the first 50 images to reduce the size of the data for this example.
 
 times_sji = sji_1400.time[:50].datetime64
 
 ###############################################################################
-# We plot both spectral lines and the SJI for a pixel close to the slit
-# at the same Y position (worked out beforehand to be row 220 and column 190 of the SJI).
+# We plot both spectral lines and the SJI intensity of a pixel close to the slit
+# at the same Y position, which is row 220 and column 190 of the SJI.
 
 plt.figure()
 plt.plot(mg_ii_times, mg_ii.data[:200, 220, 103], label="Mg II k3")
@@ -105,7 +105,6 @@ plt.tight_layout()
 plt.show()
 
 ###############################################################################
-# You are now ready to explore all the correlations, anti-correlations,
-# and phase differences.
+# From here, we could study the correlations, anti-correlations and phase differences.
 
 # sphinx_gallery_thumbnail_number = 3

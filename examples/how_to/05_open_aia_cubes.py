@@ -7,10 +7,10 @@ In this example we show how ``irispy`` handles the AIA cubes provided by
 the IRIS instrument team. These cubes are aligned to the IRIS observation and
 are 50" larger than the IRIS field of view.
 
-They have the same format as IRIS SJI files, so you can read them with ``irispy``.
+They have the same format as IRIS SJI files, so we can read them with ``irispy``.
 
-The SDO tarball of an observation holds AIA cubes only: HMI cutouts come from JSOC through
-`sunpy.net.Fido` with `sunpy.net.jsoc.attrs.Cutout`, and the ``AllSDOMaps.tar.gz`` of the
+The SDO tarball of an observation has no HMI data. HMI cutouts are available from JSOC through
+`sunpy.net.Fido` with `sunpy.net.jsoc.attrs.Cutout`. The ``AllSDOMaps.tar.gz`` file of the
 full-disk mosaics has an HMI magnetogram mosaic (see :ref:`irispy-tutorial-lev2`).
 """
 
@@ -32,7 +32,7 @@ sdo_aia_file = pooch.retrieve(
 
 ###############################################################################
 # The AIA dataset is a compressed archive with one file per AIA
-# channel, for example ``aia_l2_20250519_165924_3640107442_171.fits``, and reading it
+# channel, for example ``aia_l2_20250519_165924_3640107442_171.fits``. Reading it
 # returns a collection of the AIA cubes keyed by channel.
 
 aia_collection = read_observation(sdo_aia_file)
@@ -48,8 +48,8 @@ print(aia_collection)
 print(aia_collection["304_THIN"])
 
 ###############################################################################
-# We plot the AIA data in the same manner as the SJI data, which uses the AIA 304
-# color table by default. ``get_animation`` lets Sphinx Gallery render the sequence as an animation.
+# We plot the AIA data in the same way as SJI data. By default, the plot uses the AIA 304
+# color table. ``get_animation`` lets Sphinx Gallery render the sequence as an animation.
 
 fig = plt.figure()
 animation = aia_collection["304_THIN"].plot(fig=fig).get_animation()

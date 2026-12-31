@@ -6,8 +6,7 @@ Find UV bursts
 UV bursts are compact, short-lived brightenings of transition region lines, such as
 Si IV, that are often much broader than the surrounding emission.
 
-In this example we find them following
-:cite:t:`young2018`.
+In this example we find them with the method of :cite:t:`young2018`.
 """
 
 import matplotlib.dates as mdates
@@ -37,23 +36,24 @@ si_iv = raster["Si IV 1403"][0]
 
 ###############################################################################
 # A pixel is part of a burst when its mean Si IV intensity within 50 km/s of the line core
-# reaches a threshold. Nothing in this raster reaches the default, 500 DN/s scaled with the
-# IRIS sensitivity and the summing of the data, so we lower it to 40 DN/s. Each row of the
-# table is one event and its brightest pixel.
+# reaches a threshold. The default is 500 DN/s, scaled with the IRIS sensitivity and the
+# summing of the data. Nothing in this raster reaches it, so we lower it to 40 DN/s. Each
+# row of the table describes one event and its brightest pixel.
 
 labels, events = find_bright_spectral_events(si_iv, threshold=40 * u.DN / u.s)
 events
 
 ###############################################################################
-# Other lines have no default threshold. In C II 1335.71 Å, 40 DN/s finds the two larger
-# bursts, one of them as two events, and one pixel that is not a burst in Si IV.
+# Other lines have no default threshold. In C II 1335.71 Å, a threshold of 40 DN/s finds
+# the two larger bursts, one of them as two events. It also finds one pixel that is not a
+# burst in Si IV.
 
 _, c_ii_events = find_bright_spectral_events(raster["C II 1336"][0], threshold=40 * u.DN / u.s)
 c_ii_events
 
 ###############################################################################
-# ``labels`` holds the event of each pixel, with the spatial WCS of the raster. We outline
-# the events on the raster at the Si IV line core.
+# ``labels`` is a map of the event number of each pixel, with the spatial WCS of the raster.
+# We outline the events on the raster at the Si IV line core.
 
 si_iv_core = SpectralCoord(1402.77 * u.AA)
 core_image = si_iv.crop([si_iv_core, None, None])
@@ -66,9 +66,9 @@ ax.contour(labels.data.T > 0, levels=[0.5], colors="red", linewidths=1.5)
 ax.set_title("Bursts in Si IV 1402.77 Å")
 
 ###############################################################################
-# Next, we reproduce Figure 3 of :cite:t:`young2018`, a burst in 1400 Å slit-jaw images
-# taken every 1.7 s by `this sit-and-stare <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20161026_090824_3644103603_2016-10-26T09%3A08%3A242016-10-26T09%3A08%3A24.xml>`__,
-# from a cutout of its `Level 2 slit-jaw file <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2016/10/26/20161026_090824_3644103603/iris_l2_20161026_090824_3644103603_SJI_1400_t000.fits.gz>`__
+# Next, we reproduce Figure 3 of :cite:t:`young2018`. It shows a burst in the 1400 Å slit-jaw
+# images that were taken every 1.7 s during `this sit-and-stare <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20161026_090824_3644103603_2016-10-26T09%3A08%3A242016-10-26T09%3A08%3A24.xml>`__.
+# We use a cutout of its `Level 2 slit-jaw file <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2016/10/26/20161026_090824_3644103603/iris_l2_20161026_090824_3644103603_SJI_1400_t000.fits.gz>`__
 # with only the area and time range of the figure.
 
 sji_filename = pooch.retrieve(
@@ -88,9 +88,9 @@ burst = in_frame[np.argmax(in_frame["intensity"])]
 
 ###############################################################################
 # The light curve is the mean of a 7 x 8 pixel box centered on the burst, divided by the median
-# of the area, and the inset shows its flickering around the peak. Its shape and timing match
-# the paper, but it peaks at about 19 times the median rather than 25, most likely because the
-# data were reprocessed in 2025.
+# of each image. The inset shows how it flickers around the peak. The shape and timing match
+# the paper, but the peak is about 19 times the median instead of 25. The most likely reason is
+# that the data were reprocessed in 2025.
 
 y, x = burst["y"], burst["x"]
 data = np.where(sji_1400.mask, np.nan, sji_1400.data)
@@ -99,7 +99,7 @@ times = sji_1400.time.datetime64
 
 fig = plt.figure(figsize=(11, 4.5), layout="constrained")
 ax_image = fig.add_subplot(1, 2, 1, projection=sji_1400[frame].wcs)
-# Pixels at or below 0 DN have no logarithm and show the background
+# Pixels at or below 0 DN have no logarithm, so they show the background color.
 ax_image.set_facecolor("black")
 sji_1400[frame].plot(axes=ax_image, norm=LogNorm(vmin=5, vmax=burst["intensity"].value))
 ax_image.contour(sji_labels.data[frame] == burst["label"], levels=[0.5], colors="blue", linewidths=1.5)

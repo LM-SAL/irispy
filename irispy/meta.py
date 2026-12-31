@@ -25,7 +25,7 @@ __all__ = ["BaseMeta", "MosaicMeta", "SGMeta", "SJIMeta"]
 
 
 def _drop_binned_samples(meta, binned):
-    # ndcube leaves the original arrays detached from the axes that were binned.
+    # ndcube keeps the original arrays but no longer links them to the binned axes.
     if "slit row" in meta.axes and "slit row" not in binned.axes:
         del binned["slit row"]
     if "saturated" in meta.axes and "saturated" not in binned.axes:
@@ -67,7 +67,7 @@ class BaseMeta(NDMeta):
 
     Pixel counts and detector summing factors describe the original file, even after
     slicing or rebinning. Missing pixels include padding at the edges.
-    Per-exposure entries follow the selection (see `ndcube.meta.NDMeta`).
+    Entries with a value for each exposure are sliced with the cube (see `ndcube.meta.NDMeta`).
 
     Parameters
     ----------
@@ -114,7 +114,7 @@ class BaseMeta(NDMeta):
     @property
     @override
     def slice(self):
-        # Slit-jaw frame headers stay independent because they are editable on a slice.
+        # Other entries, such as the slit-jaw frame headers, are copied, so that a slice can be edited on its own.
         keys = self.keys() & {"raster headers", "saturated"}
         if not keys:
             return super().slice
@@ -149,7 +149,9 @@ class BaseMeta(NDMeta):
     @property
     def fits_header(self):
         """
-        The ``header`` it was made from: an `astropy.io.fits.Header` for the cubes from
+        The primary header of the file.
+
+        It is an `astropy.io.fits.Header` for the cubes from
         `irispy.io.read_observation`.
         """
         return self._fits_header
@@ -389,8 +391,9 @@ class BaseMeta(NDMeta):
     @property
     def fov_center(self):
         """
-        Location of the center of the field of view, seen from Earth at
-        `date_reference`, `None` when the header lacks it.
+        Center of the field of view, as seen from Earth at `date_reference`.
+
+        It is `None` if the header has no pointing.
         """
         if self.get("XCEN") is None:
             return None
@@ -409,13 +412,14 @@ class BaseMeta(NDMeta):
         Cosine of the angle between the line of sight and the local vertical at
         `fov_center`.
 
-        `fov_center` is the pointing of the header (``XCEN``, ``YCEN``), so a cropped or
-        sliced cube keeps the value of the full field of view. It is 1 at disk center, 0 at
-        the limb, NaN off the disk and `None` when the header lacks the pointing.
+        `fov_center` is the pointing in the header (``XCEN``, ``YCEN``), so a cropped or
+        sliced cube keeps the value of the full field of view. The value is 1 at disk
+        center, 0 at the limb and NaN off the disk. It is `None` if the header has no
+        pointing.
 
-        For mu at each pixel, take the cosine of
-        `sunpy.coordinates.utils.get_heliocentric_angle` of the cube's coordinates. Slice
-        the cube first, as a whole slit-jaw cube is slow:
+        For mu at each pixel, use `sunpy.coordinates.utils.get_heliocentric_angle` with
+        the coordinates of the cube. Slice the cube first, as this is slow for a whole
+        slit-jaw cube:
 
         .. code-block:: python
 
@@ -427,7 +431,7 @@ class BaseMeta(NDMeta):
     @property
     def automatic_exposure_control_enabled(self):
         """
-        Whether automatic exposure control was enabled, or `None` if the header lacks
+        Whether automatic exposure control was enabled, or `None` if the header has no
         ``IAECFLAG``.
         """
         flag = self.get("IAECFLAG")
@@ -692,7 +696,7 @@ class SJIMeta(BaseMeta):
 
 class _SliceView:
     """
-    Share a FITS header or array only while ndcube slices the metadata.
+    Wrapper that lets ndcube slice a FITS header or array without copying it first.
     """
 
     def __init__(self, value):
@@ -735,7 +739,8 @@ class SGMeta(_SpectralMeta):
     The statistics in `~irispy.meta.BaseMeta` describe the whole file.
     For example, `~irispy.meta.BaseMeta.data_mean` covers all windows and
     `window_mean` covers the selected window.
-    Values that vary between scans follow the scan axis when you slice the cube.
+    A keyword that differs between scans has one value per scan, and slicing the cube
+    also slices these values.
 
     * The scan: `observer`, `exposure_mu`, `number_of_spectral_windows`, `raster_repetition`,
       `raster_type_index`, `raster_type_total`, `number_of_missing_raster_files`.
@@ -745,8 +750,8 @@ class SGMeta(_SpectralMeta):
       `window_percent_present`, `window_mean`, `window_rms`, `window_median`, `window_min`,
       `window_max`, `window_saturated_pixels`, `window_spikes`.
 
-    The windows and slices of a raster share the original FITS headers, and slices share the saturation flags.
-    Use ``copy.deepcopy(cube)`` to edit them independently.
+    All windows and slices of a raster share the original FITS headers. Slices also share the saturation flags.
+    To edit these for one cube only, make a copy first with ``copy.deepcopy(cube)``.
 
     Parameters
     ----------
@@ -804,7 +809,7 @@ class SGMeta(_SpectralMeta):
         Rest wavelength of the window's line from the IRIS line catalog.
 
         Continuum windows such as ``'2832'`` use `window_nominal_wavelength`. Both
-        properties return `None` if the header lacks a usable wavelength.
+        properties are `None` if the header has no usable wavelength.
 
         Maps of moments, fits, red-blue asymmetry, non-thermal velocity and burst labels
         store the value that was used as ``meta["rest wavelength"]``, and this property
@@ -815,8 +820,9 @@ class SGMeta(_SpectralMeta):
         twave = self.window_nominal_wavelength
         if twave is None:
             return None
-        # TWAVE is a rounded planning value. In real files it is at most 0.152 Å from its line (Mg II k), and a
-        # continuum window's TWAVE is at least 5.34 Å from a documented line (2786 to Mg II 2791.599).
+        # TWAVE is a rounded planning value, at most 0.152 Å from the line of its window (Mg II k) in real files.
+        # The TWAVE of a continuum window is at least 5.34 Å from a documented line (2786 Å to Mg II 2791.599 Å).
+        # A search within 1 Å therefore finds the line of a window and nothing for a continuum window.
         lines = get_lines(twave + [-1, 1] * u.AA, main_only=True)["wavelength"]
         if not len(lines):
             return twave
@@ -833,11 +839,10 @@ class SGMeta(_SpectralMeta):
     @property
     def exposure_mu(self):
         """
-        `~irispy.meta.BaseMeta.mu` at the field-of-view center of each exposure.
+        `~irispy.meta.BaseMeta.mu` at the center of the field of view of each exposure.
 
-        Computed from the per-exposure ``"exposure FOV center"`` entry, so it follows
-        slicing and V34 flipping of the raster step axis. `None` when that entry is
-        missing.
+        It is calculated from ``meta["exposure FOV center"]``, which has the same step
+        order as the cube. It is `None` if that entry is missing.
         """
         center = self.get("exposure FOV center")
         return None if center is None else _mu(center)
@@ -999,7 +1004,8 @@ class MosaicMeta(_SpectralMeta):
     Metadata of an IRIS full-disk mosaic.
 
     Mosaics have the properties of `~irispy.meta.BaseMeta` plus `spatial_summing_factor`
-    and `spectral_summing_factor`. The mosaic wavelength sets `rest_wavelength` and `detector`.
+    and `spectral_summing_factor`. `rest_wavelength` and `detector` come from the wavelength
+    of the mosaic (``LAMREF``).
 
     Parameters
     ----------

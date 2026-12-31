@@ -24,7 +24,7 @@ quantity_support()
 # The full observation is available as a `Level 2 raster tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2026/02/09/20260209_215233_3602506433/iris_l2_20260209_215233_3602506433_raster.tar.gz>`__.
 #
 # This dataset was taken during a South Atlantic Anomaly (SAA) passage, so it has many
-# cosmic-ray hits: a worst case, good for testing the algorithm but not ideal for science.
+# cosmic-ray hits. It is a good test of the algorithm but not ideal for science.
 
 raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20260209_215233_3602506433_cutout_raster.tar.gz",
@@ -36,17 +36,17 @@ raster = read_raster(raster_filename, spectral_windows="Si IV 1403")
 raster = raster["Si IV 1403"][0][4]
 
 ###############################################################################
-# We use `~irispy.utils.cosmic_rays.remove_cosmic_rays` with the ``rsliding`` backend, the default, which the
+# We use `~irispy.utils.cosmic_rays.remove_cosmic_rays` with the default backend, ``rsliding``, which the
 # SPICE team uses for their data. Its defaults are not tuned for IRIS and no single setting
-# suits every dataset, so read its documentation and experiment.
+# suits every dataset, so read its documentation and try different settings.
 #
 # The main parameter is the ``kernel`` size, which sets how aggressive the despiking is and
-# depends on the spectral sampling. For ~0.0254 Å pixels, 3 misses some spikes but tolerates
-# real jumps in the continuum, while 5 (the default along the slit and wavelength) catches most
-# spikes but sometimes replaces real features; this dataset is binned to ~0.051 Å per pixel.
+# depends on the spectral sampling. For pixels of ~0.0254 Å, a size of 3 misses some spikes but
+# keeps real jumps in the continuum. A size of 5 (the default along the slit and wavelength) removes
+# most spikes but sometimes replaces real features. This dataset is binned to ~0.051 Å per pixel.
 # ``threads`` sets how many CPU cores are used.
 
-# For one exposure these settings (thanks to Juraj) are the defaults, written out to show what can be changed.
+# For one exposure, these settings (thanks to Juraj) are the defaults. We write them out to show what can be changed.
 method_kwargs = {"kernel": 5, "center_choice": "median", "borders": "reflect"}
 raster_rsliding = remove_cosmic_rays(raster, method="rsliding", method_kwargs=method_kwargs)
 
@@ -73,7 +73,7 @@ for ax in axes:
     longitude.set_axislabel("")
 
 ###############################################################################
-# Finally, compare the line profile along the marked row.
+# Finally, we compare the line profile along the marked row.
 
 si_iv_wave = raster.spectral_axis.value
 

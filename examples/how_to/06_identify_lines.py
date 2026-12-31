@@ -3,7 +3,7 @@
 Identify lines in IRIS spectra
 ==============================
 
-Find candidate transitions in an IRIS flare raster using the spectral line database.
+We find candidate transitions in an IRIS flare raster with the spectral line database.
 """
 
 import matplotlib.pyplot as plt
@@ -29,9 +29,9 @@ raster = read_raster(raster_filename)
 
 ###############################################################################
 # `~irispy.utils.lines.get_lines` ranks candidates in the C II window using the
-# flare reference atmosphere and coronal abundances. C II comes first, but like
-# every neutral or singly ionized line its strength is only a rough optically
-# thin estimate.
+# flare reference atmosphere and coronal abundances. C II comes first, but its
+# strength is only a rough optically thin estimate, as for all neutral and singly
+# ionized ions.
 
 c_ii = raster["C II 1336"][0]
 (wavelength,) = c_ii.axis_world_coords("wl")
@@ -42,8 +42,8 @@ print(lines["ion", "wavelength", "wavelength_source", "intensity_flare_coronal"]
 ###############################################################################
 # The 99th percentile at each wavelength highlights the ribbon and loops while
 # suppressing isolated cosmic-ray spikes. Both Level 2 data and the catalog use
-# vacuum wavelengths. Each panel marks the documented lines and the stage III and
-# higher lines at least 1 % of the passband's strongest.
+# vacuum wavelengths. Each panel marks the documented lines, and the lines from ions in
+# stage III or higher with a predicted strength of at least 1% of the strongest one.
 
 fig, axes = plt.subplots(3, 1, figsize=(10, 11), layout="constrained")
 for ax, window in zip(axes, raster.keys(), strict=True):
@@ -87,10 +87,10 @@ plt.show()
 
 ###############################################################################
 # Fe XXI 1354.08 Å is the broad line from the hot loops. Cl I and C I have no
-# predicted strength, and the flare model is a fixed reference atmosphere, so the
-# observed line ratios differ from it: see :doc:`/line_database`.
+# predicted strength. The flare model is a fixed reference atmosphere, so the
+# observed line ratios differ from it (see :doc:`/line_database`).
 #
-# Search around the two unlabeled peaks near 1357 Å, including unranked candidates.
+# We search around the two unlabeled peaks near 1357 Å, including unranked candidates.
 # The feature at 1386.7 Å falls below the catalog's FUV2 limit of 1389 Å.
 
 for peak in [1357.14, 1357.66]:
@@ -102,8 +102,8 @@ for peak in [1357.14, 1357.66]:
 # identifies C I lines at 1357.134 and 1357.659 Å, consistent with these features.
 #
 # Most NUV features away from Mg II are photospheric absorption lines, but cool
-# metals can also emit in the chromosphere during flares, so identification needs
-# the spectrum and a solar atlas.
+# metals can also emit in the chromosphere during flares. To identify these lines,
+# we need the spectrum and a solar atlas.
 
 nuv = get_lines([2812, 2818] * u.AA)
 cool_metals = nuv[nuv["category"] == "cool_metal"]

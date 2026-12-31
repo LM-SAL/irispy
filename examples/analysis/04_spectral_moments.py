@@ -54,11 +54,11 @@ si_iv_spec_crop = si_iv_1403.crop([SpectralCoord(si_iv_core), None, None])
 
 ###############################################################################
 # `~irispy.utils.moments.calculate_moments` computes the moments along the wavelength
-# axis for every spatial pixel. We restrict it to 100 km/s either side of the rest
-# wavelength (``velocity_range``) to keep out neighboring lines, and give ``rest_wavelength`` so
-# that the centroid and width come out as velocities. With ``min_intensity`` we
-# blank pixels whose total intensity is below 200 DN, where the window is mostly
-# noise (noise alone gives a width of about 60 km/s here).
+# axis for every spatial pixel. We limit it to 100 km/s on either side of the rest
+# wavelength (``velocity_range``) to leave out neighboring lines. We give ``rest_wavelength``
+# to get the centroid and width as velocities too. With ``min_intensity``, pixels with a
+# total intensity below 200 DN become NaN, as they are mostly noise (noise alone gives a
+# width of about 60 km/s here).
 
 moments = calculate_moments(
     si_iv_1403,
@@ -67,7 +67,7 @@ moments = calculate_moments(
     min_intensity=200 * u.DN,
 )
 # The result is a `~irispy.spectrograph.RasterCollection` of 2D maps with the spatial
-# WCS of the input, one per moment; it also has the "centroid" and "width" in wavelength units.
+# WCS of the input, one per moment. It also has the "centroid" and "width" in wavelength units.
 intensity = moments["intensity"]
 velocity = moments["velocity"]
 velocity_width = moments["velocity_width"]

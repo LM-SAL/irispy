@@ -83,7 +83,7 @@ def _set_axis_properties(axis, label, color):
 
     Parameters
     ----------
-    axis : `~astropy.visualization.wcsaxes.core.WCSAxes`
+    axis : `~astropy.visualization.wcsaxes.coordinate_helpers.CoordinateHelper`
         The axis to set the colors and labels for.
     label : str
         The label to use for the axis.
@@ -96,14 +96,15 @@ def _set_axis_properties(axis, label, color):
 
 def _scan_plot_wcs(cube, plot_axes):
     """
-    Return a display WCS when scans appear on a plot axis, otherwise ``None``.
+    Return a WCS of pixel indices for a plot with scans along an axis, or ``None`` for
+    other plots.
     """
     names = cube.wcs.low_level_wcs.pixel_axis_names
     axes, _, _ = prep_plot_kwargs(len(names), cube.wcs.low_level_wcs, plot_axes, None, None)
     if dict(zip(names, axes, strict=False)).get("raster") not in ("x", "y"):
         return None
 
-    # WCSAxes samples fractional pixels for ticks. Only integer scans have a pointing and time.
+    # WCSAxes samples fractional pixels to place ticks, but there is no pointing or time between scans.
     display = WCS(naxis=len(names))
     display.wcs.crpix = np.ones(len(names))
     display.wcs.cname = list(names)
@@ -117,7 +118,7 @@ def _scan_plot_wcs(cube, plot_axes):
 
 def _map_aspect(cube, wcs, plot_axes):
     """
-    The ``aspect`` that draws a 2D map with its true proportions, `None` for other
+    Return the ``aspect`` that gives a 2D map its true proportions, or `None` for other
     images.
 
     ``plot_axes`` is in pixel order, as `ndcube` passes it to ``_plot_2D_cube``.
@@ -128,8 +129,8 @@ def _map_aspect(cube, wcs, plot_axes):
     if timed_scan:
         axes.remove("time")
     spatial = axes == {"custom:pos.helioprojective.lon", "custom:pos.helioprojective.lat"}
-    # The step axis of a sit-and-stare is time, along which the slit only follows solar rotation; without
-    # metadata a cube cannot tell one from a raster.
+    # The step axis of a sit-and-stare is time, so its image has no true proportions. Without metadata, it cannot be
+    # told apart from a raster.
     if not spatial or not cube.meta or cube.meta.get("NRASTERP") == 1:
         return None
     nx, ny = cube.data.shape[::-1]
@@ -139,7 +140,8 @@ def _map_aspect(cube, wcs, plot_axes):
         world = wcs.pixel_to_world(x, y)
         return world[0] if timed_scan else world
 
-    # Raster pixel axes are (slit row, step). Measure the slit at the nearest step with pointing.
+    # The pixel axes of a raster are (slit row, step). Measure the slit at the middle step, or at the step with
+    # pointing that is nearest to it.
     vertical = sky(np.full(ny, nx // 2), np.arange(ny))
     middle = ny // 2
     if timed_scan and not np.isfinite(vertical.Tx[middle]):
@@ -200,7 +202,7 @@ class IRISArrayAnimatorWCS(ArrayAnimatorWCS):
             return
         super().update_plot_1d(val, line, slider)
 
-    # A fixed scan and step leave no slider to select or move.
+    # A plot of a single scan and step has no slider to select or move.
     def _set_active_slider(self, ind):
         if self.num_sliders:
             super()._set_active_slider(ind)
@@ -217,7 +219,7 @@ class IRISArrayAnimatorWCS(ArrayAnimatorWCS):
 
     def _compute_slider_labels_from_wcs(self, slices):
         labels = super()._compute_slider_labels_from_wcs(slices)
-        # Both scan and step change time, but a slider selects just one pixel axis.
+        # Time depends on both the scan and the step, so name each slider after its pixel axis.
         names = [name for name, axis in zip(self.wcs.pixel_axis_names, slices, strict=True) if axis not in ("x", "y")]
         return [
             _RASTER_LABELS.get(name or label, _shorten_slider_label(label))
@@ -227,19 +229,18 @@ class IRISArrayAnimatorWCS(ArrayAnimatorWCS):
 
 def _registered_colormap(name):
     """
-    ``name`` when matplotlib knows that colormap, viridis otherwise.
+    Return ``name`` if matplotlib has a color map with that name, otherwise viridis.
     """
     return name if name in mpl.colormaps else "viridis"
 
 
 def _make_map(data, header, unit, mask):
     """
-    A `sunpy.map.Map` of ``data`` and ``mask`` with a copy of ``header`` that gives
-    ``unit`` as its BUNIT.
+    Return a `sunpy.map.Map` from a copy of ``header``, with BUNIT set to ``unit``.
     """
     from sunpy.map import Map  # NOQA: PLC0415
 
-    # The IRIS DN units, such as DN_IRIS_SJI_1330, are not FITS units; sunpy reads DN
+    # The IRIS DN units, such as DN_IRIS_SJI_1330, are not FITS units, but sunpy can read DN
     bases = [u.DN if base.name.startswith("DN_IRIS") else base for base in unit.bases]
     header = header.copy()
     header["bunit"] = u.CompositeUnit(unit.scale, bases, unit.powers).to_string()
@@ -248,19 +249,19 @@ def _make_map(data, header, unit, mask):
 
 def _sji_cmap_name(meta):
     """
-    The sunpy color table of a slit-jaw or AIA cube's passband or of a Hinode/SOT cube,
-    viridis without one.
+    Return the name of the sunpy color table for a slit-jaw, AIA or Hinode/SOT cube, or
+    viridis if there is none.
     """
-    # Hinode/SOT cubes have TWAVE1 = 0. sunpy's SOTMap plots with hinodesotintensity, but sunpy makes
-    # GenericMaps of the broadband ("SOT") and SP ("SOT-SP") files.
+    # Hinode/SOT cubes have TWAVE1 = 0. Use the color table of sunpy's SOTMap for all of them, as sunpy makes a
+    # GenericMap of the broadband ("SOT") and SP ("SOT-SP") files.
     if meta.get("INSTRUME", "").startswith("SOT"):
         return "hinodesotintensity"
     # A cube built by hand may have no TWAVE1
     twave = meta.get("TWAVE1")
     if not twave:
         return "viridis"
-    # sunpy registers the AIA tables as sdoaia<channel>. Its AIA maps build that name from TELESCOP,
-    # which is blank in the AIA files supplied with IRIS, and ask for the unregistered aia<channel>.
+    # sunpy registers the AIA tables as sdoaia<channel>. Its AIA maps build that name from TELESCOP, which is blank
+    # in the AIA files supplied with IRIS, so they would ask for aia<channel>, which does not exist.
     prefix = "sdoaia" if meta.get("INSTRUME", "").startswith("AIA") else "irissji"
     return _registered_colormap(f"{prefix}{int(twave)}")
 
@@ -274,31 +275,31 @@ class IRISPlotter(MatplotlibPlotter):
         """
         Plot the cube with IRIS defaults.
 
-        If ``cmap`` is falsey, the color table of the data is used: the IRIS passband
+        Without ``cmap``, the plot uses the color table of the data: the IRIS passband
         table for slit-jaw images, the sunpy ``sdoaia`` table of the channel for AIA
         cubes, the sunpy ``hinodesotintensity`` table for Hinode/SOT cubes and the IRIS
         FUV or NUV table for spectrograms. Line plots ignore ``cmap``. Other arguments
-        pass to the parent plotter.
+        are passed to the ndcube plotter.
 
         A 2D map, such as a cut of a scanning raster at one wavelength, a moment map or
         a Hinode/SOT-SP scan, is drawn with its true proportions unless ``aspect`` is
         given. Maps of a sit-and-stare keep square pixels.
 
-        When an axis spans scans, the plot shows indices in the current slice and
-        wavelength where available. Supply ``axes_units`` for these display axes in
-        array order. An explicit ``wcs`` or ``axes_coordinates`` overrides this choice.
-        Select one scan to see sky coordinates.
+        A plot with scans along an axis shows pixel indices, and wavelength if the cube
+        has it, instead of sky coordinates. Give ``axes_units`` for these axes in array
+        order. Select one scan to see sky coordinates, or set the coordinates with
+        ``wcs`` or ``axes_coordinates``.
 
         A slider appears only when its axis has more than one sample. For a single
         frame, use ``fig.savefig()`` to save the image. ``get_animation()`` requires
         more than one frame.
 
-        By default the colors run linearly from the minimum to the maximum of the image,
-        or of the first frame of an animation, which the other frames keep. A few bright
-        pixels, such as cosmic-ray hits, can then leave little contrast.
+        By default, the color scale is linear from the minimum to the maximum of the
+        image. All frames of an animation use the limits of the first frame. A few
+        bright pixels, such as cosmic-ray hits, can then leave little contrast.
 
-        ``clip_interval=(1, 99.5) * u.percent`` sets them to those percentiles of the
-        image, or of each frame.
+        ``clip_interval=(1, 99.5) * u.percent`` sets the limits to those percentiles of
+        the image, or of each frame.
         """
         plot_axes = args[1] if len(args) > 1 else kwargs.get("plot_axes")
         if len(self._ndcube.shape) == 1 or (plot_axes is not None and "y" not in plot_axes):
@@ -309,12 +310,12 @@ class IRISPlotter(MatplotlibPlotter):
             if kwargs.get("wcs") is None and (display := _scan_plot_wcs(self._ndcube, plot_axes)) is not None:
                 kwargs["wcs"] = display
                 kwargs["axes_coordinates"] = display.world_axis_names
-                # ndcube resets a supplied image projection, but keeps it for a line plot.
+                # ndcube sets the WCS of the given axes for an image, but not for a line plot.
                 axes = args[0] if args else kwargs.get("axes")
                 if display.pixel_n_dim == 1 and axes is not None:
                     axes.reset_wcs(wcs=display)
             elif len(self._ndcube.shape) > 1:
-                # Keep both sky coordinates on a scan map. Time also varies with the step.
+                # Show both sky coordinates on a map of one scan. Leave out time, which also varies with the step.
                 projection = kwargs.get("wcs") or self._ndcube.wcs
                 wcs = projection.low_level_wcs
                 if {"step", "slit row"}.issubset(wcs.pixel_axis_names) and self._ndcube.meta.get("NRASTERP") != 1:
@@ -341,8 +342,8 @@ class IRISPlotter(MatplotlibPlotter):
     ):
         if "aspect" not in kwargs:
             kwargs["aspect"] = _map_aspect(self._ndcube, wcs, plot_axes)
-        # ndcube passes clip_interval on to imshow, which rejects it; remove this once the minimum
-        # ndcube applies it to 2D cubes, as its animations do.
+        # ndcube passes clip_interval to imshow, which rejects it. Remove this once the minimum ndcube version applies
+        # it to 2D cubes, as it already does for animations.
         if (clip_interval := kwargs.pop("clip_interval", None)) is not None:
             if len(clip_interval) != 2:
                 msg = "A range of 2 values must be specified for clip_interval."
@@ -363,7 +364,7 @@ class IRISPlotter(MatplotlibPlotter):
         if isinstance(wcs, BaseHighLevelWCS):
             wcs = wcs.low_level_wcs
         data, wcs, plot_axes, _ = super()._prep_animate_args(wcs, plot_axes, None, data_unit)
-        # mpl-animators gives a one-position slider identical limits. Fix that axis in both data and WCS.
+        # mpl-animators gives a slider with one position identical limits. Remove that axis from the data and the WCS.
         fixed = [axis == 0 and size == 1 for axis, size in zip(plot_axes, data.shape[::-1], strict=True)]
         if any(fixed):
             item = tuple(0 if drop else slice(None) for drop in reversed(fixed))

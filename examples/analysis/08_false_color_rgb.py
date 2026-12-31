@@ -5,12 +5,11 @@ Make a False-Color RGB Raster
 
 In this example we render each spectrum as one RGB pixel.
 
-The spectrum in a pixel is treated as a spectral power distribution and
-converted to a single sRGB color, so brightness is the total intensity of the
-spectral window and hue is the wavelength within it. Plasma moving toward us
-is blue-shifted and appears bluer, plasma moving away appears redder, and a
-line with asymmetric wings picks up a color the same line would not have if
-it were symmetric.
+The spectrum of a pixel is treated as a spectral power distribution and
+converted to a single sRGB color. Its brightness is the total intensity of the
+spectral window and its hue shows the wavelength within the window. Plasma moving
+toward us is blue-shifted and appears bluer, and plasma moving away appears redder.
+A line with asymmetric wings has a different color from a symmetric line.
 
 .. warning::
 
@@ -42,19 +41,18 @@ raster = read_raster(raster_filename, spectral_windows=["C II 1336", "Si IV 1403
 si_iv = raster["Si IV 1403"][0]
 
 ###############################################################################
-# By default, ``plot_rgb`` uses the metadata stored in the cube: the rest
-# wavelength and a mapping of +/-100 km/s to color, with the Doppler velocity
-# mapped linearly.
+# By default, ``plot_rgb`` takes the rest wavelength from the metadata of the cube
+# and maps Doppler velocities within +/-100 km/s linearly to color.
 
 plot_rgb(si_iv)
 
 ###############################################################################
-# To override the range, pass ``velocity_range``, here +/-200 km/s.
-# ``velocity_norm`` replaces the default linear mapping of the velocity. Here an
-# arcsinh with a 25 km/s scale gives small shifts more of the color range and
-# compresses large ones; the scale is a display choice, not a physical one.
-# A square-root intensity stretch brightens faint signal, and wavelengths
-# outside the range contribute no color.
+# We set ``velocity_range`` to +/-200 km/s. Wavelengths outside the range do not
+# contribute to the color.
+# ``velocity_norm`` replaces the default linear mapping of the velocity. Here, an
+# arcsinh with a scale of 25 km/s gives more of the color range to small shifts.
+# This scale is a choice for the display and has no physical meaning.
+# A square-root intensity stretch brightens faint signal.
 
 plot_rgb(
     si_iv,
@@ -64,8 +62,8 @@ plot_rgb(
 )
 
 ###############################################################################
-# A raster with only a few steps is a thin strip at its true proportions, here the
-# middle four steps. ``aspect="auto"`` stretches it to fill the figure.
+# With its true proportions, a raster with only a few steps is a thin strip. Here we plot
+# four steps and use ``aspect="auto"`` to fill the figure.
 
 plot_rgb(si_iv[30:34], aspect="auto")
 
@@ -79,8 +77,8 @@ for ax, window in zip(axes, raster, strict=True):
     ax.set_title(window)
 
 ###############################################################################
-# To make our own figure, we use `~irispy.utils.rgb.calculate_rgb`, which returns the colors of spectra of any shape.
-# Here we color one exposure and put it beside its spectra.
+# To make our own figure, we use `~irispy.utils.rgb.calculate_rgb`, which returns the colors of an array of spectra
+# of any shape. Here we calculate the colors of one exposure and plot them beside its spectra.
 
 exposure = si_iv[32]
 colors, _ = calculate_rgb(exposure)
@@ -92,8 +90,7 @@ axes[1].imshow(colors[:, np.newaxis], origin="lower", aspect="auto")
 axes[1].set(xticks=[], title="Color")
 
 ###############################################################################
-# A sit-and-stare is plotted with time along the horizontal axis, as the slit
-# stays in place.
+# For a sit-and-stare, the horizontal axis is time, as the slit stays in place.
 #
 # This sit-and-stare is a cutout of the observation used in
 # :ref:`sphx_glr_generated_gallery_analysis_05_red_blue_asymmetry.py`

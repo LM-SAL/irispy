@@ -52,7 +52,7 @@ def pytest_runtest_teardown(item):
 
 @pytest.fixture(autouse=True)
 def _temp_irispy_cache(tmp_path):
-    # Tar files are extracted into the irispy cache folder: keep the tests out of the user's.
+    # Tar files are extracted into the irispy cache folder, so use a temporary one for each test.
     with temporary_cache_dir_path(tmp_path, namespace="irispy"):
         yield
 

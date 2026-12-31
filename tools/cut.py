@@ -9,17 +9,17 @@ kept values and their neighbors are exactly those of the whole file:
     exposures, and NEXP (and NRASTERP for a raster) counts them.
 - CRPIXn follow each cut. Evenly spaced exposures also update CDELT3 (and STEPS_AV/STEPT_AV
     for a raster) as ``compress.py`` does; otherwise CDELT3/CRPIX3 describe the whole file.
-- The slit's pixel in each frame of a slit-jaw file (the SLTPX1IX and SLTPX2IX columns of
-    the auxiliary table) follows a cut in rows or columns.
+- The slit position in each frame of a slit-jaw file (the SLTPX1IX and SLTPX2IX columns of
+    the auxiliary table) is updated for a cut in rows or columns.
 - Spectrograph windows are renumbered 1 to NWIN in the order given, with TWMINn/TWMAXn
     for the kept wavelengths. A window can be kept more than once, under a new name and
     rest wavelength. Its other keywords, such as TSR/TER/TSC/TEC and the statistics,
     still describe the whole window.
-- The understated TFIELDS of the filename table is repaired, as in ``compress.py``.
+- The TFIELDS of the filename table, which is too low, is corrected as in ``compress.py``.
 - The primary header cards are written as in the source, even one that breaks the FITS
     standard, such as ``STEPT_DV = NAN``.
-- The filename table of an AIA cube declares A0 columns, which astropy cannot read, so it
-    is dropped, as the SOT fixtures do; irispy does not read it.
+- The filename table of an AIA cube is dropped, because it has A0 columns, which astropy
+    cannot read. The SOT fixtures do not have it either, and irispy does not read it.
 
 Examples, run from the repository root with the whole files in it:
 
@@ -56,7 +56,8 @@ def _exposures(text, count):
 
 def _window_cards(header):
     """
-    The cards of each window, from the block of numbered keywords that follows NWIN.
+    Return the start and stop of the numbered keywords that follow NWIN, and their cards
+    for each window.
     """
     cards = header.cards
     start = stop = header.index("NWIN") + 1
@@ -70,7 +71,7 @@ def _window_cards(header):
 def cut(source, output, *, exposures=None, rows=None, columns=None, windows=None):
     with ExitStack() as files:
         hdus = files.enter_context(fits.open(source, memmap=True, do_not_scale_image_data=True))
-        # Repair understated TFIELDS before the table is first parsed - astropy caches the parse
+        # Correct TFIELDS before the table is first read, as astropy caches the columns
         table_header = hdus[-1].header
         table_header["TFIELDS"] = sum(1 for key in table_header if key.startswith("TTYPE"))
         if any(table_header[f"TFORM{i}"] == "A0" for i in range(1, table_header["TFIELDS"] + 1)):
@@ -85,7 +86,7 @@ def cut(source, output, *, exposures=None, rows=None, columns=None, windows=None
             start, stop, cards = _window_cards(primary)
             names = [primary[f"TDESC{number}"] for number in range(1, primary["NWIN"] + 1)]
             numbers = [names.index(name) + 1 for name, _, _ in windows]
-            # The HDUs are cut in place, which keeps the raw data and their scaling. A window kept
+            # The HDUs are cut in place, which keeps the raw data and their scaling. A window that is kept
             # twice is read again, as a copied HDU would lose the scaling.
             kept = [
                 files.enter_context(fits.open(source, memmap=True, do_not_scale_image_data=True))[number]
@@ -142,13 +143,14 @@ def cut(source, output, *, exposures=None, rows=None, columns=None, windows=None
                 for image in images:
                     image.data = image.data[(slice(None),) * (3 - axis) + (pixels,)]
                     image.header[f"CRPIX{axis}"] -= pixels.start
-                # shortcut: an AIA cube keeps its slit pixels, as the aia fixture was cut; move them when it is remade
+                # shortcut: the slit position of an AIA cube is not updated, as in the aia fixture. Update it when the
+                # fixture is made again.
                 if primary["INSTRUME"] == "SJI":
                     auxiliary = tables[0]
                     auxiliary.data = auxiliary.data.copy()
                     auxiliary.data[:, auxiliary.header[f"SLTPX{axis}IX"]] -= pixels.start
-        # "warn" writes a primary card astropy cannot parse, such as STEPT_DV = NAN, as the source has it;
-        # the other HDUs must still meet the standard
+        # "warn" keeps a primary card that astropy cannot parse, such as STEPT_DV = NAN, as it is in the source.
+        # The other HDUs must meet the standard.
         for hdu in hdus[1:]:
             hdu.verify("exception")
         hdus.writeto(output, overwrite=True, output_verify="warn")

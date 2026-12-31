@@ -46,7 +46,7 @@ class IRISQueryResponseTable(QueryResponseTable):
 
 
 class _Missing(NamedTuple):
-    # A value the HCR does not give, masked in the table.
+    # Marks a value that the HCR does not give, which is masked in the table.
     empty: object
 
 
@@ -68,15 +68,15 @@ def _tarball_size(event, key):
 
 
 def _near_real_time(url):
-    # Only the archive's folder tells a near-real-time file from the final one: their names and headers match.
+    # A near-real-time file has the same name and headers as the final file. Only its folder in the archive differs.
     return "/level2_nrt" in url
 
 
 def _row(event, product, group, url, size):
     """
-    The table row of one file.
+    Return the table row of one file.
 
-    ``group`` is the HCR's entry for the file's product, empty for the AIA and SOT
+    ``group`` is the HCR's entry for the product. It is empty for the AIA and SOT
     tarballs.
     """
     raster = product == "raster"
@@ -140,20 +140,20 @@ def _row(event, product, group, url, size):
 
 class IRISClient(BaseClient):
     """
-    Searches the IRIS archive at LMSAL for Level 2 data and downloads it.
+    Client that finds and downloads Level 2 data from the IRIS archive at LMSAL.
 
     Search with `a.Time <sunpy.net.attrs.Time>` and ``a.Instrument("IRIS")`` or
     ``a.Provider("LMSAL")``, and narrow the search with the `irispy.net.attrs` (``a.iris``).
-    The results are in ``result["iris"]``, one row per file: the raster tarball and the
-    slit-jaw files of each observation, or the files of the products asked for with
-    ``a.iris.Product``. Only final files are found unless ``a.iris.NearRealTime(True)`` is given.
-    ``result["iris"].keys()`` lists its columns, of which
-    ``result["iris"].show(...)`` shows the hidden ones.
+    The results are in ``result["iris"]``, with one row per file. By default, these are the
+    raster tarball and the slit-jaw files of each observation. Use ``a.iris.Product`` for other
+    files and ``a.iris.NearRealTime(True)`` to include near-real-time files.
+    ``result["iris"].keys()`` lists all columns and ``result["iris"].show(...)`` shows those
+    that are not printed by default.
 
     `Fido.fetch <sunpy.net.fido_factory.UnifiedDownloaderFactory.fetch>` puts the files of each
-    observation in a folder named after it, such as ``20211001_060925_3683602040``, which
-    `irispy.io.read_observation` reads in one go. :ref:`irispy-tutorial-acquiring-data` shows a
-    search and a download.
+    observation in a folder named after it, such as ``20211001_060925_3683602040``. Give this
+    folder to `irispy.io.read_observation` to read all of the files.
+    :ref:`irispy-tutorial-acquiring-data` shows a search and a download.
 
     Examples
     --------
@@ -273,8 +273,7 @@ class IRISClient(BaseClient):
                 for product, group, url, size in files
                 if product in products and url
             ]
-        # The HCR returns the observations in no fixed order; a file's name starts with the
-        # start of its observation.
+        # The HCR returns the observations in no fixed order. Filenames contain the start time of the observation.
         rows.sort(key=lambda row: row["Filename"])
         table = IRISQueryResponseTable(
             rows=[
@@ -302,9 +301,10 @@ class IRISClient(BaseClient):
         for row in query_results:
             # The archive keeps each observation in a folder named after it.
             observation = row["URL"].rsplit("/", 2)[-2]
-            # From the URL, as a selection of columns need not hold the NRT column.
+            # Use the URL, as the NRT column may not be among the selected columns.
             if _near_real_time(row["URL"]):
-                # A near-real-time file has the name of the final file, which would not be downloaded over it.
+                # In the same folder, a near-real-time file would stop the final file from being downloaded, as they
+                # have the same name.
                 observation += "_nrt"
             filename = str(path).format(file=Path(observation, row["Filename"]), **row.response_block_map)
             downloader.enqueue_file(row["URL"], filename=filename)

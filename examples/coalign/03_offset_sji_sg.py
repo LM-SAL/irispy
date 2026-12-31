@@ -3,8 +3,8 @@
 Compare SJI and SG slit coordinates
 ===================================
 
-This example compares the slit location recorded with an IRIS 2796 slit-jaw imager (SJI)
-with the slit coordinates from matching NUV and FUV spectrograph (SG) raster steps.
+We compare the slit position recorded for an IRIS 2796 slit-jaw image (SJI) with the slit
+coordinates of the NUV and FUV spectrograph (SG) windows at the matching raster step.
 """
 
 import matplotlib.pyplot as plt
@@ -38,15 +38,14 @@ raster = read_raster(raster_filename, spectral_windows=["Mg II k 2796", "C II 13
 sji_2796 = read_sji(sji_filename)
 
 ###############################################################################
-# We find the closest SJI time to the 56th raster step.
-# The goal is to compare an NUV and an FUV spectrograph window, using the
-# NUV time to find the closest 2796 SJI frame.
+# We compare one NUV and one FUV window at the 56th raster step.
+# We use the NUV time of this step to find the closest 2796 SJI frame.
 
 mg_ii = raster["Mg II k 2796"][0]
 c_ii = raster["C II 1336"][0]
 
 (time_2796,) = sji_2796.axis_world_coords("time")
-# We select a raster step and find the nearest slit-jaw exposure in time.
+# Indices start at 0, so this is the 56th step.
 raster_idx = 55
 time_target = mg_ii.time[raster_idx]
 
@@ -55,7 +54,7 @@ time_stamp_2796 = time_2796[time_idx_2796].isot
 print(time_stamp_2796, "\n", time_target, "\n", time_idx_2796)
 
 ###############################################################################
-# We need the slit location from the SJI auxiliary data later on.
+# We read the slit position recorded in the SJI auxiliary data.
 # The metadata has it as ``slit x position`` and ``slit y position``, in the
 # 0-based pixels that ``pixel_to_world`` expects.
 
@@ -63,7 +62,7 @@ sji_slit_location_pixel_x = sji_2796.meta["slit x position"][time_idx_2796]
 sji_slit_location_pixel_y = sji_2796.meta["slit y position"][time_idx_2796]
 
 ###############################################################################
-# We use each raster WCS to locate the slit on the sky.
+# We get the sky coordinates of the slit from the WCS of each raster window.
 
 sji_2796_closest = sji_2796[time_idx_2796]
 sji_2796_frame = sji_2796_closest.celestial_frame
@@ -74,27 +73,27 @@ fuv_lon_coords = c_ii.axis_world_coords_values("custom:pos.helioprojective.lon")
 fuv_lat_coords = c_ii.axis_world_coords_values("custom:pos.helioprojective.lat")[0][raster_idx]
 
 ###############################################################################
-# The NUV and FUV windows share the physical slit, so their coordinates coincide.
-# The slit position recorded in the SJI auxiliary data agrees with them to well
-# under a pixel.
+# The NUV and FUV windows use the same slit, so their coordinates are the same.
+# The slit position recorded in the SJI auxiliary data differs from them by much
+# less than a pixel.
 
 nuv_slit = SkyCoord(Tx=nuv_lon_coords, Ty=nuv_lat_coords, frame=sji_2796_frame)
 fuv_slit = SkyCoord(Tx=fuv_lon_coords, Ty=fuv_lat_coords, frame=sji_2796_frame)
 
 ###############################################################################
-# Finally, we compare the locations to see how they line up.
+# Finally, we plot the three positions on the slit-jaw image.
 
 fig = plt.figure(figsize=(9, 9))
 ax = fig.add_subplot(projection=sji_2796_closest)
 sji_2796_closest.plot(ax)
 
-# This is the pixel location of the slit in the SJI data based on the auxiliary data.
+# This is the slit position from the SJI auxiliary data.
 slit_location_from_sji_aux = sji_2796[time_idx_2796].wcs.pixel_to_world(
     sji_slit_location_pixel_x, sji_slit_location_pixel_y
 )
 ax.plot_coord(slit_location_from_sji_aux, ".", color="white", label="SJI auxiliary slit")
 
-# These are the matching NUV and FUV raster slit coordinates from their WCSes.
+# These are the slit coordinates from the WCS of the NUV and FUV windows.
 ax.plot_coord(nuv_slit, color="red", linestyle="-", linewidth=1, label="NUV raster slit")
 ax.plot_coord(fuv_slit, color="cyan", linestyle="--", linewidth=1, label="FUV raster slit")
 ax.legend()

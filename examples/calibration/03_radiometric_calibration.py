@@ -6,12 +6,12 @@ Apply Radiometric Calibration
 We convert IRIS Level 2 spectra from data numbers (DN) to spectral radiance
 in :math:`erg s^{-1} sr^{-1} cm^{-2} Å^{-1}`.
 
-The output is in the units of SolarSoft's
-`iris_calib_spectrum.pro <https://hesperia.gsfc.nasa.gov/ssw/iris/idl/lmsal/iris2/iris_calib_spectrum.pro>`__,
-radiance per Å. The NRL routine `IRIS_CALIB <https://hesperia.gsfc.nasa.gov/ssw/iris/idl/nrl/iris_calib.pro>`__
-takes the DN summed over a line and gives its intensity in :math:`erg s^{-1} sr^{-1} cm^{-2}`: to compare,
-sum the calibrated spectrum over the line and multiply by ``abs(cube.spectral_dispersion)``. See
-`ITN26 <https://iris.lmsal.com/itn26/calibration.html>`__ for the calibration process.
+The output is radiance per Å, the same unit as in SolarSoft's
+`iris_calib_spectrum.pro <https://hesperia.gsfc.nasa.gov/ssw/iris/idl/lmsal/iris2/iris_calib_spectrum.pro>`__.
+The NRL routine `IRIS_CALIB <https://hesperia.gsfc.nasa.gov/ssw/iris/idl/nrl/iris_calib.pro>`__
+takes the DN summed over a line and gives its intensity in :math:`erg s^{-1} sr^{-1} cm^{-2}`. To compare
+with it, sum the calibrated spectrum over the line and multiply by ``abs(cube.spectral_dispersion)``.
+`ITN26 <https://iris.lmsal.com/itn26/calibration.html>`__ describes the calibration process.
 """
 
 import matplotlib.pyplot as plt
@@ -56,14 +56,14 @@ del raster
 # :math:`t_\mathrm{exp}` is the exposure time in seconds and
 # :math:`W_\mathrm{slit}` is the slit width in radians (:math:`W_\mathrm{slit} \equiv \pi/(180\cdot3600\cdot3)`).
 #
-# `irispy.utils.spectrograph.radiometric_calibration` does this calculation, with the units handled.
+# `irispy.utils.spectrograph.radiometric_calibration` does this calculation and takes care of the units.
 
 calibrated_mg_ii_k_2796 = radiometric_calibration(mg_ii_k_2796)
 calibrated_si_iv_1394 = radiometric_calibration(si_iv_1394)
 
 ###############################################################################
-# We plot the spectra before and after at a single spatial pixel,
-# applying the cube's mask to remove bad pixels.
+# We plot the spectra before and after the calibration at a single spatial pixel.
+# We use the mask of the cube to leave out bad pixels.
 
 
 def plot_before_after(cube, calibrated_cube, title, spectral_slice=slice(None)):
@@ -95,19 +95,19 @@ def plot_before_after(cube, calibrated_cube, title, spectral_slice=slice(None)):
 plot_before_after(mg_ii_k_2796, calibrated_mg_ii_k_2796, "Mg II k 2796 Spectrum", spectral_slice=slice(10, -20))
 
 ###############################################################################
-# Now the same spatial pixel for the Si IV 1394 (FUV) window.
+# We plot the same spatial pixel for the Si IV 1394 (FUV) window.
 #
-# This window extends blueward of the nominal FUV range (~1389-1408 Å) over which the
-# response file defines the effective area, so the calibrated (blue) curve stops at
-# ~1389 Å while the DN (red) curve continues to the edge of the window.
+# The response file defines the effective area only over the nominal FUV range
+# (~1389-1408 Å), and this window starts at shorter wavelengths. The calibrated (blue)
+# curve therefore stops at ~1389 Å, while the DN (red) curve continues to the edge of the window.
 
 plot_before_after(si_iv_1394, calibrated_si_iv_1394, "Si IV 1394 Spectrum")
 
 ###############################################################################
 # `~irispy.utils.spectrograph.radiometric_calibration` returns radiance per unit wavelength.
-# `ndcube.NDCube.to` converts the data and uncertainty to other units. Per unit frequency
-# or photon units depend on wavelength, so they also need `astropy.units.spectral_density`
-# with the cube's wavelengths.
+# `ndcube.NDCube.to` converts the data and uncertainty to other units. Conversions to photons
+# or to radiance per unit frequency depend on wavelength, so they also need
+# `astropy.units.spectral_density` with the wavelengths of the cube.
 
 wavelength = calibrated_mg_ii_k_2796.axis_world_coords("em.wl")[0]
 per_hz = calibrated_mg_ii_k_2796.to(u.erg / u.cm**2 / u.s / u.sr / u.Hz, equivalencies=u.spectral_density(wavelength))

@@ -1,6 +1,5 @@
 """
-What the cubes need of their WCS, whatever its kind: the WCS that a slice came from and
-the celestial frame.
+Helpers that read the WCS of a cube.
 
 ``irispy._gwcs`` builds the gWCS of each cube.
 """
@@ -14,7 +13,7 @@ from ndcube.wcs.wrappers import ResampledLowLevelWCS
 
 def _root_wcs(cube):
     """
-    The WCS of ``cube`` before any slicing or rebinning.
+    Return the WCS of ``cube`` before any slicing or rebinning.
     """
     wcs = cube.wcs.low_level_wcs
     while isinstance(wcs, (SlicedLowLevelWCS, ResampledLowLevelWCS)):
@@ -24,15 +23,17 @@ def _root_wcs(cube):
 
 def _raster_epoch(cube):
     """
-    The time from which the gWCS of a raster counts its seconds.
+    Return the reference time of a raster's gWCS, which gives times in seconds after it.
     """
     return _root_wcs(cube).output_frame.frames[-1].reference_frame
 
 
 def _root_and_item(cube):
     """
-    The WCS of ``cube`` before its slicing, and the slice, in array order, that leads
-    from it to the cube's WCS: a full slice for a cube that is not sliced.
+    Return the WCS of ``cube`` before slicing, and the slice that was applied to it.
+
+    The slice is in array order. A cube that was not sliced gives a full slice for each
+    axis.
     """
     wcs = cube.wcs.low_level_wcs
     if isinstance(wcs, SlicedLowLevelWCS):
@@ -42,8 +43,10 @@ def _root_and_item(cube):
 
 def _wcs_array_axis_physical_types(cube):
     """
-    `~ndcube.NDCube.array_axis_physical_types` from the main WCS alone, without the
-    types of the extra coordinates, for the printed summary of a cube.
+    Return the physical types of each array axis, without those of the extra
+    coordinates.
+
+    `~ndcube.NDCube.array_axis_physical_types` includes the extra coordinates.
     """
     wcs = cube.wcs.low_level_wcs
     return [tuple(pixel_axis_to_physical_types(axis, wcs).tolist()) for axis in reversed(range(wcs.pixel_n_dim))]
@@ -51,11 +54,9 @@ def _wcs_array_axis_physical_types(cube):
 
 def _celestial_frame_from_cube(cube):
     """
-    The `~sunpy.coordinates.frames.Helioprojective` frame of the sky positions that the
-    WCS of the cube gives and takes.
+    The `~sunpy.coordinates.frames.Helioprojective` frame of the cube's sky coordinates.
 
-    This does not depend on slicing: it works on combined multi-file cubes and on
-    cubes sliced along the raster, step, slit, time, or wavelength axes.
+    Every slice of the cube has the same frame.
     """
     for cls, _, kwargs, *_ in _root_wcs(cube).world_axis_object_classes.values():
         if cls is SkyCoord:

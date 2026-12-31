@@ -23,7 +23,7 @@ quantity_support()
 # We download data from `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20260206_210853_3460104433_2026-02-06T21%3A08%3A532026-02-06T21%3A08%3A53.xml>`__.
 #
 # This dataset was taken during a South Atlantic Anomaly (SAA) passage, so it has many
-# cosmic-ray hits: a worst case, good for testing the algorithm but not ideal for science.
+# cosmic-ray hits. It is a good test of the algorithm but not ideal for science.
 
 sji_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20260206_210853_3460104433_SJI_2832_t000.fits.gz",
@@ -36,8 +36,8 @@ del sji_2832
 
 ###############################################################################
 # We use `~irispy.utils.cosmic_rays.remove_cosmic_rays` with the ``astroscrappy`` backend, a
-# general-purpose algorithm widely used for imaging data; it is not the default. As with
-# ``rsliding``, its defaults are not tuned for IRIS, so read its documentation and experiment.
+# general-purpose algorithm widely used for imaging data, instead of the default ``rsliding``.
+# Its defaults are not tuned for IRIS either, so read its documentation and try different settings.
 # On spectra, it does not remove the small negative dips that often flank positive spikes,
 # nor purely negative spikes.
 

@@ -27,7 +27,8 @@ __all__ = ["MosaicCube", "RasterCollection", "SpectrogramCube"]
 
 class _RasterSlice(SlicedLowLevelWCS):
     """
-    Reject times outside the selected scan or step during coordinate inversion.
+    WCS of a sliced raster, which gives NaN pixels for times outside the selected scan
+    or step.
     """
 
     def __init__(self, cube, item):
@@ -41,7 +42,7 @@ class _RasterSlice(SlicedLowLevelWCS):
         types = dimensions.get("world_axis_physical_types", ())
         if not self._spectral_reduction or "em.wl" not in types:
             return dimensions
-        # A spectral map has no single wavelength. Preserve fixed times and sky positions.
+        # A map made from many wavelengths, such as a moment, has no single wavelength. Keep the time and position.
         if len(types) == 1:
             return {}
         dimensions = deepcopy(dimensions)
@@ -62,7 +63,7 @@ class _RasterSlice(SlicedLowLevelWCS):
     @override
     def world_to_pixel_values(self, *world_arrays):
         raster, step = self._slices_array[:2]
-        # After slicing then rebinning, the inner slice already checks the fixed exposure.
+        # If the cube was sliced and then rebinned, the inner slice already makes this check.
         nested = tuple(self._wcs.pixel_axis_names[-2:]) != ("step", "raster")
         if nested or isinstance(raster, slice) == isinstance(step, slice):
             return super().world_to_pixel_values(*world_arrays)
@@ -81,7 +82,9 @@ class _RasterSlice(SlicedLowLevelWCS):
 
 class SpectrogramCube(_IRISCube):
     """
-    A spectral window with one WCS for all scans, including sit-and-stare data.
+    Data of one spectral window, with one WCS for all scans.
+
+    Sit-and-stare observations use the same class.
 
     Pass all arguments after ``data`` and ``wcs`` by keyword.
 
@@ -100,9 +103,10 @@ class SpectrogramCube(_IRISCube):
     meta : `dict`, optional
         Metadata for this window, such as `~irispy.meta.SGMeta` for a raster.
     mask : any type, optional
-        ``True`` marks invalid pixels. A mask can cover just the trailing axes,
-        such as wavelength. Slicing a raster with a shared NumPy mask gives a
-        read-only view. Use ``cut.mask = cut.mask.copy()`` before editing it.
+        ``True`` marks invalid pixels. The mask can have only the last axes of the
+        data, such as wavelength, and then applies to every scan and step. Slices of
+        such a raster have a read-only mask. Use ``cut.mask = cut.mask.copy()`` before
+        editing it.
     copy : `bool`, optional
         If ``True``, copy the inputs. The default (``False``) reuses them where possible.
 
@@ -180,7 +184,7 @@ class SpectrogramCube(_IRISCube):
         if not self._has_raster_wcs or wcs is self.extra_coords:
             return False
         if wcs is not None and wcs is not self.wcs:
-            # ndcube would round to the nearest step, whether or not its shutter was open
+            # ndcube would round a time to the nearest step, even if the shutter was closed at that time
             msg = "A raster can only be cropped by its own coordinates. Leave out wcs."
             raise ValueError(msg)
         return points and self.wcs.world_n_dim > 1 and all(len(p) == self.wcs.world_n_dim - 1 for p in points)
@@ -209,7 +213,7 @@ class SpectrogramCube(_IRISCube):
     @override
     def _get_crop_by_values_item(self, *points, wcs=None, **kwargs):
         if self._has_raster_wcs and wcs is not self.extra_coords:
-            # ndcube would round to the nearest step, whether or not its shutter was open
+            # ndcube would round a time to the nearest step, even if the shutter was closed at that time
             msg = "crop_by_values does not work on a raster. Use crop, with a SpectralCoord, SkyCoord and Time."
             raise TypeError(msg)
         return super()._get_crop_by_values_item(*points, wcs=wcs, **kwargs)
@@ -246,7 +250,7 @@ class SpectrogramCube(_IRISCube):
         sky = slice(first := axes.index("custom:pos.helioprojective.lon"), first + 2)
         given = ~np.isnan(corners)
         if first and (full := given.all(axis=1)).any():
-            # As in ndcube, a corner can give only a wavelength limit for the spectrum at a complete point.
+            # As in ndcube, a corner can give only a wavelength. Take its position and time from the complete corner.
             corners[~given[:, first:].any(axis=1), first:] = corners[full, first:][0]
             given = ~np.isnan(corners)
         if (given != given[0]).any():
@@ -274,14 +278,15 @@ class SpectrogramCube(_IRISCube):
             covered = self._slit_coverage(lower[sky], upper[sky], selected)
             if not timed:
                 selected = covered.any(axis=1).reshape(selected.shape)
-            # A box edge on a row boundary touches both pixels, even with two finite inverses.
+            # Use the covered rows as well as those of the corners, as a box edge between two rows touches both.
             rows = [*np.flatnonzero(covered.any(axis=0)), *pixels.get("slit row", [])]
             bounds["slit row"] = np.nanmin(rows), np.nanmax(rows)
-        # Only shutter overlap sets the step limits. A time in a gap can round to a closed exposure.
+        # Take the step limits from the selected exposures. A time between two exposures could round to one that does
+        # not overlap the time range.
         exposure_axes = [name for name in ("raster", "step") if name in names]
         bounds |= zip(exposure_axes, np.nonzero(np.atleast_1d(selected)), strict=False)
 
-        # Let ndcube round and clip the already transformed pixel coordinates.
+        # Let ndcube round and clip the pixel coordinates.
         ends = [[end(bounds[name]) if name in bounds else None for name in names] for end in (min, max)]
         identity = WCS(naxis=self.data.ndim)
         identity.wcs.crpix = [1] * self.data.ndim
@@ -310,7 +315,7 @@ class SpectrogramCube(_IRISCube):
 
         Raises `ValueError` if the cube has no wavelength axis.
         """
-        # From the coordinates, which every cube has, including one built by hand without metadata
+        # Use the WCS, as a cube built by hand may have no metadata
         pixels = np.zeros((self.data.ndim, 2))
         pixels[-1 - self.wavelength_axis] = 0, 1
         low = self.wcs.low_level_wcs
@@ -342,10 +347,10 @@ class SpectrogramCube(_IRISCube):
         Average neighboring slit rows or spectral pixels within each exposure.
 
         Give one bin size per array axis. Use 1 for scans and steps, and -1 to combine
-        an entire allowed axis. Mosaics allow only wavelength bins. Calibrate before
-        averaging wavelengths if you need radiance. The uncertainty of a bin assumes
-        that the errors of its pixels are independent. If any pixel is masked, the bin
-        is masked and its value and uncertainty are NaN.
+        an entire allowed axis. Mosaics allow only wavelength bins. To get radiances,
+        calibrate before averaging wavelengths. The uncertainty of a bin assumes that the
+        errors of its pixels are independent. If any pixel is masked, the bin is masked and
+        its value and uncertainty are NaN.
         """
         binned = super().rebin(bin_shape)
         if binned is not self and (factors := binned._raster_binning):
@@ -380,11 +385,11 @@ class SpectrogramCube(_IRISCube):
 
 def _wavelength_indices(wavelengths, wavelength_range, *, allow_empty=False):
     """
-    Indices of the ``wavelengths`` between two wavelengths, in either order, inclusive.
+    Return the indices of the ``wavelengths`` between two limits, including the limits.
 
-    The bounds are widened by 1e-6 Å, so that a wavelength typed from the grid is kept
-    despite the rounding of the WCS unit conversion. With ``allow_empty=True``, a range
-    that holds no wavelength returns an empty array.
+    The limits can be in either order. They are widened by 1e-6 Å, as rounding in the
+    WCS could otherwise exclude a wavelength equal to a limit. With
+    ``allow_empty=True``, a range without wavelengths returns an empty array.
     """
     wavelength_range = u.Quantity(wavelength_range)
     if wavelength_range.shape != (2,):
@@ -406,8 +411,8 @@ class MosaicCube(SpectrogramCube):
     `to_map`, `~irispy.utils.moments.calculate_moments`, `~irispy.utils.moments.average_window`,
     `~irispy.utils.red_blue.calculate_red_blue_asymmetry`, `~irispy.utils.rgb.calculate_rgb`,
     `~irispy.utils.rgb.plot_rgb`, `~irispy.utils.mg_features.calculate_mg_features` and
-    `~irispy.utils.spectrograph.subtract_background` take a mosaic. The burst finders and
-    `~irispy.utils.spectrograph.radiometric_calibration` do not: they need the exposure time
+    `~irispy.utils.spectrograph.subtract_background` work on a mosaic. The burst finders and
+    `~irispy.utils.spectrograph.radiometric_calibration` do not, as they need the exposure time
     of each raster step, which a mosaic does not have.
     """
 
@@ -437,13 +442,14 @@ class MosaicCube(SpectrogramCube):
         Parameters
         ----------
         wavelength : `astropy.units.Quantity`
-            One wavelength, for the nearest mosaic wavelength, or two, for the mean
-            between them (inclusive).
+            One wavelength selects the nearest mosaic wavelength. Two wavelengths give
+            the mean over the range between them (inclusive).
 
         Returns
         -------
         `sunpy.map.GenericMap`
-            In the cube's unit, with DN for the IRIS DN units, and masked where it is NaN.
+            The map in the unit of the cube. IRIS data numbers are labeled DN. NaN pixels
+            are masked.
 
         Raises
         ------

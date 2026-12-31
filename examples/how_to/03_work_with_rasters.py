@@ -61,7 +61,7 @@ print(positions.Tx, positions.Ty, times)
 
 ###############################################################################
 # We compare the Mg II k spectra of that slit row in the five scans.
-# No exposure lies between two scans, so the axis counts them.
+# There are no exposures between two scans, so the axis shows the scan number.
 
 spectra = series[:, 200].crop([SpectralCoord(279.4 * u.nm), None, None], [SpectralCoord(279.9 * u.nm), None, None])
 plt.figure()
@@ -105,7 +105,7 @@ ax.set_ylabel(f"Intensity [{mg_ii.unit}]")
 # We use the WCS to find the wavelength pixel at the Mg II k line core (279.63 nm).
 # The exposure midpoint distinguishes repeated visits to the same position.
 #
-# If you are unfamiliar with WCS, see the `astropy WCS <https://docs.astropy.org/en/stable/wcs/index.html>`__
+# For an introduction to WCS, see the `astropy WCS <https://docs.astropy.org/en/stable/wcs/index.html>`__
 # and `WCSAxes <https://docs.astropy.org/en/stable/visualization/wcsaxes/index.html>`__ documentation, and
 # `ndcube's guide to coordinates <https://docs.sunpy.org/projects/ndcube/en/stable/explaining_ndcube/coordinates.html>`__.
 

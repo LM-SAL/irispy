@@ -30,7 +30,7 @@ class _StoredImage:
         self.stored = np.dtype(fits.BITPIX2DTYPE[header["BITPIX"]]).newbyteorder(">")
         self.scaling = header.get("BSCALE", 1), header.get("BZERO", 0)
         if self.scaling != (1, 0):
-            # Astropy does the same when it scales the data, so that the header describes DN
+            # Make the header describe data in DN, as Astropy does when it scales the data
             del header["BSCALE"], header["BZERO"]
             header["BITPIX"] = fits.DTYPE2BITPIX[self.dtype.name]
 
@@ -43,7 +43,7 @@ class _StoredImage:
         size = self.shape[1] * self.shape[2]
         offset = self.offset + min(steps) * size * self.stored.itemsize
         pixels = np.fromfile(self.filename, self.stored, len(steps) * size, offset=offset)
-        # Checked after reading, as the file can also change meanwhile
+        # Check after reading, as the file could also change during the read
         if self._version() != self.version:
             msg = f"{self.filename} has changed since it was read with lazy=True. Read it again."
             raise OSError(msg)
@@ -54,7 +54,9 @@ class _StoredImage:
 
 def _stored_image(filename, hdu, steps=slice(None)):
     """
-    The exposures of ``hdu`` to read later, or in memory if the file is compressed.
+    Return an object that reads the exposures of ``hdu`` when they are used.
+
+    If the file is compressed, return the exposures themselves, in memory.
     """
     if hdu.fileinfo()["file"].compression:
         return hdu.data[steps]
@@ -63,7 +65,9 @@ def _stored_image(filename, hdu, steps=slice(None)):
 
 def _lazy_images(images):
     """
-    A Dask array of ``(image, exposure, *pixels)`` that reads a few exposures per chunk.
+    Return a Dask array with axes ``(image, exposure, *pixels)``.
+
+    Each chunk reads a few exposures.
     """
     import dask.array as da  # NOQA: PLC0415
 
