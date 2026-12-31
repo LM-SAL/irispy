@@ -1,3 +1,2 @@
-``irispy.utils.cosmic_rays.remove_cosmic_rays`` now compares the pixels of a raster only within one exposure.
-The default method of 0.9.1 also compared neighboring raster steps, which removed real brightenings that lasted one step.
+``irispy.utils.cosmic_rays.remove_cosmic_rays`` now compares the pixels of a raster only within one exposure, because the default of 0.9.1 removed real brightenings that lasted one raster step.
 Call it before you select one slit row or one wavelength, as it now raises a ``ValueError`` for such a cube.

@@ -1,5 +1,2 @@
-Missing pixels are now NaN and masked in all cubes, and so are their uncertainties.
-In 0.9.1, rasters and AIA cutouts kept the value -200 DN for them, and pixels at -199 DN were not masked.
-Find them with ``np.isnan(cube.data)``, as ``cube.mask`` also marks saturated pixels.
+Missing pixels are now NaN in all cubes, and no longer -200 DN in rasters and AIA cutouts, so find them with ``np.isnan(cube.data)``.
 Before you fit, replace the NaN with a number and give these pixels a weight of zero, because the Astropy fitters cannot use spectra with NaN.
-``irispy.utils.constants.BAD_PIXEL_VALUE_SCALED`` and ``BAD_PIXEL_VALUE_UNSCALED`` are removed.

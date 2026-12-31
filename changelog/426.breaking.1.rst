@@ -1,3 +1,2 @@
-Some properties of ``cube.meta`` have new names.
-Use ``cadence_executed_average`` in place of ``temporal_cadence``, ``number_of_raster_repetitions`` in place of ``number_of_raster_positions``, ``exposures_per_position`` in place of ``number_of_exposures_planned``, and ``file_percent_present`` in place of ``percent_data``.
+In ``cube.meta``, use ``cadence_executed_average`` in place of ``temporal_cadence``, ``number_of_raster_repetitions`` in place of ``number_of_raster_positions``, ``exposures_per_position`` in place of ``number_of_exposures_planned``, and ``file_percent_present`` in place of ``percent_data``.
 For slit-jaw images, use ``y_summing_factor`` in place of ``spatial_summing_factor``.

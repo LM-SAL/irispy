@@ -1,2 +1,2 @@
 You can now read raster files that have no data or no NUV exposure.
-The missing exposures are masked. The pointing is NaN at steps where both the FUV and the NUV exposure are missing.
+The missing exposures are masked, and the pointing is NaN at steps without any exposure.

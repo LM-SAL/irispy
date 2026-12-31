@@ -1,3 +1,2 @@
-``irispy.utils.density.density_diagnostic`` no longer calculates the theoretical ratio with ``fiasco``.
-Pass your own curve, which must only increase or only decrease, as in ``density_diagnostic(intensity_numerator, intensity_denominator, density_grid, theoretical_ratio)``, and give the intensities as ``NDData`` or ``NDCube`` to include their uncertainties.
-The O IV density example shows how to calculate the curve with ``fiasco``, which you now install yourself, as the ``density`` extra is gone.
+``irispy.utils.density.density_diagnostic`` no longer calculates the theoretical ratio with ``fiasco``, so pass your own curve, as in ``density_diagnostic(intensity_numerator, intensity_denominator, density_grid, theoretical_ratio)``.
+The O IV density example shows how to calculate the curve with ``fiasco``, which you now install yourself.

@@ -1,3 +1,2 @@
-Use ``cube.meta.mostly_in_saa`` in place of ``observation_includes_saa``, which was ``True`` even if the header said that IRIS was outside the South Atlantic Anomaly.
-``automatic_exposure_control_enabled`` was also ``True`` if the control was off, and is now ``False`` in that case, or ``None`` if the header does not say.
-``tracking_mode`` and ``high_latitude_zone_code`` replace ``tracking_mode_enabled`` and ``observatory_at_high_latitude`` and return the value in the header.
+In ``cube.meta``, ``mostly_in_saa``, ``tracking_mode`` and ``high_latitude_zone_code`` replace ``observation_includes_saa``, ``tracking_mode_enabled`` and ``observatory_at_high_latitude``.
+In 0.9.1, ``observation_includes_saa`` and ``automatic_exposure_control_enabled`` were ``True`` even if the header said the opposite.

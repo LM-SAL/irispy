@@ -1,3 +1,2 @@
-``cube.spectral_axis``, ``cube.spectral_dispersion``, ``cube.meta.rest_wavelength`` and the centroid and width from ``irispy.utils.moments.calculate_moments`` are now in Å.
-In 0.9.1, the first two were in m and the others in nm.
+``cube.spectral_axis``, ``cube.spectral_dispersion``, ``cube.meta.rest_wavelength`` and the centroid and width from ``irispy.utils.moments.calculate_moments`` are now in Å, and no longer in m or nm.
 If your code uses the bare numbers, ask for the unit you need, for example ``cube.spectral_axis.to_value(u.nm)``.

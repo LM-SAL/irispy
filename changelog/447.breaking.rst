@@ -1,3 +1,2 @@
 ``irispy.utils.red_blue.calculate_red_blue_asymmetry`` now averages the measured pixels in each wing and no longer interpolates the profile, so its values differ from those of 0.9.1.
-Remove ``dv``, ``degree`` and ``continuum_windows`` from your calls. If the line has a continuum, subtract it first with ``irispy.utils.spectrograph.subtract_background``.
-Give ``velocity_range`` as one quantity, such as ``(25, 75) * u.km / u.s``.
+Remove ``dv`` and ``degree``, call ``irispy.utils.spectrograph.subtract_background`` first in place of ``continuum_windows``, and give ``velocity_range`` as one quantity, such as ``(25, 75) * u.km / u.s``.

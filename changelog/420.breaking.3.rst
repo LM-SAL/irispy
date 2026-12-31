@@ -1,3 +1,2 @@
-The WCS of a raster gives its values in another order and in other units: the wavelength in nm, the longitude and latitude in arcsec, and the time in seconds.
-In 0.9.1 they were the wavelength in m, and the latitude and longitude in degrees.
-Check code that uses these values without their units, and get them from ``scan.wcs.low_level_wcs.pixel_to_world_values``.
+``scan.wcs.low_level_wcs.pixel_to_world_values`` of a raster now gives the wavelength in nm, the longitude and latitude in arcsec, and the time in seconds.
+In 0.9.1, the WCS of a raster gave the wavelength in m, and the latitude and longitude in degrees.

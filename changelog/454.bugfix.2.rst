@@ -1,3 +1,2 @@
-The axes of the movies from ``irispy.utils.wobble.generate_wobble_movie`` are now in pixels.
-They showed the solar coordinates of the pointing in the file header, but each image has its own pointing.
+The axes of the movies from ``irispy.utils.wobble.generate_wobble_movie`` are now in pixels, because each image has its own pointing.
 ``trim=True`` no longer mixes up rows and columns or cuts off the last of each.

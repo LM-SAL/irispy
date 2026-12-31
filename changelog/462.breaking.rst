@@ -1,3 +1,2 @@
-The values of each slit-jaw exposure are now in ``cube.meta``, as in rasters, and no longer in ``cube.extra_coords``. For example, use ``cube.meta["slit x position"]``. This also works for a single image, where these values were in ``cube[0].global_coords``.
-``obs_vrix`` is now called ``"observer radial velocity"`` and ``ophaseix`` is ``"orbital phase"``. ``"exposure FOV center"`` is a ``SkyCoord``, whose ``Tx`` and ``Ty`` replace ``xcenix`` and ``ycenix``. The other names stay the same.
-AIA and Hinode/SOT cubes have only the exposure time and ``"exposure FOV center"``, because the other values describe IRIS.
+Per-exposure values of slit-jaw cubes moved from ``cube.extra_coords`` to ``cube.meta``, for example ``cube.meta["slit x position"]``.
+Use ``"observer radial velocity"`` for ``obs_vrix``, ``"orbital phase"`` for ``ophaseix``, and ``"exposure FOV center"`` for ``xcenix`` and ``ycenix``.

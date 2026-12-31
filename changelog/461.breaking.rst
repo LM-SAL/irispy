@@ -1,4 +1,2 @@
-The option ``memmap`` of the Level 2 readers is now called ``lazy``, so write ``lazy=True`` in place of ``memmap=True``.
-The cubes then hold Dask arrays in DN, with the same mask as a normal read, and can also have uncertainties.
-If your code scaled the raw integers with ``BSCALE`` and ``BZERO``, remove that step.
-Use ``cube.data.compute()`` where you need a NumPy array, and do not change the files while you use the cube.
+The option ``memmap`` of the Level 2 readers is now called ``lazy``, and the cubes hold Dask arrays in DN with the same mask as a normal read.
+Remove your own scaling with ``BSCALE`` and ``BZERO``, and use ``cube.data.compute()`` where you need a NumPy array.
