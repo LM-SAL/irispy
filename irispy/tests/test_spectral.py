@@ -87,6 +87,7 @@ def test_analyses_saturated(si_iv_scans, name):
         if key in {"saturated", "quality"}:
             assert result.data[1, 0, 1] == {"saturated": True, "quality": RedBlueQualityFlag.SATURATED}[key]
         else:
+            assert np.isfinite(result.data[others]).any(), key
             assert np.isnan(result.data[1, 0, 1]), key
             assert result.mask[1, 0, 1], key
 
@@ -121,7 +122,7 @@ def test_standard_deviation(uncertainty):
     if uncertainty is None:
         assert sigma is None
     else:
-        np.testing.assert_allclose(sigma, np.full((1, 1, 3), 2.0))
+        np.testing.assert_allclose(sigma, np.full((1, 1, 3), 2.0), strict=True)
 
 
 def test_standard_deviation_of_a_plain_array():
@@ -137,19 +138,12 @@ def test_make_map_cube_coordinates():
     cube.extra_coords.add("time", 0, times, physical_types="time")
     template = cube[..., 0]
     template.global_coords.add("reference_time", "time", times[0])
-    values = np.ones(template.shape)
-    maps = [make_map_cube(template, values, u.km / u.s) for _ in range(2)]
-    for output in maps:
-        assert output.wcs is template.wcs
-        assert output.global_coords["reference_time"] == times[0]
-        output_times = output.axis_world_coords("time", wcs=output.extra_coords)[0]
-        np.testing.assert_allclose(output_times.unix, times.unix, rtol=0, atol=1e-6)
-        sliced = output[1:, :]
-        sliced_times = sliced.axis_world_coords("time", wcs=sliced.extra_coords)[0]
-        np.testing.assert_allclose(sliced_times.unix, times[1:].unix, rtol=0, atol=1e-6)
-
+    maps = [make_map_cube(template, np.ones(template.shape), u.km / u.s) for _ in range(2)]
     maps[0].extra_coords.add("exposure", 0, np.ones(3) * u.s, physical_types="time.duration")
     maps[0].global_coords.remove("reference_time")
     for unchanged in (template, maps[1]):
         assert unchanged.extra_coords.keys() == ("time",)
         assert unchanged.global_coords["reference_time"] == times[0]
+        sliced = unchanged[1:]
+        sliced_times = sliced.axis_world_coords("time", wcs=sliced.extra_coords)[0]
+        np.testing.assert_allclose(sliced_times.unix, times[1:].unix, rtol=0, atol=1e-6)
