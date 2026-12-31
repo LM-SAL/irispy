@@ -67,20 +67,18 @@ def check_positive_scalar(quantity, name):
         raise ValueError(msg)
 
 
-def resolve_rest_wavelength(cube, rest_wavelength=None, *, required=True):
+def resolve_rest_wavelength(cube, rest_wavelength=None):
     """
     Return ``rest_wavelength``, or the default of ``cube`` if it is `None`.
 
-    If there is no default, raise a `ValueError`, or return `None` if it is not
-    ``required``.
+    Raise a `ValueError` if neither is available.
     """
     if rest_wavelength is None:
         rest_wavelength = _default_rest_wavelength(cube)
-    if rest_wavelength is not None:
-        check_positive_scalar(rest_wavelength, "rest_wavelength")
-    elif required:
+    if rest_wavelength is None:
         msg = "Pass rest_wavelength: the cube covers several documented lines or none, so it has no default."
         raise ValueError(msg)
+    check_positive_scalar(rest_wavelength, "rest_wavelength")
     return rest_wavelength
 
 
