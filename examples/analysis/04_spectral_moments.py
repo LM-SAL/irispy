@@ -57,8 +57,8 @@ si_iv_spec_crop = si_iv_1403.crop([SpectralCoord(si_iv_core), None, None])
 # axis for every spatial pixel. We limit it to 100 km/s on either side of the rest
 # wavelength (``velocity_range``) to leave out neighboring lines. We give ``rest_wavelength``
 # to get the centroid and width as velocities too. With ``min_intensity``, pixels with a
-# total intensity below 200 DN become NaN, as they are mostly noise (noise alone gives a
-# width of about 60 km/s here).
+# total intensity below 200 DN become NaN, as noise makes their velocities and widths
+# unreliable.
 
 moments = calculate_moments(
     si_iv_1403,

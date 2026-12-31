@@ -95,14 +95,14 @@ def test_calculate_moments_default_rest_wavelength(raster_sg_file, limits, rest_
     np.testing.assert_allclose(moments["velocity"].data, expected["velocity"].data, rtol=1e-12)
 
 
-def test_calculate_moments_negative_nan_and_masked_pixels():
+def test_calculate_moments_nan_and_masked_pixels():
     wavelengths = (500 + np.arange(5)) * u.nm
     clean_cube = make_test_spectrogram_cube(
         [[[1.0, 2.0, 0.0, 0.0, 0.0]]], wavelengths, uncertainty=StdDevUncertainty([[[0.1, 0.2, 0.0, 0.0, 0.0]]])
     )
 
     dirty_cube = make_test_spectrogram_cube(
-        [[[1.0, 2.0, -5.0, np.nan, 10.0]]], wavelengths, uncertainty=StdDevUncertainty([[[0.1, 0.2, 0.3, 0.4, 0.5]]])
+        [[[1.0, 2.0, 0.0, np.nan, 10.0]]], wavelengths, uncertainty=StdDevUncertainty([[[0.1, 0.2, 0.0, 0.4, 0.5]]])
     )
     dirty_cube.mask = np.array([[[False, False, False, False, True]]])
 
@@ -285,28 +285,6 @@ def test_calculate_moments_saturated_after_subtract_background():
     assert np.isfinite(moments["intensity"].data[0, 0])
 
 
-def test_calculate_moments_uncertainty_constant_background():
-    # A fitted background slightly above 2.3 would make pixels negative, and their uncertainties would be left out.
-    wavelengths = (500 + np.arange(35)) * u.nm
-    signal = np.zeros((2, 3, wavelengths.size))
-    signal[..., 31:34] = [1, 2, 1]
-    cube = make_test_spectrogram_cube(signal + 2.3, wavelengths, uncertainty=StdDevUncertainty(np.ones(signal.shape)))
-    corrected = subtract_background(cube, [500, 530] * u.nm, degree=0)
-    np.testing.assert_array_equal(corrected.data[..., :31], 0)
-    expected = calculate_moments(
-        make_test_spectrogram_cube(signal, wavelengths, uncertainty=cube.uncertainty),
-        rest_wavelength=532 * u.nm,
-        velocity_range=None,
-    )
-    moments = calculate_moments(corrected, rest_wavelength=532 * u.nm, velocity_range=None)
-    for name, moment in moments.items():
-        np.testing.assert_allclose(moment.data, expected[name].data, rtol=1e-13, err_msg=name)
-        if name != "saturated":
-            np.testing.assert_allclose(
-                moment.uncertainty.array, expected[name].uncertainty.array, rtol=1e-13, err_msg=name
-            )
-
-
 def test_calculate_moments_spectra_without_pixels():
     # One spectrum is masked within velocity_range. Another is NaN, as it has too few pixels to fit its background.
     mask = np.zeros((2, 3, SI_IV_WAVELENGTHS.size), dtype=bool)
@@ -323,10 +301,9 @@ def test_calculate_moments_spectra_without_pixels():
     assert moments["intensity"].data[0, 1] == 0
 
 
-@pytest.mark.parametrize(("background", "peak", "low", "high"), [(50, 1000, 0.95, 1.05), (0, 100, 1.0, 1.35)])
-def test_calculate_moments_uncertainty_monte_carlo(background, peak, low, high):
-    # 4000 realizations of a Si IV line with FUV photon and readout noise. Without a background, the
-    # uncertainties are too large, because negative pixels are set to zero.
+@pytest.mark.parametrize(("background", "peak"), [(50, 1000), (0, 100)])
+def test_calculate_moments_uncertainty_monte_carlo(background, peak):
+    # 4000 realizations of a Si IV line with FUV photon and readout noise
     rng = np.random.default_rng(0)
     wavelengths = np.arange(1402.0, 1403.5, 0.02596) * u.AA
     truth = background + peak * np.exp(-0.5 * ((wavelengths.value - 1402.77) / 0.05) ** 2)
@@ -338,26 +315,33 @@ def test_calculate_moments_uncertainty_monte_carlo(background, peak, low, high):
     cube = make_test_spectrogram_cube(data, wavelengths, uncertainty=StdDevUncertainty(sigma))
     moments = calculate_moments(cube, rest_wavelength=1402.77 * u.AA, velocity_range=(-64, 64) * u.km / u.s)
     for key in moments.keys() - {"saturated"}:
-        ratio = np.median(moments[key].uncertainty.array) / np.std(moments[key].data)
-        assert low < ratio < high, key
+        # A few of the faint lines have no width
+        ratio = np.nanmedian(moments[key].uncertainty.array) / np.nanstd(moments[key].data)
+        assert 0.95 < ratio < 1.05, key
 
 
 def test_calculate_moments_uncertainty_by_hand():
-    # Negative and NaN pixels are dropped, so the first three spectra use one, no and three pixels. The widths of the
-    # first and third should be 0, but rounding makes them about 6e-14 Å, and their uncertainty must be NaN. The last
-    # has intensity 7, offsets of (-10, -3, 4)/7 Å from its centroid and variance 26/49 Å^2.
-    data = [[[33.9, -0.9, -2.0], [-1.0, -2.0, np.nan], [33.9, 0.0, 0.0], [1.0, 2.0, 4.0]]]
-    sigma = [[[0.1, 0.1, 0.1], [0.1, 0.1, 0.1], [0.1, 0.1, 0.1], [0.1, 0.2, 0.3]]]
+    data = [
+        [
+            [2.0, -1.0, 3.0],  # offsets of -1.25, -0.25 and 0.75 Å from the centroid, and a variance of 1.1875 Å^2
+            [-1.0, 4.0, -1.0],  # a variance of -1 Å^2
+            [33.9, 0.0, 0.0],  # a width of 0, which rounding turns into 6e-14 Å
+            [np.nan, np.nan, 33.9],  # a width of 0 and no uncertainty of the centroid
+            [33.9, -0.9, -2.0],  # a centroid below 500 Å
+            [-1.0, -2.0, np.nan],
+        ]
+    ]
+    sigma = [[[0.1, 0.2, 0.3], *[[0.1, 0.1, 0.1]] * 5]]
     cube = make_test_spectrogram_cube(data, [500.0, 501.0, 502.0] * u.AA, uncertainty=StdDevUncertainty(sigma))
     moments = calculate_moments(cube, rest_wavelength=500.5 * u.AA, velocity_range=None)
-    np.testing.assert_array_equal(moments["intensity"].data[0], [33.9, 0, 33.9, 7])
-    assert np.isnan(moments["centroid"].data[0, 1])
-    assert np.isnan(moments["width"].data[0, 1])
-    centroid_error = np.array([np.nan, np.nan, np.sqrt(0.05) / 33.9, np.sqrt(2.8) / 49])
-    width_error = np.array([np.nan, np.nan, np.nan, np.sqrt(75.32) / 98 / np.sqrt(26)])
+    np.testing.assert_allclose(moments["intensity"].data[0], [4, 2, 33.9, 33.9, 31, -3])
+    np.testing.assert_allclose(moments["centroid"].data[0], [501.25, 501, 500, 502, np.nan, np.nan])
+    np.testing.assert_allclose(moments["width"].data[0], [np.sqrt(1.1875), np.nan, 0, 0, np.nan, np.nan], atol=1e-12)
+    centroid_error = np.array([np.sqrt(0.06875) / 4, np.sqrt(0.02) / 2, np.sqrt(0.05) / 33.9, *[np.nan] * 3])
+    width_error = np.array([np.sqrt(0.0871875 / 1.1875) / 8, *[np.nan] * 5])
     speed = constants.c.to_value(u.km / u.s) / 500.5
     expected = {
-        "intensity": [0.1, np.nan, np.sqrt(0.03), np.sqrt(0.14)],
+        "intensity": np.sqrt([0.14, 0.03, 0.03, 0.01, 0.03, 0.02]),
         "centroid": centroid_error,
         "width": width_error,
         "velocity": centroid_error * speed,

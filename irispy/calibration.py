@@ -351,11 +351,7 @@ def _fit_background(cube, wavelengths, index, degree):
     values = np.moveaxis(cube.data, wavelength_axis, -1)[..., index].astype(float)
     kept = np.isfinite(values)
     kept &= ~np.moveaxis(_boolean_mask(cube), wavelength_axis, -1)[..., index]
-    # Subtract the first usable pixel of each spectrum, so that a constant spectrum gives residuals of exactly
-    # zero. Rounding could make them slightly negative, and calculate_moments drops negative pixels.
-    anchor = np.take_along_axis(values, np.argmax(kept, axis=-1)[..., np.newaxis], axis=-1)
-    anchor = np.where(kept.any(axis=-1)[..., np.newaxis], anchor, 0.0)
-    values = np.where(kept, values - anchor, 0)
+    values = np.where(kept, values, 0)
     # The normal equations differ between spectra, as each has its own usable pixels
     normal = np.einsum("...k,ki,kj->...ij", kept, vander[index], vander[index], optimize=True)
     enough = kept.sum(axis=-1) > degree
@@ -365,14 +361,10 @@ def _fit_background(cube, wavelengths, index, degree):
     # The background is as large as the cube, so store it in the floating-point type of the data. Evaluate it in
     # float64, in blocks of spectra, because float32 is not precise enough for polynomials of degree 3 and higher.
     background = np.empty((*coefficients.shape[:-1], len(vander)), np.promote_types(cube.data.dtype, np.float32))
-    flat, flat_coefficients, flat_anchor = (
-        background.reshape(-1, len(vander)),
-        coefficients.reshape(-1, degree + 1),
-        anchor.reshape(-1, 1),
-    )
+    flat, flat_coefficients = background.reshape(-1, len(vander)), coefficients.reshape(-1, degree + 1)
     for start in range(0, len(flat), 4096):
         block = slice(start, start + 4096)
-        flat[block] = flat_anchor[block] + flat_coefficients[block] @ vander.T
+        flat[block] = flat_coefficients[block] @ vander.T
     background[~enough] = np.nan
     return np.moveaxis(background, -1, wavelength_axis)
 

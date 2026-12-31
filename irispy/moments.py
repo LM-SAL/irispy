@@ -70,18 +70,21 @@ def calculate_moments(
     -----
     * For :math:`\int I(\lambda) \, d\lambda`, multiply the 0th moment by the wavelength step:
       ``(moments["intensity"] * abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``.
-    * Negative, non-finite and masked pixels are set to zero and add no uncertainty.
+    * Non-finite and masked pixels are left out. Negative pixels are kept, because noise around zero has both
+      signs. The IDL class ``iris_moment`` in SolarSoft subtracts a background and then sets negative pixels to
+      zero, which makes faint lines too bright and too wide.
+    * The centroid and width are NaN if the intensity is not positive or the centroid is outside the wavelengths
+      used. The width is also NaN if noise gives a negative variance. Both are common for faint lines, where a
+      Gaussian fit often works better (see :ref:`irispy-tutorial-fitting`).
     * Spectra with a saturated pixel (see :ref:`irispy-tutorial-saturated-data`) within
       ``velocity_range`` are NaN in every moment map and `True` in ``"saturated"``.
     * Every map is masked where all pixels within ``velocity_range`` are masked or NaN and none of them
       is saturated.
     * Uncertainties are propagated to first order. They are NaN for an intensity without usable pixels,
       for a centroid or velocity from fewer than two pixels, and for a width of 0.
-    * The uncertainties are statistical only and unreliable below a signal-to-noise ratio of about 5.
-      They leave out the errors of the wavelength calibration and the orbital drift (several km/s, see
-      `#198 <https://github.com/LM-SAL/irispy/pull/198>`__). They also leave out the bias from setting
-      negative pixels to zero, which can make faint lines several times too wide (see ``min_intensity``).
-      Where the background is near zero, they are up to about 25% too large.
+    * The uncertainty of the width is too large for faint lines, where noise leaves some spectra without a width.
+    * The uncertainties are statistical only. They leave out the errors of the wavelength calibration and
+      the orbital drift (several km/s, see `#198 <https://github.com/LM-SAL/irispy/pull/198>`__).
     * The uncertainties assume that pixels are independent. The Level 2 resampling correlates neighboring
       pixels, which changes the intensity uncertainty of a line 15 pixels wide by 2 to 15%.
 
@@ -113,18 +116,21 @@ def calculate_moments(
     saturated = np.any(clipped, axis=wavelength_axis)
     # Mask the maps where the range used has no valid and no saturated pixel
     used_mask = ~np.any((~np.isnan(data) & ~mask) | clipped, axis=wavelength_axis)
-    dropped = (data < 0) | ~np.isfinite(data) | mask
+    dropped = ~np.isfinite(data) | mask
     data[dropped] = 0
 
     weights = np.moveaxis(data, wavelength_axis, -1)
     wvls = wavelengths.value
-    intensity_value = np.nansum(weights, axis=-1)
-    # No pixel is negative here, so an intensity of 0 gives 0/0, which is NaN
-    with np.errstate(invalid="ignore"):
-        centroid_value = np.nansum(weights * wvls, axis=-1) / intensity_value
+    intensity_value = np.sum(weights, axis=-1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        centroid_value = np.sum(weights * wvls, axis=-1) / intensity_value
+        # Noise can give a faint line a negative intensity, or a centroid outside the wavelengths used. Compare the
+        # sums, because rounding can move the centroid of a single pixel at the edge out of the range.
+        above, below = (np.sum(weights * offset, axis=-1) >= 0 for offset in (wvls - wvls.min(), wvls.max() - wvls))
+        centroid_value = np.where((intensity_value > 0) & above & below, centroid_value, np.nan)
         offset_squared = (wvls - centroid_value[..., np.newaxis]) ** 2
-        variance_value = np.nansum(offset_squared * weights, axis=-1) / intensity_value
-    stddev_value = np.sqrt(variance_value)
+        variance_value = np.sum(offset_squared * weights, axis=-1) / intensity_value
+        stddev_value = np.sqrt(variance_value)
 
     if min_intensity is not None:
         low_intensity = intensity_value < min_intensity.value
@@ -149,7 +155,8 @@ def calculate_moments(
             width_terms = (offset_squared - variance_value[..., np.newaxis]) ** 2 * weight_variance
             width_error = np.sqrt(width_terms.sum(axis=-1)) / intensity_value / (2 * stddev_value)
             # Count the pixels, because rounding can turn a width of 0 into about 1e-14
-            errors["width"] = np.where(np.count_nonzero(weights, axis=-1) > 1, width_error, np.nan)
+            wide = (np.count_nonzero(weights, axis=-1) > 1) & (stddev_value > 0)
+            errors["width"] = np.where(wide, width_error, np.nan)
 
     maps = [
         ("intensity", intensity_value, cube.unit),
