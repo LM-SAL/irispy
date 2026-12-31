@@ -1,2 +1,2 @@
 Pass ``rest_wavelength`` if you cut a spectral window down to several lines and the main line of the window is not one of them.
-``irispy.utils.moments.calculate_moments``, ``irispy.utils.red_blue.calculate_red_blue_asymmetry`` and ``irispy.utils.rgb.calculate_rgb`` now raise a ``ValueError`` in this case, where 0.9.1 used the main line of the window.
+``irispy.moments.calculate_moments``, ``irispy.red_blue.calculate_red_blue_asymmetry`` and ``irispy.rgb.calculate_rgb`` now raise a ``ValueError`` in this case, where 0.9.1 used the main line of the window.

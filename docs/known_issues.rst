@@ -48,7 +48,7 @@ To mark a position on a map plotted with ``plot_axes=["x", "y"]``, convert the s
     ax.plot(step, row, "o")
 
 When you crop or mask by time, irispy selects every exposure whose shutter was open during part of the time range.
-Use `~irispy.utils.region.mask_raster_region` to keep only spectra that overlap a sky region.
+Use `~irispy.region.mask_raster_region` to keep only spectra that overlap a sky region.
 
 Read files separately if they are from different observations or have different detector grids.
 The reader does not resample spectra to a common grid.

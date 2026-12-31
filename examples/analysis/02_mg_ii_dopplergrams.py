@@ -7,7 +7,7 @@ In this example we produce a Dopplergram for the Mg II k line from a
 400-step raster. A Dopplergram is the difference between the intensities at
 two opposite velocity shifts from the line core (such as ±50 km/s), so every step needs
 the same wavelength scale. We measure the drift of this scale with
-`~irispy.utils.wavelength_drift.calculate_wavelength_drift` and correct it, as the
+`~irispy.wavelength_drift.calculate_wavelength_drift` and correct it, as the
 `IDL tutorial <https://iris.lmsal.com/itn26/tutorials.html#mg-ii-dopplergrams>`__ does
 with ``iris_prep_wavecorr_l2``.
 """
@@ -22,7 +22,7 @@ from astropy.coordinates import SpectralCoord
 from astropy.visualization import AsymmetricPercentileInterval
 
 from irispy.io import read_raster
-from irispy.utils.wavelength_drift import calculate_wavelength_drift, remove_wavelength_drift
+from irispy.wavelength_drift import calculate_wavelength_drift, remove_wavelength_drift
 
 ###############################################################################
 # We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20140708_114109_3824262996_2014-07-08T11%3A41%3A092014-07-08T11%3A41%3A09.xml>`__
@@ -65,7 +65,7 @@ vmin, vmax = np.nanpercentile(before, [1, 99])
 ###############################################################################
 # The shifts can be measured from photospheric lines of known rest wavelength:
 # this window holds the Ni I 279.9474, Mn I 280.1902 and Fe I 280.5346 nm
-# absorption lines. `~irispy.utils.wavelength_drift.calculate_wavelength_drift`
+# absorption lines. `~irispy.wavelength_drift.calculate_wavelength_drift`
 # measures them at every step. It then fits a sine with the orbital period, plus a slow
 # polynomial, to the Ni I shifts. See its documentation for the details. The table
 # has one row per exposure, sorted by time, with its ``raster`` and ``step``.
@@ -94,7 +94,7 @@ fig.legend(loc="outside upper center", ncols=5)
 
 ###############################################################################
 # To correct the wavelengths of one step, we could add its drift to them. As we want an
-# image at one wavelength, we use `~irispy.utils.wavelength_drift.remove_wavelength_drift`,
+# image at one wavelength, we use `~irispy.wavelength_drift.remove_wavelength_drift`,
 # which interpolates every step onto the wavelengths of the window. It masks the pixels it
 # interpolates from bad pixels or from outside the window.
 

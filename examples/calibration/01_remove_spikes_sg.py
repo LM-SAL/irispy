@@ -13,8 +13,8 @@ import pooch
 
 from astropy.visualization import quantity_support
 
+from irispy.cosmic_rays import remove_cosmic_rays
 from irispy.io import read_raster
-from irispy.utils.cosmic_rays import remove_cosmic_rays
 
 quantity_support()
 
@@ -36,7 +36,7 @@ raster = read_raster(raster_filename, spectral_windows="Si IV 1403")
 raster = raster["Si IV 1403"][0][4]
 
 ###############################################################################
-# We use `~irispy.utils.cosmic_rays.remove_cosmic_rays` with the default backend, ``rsliding``, which the
+# We use `~irispy.cosmic_rays.remove_cosmic_rays` with the default backend, ``rsliding``, which the
 # SPICE team uses for their data. Its defaults are not tuned for IRIS and no single setting
 # suits every dataset, so read its documentation and try different settings.
 #

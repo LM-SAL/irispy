@@ -15,7 +15,7 @@ from astropy.visualization import quantity_support
 
 from irispy.data import sample
 from irispy.io import read_raster
-from irispy.utils.moments import intensity_map
+from irispy.moments import intensity_map
 
 quantity_support()
 
@@ -127,7 +127,7 @@ mg_spec_crop.plot(axes=ax, plot_axes=["x", "y"])
 
 ###############################################################################
 # We compare the line core with the mean intensity from 279.4 to 279.9 nm
-# using `~irispy.utils.moments.intensity_map`.
+# using `~irispy.moments.intensity_map`.
 
 mg_ii_k_map = intensity_map(patch, [279.4, 279.9] * u.nm)
 

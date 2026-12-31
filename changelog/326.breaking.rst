@@ -1,2 +1,2 @@
-Give a unit to ``min_intensity`` in ``irispy.utils.moments.calculate_moments`` and ``irispy.utils.red_blue.calculate_red_blue_asymmetry``, and to ``vmin`` and ``vmax`` in ``irispy.utils.rgb.calculate_rgb`` and ``irispy.utils.rgb.plot_rgb``.
+Give a unit to ``min_intensity`` in ``irispy.moments.calculate_moments`` and ``irispy.red_blue.calculate_red_blue_asymmetry``, and to ``vmin`` and ``vmax`` in ``irispy.rgb.calculate_rgb`` and ``irispy.rgb.plot_rgb``.
 Use ``75 * u.DN`` for counts and ``75 * u.DN / u.s`` after the exposure time correction.

@@ -18,8 +18,8 @@ from irispy._cube import _IRISCube
 from irispy._gwcs import _PIXEL_TOLERANCE, _TIME_TOLERANCE, _slit_coverage
 from irispy._visualization import IRISPlotter
 from irispy._wcs import _celestial_frame_from_cube, _raster_epoch, _root_wcs, _wcs_array_axis_physical_types
+from irispy.constants import SLIT_WIDTH
 from irispy.meta import SGMeta
-from irispy.utils.constants import SLIT_WIDTH
 
 __all__ = ["SpectrogramCube"]
 

@@ -18,7 +18,7 @@ from sunpy.coordinates.utils import get_heliocentric_angle
 from sunpy.time import parse_time
 from sunpy.util.exceptions import SunpyUserWarning
 
-from irispy.utils.lines import get_lines
+from irispy.lines import get_lines
 
 __all__ = ["BaseMeta", "MosaicMeta", "SGMeta", "SJIMeta"]
 

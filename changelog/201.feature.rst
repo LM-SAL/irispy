@@ -1,1 +1,1 @@
-``irispy.utils.moments.calculate_moments`` now gives the uncertainty of each moment if the cube has uncertainties.
+``irispy.moments.calculate_moments`` now gives the uncertainty of each moment if the cube has uncertainties.

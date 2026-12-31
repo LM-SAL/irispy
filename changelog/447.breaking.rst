@@ -1,2 +1,2 @@
-``irispy.utils.red_blue.calculate_red_blue_asymmetry`` now averages the measured pixels in each wing and no longer interpolates the profile, so remove ``dv`` and ``degree``.
-Give ``velocity_range`` as one quantity, such as ``(25, 75) * u.km / u.s``, and in place of ``continuum_windows``, pass the cube from ``irispy.utils.calibration.subtract_background(cube, windows, degree=0)``.
+``irispy.red_blue.calculate_red_blue_asymmetry`` now averages the measured pixels in each wing and no longer interpolates the profile, so remove ``dv`` and ``degree``.
+Give ``velocity_range`` as one quantity, such as ``(25, 75) * u.km / u.s``, and in place of ``continuum_windows``, pass the cube from ``irispy.calibration.subtract_background(cube, windows, degree=0)``.

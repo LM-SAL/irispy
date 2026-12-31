@@ -3,7 +3,7 @@
 Fit Spectral Models to Spectra
 ==============================
 
-We use `~irispy.utils.fitting.line_model` to build a Gaussian model for Si IV 1403.
+We use `~irispy.fitting.line_model` to build a Gaussian model for Si IV 1403.
 We fit each spectrum and map the integrated intensity, Doppler velocity, width and non-thermal velocity.
 We then compare Gaussian, Moffat and Voigt fits to one spectrum with broad wings.
 
@@ -24,9 +24,9 @@ from astropy.coordinates import SkyCoord, SpectralCoord
 from astropy.modeling import models
 from astropy.modeling.fitting import TRFLSQFitter, parallel_fit_dask
 
+from irispy.fitting import line_model, maps_from_fit, non_thermal_velocity, starts_from_model
 from irispy.io import read_raster
-from irispy.utils.fitting import line_model, maps_from_fit, non_thermal_velocity, starts_from_model
-from irispy.utils.lines import get_lines
+from irispy.lines import get_lines
 
 ###############################################################################
 # We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20180102_153155_3610108077_2018-01-02T15%3A31%3A552018-01-02T15%3A31%3A55.xml>`__
@@ -183,7 +183,7 @@ label_axes(ax)
 # We select a bright spectrum where the Gaussian underestimates the intensity in both wings.
 # We also fit a `~astropy.modeling.functional_models.Moffat1D` and a
 # `~astropy.modeling.functional_models.Voigt1D` with the same weights and a free constant background.
-# `~irispy.utils.fitting.starts_from_model` sets the starting values for these profiles too.
+# `~irispy.fitting.starts_from_model` sets the starting values for these profiles too.
 # We start their widths from the full width at half maximum (FWHM) of the fitted Gaussian.
 # A Voigt fit can fail at a width of zero, so we keep both of its widths above zero.
 

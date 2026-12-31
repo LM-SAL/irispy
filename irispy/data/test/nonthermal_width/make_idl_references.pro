@@ -1,4 +1,4 @@
-; Creates the IDL reference table for the non-thermal velocity tests in irispy/utils/tests/test_fitting.py
+; Creates the IDL reference table for the non-thermal velocity tests in irispy/tests/test_fitting.py
 ; (see overview.txt). It reads no data. Needs SolarSoft and this path, as iris_nonthermalwidth reads
 ; eis_width2velocity.dat and calls eis_element2mass from Hinode/EIS:
 ;   !path = expand_path('+~/ssw/iris/idl') + ':' + expand_path('+~/ssw/gen/idl') + ':' $

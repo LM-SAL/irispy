@@ -15,20 +15,20 @@ from astropy.table import Table
 
 from ndcube import NDCollection
 
+from irispy.bursts import find_bright_image_events, find_bright_spectral_events
+from irispy.calibration import radiometric_calibration, subtract_background
+from irispy.cosmic_rays import remove_cosmic_rays
 from irispy.data.test import get_test_filepath
+from irispy.dust import remove_dust
+from irispy.fitting import line_model, maps_from_fit, starts_from_model
 from irispy.io import read_raster, read_sji
 from irispy.io._lazy import _StoredImage
-from irispy.utils.bursts import find_bright_image_events, find_bright_spectral_events
-from irispy.utils.calibration import radiometric_calibration, subtract_background
-from irispy.utils.cosmic_rays import remove_cosmic_rays
-from irispy.utils.dust import remove_dust
-from irispy.utils.fitting import line_model, maps_from_fit, starts_from_model
-from irispy.utils.mg_features import calculate_mg_features
-from irispy.utils.moments import calculate_moments, intensity_map
-from irispy.utils.red_blue import calculate_red_blue_asymmetry
-from irispy.utils.rgb import calculate_rgb
-from irispy.utils.wavelength_drift import calculate_wavelength_drift
-from irispy.utils.wobble import generate_wobble_movie
+from irispy.mg_features import calculate_mg_features
+from irispy.moments import calculate_moments, intensity_map
+from irispy.red_blue import calculate_red_blue_asymmetry
+from irispy.rgb import calculate_rgb
+from irispy.wavelength_drift import calculate_wavelength_drift
+from irispy.wobble import generate_wobble_movie
 
 
 def needs(package):

@@ -1,4 +1,4 @@
-; Writes the fit_iris_xput outputs read by test_fit_xput_lite_idl in irispy/utils/tests/test_response.py.
+; Writes the fit_iris_xput outputs read by test_fit_xput_lite_idl in irispy/tests/test_response.py.
 ; Needs SolarSoft with this path:
 ;   !path = expand_path('+~/ssw/iris/idl') + ':' + expand_path('+~/ssw/gen/idl') + ':' + !path
 ; Run it in a directory holding fit_iris_xput_input.sav: tt, c_f_time (cftime) and coeffs_fuv of

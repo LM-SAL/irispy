@@ -1,1 +1,1 @@
-``irispy.utils.fitting.maps_from_fit`` turns the result of a fit into maps of the parameters, Doppler velocities, widths and integrated intensities, with their uncertainties and flags for bad fits.
+``irispy.fitting.maps_from_fit`` turns the result of a fit into maps of the parameters, Doppler velocities, widths and integrated intensities, with their uncertainties and flags for bad fits.

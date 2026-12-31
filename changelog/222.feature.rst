@@ -1,1 +1,1 @@
-``irispy.utils.calibration.subtract_background`` fits a polynomial to line-free wavelengths of each spectrum and subtracts it.
+``irispy.calibration.subtract_background`` fits a polynomial to line-free wavelengths of each spectrum and subtracts it.

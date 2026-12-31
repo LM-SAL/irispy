@@ -1,2 +1,2 @@
-``irispy.utils.wobble.generate_wobble_movie`` now takes a cube from ``irispy.io.read_sji`` in place of file names, and ``wobble_cadence`` needs a unit, such as ``180 * u.s``.
+``irispy.wobble.generate_wobble_movie`` now takes a cube from ``irispy.io.read_sji`` in place of file names, and ``wobble_cadence`` needs a unit, such as ``180 * u.s``.
 It returns the path of the movie, whose name now contains the start time, OBS ID and passband.

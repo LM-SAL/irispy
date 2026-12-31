@@ -1,2 +1,2 @@
-Call ``irispy.utils.calibration.radiometric_calibration`` before you average over wavelengths with ``rebin``.
+Call ``irispy.calibration.radiometric_calibration`` before you average over wavelengths with ``rebin``.
 The opposite order now raises a ``ValueError``.

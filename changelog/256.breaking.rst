@@ -1,2 +1,2 @@
-Replace ``irispy.utils.calculate_dust_mask(array)`` with ``irispy.utils.dust.calculate_dust_mask(cube)``.
+Replace ``irispy.utils.calculate_dust_mask(array)`` with ``irispy.dust.calculate_dust_mask(cube)``.
 It now marks the bad pixels that the IRIS calibration pipeline lists for each slit-jaw passband, in place of all faint pixels.

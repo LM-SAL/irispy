@@ -13,6 +13,6 @@ API Reference
    sji
    spectrograph
    mosaic
-   utils
+   analysis
    obsid
    sample

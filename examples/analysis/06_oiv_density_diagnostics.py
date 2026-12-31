@@ -5,7 +5,7 @@ Measure densities with O IV ratios
 
 In this example we measure the O IV 1399.78 / 1401.16 Å line ratio in a flare raster
 and compare it with theoretical curves to get electron densities with
-`~irispy.utils.density.density_diagnostic`.
+`~irispy.density.density_diagnostic`.
 
 .. warning::
 
@@ -19,10 +19,10 @@ import pooch
 
 import astropy.units as u
 
+from irispy.calibration import subtract_background
+from irispy.density import density_diagnostic
 from irispy.io import read_raster
-from irispy.utils.calibration import subtract_background
-from irispy.utils.density import density_diagnostic
-from irispy.utils.moments import intensity_map
+from irispy.moments import intensity_map
 
 ###############################################################################
 # The ratio of the O IV intercombination lines at 1399.78 and 1401.16 Å depends on the
@@ -34,7 +34,7 @@ from irispy.utils.moments import intensity_map
 # temperature and density. For each line, we add the transitions within 0.02 Å
 # of its wavelength. For example, O IV 1401.149 and 1401.163 Å make up the 1401.157 Å line.
 #
-# `~irispy.utils.density.density_diagnostic` interpolates linearly in electron density.
+# `~irispy.density.density_diagnostic` interpolates linearly in electron density.
 # To reduce interpolation errors, we use 101 logarithmically spaced densities
 # from :math:`10^8` to :math:`10^{13}` cm\ :sup:`-3`.
 
@@ -78,7 +78,7 @@ intensity_1399, intensity_1401 = [
 ]
 
 ###############################################################################
-# `~irispy.utils.density.density_diagnostic` finds the density of every pixel from the
+# `~irispy.density.density_diagnostic` finds the density of every pixel from the
 # curve at :math:`\log(T / \mathrm{K}) = 5.15`, the temperature of maximum abundance of
 # O IV :cite:p:`polito2016,dere2023`. The bounds are the densities at the ratio plus and
 # minus its uncertainty. We select pixels by the signal-to-noise ratio (SNR) of the
@@ -141,7 +141,7 @@ plt.show()
 # Of the pixels with SNR > 10, 90% have densities between about :math:`10^{10.5}` and
 # :math:`10^{11.3}` cm\ :sup:`-3`.
 #
-# `~irispy.utils.density.density_diagnostic` gives NaN if the ratio is above the
+# `~irispy.density.density_diagnostic` gives NaN if the ratio is above the
 # high-density limit of the curve, about 0.42. This is the case for nearly a quarter of
 # the pixels with SNR > 3 and for none with SNR > 10. All but 19 of these ratios are
 # within twice their uncertainty of the limit.

@@ -32,7 +32,7 @@ import astropy
 import astropy.units as u
 from astropy.table import QTable
 
-from irispy.utils.constants import PASSBAND_LIMITS
+from irispy.constants import PASSBAND_LIMITS
 
 OUTPUT = Path(__file__).resolve().parents[1] / "irispy" / "data" / "iris_lines.ecsv.gz"
 NIST_URL = "https://physics.nist.gov/cgi-bin/ASD/lines1.pl"

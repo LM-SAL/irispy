@@ -22,7 +22,7 @@ import astropy.units as u
 from astropy.coordinates import SkyCoord, SpectralCoord
 
 from irispy.io import read_raster
-from irispy.utils.moments import calculate_moments
+from irispy.moments import calculate_moments
 
 ###############################################################################
 # We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20180102_153155_3610108077_2018-01-02T15%3A31%3A552018-01-02T15%3A31%3A55.xml>`__
@@ -53,7 +53,7 @@ si_iv_core = 140.277 * u.nm
 si_iv_spec_crop = si_iv_1403.crop([SpectralCoord(si_iv_core), None, None])
 
 ###############################################################################
-# `~irispy.utils.moments.calculate_moments` computes the moments along the wavelength
+# `~irispy.moments.calculate_moments` computes the moments along the wavelength
 # axis for every spatial pixel. We limit it to 100 km/s on either side of the rest
 # wavelength (``velocity_range``) to leave out neighboring lines. We give ``rest_wavelength``
 # to get the centroid and width as velocities too. With ``min_intensity``, pixels with a

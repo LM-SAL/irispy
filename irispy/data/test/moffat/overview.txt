@@ -1,4 +1,4 @@
-Test data for test_moffat_fit_matches_iris_mpfitpeak in irispy/utils/tests/test_fitting.py.
+Test data for test_moffat_fit_matches_iris_mpfitpeak in irispy/tests/test_fitting.py.
 The original Level 2 file is in
 https://www.lmsal.com/solarsoft/irisa/data_lmsal/level2_compressed/2013/09/02/
 The "Made:" command writes the FITS file byte for byte from it.

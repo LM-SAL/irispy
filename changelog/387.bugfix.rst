@@ -1,2 +1,2 @@
-``irispy.utils.calibration.radiometric_calibration`` now gives the right radiance after you average slit rows with ``rebin``.
+``irispy.calibration.radiometric_calibration`` now gives the right radiance after you average slit rows with ``rebin``.
 In 0.9.1, it was too low by a factor of the bin size.

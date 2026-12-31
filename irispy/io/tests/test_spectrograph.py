@@ -10,9 +10,9 @@ from astropy.nddata import StdDevUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 from astropy.time import Time
 
+from irispy.constants import SATURATION_LIMIT
 from irispy.data.test import get_test_filepath
 from irispy.io.spectrograph import _nuv_t_obs_from_source_filenames, read_raster
-from irispy.utils.constants import SATURATION_LIMIT
 
 
 def test_crop_v34_raster(v34_sg_file):

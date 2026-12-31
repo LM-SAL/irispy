@@ -1,1 +1,1 @@
-``irispy.utils.region.mask_raster_region`` masks the spectra of a raster outside a region of the Sun and, if you want, outside a time range.
+``irispy.region.mask_raster_region`` masks the spectra of a raster outside a region of the Sun and, if you want, outside a time range.

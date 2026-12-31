@@ -12,8 +12,8 @@ from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 
 from irispy._visualization import _make_map
 from irispy._wcs import _wavelength_indices
+from irispy.moments import intensity_map
 from irispy.spectrograph import SpectrogramCube
-from irispy.utils.moments import intensity_map
 
 __all__ = ["MosaicCube"]
 
@@ -23,11 +23,11 @@ class MosaicCube(SpectrogramCube):
     An IRIS full-disk mosaic of one spectral window, read by `irispy.io.read_mosaic`.
 
     The array axes are solar X, solar Y and wavelength, as in a Level 2 raster.
-    `to_map`, `~irispy.utils.moments.calculate_moments`, `~irispy.utils.moments.intensity_map`,
-    `~irispy.utils.red_blue.calculate_red_blue_asymmetry`, `~irispy.utils.rgb.calculate_rgb`,
-    `~irispy.utils.rgb.plot_rgb`, `~irispy.utils.mg_features.calculate_mg_features` and
-    `~irispy.utils.calibration.subtract_background` work on a mosaic. The burst finders and
-    `~irispy.utils.calibration.radiometric_calibration` do not, as they need the exposure time
+    `to_map`, `~irispy.moments.calculate_moments`, `~irispy.moments.intensity_map`,
+    `~irispy.red_blue.calculate_red_blue_asymmetry`, `~irispy.rgb.calculate_rgb`,
+    `~irispy.rgb.plot_rgb`, `~irispy.mg_features.calculate_mg_features` and
+    `~irispy.calibration.subtract_background` work on a mosaic. The burst finders and
+    `~irispy.calibration.radiometric_calibration` do not, as they need the exposure time
     of each raster step, which a mosaic does not have.
     """
 
@@ -49,7 +49,7 @@ class MosaicCube(SpectrogramCube):
         """
         Return a `sunpy.map.Map` at one wavelength or averaged over a range.
 
-        As in `~irispy.utils.moments.intensity_map`, masked values are left out of the mean
+        As in `~irispy.moments.intensity_map`, masked values are left out of the mean
         and positions with a saturated pixel (see :ref:`irispy-tutorial-saturated-data`) are NaN.
         The color map is that of the nearest slit-jaw passband.
         Use a slice to map one column (``mosaic[1:2]``) or row (``mosaic[:, 5:6]``).

@@ -63,7 +63,7 @@ An agent proposes these and lists them under **Needs a person**; a person makes 
 - A pull request that changes only the text of the docs has `[ci skip]` at the start of its title and the `No Changelog Entry Needed` label. A change to an example's code keeps its CI.
 - Handle only real Level 2 data: guards, fixtures and code paths cover files that occur in the archive.
 - Slicing and indexing behave like plain `ndcube`.
-- A cleaning or analysis step is a function in `irispy/utils/` that returns a new cube. A cube method is only for what needs the class.
+- A cleaning or analysis step is a function in the module of its topic, such as `irispy/dust.py`, and returns a new cube. A cube method is only for what needs the class.
 - What only calls astropy, ndcube or sunpy is a recipe in the docs. Quick-look and GUI tools belong in glue-solar.
 - A procedure that has not been validated is a gallery example on data that shows its effect, not a function.
 - Public API changes break outright: remove or rename, with a `breaking` fragment that says how to migrate, and no aliases or deprecation warnings.

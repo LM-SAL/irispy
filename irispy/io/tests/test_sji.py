@@ -15,10 +15,10 @@ from sunpy.coordinates import Helioprojective, get_body_heliographic_stonyhurst
 from sunpy.map.header_helper import make_fitswcs_header
 from sunpy.map.sources import AIAMap, SOTMap
 
+from irispy.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, SATURATION_LIMIT
 from irispy.data.test import get_test_filepath
 from irispy.io.sji import _create_headers_wcs, _fill_dropped_pointing_rows, _t_obs, read_sji
 from irispy.sji import AIACube, SOTCube
-from irispy.utils.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, SATURATION_LIMIT
 
 SJI_FILES = [
     "sns_sji_1330_file",

@@ -14,13 +14,13 @@ from sunpy.coordinates.ephemeris import get_body_heliographic_stonyhurst
 from sunpy.coordinates.frames import Helioprojective
 
 from irispy._gwcs import _create_raster_gwcs
+from irispy.calibration import calculate_uncertainty
+from irispy.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
 from irispy.io._archive import _download_error, _extract_tarfile
 from irispy.io._lazy import _lazy_images, _stored_image
 from irispy.io._level2 import _file_paths, _fits_errors, _open_level2, _window_names
 from irispy.meta import SGMeta
 from irispy.spectrograph import SpectrogramCube
-from irispy.utils.calibration import calculate_uncertainty
-from irispy.utils.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
 
 __all__ = ["read_raster"]
 
@@ -266,7 +266,7 @@ def read_raster(
         Each window is a `~irispy.spectrograph.SpectrogramCube` with axes
         (raster, step, slit row, wavelength), even for a single file. Missing pixels (the
         ``-200`` DN fill value and the ``-199`` DN lower clipping limit) are masked and NaN.
-        Pixels at or above `irispy.utils.constants.SATURATION_LIMIT` are masked and keep their
+        Pixels at or above `irispy.constants.SATURATION_LIMIT` are masked and keep their
         value. If there are any, ``meta["saturated"]`` flags them (see :ref:`irispy-tutorial-saturated-data`).
 
     Examples

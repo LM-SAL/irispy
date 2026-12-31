@@ -11,11 +11,11 @@ from scipy.io import readsav
 from astropy.config.paths import temporary_cache_dir_path
 from astropy.io import fits
 
+from irispy.constants import SATURATION_LIMIT
 from irispy.data.test import get_test_filepath
 from irispy.io.sji import read_sji
 from irispy.io.spectrograph import read_raster
-from irispy.utils.constants import SATURATION_LIMIT
-from irispy.utils.response import _record_to_dict
+from irispy.response import _record_to_dict
 
 console_logger = logging.getLogger()
 console_logger.setLevel("INFO")

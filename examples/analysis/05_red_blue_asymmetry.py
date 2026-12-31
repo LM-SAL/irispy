@@ -20,9 +20,9 @@ import pooch
 
 import astropy.units as u
 
+from irispy.constants import READOUT_NOISE
 from irispy.io import read_raster
-from irispy.utils.constants import READOUT_NOISE
-from irispy.utils.red_blue import RedBlueQualityFlag, calculate_red_blue_asymmetry
+from irispy.red_blue import RedBlueQualityFlag, calculate_red_blue_asymmetry
 
 ###############################################################################
 # We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20210429_110908_3660259102_2021-04-29T11%3A09%3A082021-04-29T11%3A09%3A08.xml>`__

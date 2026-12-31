@@ -3,7 +3,7 @@
 Fit Spectral Models to Spectra - Double Gaussian Fitting
 ========================================================
 
-We fit two Gaussians to the Mg II k line core with `~irispy.utils.fitting.line_model`.
+We fit two Gaussians to the Mg II k line core with `~irispy.fitting.line_model`.
 We map their combined integrated intensity, the intensity asymmetry and the peak separation.
 
 :ref:`irispy-tutorial-fitting` explains the fitting call and what to watch out for, and
@@ -20,9 +20,9 @@ import astropy.units as u
 from astropy.coordinates import SkyCoord, SpectralCoord
 from astropy.modeling.fitting import TRFLSQFitter, parallel_fit_dask
 
+from irispy.fitting import FitQualityFlag, line_model, maps_from_fit, starts_from_model
 from irispy.io import read_raster
 from irispy.spectrograph import SpectrogramCube
-from irispy.utils.fitting import FitQualityFlag, line_model, maps_from_fit, starts_from_model
 
 ###############################################################################
 # We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20180102_153155_3610108077_2018-01-02T15%3A31%3A552018-01-02T15%3A31%3A55.xml>`__
@@ -58,7 +58,7 @@ n_rows = mg_ii_k.shape[1] // 2 * 2
 mg_ii_k = mg_ii_k[:, :n_rows].rebin((1, 2, 1))
 
 ###############################################################################
-# For Mg II k, `~irispy.utils.fitting.line_model` gives two Gaussians. One starts 0.15 Å
+# For Mg II k, `~irispy.fitting.line_model` gives two Gaussians. One starts 0.15 Å
 # blueward of the rest wavelength, for the k2v peak, and the other 0.15 Å redward of it, for
 # the k2r peak. Their centers must stay within 40 km/s of the rest wavelength and their
 # amplitudes cannot be negative. We set the starting values for every spectrum and fit all

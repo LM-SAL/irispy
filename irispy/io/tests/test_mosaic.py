@@ -9,13 +9,13 @@ from astropy.time import Time
 
 from sunpy.coordinates import get_earth
 
+from irispy.bursts import find_bright_spectral_events
+from irispy.constants import DN_UNIT
 from irispy.data.test import get_test_filepath
 from irispy.io import read_mosaic, read_observation
+from irispy.mg_features import calculate_mg_features
+from irispy.moments import calculate_moments
 from irispy.mosaic import MosaicCube
-from irispy.utils.bursts import find_bright_spectral_events
-from irispy.utils.constants import DN_UNIT
-from irispy.utils.mg_features import calculate_mg_features
-from irispy.utils.moments import calculate_moments
 
 # The primary header of IRISMosaic_20150222_MgIIk.fits.gz, with the axes shrunk to 5 x 4 x 3.
 HEADER = {

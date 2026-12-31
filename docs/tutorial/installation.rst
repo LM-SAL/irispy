@@ -161,13 +161,13 @@ Install it from PyPI with ``pip``, even in a conda environment.
      - Needed for
    * - ``cosmic-rays``
      - ``rsliding``, ``astroscrappy``
-     - `~irispy.utils.cosmic_rays.remove_cosmic_rays` with the ``"rsliding"`` (default) or ``"astroscrappy"`` method
+     - `~irispy.cosmic_rays.remove_cosmic_rays` with the ``"rsliding"`` (default) or ``"astroscrappy"`` method
    * - ``net``
      - ``sunpy[net]``
      - :ref:`Search the IRIS archive and download files with Fido <irispy-tutorial-acquiring-data>`
    * - ``rgb``
      - ``colorsynth``
-     - The false-color images of `irispy.utils.rgb`
+     - The false-color images of `irispy.rgb`
    * - ``all``
      - All the extras above
      - Everything above
