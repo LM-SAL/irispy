@@ -1,1 +1,0 @@
-If both raster detectors miss an exposure, its pointing is now NaN in the WCS and ``meta["exposure FOV center"]``.

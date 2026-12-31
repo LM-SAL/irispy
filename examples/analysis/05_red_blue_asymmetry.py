@@ -3,7 +3,7 @@
 Calculate Red-Blue Asymmetry
 ============================
 
-This example shows how to calculate the Red-Blue Asymmetry (RBA) for an IRIS raster.
+We calculate the Red-Blue Asymmetry (RBA) for an IRIS raster.
 
 RBA is a model-independent metric that compares excess emission in the red
 and blue wings of a spectral line:
@@ -61,7 +61,7 @@ velocity_range = (25, 75) * u.km / u.s
 min_intensity = 75 * u.DN
 
 # rest_wavelength defaults to si_iv.meta.rest_wavelength, the catalog wavelength of the window's line.
-# You can also pass it explicitly, for example rest_wavelength=140.277 * u.nm.
+# We could also set it, for example with rest_wavelength=1402.77 * u.AA.
 red_blue = calculate_red_blue_asymmetry(
     si_iv,
     velocity_range=velocity_range,
@@ -80,8 +80,8 @@ print(asymmetry.meta.rest_wavelength, asymmetry.meta["rba_velocity_range"] * u.k
 ###############################################################################
 # We select a spectrum with stronger emission in the blue wing (negative RBA).
 # We convert wavelengths to Doppler velocities relative to the rest wavelength.
-# As in the RBA calculation, we exclude masked pixels. We keep negative intensities, which
-# are noise about zero: without them, a wing with no emission would look bright.
+# As in the RBA calculation, we exclude masked pixels but keep negative intensities. These
+# are noise around zero, and without them a wing with no emission would look bright.
 
 spectrum = si_iv[selected_pixel_index]
 velocities = spectrum.axis_world_coords(0)[0].to(
@@ -93,16 +93,16 @@ profile = np.where(spectrum.mask, np.nan, spectrum.data)
 # We plot the RBA map and the raw profile in velocity space for the
 # selected pixel.
 #
-# This is a sit-and-stare observation: the slit stays at (almost) the same place,
-# so each row of the map is the same stretch of the Sun at a later time.
-# We plot the map against the latitude along the slit and time.
+# In this sit-and-stare observation, the slit stays at (almost) the same place, so
+# each row of the map shows the same part of the Sun at a later time.
+# We plot latitude along the slit on the horizontal axis and time on the vertical axis.
 
 fig = plt.figure(figsize=(14, 5))
 axes = [fig.add_subplot(1, 2, 1), fig.add_subplot(1, 2, 2)]
 
 ax = axes[0]
-# The map is NaN and masked wherever the quality is not OK.
-# Color scale: 98th percentile of absolute RBA, floored so subtle features remain visible.
+# The map is NaN and masked where the quality is not OK.
+# The color scale ends at the 98th percentile of the absolute RBA, or at 0.15 if that is larger.
 vmax = max(np.nanpercentile(np.abs(asymmetry.data), 98), 0.15)
 latitude = asymmetry[0].axis_world_coords()[0].Ty.to_value(u.arcsec)
 minutes = (asymmetry.time - asymmetry.time[0]).to_value(u.min)
@@ -192,8 +192,8 @@ print(f"{len(samples)} of {n_trials} trials passed the quality checks.")
 # pixels about 11 km/s apart. Both groups favor the blue wing, but they
 # differ in how much stronger it is.
 #
-# The observed spectrum already contains noise. We use this experiment to
-# check sensitivity to added noise. It cannot establish a confidence interval.
+# The observed spectrum already contains noise, so this experiment only shows how
+# sensitive the result is to added noise. It does not give a confidence interval.
 
 fig, ax = plt.subplots()
 ax.hist(samples, bins=30)
@@ -211,9 +211,10 @@ plt.show()
 # ---------------------------
 #
 # We measure the asymmetry in overlapping 20 km/s bands centered at 10, 20, ..., 150 km/s.
-# irispy looks for the peak within the upper velocity, so we keep that at 160 km/s to
-# measure every band from the same peak. The mean over a wing times its width is its
-# total, and the total of a band is the difference between those of two wings.
+# irispy looks for the peak within the upper velocity of the range. We keep that at
+# 160 km/s, so that every band is measured from the same peak. The asymmetry
+# is a mean over the velocity range, so we multiply it by the width of the range to get a
+# total. The total of a band is then the difference between the totals of two ranges.
 # We normalize by the peak as in :cite:t:`tian2011`. :cite:t:`depontieu2009` use the
 # unnormalized difference.
 
@@ -224,6 +225,6 @@ totals = [
 totals = np.stack([*totals, np.zeros_like(totals[0])])
 
 ###############################################################################
-# The first axis of ``rb_v`` is the band. A pixel whose quality is not OK for a wing is NaN.
+# The first axis of ``rb_v`` is the band. A band is NaN where the quality of either wing is not OK.
 
 rb_v = (totals[:-2] - totals[2:]) / 20

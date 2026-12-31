@@ -1,1 +1,0 @@
-``remove_cosmic_rays`` now preserves masked and non-finite pixel values, including masked saturated pixels.

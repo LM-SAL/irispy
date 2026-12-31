@@ -7,22 +7,22 @@ Calibration of IRIS Observations
 Wavelength Calibration
 ======================
 
-The wavelength calibration is automatically performed to the best of current knowledge.
-This is accurate to only a few pixels, and should be manually checked.
-Several photospheric spectral lines can be used for accurate wavelength calibration, most notably the Ni I 279.9474 nm line in the NUV and the O I 135.560 nm line in the FUV.
+The wavelengths of Level 2 data are calibrated automatically.
+The calibration is accurate to only a few pixels, so check it yourself.
+For an accurate calibration, use narrow lines of neutral atoms, such as Ni I 2799.474 Å in the NUV and O I 1355.60 Å in the FUV.
 These and all Level 2 wavelengths are in vacuum.
 
 .. note::
 
    The IRIS automatic wavelength calibration is based on these lines averaged over the *entire slit*.
-   The slit may cover regions of significant line-of-sight flows, such as flux emergence in active regions, so these photospheric lines may not be at the nominal rest wavelengths that the automatic calibration assumes.
+   The slit may cover regions of significant line-of-sight flows, such as flux emergence in active regions, so these lines may not be at the rest wavelengths that the automatic calibration assumes.
    In such cases, calibrate the wavelengths manually, avoiding such regions under the slit.
 
 IRIS Technical Note 20 :cite:p:`itn20` discusses in detail the wavelength calibration steps for IRIS and how to use them on data.
 `~irispy.utils.wavelength_drift.calculate_wavelength_drift` measures how the NUV and FUV wavelength scales drift during an observation.
 The :ref:`Mg II Dopplergram example <sphx_glr_generated_gallery_analysis_02_mg_ii_dopplergrams.py>` measures this drift and corrects a raster with it.
 
-`~irispy.utils.wavelength_drift.remove_wavelength_drift` interpolates the spectra of every exposure onto the same wavelengths, which widens narrow lines slightly.
+`~irispy.utils.wavelength_drift.remove_wavelength_drift` interpolates the spectra of every exposure to the same wavelengths, which makes narrow lines slightly wider.
 To measure lines, fit the original raster and add the drift to the fitted centers.
 
 Radiometric Calibration
@@ -38,7 +38,7 @@ Use ``get_latest_response`` to get the instrument response for the time of the o
 
    >>> response = get_latest_response(observation_time="2020-01-01T00:00:00")
 
-where ``observation_time`` is one observation time, in any format `sunpy.time.parse_time` accepts.
+``observation_time`` is a single time, in any format that `sunpy.time.parse_time` accepts.
 The output is a dictionary with the following keys:
 
 .. code-block:: python
@@ -51,8 +51,8 @@ The ``DN2PHOT_*`` tags give the conversion from DN to photons.
 
 .. warning::
 
-   ``get_latest_response`` only applies the most up-to-date calibration.
-   You cannot specify a particular version of the calibration data, only the time of the observation, and the routine returns the appropriate calibration for that time.
+   ``get_latest_response`` uses the version of the calibration data that is included in irispy.
+   You can choose the time of the observation, but not this version.
 
 The spectral radiance :math:`I_\lambda` at each wavelength is
 
@@ -69,8 +69,8 @@ IRIS Technical Note 24 :cite:p:`itn24` discusses in detail the radiometric calib
    Automatic exposure control can change the exposure time between frames.
    Use ``cube.exposure_time`` for the duration of each exposure. The primary FITS header records the mean in ``EXPTIME``.
 
-Calibrate spectra before combining wavelength pixels.
-The effective area varies with wavelength, and averaging the counts first can underestimate the spectral radiance.
+Calibrate spectra before you average wavelength pixels.
+The effective area changes with wavelength, so the spectral radiance can be too low if you average the counts first.
 For a 4D raster with an even number of wavelength pixels, use ``radiometric_calibration(cube).rebin((1, 1, 1, 2))`` to average adjacent pairs.
 
 See :ref:`sphx_glr_generated_gallery_calibration_03_radiometric_calibration.py` and IRIS Technical Note 26 :cite:p:`itn26` for details.
@@ -79,8 +79,8 @@ Other units
 -----------
 
 `~irispy.utils.spectrograph.radiometric_calibration` gives radiance per unit wavelength.
-``cube.to`` converts the data and the uncertainty to another unit.
-A conversion to radiance per unit frequency, or in photons, depends on the wavelength, so it also needs `astropy.units.spectral_density` of the cube's wavelengths, as in :ref:`sphx_glr_generated_gallery_calibration_03_radiometric_calibration.py`:
+Use ``cube.to`` to convert the data and the uncertainty to another unit.
+To convert to radiance per unit frequency, or to photons, also pass `astropy.units.spectral_density` with the wavelengths of the cube, as in :ref:`sphx_glr_generated_gallery_calibration_03_radiometric_calibration.py`:
 
 .. code-block:: python
 
@@ -133,7 +133,7 @@ Slit-jaw images
 `~irispy.utils.spectrograph.radiometric_calibration` also calibrates a `~irispy.sji.SJICube`.
 You can average spatial pixels with ``rebin`` before or after calibration.
 
-A slit-jaw pixel counts the photons of a whole passband, so you choose what spectrum to assume within it:
+A slit-jaw pixel records the photons of a whole passband, so you have to assume a spectrum within the passband:
 
 * ``line=wavelength`` assumes that all counts come from one line at that wavelength and gives its intensity in erg s\ :sup:`-1` sr\ :sup:`-1` cm\ :sup:`-2`,
 
@@ -163,8 +163,9 @@ Here :math:`A_\mathrm{eff}` is the passband's effective area (``response["AREA_S
    >>> radiometric_calibration(sji, line=mg_ii_k).unit  # doctest: +REMOTE_DATA
    Unit("erg / (s sr cm2)")
 
-Neither assumption holds exactly; the 2796 passband, for one, also takes in the wings of Mg II k.
-The FUV passbands overlap, so a single-line intensity from an FUV image is approximate: in late 2021 the 1330 passband responds at 33% and 48% of its peak at Si IV 1394 and 1403 Å.
+Neither assumption is exact. For example, the 2796 passband also includes the wings of Mg II k.
+The FUV passbands overlap, so the intensity of a single line from an FUV image is approximate.
+In late 2021, the response of the 1330 passband at Si IV 1394 and 1403 Å was 33% and 48% of its peak.
 `~irispy.utils.response.get_latest_response` gives the response of each passband at any date.
 
 Averaging 2 × 2 blocks requires an even number of rows and columns.
@@ -180,8 +181,8 @@ Radiation Temperature
 =====================
 
 `irispy.utils.spectrograph.radiation_temperature` converts a radiometrically calibrated cube to radiation temperature by inverting the Planck function.
-Its docstring gives the formula and the caveats.
-A cube still in DN raises an error, so calibrate it first:
+See its documentation for the formula and its limitations.
+The function does not accept a cube in DN, so calibrate the cube first:
 
 .. code-block:: python
 

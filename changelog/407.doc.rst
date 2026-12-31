@@ -1,1 +1,0 @@
-Clarified how to plot raster scans, convert detector counts to spectral radiance and assess spectral line fits.

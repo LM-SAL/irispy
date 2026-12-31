@@ -1,1 +1,1 @@
-``fits_info`` now identifies the image extension in AIA and Hinode/SOT files by passband.
+``irispy.io.fits_info`` now names the passband in AIA files, and prints the whole table in a narrow terminal.

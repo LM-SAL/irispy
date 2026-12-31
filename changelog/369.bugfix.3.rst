@@ -1,1 +1,2 @@
-Time crops that extend beyond a slit-jaw, AIA or Hinode/SOT observation now stop at the first or last available frame.
+If you crop a slit-jaw or AIA cube to a time range that goes beyond the observation, you now get all frames in that range.
+0.9.1 returned the wrong region if the end was too late, and raised an error if the start was too early.

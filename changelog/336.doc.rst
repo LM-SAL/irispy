@@ -1,1 +1,0 @@
-The known issues page now explains where ``read_observation`` keeps extracted archives, how much space they use and how to reclaim it.

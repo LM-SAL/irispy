@@ -44,13 +44,13 @@ def _t_obs(hdulist):
 
 def _fill_dropped_pointing_rows(hdulist) -> None:
     """
-    Fill the auxiliary pointing columns of dropped exposures, in place.
+    Fill the pointing of dropped exposures in the auxiliary table, in place.
 
-    A dropped exposure zeroes its entire pointing row (XCENIX, YCENIX and the PC
-    matrix). Only rows where every pointing value is zero are treated as gaps. Gaps are
-    filled with the average of the nearest valid neighbor on each side (clamped at the
-    ends), so filled values never leave the neighbors' range and an unrotated PC matrix
-    stays exactly identity. When every row is a gap, the pointing is NaN.
+    A dropped exposure has zeros for its whole pointing (XCENIX, YCENIX and the PC
+    matrix). It gets the average pointing of the nearest valid exposures on each side.
+    Before the first valid exposure it gets the pointing of that exposure, and after the
+    last one the average of the last two. If every exposure was dropped, the pointing is
+    NaN.
     """
     columns = [
         hdulist[1].header["XCENIX"],
@@ -66,7 +66,7 @@ def _fill_dropped_pointing_rows(hdulist) -> None:
     if dropped_rows.size == 0:
         return
     if valid_rows.size == 0:
-        # No sky positions, where a PC matrix of zeros has no inverse to build the gWCS with
+        # Use NaN, as a PC matrix of zeros has no inverse and the gWCS needs one
         hdulist[1].data[:, columns] = np.nan
         return
     right = np.clip(np.searchsorted(valid_rows, dropped_rows), 0, valid_rows.size - 1)
@@ -78,25 +78,21 @@ def _fill_dropped_pointing_rows(hdulist) -> None:
 
 def _create_headers_wcs(hdulist, t_obs):
     """
-    This is required as a normal WCS is occasionally needed instead of a gWCS, due to
-    compatibility issues.
+    Create the FITS header of each frame, with the observer at Earth.
 
-    This has been set to have an Earth observer at the time of the observation.
-
-    This only creates the WCS headers. `irispy.sji.SJICube.to_maps` builds its maps from
-    them, so they carry the keys sunpy reads: the instrument and telescope that pick the
-    map class and the frame's exposure time.
+    `irispy.sji.SJICube.to_maps` makes its maps from these headers, as sunpy maps cannot
+    use a gWCS. They include the instrument and telescope, from which sunpy selects the
+    map class, and the exposure time of the frame.
     """
     from sunpy.coordinates.ephemeris import get_body_heliographic_stonyhurst  # NOQA: PLC0415
     from sunpy.coordinates.frames import Helioprojective  # NOQA: PLC0415
 
     aux = {key: hdulist[1].data[:, hdulist[1].header[key]] for key in ("XCENIX", "YCENIX", "EXPTIMES")}
     pc = [hdulist[1].data[:, hdulist[1].header[key]] for key in ("PC1_1IX", "PC1_2IX", "PC2_1IX", "PC2_2IX")]
-    # Earth is looked up at millisecond precision, as t_obs[i].isot would for each frame.
+    # Use the position of Earth at the times written to the headers, which are rounded to a millisecond.
     earth = get_body_heliographic_stonyhurst("Earth", Time(t_obs.isot))
     pointing = Helioprojective(aux["XCENIX"] * u.arcsec, aux["YCENIX"] * u.arcsec, observer=earth, obstime=t_obs)
-    # Build the same SJI header using Astropy's registered solar WCS converter,
-    # without importing sunpy.map just to prepare headers at open.
+    # Build the header with Astropy, to avoid importing sunpy.map every time a file is read.
     template = MetaDict(celestial_frame_to_wcs(pointing[0], "TAN").to_header())
     height, width = hdulist[0].shape[1:]
     template.update(
@@ -104,7 +100,7 @@ def _create_headers_wcs(hdulist, t_obs):
             "naxis": 2,
             "naxis1": width,
             "naxis2": height,
-            # The reference pixel of the file, where XCENIX/YCENIX point; it need not be the array center
+            # XCENIX and YCENIX give the position of this pixel, which may not be the center of the image
             "crpix1": hdulist[0].header["CRPIX1"],
             "crpix2": hdulist[0].header["CRPIX2"],
             "cunit1": "arcsec",
@@ -124,7 +120,7 @@ def _create_headers_wcs(hdulist, t_obs):
         "crval1": pointing.spherical.lon.to_value(template["cunit1"]),
         "crval2": pointing.spherical.lat.to_value(template["cunit2"]),
         "date-obs": [str(date) for date in t_obs.isot],
-        # make_fitswcs_header reads these back from a FITS-WCS header, which keeps 14 significant digits.
+        # Round to 14 significant digits, as sunpy's make_fitswcs_header does.
         "dsun_obs": [float(f"{value:.14G}") for value in earth.radius.to_value(u.m)],
         "hgln_obs": [float(f"{value:.14G}") for value in earth.lon.to_value(u.deg)],
         "hglt_obs": [float(f"{value:.14G}") for value in earth.lat.to_value(u.deg)],
@@ -135,7 +131,7 @@ def _create_headers_wcs(hdulist, t_obs):
         "pc2_2": pc[3],
         "rsun_obs": np.arcsin(pointing.rsun / earth.radius).to_value(u.arcsec),
     }
-    # Object array, so SJICube.to_maps can take the frames of any slice.
+    # Use an object array, so that SJICube.to_maps can index it with any slice.
     headers = np.empty(hdulist[0].header["NAXIS3"], dtype=object)
     for i in range(len(headers)):
         headers[i] = template.copy()
@@ -147,7 +143,7 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
     """
     Read one SJI, AIA, or Hinode/SOT FITS file supplied with IRIS data.
 
-    Does not handle multiple files or tar files.
+    Use `irispy.io.read_observation` for several files or for tar files.
 
     Parameters
     ----------
@@ -156,22 +152,21 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
     uncertainty : `bool`, optional
         Compute uncertainties for IRIS slit-jaw pixels. Defaults to `False`.
     lazy : `bool`, optional
-        If `True`, read the pixels from the file when they are used, in blocks of
-        neighboring exposures of about 4 MB. The data, mask, uncertainties and saturation
-        flags are Dask arrays with the values of a normal read.
-        Keep the files in place and unchanged while you use the cube. Gzip files are loaded
-        into memory. Defaults to `False`. See :ref:`irispy-known-issues-memory`.
+        If `True`, pixels are read from the file only when they are used, in blocks of
+        about 4 MB. The data, mask, uncertainties and saturation flags are then Dask
+        arrays. Do not move or change the files while the cube is in use. Gzip files are
+        loaded into memory. Defaults to `False`. See :ref:`irispy-known-issues-memory`.
 
     Returns
     -------
     `irispy.sji.SJICube`
-        The data cube, using a gWCS. AIA and Hinode/SOT cubes are an
-        `irispy.sji.AIACube` and an `irispy.sji.SOTCube`.
-        Missing pixels (the ``-200`` DN fill value and the ``-199`` DN floor that lower pixels
-        are clipped to) are masked and NaN. IRIS pixels at the Level 2 ceiling,
-        `irispy.utils.constants.SATURATION_LIMIT`, keep their value and are marked in the mask
-        and, if there are any, in ``meta["saturated"]`` (see :ref:`irispy-tutorial-saturated-data`).
-        Hinode/SOT data retain their units and ``NaN`` values.
+        The data cube, with a gWCS. An AIA file gives an `irispy.sji.AIACube` and a
+        Hinode/SOT file an `irispy.sji.SOTCube`.
+        Missing pixels (the ``-200`` DN fill value and the ``-199`` DN lower clipping limit)
+        are masked and NaN. IRIS pixels at or above `irispy.utils.constants.SATURATION_LIMIT`
+        are masked and keep their value. If there are any, ``meta["saturated"]`` flags them
+        (see :ref:`irispy-tutorial-saturated-data`).
+        Hinode/SOT data keep their units, and only their NaN pixels are masked.
 
     Examples
     --------
@@ -203,8 +198,8 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
             data = data.astype(np.float32)
         out_uncertainty = None
         saturated = None
-        # The passband, for example SJI_1400, sets the photons per DN; only the four main passbands have one
-        # published (Wülser et al. 2018, Table 1), so the others, such as SJI_5000W, and AIA cubes stay in DN
+        # The number of photons per DN depends on the passband, for example SJI_1400. It is published only for the
+        # four main passbands (Wülser et al. 2018, Table 1). The others, such as SJI_5000W, and AIA cubes stay in DN.
         passband = hdulist[0].header["TDESC1"]
         unit = DN_UNIT.get(passband, u.DN)
         # Negative SOT magnetic values are valid measurements; only NaN marks missing pixels.
@@ -227,7 +222,8 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
             bunit = hdulist[0].header.get("BUNIT", "")
             unit = u.Unit(_SOT_BUNIT.get(bunit, bunit), parse_strict="silent")
         meta = SJIMeta(hdulist[0].header)
-        meta["frame_wcs_headers"] = _create_headers_wcs(hdulist, t_obs)  # root-relative, not axis-aware
+        # These headers are for the whole cube. SJICube slices them when it needs them.
+        meta["frame_wcs_headers"] = _create_headers_wcs(hdulist, t_obs)
         auxiliary, columns = hdulist[1].data, hdulist[1].header
 
         def column(key):
@@ -239,13 +235,13 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
             per_exposure |= {
                 "observer radial velocity": column("OBS_VRIX") * u.m / u.s,
                 "orbital phase": column("OPHASEIX"),
-                # The shift iris_prep recorded for each image, in summed pixels, and the flag of what it includes
+                # The shift of each image recorded by iris_prep, in summed pixels, and the flag for what it includes
                 "pofffsji": column("POFFFSJI"),
                 "poffxsji": column("POFFXSJI") * u.pix,
                 "poffysji": column("POFFYSJI") * u.pix,
                 "pztx": column("PZTX") * u.arcsec,
                 "pzty": column("PZTY") * u.arcsec,
-                # SLTPX1IX and SLTPX2IX are 1-based FITS pixels (the Level 1 CRPIX); the cube's pixels are 0-based
+                # SLTPX1IX and SLTPX2IX are 1-based FITS pixels (the Level 1 CRPIX). The pixels of the cube are 0-based.
                 "slit x position": (column("SLTPX1IX") - 1) * u.pix,
                 "slit y position": (column("SLTPX2IX") - 1) * u.pix,
             }

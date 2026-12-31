@@ -1,1 +1,0 @@
-The README now includes a quickstart, and the installation guide explains how to install ``irispy`` with pip and choose optional dependencies.

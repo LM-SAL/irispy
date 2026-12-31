@@ -1,1 +1,0 @@
-``read_observation`` now applies ``revert_v34`` only to rasters, so mixed file lists retain slit-jaw and AIA data.

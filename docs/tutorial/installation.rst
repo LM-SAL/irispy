@@ -4,8 +4,8 @@
 Installation
 ************
 
-This is the first chapter in the ``irispy`` tutorial, and by the end of it you should have a working installation of Python and ``irispy``.
-For further information and other ways to install ``irispy`` than the approach recommended below, see sunpy's documentation (:ref:`sunpy-topic-guide-installing`).
+This is the first chapter in the ``irispy`` tutorial. By the end of it you should have a working installation of Python and ``irispy``.
+For more information and other ways to install ``irispy``, see sunpy's documentation (:ref:`sunpy-topic-guide-installing`).
 
 .. warning::
 
@@ -149,7 +149,8 @@ Optional dependencies
 Some functions need packages that are not installed by default.
 They are grouped in extras, which you add to the package name, for example ``pip install "irispy-lmsal[cosmic-rays,rgb]"``.
 Each of these functions raises an error that names the missing package and the extra.
-Not every package is available on conda-forge; the ``rsliding`` package, the default backend of ``remove_cosmic_rays``, is only on PyPI, so install it with ``pip`` even in a conda environment.
+The ``rsliding`` package, which ``remove_cosmic_rays`` uses by default, is not on conda-forge.
+Install it from PyPI with ``pip``, even in a conda environment.
 
 .. list-table::
    :widths: 20 30 50
@@ -157,7 +158,7 @@ Not every package is available on conda-forge; the ``rsliding`` package, the def
 
    * - Extra
      - Packages
-     - What it unlocks
+     - Needed for
    * - ``cosmic-rays``
      - ``rsliding``, ``astroscrappy``
      - `~irispy.utils.cosmic_rays.remove_cosmic_rays` with the ``"rsliding"`` (default) or ``"astroscrappy"`` method
@@ -172,7 +173,7 @@ Not every package is available on conda-forge; the ``rsliding`` package, the def
      - Everything above
    * - ``tests``, ``docs``, ``dev``
      - ``tests`` includes ``net``. Both ``docs`` and ``dev`` include ``all``.
-     - Running the tests and building the documentation, see :ref:`irispy-dev-install`
+     - Running the tests and building the documentation (see :ref:`irispy-dev-install`)
 
 .. _irispy-dev-install:
 
@@ -191,6 +192,7 @@ To work on the code, fork `the repository <https://github.com/LM-SAL/irispy>`__ 
     $ python -m pip install pre-commit tox
 
 The ``dev`` extra installs the test and documentation dependencies and all optional dependencies.
-Run the tests with ``pytest``, the style checks with ``pre-commit run --all-files`` and the documentation build with ``tox -e build_docs``, and add a changelog entry in ``changelog/`` for a user-visible change.
+Run the tests with ``pytest``, the style checks with ``pre-commit run --all-files`` and the documentation build with ``tox -e build_docs``.
+If users can see your change, add a changelog entry in ``changelog/``.
 
 Now that you have a working installation of ``irispy``, the next few chapters look at some of the basic data structures ``irispy`` uses to represent IRIS SJI and SG data.

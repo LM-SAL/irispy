@@ -1,1 +1,2 @@
-``SJICube.apply_exposure_time_correction`` now works on full cubes. Both exposure correction and ``exposure_time`` also work on individual slit-jaw and AIA frames.
+``cube.apply_exposure_time_correction()`` now works for a full slit-jaw cube.
+It also gives the right uncertainties for cubes with a ``VarianceUncertainty``, which were wrong in 0.9.1.

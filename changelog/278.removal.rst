@@ -1,1 +1,0 @@
-Use ``sunpy.net.Fido`` to download AIA images in place of ``irispy.data.sample.AIA_1700``.

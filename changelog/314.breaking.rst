@@ -1,1 +1,2 @@
-Supply the theoretical curve with ``density_diagnostic(intensity_numerator, intensity_denominator, density_grid, theoretical_ratio)`` and remove the old optional arguments and ``density`` extra. Pass ``NDData`` or ``NDCube`` intensities to include their masks and uncertainties.
+``irispy.utils.density.density_diagnostic`` no longer uses ``fiasco``, so pass your own curve of the theoretical ratio, as in the O IV density example.
+To get the limits of the density, give the intensities as ``NDData`` or ``NDCube`` with uncertainties.

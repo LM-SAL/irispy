@@ -1,1 +1,0 @@
-AIA cutouts are read as ``float32``, which takes twice the memory, and ``irispy.utils.constants.BAD_PIXEL_VALUE_SCALED`` is no longer available.

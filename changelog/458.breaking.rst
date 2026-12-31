@@ -1,3 +1,2 @@
-``apply_exposure_time_correction()`` no longer takes ``undo`` and ``force``.
-It returns a new cube, so write ``corrected = cube.apply_exposure_time_correction()`` and use ``cube`` when you need the original counts.
-It raises a ``ValueError`` if the unit already includes a time, so do not call it on data in counts per second.
+``apply_exposure_time_correction()`` no longer takes ``undo`` and ``force``, so keep the original cube if you need the counts again.
+It raises a ``ValueError`` if the unit already includes a time, such as counts per second.

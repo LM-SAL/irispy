@@ -1,1 +1,2 @@
-``irispy.utils.fitting.non_thermal_velocity`` removes instrumental and thermal broadening, using the temperature of peak ion abundance by default. ``irispy.utils.constants.INSTRUMENTAL_FWHM`` gives each passband’s spectral resolution.
+``irispy.utils.fitting.non_thermal_velocity`` calculates the non-thermal velocity of a line from its width.
+It removes the instrumental broadening, which is in ``irispy.utils.constants.INSTRUMENTAL_FWHM``, and the thermal broadening, by default at the temperature where the ion is most abundant.

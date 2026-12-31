@@ -1,2 +1,2 @@
-The option ``memmap`` of the Level 2 readers is now called ``lazy``, so write ``lazy=True`` in place of ``memmap=True``.
-IRIS data read with ``lazy=True`` are already in DN. If your code scaled the raw integers from ``memmap=True`` with ``BSCALE`` and ``BZERO``, remove that step.
+The option ``memmap`` of the Level 2 readers is now called ``lazy``, and ``lazy=True`` gives Dask arrays with the same unit and mask as a normal read.
+Remove your own scaling with ``BSCALE`` and ``BZERO``, and use ``cube.data.compute()`` where you need a NumPy array.

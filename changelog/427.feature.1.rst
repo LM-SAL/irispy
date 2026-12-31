@@ -1,1 +1,2 @@
-``cube.meta`` now reports recorded and missing pixel counts for the file and the selected raster window, plus the window’s nominal wavelength.
+``cube.meta`` now has ``file_missing_pixels`` and, for a spectral window, ``window_missing_pixels`` and ``window_percent_present``, which tell you how much of the data is missing.
+For slit-jaw cubes, ``number_of_missing_frames`` and the planned and measured cadence are also new.

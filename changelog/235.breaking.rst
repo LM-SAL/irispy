@@ -1,1 +1,2 @@
-``calculate_moments`` now requires ``velocity_range`` in place of ``wings``. To use the full spectral window, call ``calculate_moments(cube, velocity_range=None)``.
+``irispy.utils.moments.calculate_moments`` now needs ``velocity_range`` in place of ``wings``, for example ``velocity_range=(-50, 50) * u.km / u.s``, or ``None`` for the whole spectral window.
+Remove ``integrated`` and calculate the integrated intensity with ``(moments["intensity"] * abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``.

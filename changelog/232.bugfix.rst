@@ -1,1 +1,0 @@
-``irispy.utils.response.get_latest_response`` no longer gives an ERFA warning about a dubious year.

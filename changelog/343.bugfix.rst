@@ -1,1 +1,2 @@
-Scanning raster maps now show their true spatial proportions unless you specify ``aspect``. Sit-and-stare plots retain square pixels.
+Maps of scanning rasters now have the true proportions of the region on the Sun, unless you pass ``aspect``.
+``clip_interval`` now also works when you plot a single image.

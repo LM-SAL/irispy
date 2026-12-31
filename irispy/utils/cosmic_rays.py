@@ -8,7 +8,7 @@ from irispy.utils.utils import _boolean_mask, _import_optional, _in_memory
 
 __all__ = ["remove_cosmic_rays"]
 
-# A real brightening can last one raster step, so rasters compare pixels only within an exposure.
+# In rasters, compare pixels only within an exposure, as a real brightening can last a single step
 _KERNEL = {"raster": 1, "step": 1, "slit row": 5, "wavelength": 5}
 
 
@@ -36,21 +36,21 @@ def remove_cosmic_rays(cube, *, method="rsliding", method_kwargs=None):
     cube : `~irispy.sji.SJICube` or `~irispy.spectrograph.SpectrogramCube`
         Cube object to clean.
     method : ``{"rsliding", "astroscrappy"}``, optional
-        By default, ``rsliding`` compares each pixel of a raster with those up to two slit rows and two
-        wavelengths away in the same exposure, and each slit-jaw pixel with its neighbors in the same, the
-        previous and the next image.
+        The package that finds the cosmic rays. The default, ``rsliding``, compares each pixel of a raster
+        with the pixels up to two slit rows and two wavelengths away in the same exposure. It compares each
+        slit-jaw pixel with its neighbors in the same, the previous and the next image.
     method_kwargs : `dict`, optional
         Options for the selected method, such as ``sigma`` for ``rsliding`` or ``sigclip`` for ``astroscrappy``.
-        A scalar ``rsliding`` kernel spans all axes, including scans, without aligning the images.
-        For a 4D cube, ``{"kernel": (1, 3, 3, 3)}`` also compares neighboring raster steps. It finds more faint
-        tracks, but removes real brightenings that last one step.
+        A single number as the ``rsliding`` kernel applies to every axis, including the scans, which are not
+        aligned first. For a 4D cube, ``{"kernel": (1, 3, 3, 3)}`` also compares neighboring raster steps. This
+        finds more faint tracks, but also removes real brightenings that last one step.
 
     Returns
     -------
     `~irispy.sji.SJICube` or `~irispy.spectrograph.SpectrogramCube`
-        A new cube with cleaned data and copied metadata/coordinates. Masked and
-        non-finite pixels keep their value. The cleaned data are in memory. The mask and uncertainty are those of ``cube``,
-        so a replaced spike is not masked and keeps the uncertainty it had as a spike.
+        A new cube with the cleaned data in memory. Masked and non-finite pixels keep their value.
+        The mask and uncertainty are those of ``cube``, so a replaced cosmic ray is not masked and
+        still has the uncertainty of its original value.
 
     Raises
     ------
@@ -62,7 +62,7 @@ def remove_cosmic_rays(cube, *, method="rsliding", method_kwargs=None):
 
     kwargs = dict(method_kwargs or {})
     names = cube.wcs.low_level_wcs.pixel_axis_names[::-1]
-    # One row or wavelength of an exposure has too few neighbors to find a spike by
+    # In a single slit row or wavelength, a pixel has too few neighbors to identify a cosmic ray
     if "kernel" not in kwargs and _KERNEL.keys() & set(names) and not {"slit row", "wavelength"} <= set(names):
         msg = "Removing cosmic rays requires the slit and wavelength axes. Do it before selecting a row or wavelength."
         raise ValueError(msg)
@@ -76,6 +76,6 @@ def remove_cosmic_rays(cube, *, method="rsliding", method_kwargs=None):
     data = np.asarray(cube.data)
     keep = _boolean_mask(cube) | ~np.isfinite(data)
     cleaned = backends[method](data, keep, kwargs)
-    # Both backends fill the pixels they leave out
+    # Both packages also fill the pixels that they leave out, so restore them
     cleaned[keep] = data[keep]
     return make_map_cube(cube, cleaned, cube.unit, uncertainty=cube.uncertainty)

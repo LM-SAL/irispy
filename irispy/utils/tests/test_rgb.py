@@ -45,11 +45,11 @@ def test_calculate_rgb_shape_and_range(si_iv_cube):
     assert wavelength.unit.is_equivalent(u.AA)
 
 
-def test_calculate_rgb_leaves_spectra_without_data_blank(si_iv_cube):
+def test_calculate_rgb_spectra_without_data(si_iv_cube):
     """
-    A spectrum with no unmasked, finite pixel within ``velocity_range`` is NaN, not black
-    like a spectrum without signal: the 748 spectra of this sit-and-stare without data, and
-    one whose pixels within the range are masked.
+    A spectrum without valid pixels in ``velocity_range`` is NaN.
+
+    In this file, 748 spectra have no data, and the test masks one more.
     """
     no_data = np.all(si_iv_cube.mask | ~np.isfinite(si_iv_cube.data), axis=-1)
     assert no_data.sum() == 748
@@ -63,10 +63,12 @@ def test_calculate_rgb_leaves_spectra_without_data_blank(si_iv_cube):
     assert np.all(np.isfinite(calculate_rgb(si_iv_cube, velocity_range=None)[0][100, 20]))
 
 
-def test_rgb_defaults_to_the_line_the_cube_covers(raster_sg_file):
+def test_rgb_default_rest_wavelength(raster_sg_file):
     """
-    A crop of the Mg II k window to Mg II h is colored around Mg II h, and a crop ending
-    in the pixel that holds Mg II k, whose center is short of it, around Mg II k.
+    The first crop covers Mg II h.
+
+    The last pixel of the second crop contains Mg II k, but its center does not reach
+    the line.
     """
     cube = read_raster(raster_sg_file)["Mg II k 2796"][0]
     for limits, rest_wavelength in (((2802, 2805), 2803.53 * u.AA), ((2793, 2796.352), 2796.352 * u.AA)):
@@ -80,9 +82,9 @@ def test_rgb_defaults_to_the_line_the_cube_covers(raster_sg_file):
 
 
 @pytest.mark.parametrize("render", [calculate_rgb, plot_rgb])
-def test_rgb_rejects_a_velocity_range_outside_the_window(si_iv_cube, render):
+def test_rgb_velocity_range_outside_window(si_iv_cube, render):
     """
-    The window ends 630 km/s to the red of Si IV 1402.77, so this range would be black.
+    The window ends 630 km/s to the red of Si IV 1402.77 Å.
     """
     with pytest.raises(
         ValueError, match=r"velocity_range=\[700\. 800\.\] km / s of rest_wavelength=1402\.770 Angstrom; pass"
@@ -90,13 +92,13 @@ def test_rgb_rejects_a_velocity_range_outside_the_window(si_iv_cube, render):
         render(si_iv_cube, velocity_range=[700, 800] * u.km / u.s)
 
 
-def test_calculate_rgb_rejects_a_decreasing_velocity_range(si_iv_cube):
+def test_calculate_rgb_decreasing_velocity_range(si_iv_cube):
     with pytest.raises(ValueError, match="two increasing velocities"):
         calculate_rgb(si_iv_cube, velocity_range=[100, -100] * u.km / u.s)
 
 
-def test_calculate_rgb_colorbar_starts_at_vmin(si_iv_cube):
-    # vmin with vmax in one pixel has the color that the colorbar gives vmax there
+def test_calculate_rgb_colorbar_vmin(si_iv_cube):
+    # A spectrum at vmin with one pixel at vmax has the color of vmax at that wavelength in the colorbar
     spectrum = si_iv_cube[:1, :1]
     middle = spectrum.shape[-1] // 2
     spectrum.mask[:] = False
@@ -107,27 +109,27 @@ def test_calculate_rgb_colorbar_starts_at_vmin(si_iv_cube):
     np.testing.assert_allclose(colors[-1, middle], rgb[0, 0], atol=1e-7)
 
 
-def test_plot_rgb_rejects_a_rest_wavelength_of_zero(si_iv_cube):
+def test_plot_rgb_zero_rest_wavelength(si_iv_cube):
     with pytest.raises(ValueError, match="positive finite scalar"):
         plot_rgb(si_iv_cube, rest_wavelength=0 * u.AA, velocity_range=None)
 
 
-def test_calculate_rgb_stretch_survives_data_below_vmin(si_iv_cube):
+def test_calculate_rgb_stretch_below_vmin(si_iv_cube):
     """
-    `numpy.sqrt` would return NaN for the pixels that ``vmin`` maps below zero.
+    ``vmin`` maps fainter pixels below zero, where `numpy.sqrt` gives NaN.
     """
     rgb, _ = calculate_rgb(si_iv_cube, vmin=np.nanmedian(si_iv_cube.data) * u.DN, stretch=np.sqrt)
     np.testing.assert_array_equal(np.isnan(rgb), np.isnan(calculate_rgb(si_iv_cube)[0]))
 
 
-def test_calculate_rgb_colors_the_short_wavelength_line_blue(shifted_line_cube):
+def test_calculate_rgb_shifted_lines(shifted_line_cube):
     rgb, _ = calculate_rgb(shifted_line_cube)
     blue_shifted, red_shifted = rgb[0, 0], rgb[1, 0]
     assert blue_shifted[2] > blue_shifted[0]
     assert red_shifted[0] > red_shifted[2]
 
 
-def test_calculate_rgb_of_several_scans_and_of_one_exposure(raster_sg_files):
+def test_calculate_rgb_sliced(raster_sg_files):
     scans = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     rgb, _ = calculate_rgb(scans, vmax=300 * u.DN)
     np.testing.assert_array_equal(calculate_rgb(scans[1], vmax=300 * u.DN)[0], rgb[1])
@@ -136,7 +138,7 @@ def test_calculate_rgb_of_several_scans_and_of_one_exposure(raster_sg_files):
 
 def test_calculate_rgb_entirely_masked_cube():
     """
-    Without a finite pixel there is no percentile; an explicit ``vmax`` still works.
+    The default ``vmax`` is a percentile, which needs a finite pixel.
     """
     wavelengths = 1402.77 * u.AA + np.linspace(-2, 2, 41) * u.AA
     cube = make_test_spectrogram_cube(np.full((4, 4, wavelengths.size), np.nan), wavelengths)
@@ -146,7 +148,7 @@ def test_calculate_rgb_entirely_masked_cube():
     assert np.all(np.isnan(rgb))
 
 
-def test_plot_rgb_keeps_the_measured_steps():
+def test_plot_rgb_missing_pointing_at_end():
     filename = get_test_filepath("data_gap/iris_l2_20150622_212524_3620104038_raster_t000_r00049_test.fits")
     scan = read_raster(filename, spectral_windows="C II 1336")["C II 1336"][0]
     # The last nine steps have no pointing.
@@ -157,7 +159,7 @@ def test_plot_rgb_keeps_the_measured_steps():
     plt.close("all")
 
 
-def test_plot_rgb_needs_continuous_pointing(tmp_path, raster_sg_file):
+def test_plot_rgb_pointing_gap(tmp_path, raster_sg_file):
     files = [raster_sg_file]
     for scan in ("r00066", "r00067"):
         name = f"iris_l2_20140329_140938_3860258481_raster_t000_{scan}_test.fits"
@@ -180,7 +182,7 @@ def test_plot_rgb_needs_continuous_pointing(tmp_path, raster_sg_file):
 
 
 @pytest.mark.parametrize("item", [slice(None), (0, 3)])
-def test_plot_rgb_needs_one_scan(raster_sg_files, item):
+def test_plot_rgb_not_one_scan(raster_sg_files, item):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"][item]
     with pytest.raises(ValueError, match=r"one scan.*cube\[0\]"):
         plot_rgb(cube)
@@ -194,7 +196,7 @@ def test_plot_rgb_needs_one_scan(raster_sg_files, item):
     ],
     ids=["rest_wavelength", "velocity_norm"],
 )
-def test_plot_rgb_options_update_image_and_colorbar(si_iv_cube, overrides):
+def test_plot_rgb_options(si_iv_cube, overrides):
     kwargs = {"vmax": 100 * u.DN, **overrides(si_iv_cube)}
     rgb, (_, _, colorbar) = calculate_rgb(si_iv_cube, **kwargs)
     default_rgb, (_, _, default_colorbar) = calculate_rgb(si_iv_cube, vmax=100 * u.DN)
@@ -208,7 +210,7 @@ def test_plot_rgb_options_update_image_and_colorbar(si_iv_cube, overrides):
     plt.close(ax.figure)
 
 
-def test_rgb_needs_a_reference_only_for_velocities_on_a_multi_line_crop(raster_sg_file):
+def test_rgb_several_lines(raster_sg_file):
     mg = read_raster(raster_sg_file, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
     crop = mg.crop(*([SpectralCoord(w * u.AA), None, None] for w in (2798.6, 2805)))
     for render in (calculate_rgb, plot_rgb):
@@ -224,8 +226,8 @@ def test_rgb_needs_a_reference_only_for_velocities_on_a_multi_line_crop(raster_s
 
 def test_plot_rgb_whole_window(si_iv_cube):
     """
-    ``velocity_range=None`` maps the ends of the window, here a slice that ends 3.7 Å
-    short of the rest wavelength.
+    ``velocity_range=None`` uses the whole window, here a slice that ends 3.7 Å before
+    the rest wavelength.
     """
     si_iv_cube = si_iv_cube[:, :, :3]
     wavelength = si_iv_cube.spectral_axis.to(u.AA)
@@ -243,7 +245,7 @@ def test_plot_rgb_whole_window(si_iv_cube):
     plt.close(fig)
 
 
-def test_plot_rgb_defaults_to_time_for_a_sit_and_stare(si_iv_cube, raster_sg_file):
+def test_plot_rgb_xlabel(si_iv_cube, raster_sg_file):
     ax = plot_rgb(si_iv_cube)
     assert ax.get_xlabel() == "Time [UTC]"
     assert isinstance(ax.xaxis.get_major_formatter(), matplotlib.dates.ConciseDateFormatter)
@@ -253,8 +255,8 @@ def test_plot_rgb_defaults_to_time_for_a_sit_and_stare(si_iv_cube, raster_sg_fil
 
 
 def _velocity_axis(fig):
-    # A secondary axis lives in its parent's child_axes, not in fig.axes, and only
-    # takes on its limits at draw time.
+    # matplotlib lists a secondary axis in child_axes of its parent, not in fig.axes, and sets its limits
+    # when it draws the figure.
     fig.canvas.draw()
     children = [child for ax in fig.axes for child in ax.child_axes]
     return next((ax for ax in children if "Velocity" in ax.get_ylabel()), None)
@@ -269,9 +271,9 @@ def test_plot_rgb_colorbar_velocity_axis(si_iv_cube):
     plt.close(fig)
 
 
-def test_plot_rgb_colorbar_matches_the_image_height(si_iv_cube):
+def test_plot_rgb_colorbar_height(si_iv_cube):
     """
-    A fixed aspect shrinks the image inside its cell; the colorbar must follow.
+    A fixed aspect makes the image smaller, and the colorbar must keep the same height.
     """
     fig, ax = plt.subplots(figsize=(6, 6), layout="constrained")
     plot_rgb(si_iv_cube, ax=ax, aspect="equal")
@@ -283,7 +285,7 @@ def test_plot_rgb_colorbar_matches_the_image_height(si_iv_cube):
 
 def test_plot_rgb_without_a_velocity_axis(si_iv_cube):
     """
-    ``rest_wavelength=False`` wins over the metadata.
+    ``rest_wavelength=False`` hides the axis even if the metadata has a rest wavelength.
     """
     fig, ax = plt.subplots()
     plot_rgb(si_iv_cube, ax=ax, rest_wavelength=False)
@@ -308,7 +310,7 @@ def test_plot_rgb_figure():
     return fig
 
 
-def test_calculate_rgb_blanks_clipped_pixels(clipped_raster):
+def test_calculate_rgb_saturated(clipped_raster):
     cube = clipped_raster["C II 1336"][0]
     # The selected range includes only the wavelength of the clipped pixel.
     rgb, _ = calculate_rgb(cube, rest_wavelength=1335.71 * u.AA, velocity_range=(-25, 25) * u.km / u.s)

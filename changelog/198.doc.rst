@@ -1,1 +1,0 @@
-The Mg II Dopplergram example now corrects wavelength drift at each raster step and excludes masked pixels at -200 and -199 DN.

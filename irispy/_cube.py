@@ -98,17 +98,19 @@ class _IRISCube(NDCube):
         if self.mask is not None:
             mask = np.asarray(self.mask, dtype=bool, like=self.data)
             source.mask = np.broadcast_to(mask, self.shape)
-        # ndcube links the output's global coordinates to the input and loses axes fixed by slicing.
+        # ndcube shares the global coordinates of the input with the output and drops those of sliced axes, so copy
+        # all of them to a new object.
         source._global_coords = GlobalCoords()
-        # Interpolating unchanged per-frame coordinates can fail on equal-length axes in ndcube.
+        # ndcube interpolates the extra coordinates, which can fail when two axes have the same length.
+        # Copy them if their axes are not binned.
         mapping = self.extra_coords.mapping
         keep_coords = mapping and all(bins[::-1][axis] == 1 for axis in mapping)
         if keep_coords:
             source._extra_coords = ExtraCoords()
-        # Compute ordinary means and discard incomplete bins. This also handles a fully masked frame.
+        # Average all pixels and mask every bin that has a masked pixel. This also works for a fully masked frame.
         binned = NDCube.rebin(source, bins, operation_ignores_mask=True, handle_mask=np.any)
         if self.uncertainty is not None:
-            # ndcube's own propagation is slow for large bins and wrong for variances
+            # ndcube's own propagation is slow for large bins, and divides variances by the bin size, not by its square
             variance = self.uncertainty.represent_as(VarianceUncertainty)
             shape = np.stack([binned.shape, bins], axis=1).ravel()
             total = np.broadcast_to(variance.array, self.shape).reshape(shape).sum(axis=tuple(range(1, len(shape), 2)))
@@ -120,7 +122,7 @@ class _IRISCube(NDCube):
             binned._extra_coords = deepcopy(self.extra_coords, {id(self): binned})
         binned.global_coords._internal_coords.update(deepcopy(self.global_coords._all_coords))
 
-        # A partial mean could look like a measurement in the bare array.
+        # Set masked bins to NaN, so that their values do not look like measurements.
         if binned.mask is not None:
             binned.data[binned.mask] = np.nan
         return binned

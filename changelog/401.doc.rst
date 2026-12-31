@@ -1,1 +1,1 @@
-A new example shows how to use multiple exposures to estimate and subtract the residual background in FUV spectra.
+New examples show how to subtract the residual background of FUV spectra, build an AIA raster that matches an IRIS raster, find the fiducial marks on the slit, and read a full-disk mosaic.

@@ -1,5 +1,5 @@
 """
-This module provides general utility functions called by code in spectrograph.
+Mask, calibrate and subtract the background of IRIS cubes.
 """
 
 import numpy as np
@@ -28,40 +28,41 @@ __all__ = [
 
 def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
     """
-    Mask spectra outside the observed part of a sky region.
+    Mask the spectra of a raster that are outside a region of the sky.
 
     ``cube.crop`` returns a rectangular cutout that can include spectra outside the region.
-    Apply the mask to exclude them without changing the shape of the cutout.
+    This function masks them and keeps the shape of the cube.
 
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
-        Raster data before binning slit rows.
+        One spectral window of a raster, not binned along the slit.
     bottom_left, top_right : `astropy.coordinates.SkyCoord`
         Two scalar coordinates at opposite corners of the sky region. Pixels that touch the boundary are included.
     time_range : pair of `astropy.time.Time`, optional
-        Keep exposures that overlap this interval, including its endpoints. Anything `astropy.time.Time` reads
+        Also mask exposures that do not overlap this interval. Anything `astropy.time.Time` reads
         as two times works, such as two ISO strings.
 
     Returns
     -------
     `irispy.spectrograph.SpectrogramCube`
-        A new cube that shares the data and preserves the existing mask.
-        It also masks pixels outside the region or time interval.
+        A new cube that shares the data of ``cube``. Pixels outside the region or time interval are
+        masked in addition to the pixels that were already masked.
 
     Raises
     ------
     TypeError
         If the input is not one spectral window of a raster.
     ValueError
-        If a corner or time is masked, a corner has no pointing or no exposure covers the region.
+        If a corner or time is masked, a corner is not finite, the slit rows are binned, or no exposure
+        covers the region.
     """
-    # A raster collection, a mosaic or a slit-jaw cube
+    # Reject a raster collection, a mosaic or a slit-jaw cube
     if not getattr(cube, "_raster_binning", None):
         msg = "Select a spectral window of a raster first, for example raster['Si IV 1403']."
         raise TypeError(msg)
     time_range = None if time_range is None else Time(time_range)
-    # Astropy would use the value under the mask
+    # Astropy ignores the mask and would use the value under it
     if any(limit is not None and np.any(limit.mask) for limit in (bottom_left, top_right, time_range)):
         msg = "The corners and times of the region cannot be masked."
         raise ValueError(msg)
@@ -79,7 +80,7 @@ def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
         inside = inside[..., None]
     result = cube[...]
     result.mask = np.broadcast_to(~inside, cube.shape).copy() if result.mask is None else result.mask | ~inside
-    # Burst searches explicitly include saturated samples despite their mask.
+    # The burst finders use saturated pixels although they are masked, so remove the marks outside the region.
     if np.shape(cube.meta.get("saturated")) == cube.shape:
         result.meta["saturated"] = cube.meta["saturated"] & inside
     return result
@@ -96,18 +97,18 @@ def radiometric_calibration(
 
     The data are divided by their exposure times and converted with the effective areas at the
     observation time (`~irispy.utils.response.get_latest_response`).
-    Calibrate spectra before binning wavelengths. You can average slit rows, or the pixels of
-    slit-jaw images, before or after calibration.
+    Calibrate spectra before binning wavelengths. Slit rows, or the pixels of slit-jaw images, can be
+    averaged before or after calibration.
 
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube` | `irispy.sji.SJICube`
         The input cube to be calibrated, in DN.
     line : `astropy.units.Quantity`, optional
-        Slit-jaw cubes only: the wavelength of the one line all the counts come from, which gives the
-        line intensity in :math:`erg s^{-1} sr^{-1} cm^{-2}`. Defaults to `None`, a continuum flat across
-        the passband, which gives :math:`erg s^{-1} sr^{-1} cm^{-2} Å^{-1}`.
-        :ref:`irispy-tutorial-calibration` says when each holds.
+        Only for slit-jaw cubes. If all counts come from one line, pass its wavelength to get the
+        line intensity in :math:`erg s^{-1} sr^{-1} cm^{-2}`. The default, `None`, assumes a continuum that
+        is flat across the passband and gives :math:`erg s^{-1} sr^{-1} cm^{-2} Å^{-1}`.
+        See :ref:`irispy-tutorial-calibration` for when to use each.
 
     Returns
     -------
@@ -116,24 +117,24 @@ def radiometric_calibration(
         or :math:`erg s^{-1} sr^{-1} cm^{-2}` for a slit-jaw cube with ``line``.
         Pixels with zero exposure time have NaN radiance and uncertainty.
         Spectra are NaN, but not masked, where the response has no effective area: outside
-        1331-1359 Å and 1388-1408 Å in the FUV and 2782-2835 Å in the NUV, as at the blue end of a
-        full-CCD Si IV 1394 window.
+        1331-1359 Å and 1388-1408 Å in the FUV and 2782-2835 Å in the NUV. An example is the blue end
+        of a full-CCD Si IV 1394 window.
 
     Raises
     ------
     ValueError
-        If the cube lacks an observation time, is already calibrated or corrected for
-        exposure time, or uses unsupported binning. Images must be from an IRIS slit-jaw
-        passband. Pass ``line`` only for slit-jaw images, as a single wavelength at which
-        the effective area is positive.
+        If the cube has no observation time, is already calibrated or corrected for
+        exposure time, is binned in wavelength, or has images that are not from an IRIS
+        slit-jaw passband. Also if ``line`` is given for spectra, is not a single wavelength,
+        or is where the passband has no effective area.
 
     Notes
     -----
-    For spectra this does what SolarSoft's `iris_calib_spectrum.pro <https://hesperia.gsfc.nasa.gov/ssw/iris/idl/lmsal/iris2/iris_calib_spectrum.pro>`__
-    does, in the same units, but takes the dispersion, plate scale and exposure times from the cube,
-    where it takes fixed values and keywords, and gives NaN where it gives infinities.
+    For spectra, this uses the method and units of SolarSoft's `iris_calib_spectrum.pro <https://hesperia.gsfc.nasa.gov/ssw/iris/idl/lmsal/iris2/iris_calib_spectrum.pro>`__.
+    It takes the dispersion, plate scale and exposure times from the cube, while the IDL routine uses fixed
+    values and keywords. It gives NaN where the IDL routine gives infinities.
     The NRL routine `iris_calib.pro <https://hesperia.gsfc.nasa.gov/ssw/iris/idl/nrl/iris_calib.pro>`__
-    gives the intensity of a whole line, in :math:`erg s^{-1} sr^{-1} cm^{-2}`: to compare with it, sum the
+    gives the intensity of a whole line, in :math:`erg s^{-1} sr^{-1} cm^{-2}`. To compare with it, sum the
     calibrated spectra over the line and multiply by ``abs(cube.spectral_dispersion)``.
     """
     # apply_exposure_time_correction uses the same check
@@ -153,7 +154,7 @@ def radiometric_calibration(
         if factors["wavelength"] > 1:
             msg = "Calibrate spectra before binning along the wavelength axis."
             raise ValueError(msg)
-        # A mean in DN uses the solid angle of one detector row.
+        # Binned pixels are means in DN, so use the solid angle of one detector row.
         solid_angle /= factors["slit row"]
     wavelength = cube.axis_world_coords(cube.wavelength_axis)[0]
 
@@ -177,8 +178,8 @@ def radiometric_calibration(
 
 
 def _calibrate(cube, factor, unit):
-    # Multiplies cube by factor (photons per second to unit) over each exposure time, in the cube's
-    # data type. Exposure axes precede the slit and wavelength axes.
+    # Multiply cube by factor, which converts photons per second to unit, and divide by the exposure times. Keep the
+    # data type of cube. The exposure axes come before the slit and wavelength axes.
     exposure_time = cube.exposure_time.to_value(u.s)
     exposure_time = exposure_time.reshape(exposure_time.shape + (1,) * (cube.data.ndim - exposure_time.ndim))
     exposure_time = np.where(exposure_time == 0, np.nan, exposure_time)
@@ -199,13 +200,13 @@ def _calibrate_sji(cube, line):
         raise ValueError(msg)
     band = names.index(cube.meta.spectral_window[:3])
     area, wavelength = response["AREA_SJI"][band], response["LAMBDA"]
-    # The intensity times t Ω, per photon counted
+    # The intensity for one detected photon, times the exposure time t and the solid angle Ω
     if line is None:
         # DN2PHOT DN = t Ω ∫ A(λ) I_λ λ / (hc) dλ, solved for a constant I_λ
         per_photon = constants.h * constants.c / np.trapezoid(area * wavelength, wavelength)
         unit = RADIANCE_UNIT
     else:
-        # The response table is zero or absent where the passband does not reach
+        # Wavelengths outside the response table have no effective area
         line_area = np.interp(line, wavelength, area, left=0, right=0)
         if not line_area > 0:
             msg = f"The {cube.meta.spectral_window} slit-jaw passband has no effective area at line={line}"
@@ -213,7 +214,7 @@ def _calibrate_sji(cube, line):
         per_photon = constants.h * constants.c / line / line_area
         unit = RADIANCE_UNIT * u.AA
     solid_angle = cube.meta["CDELT1"] * cube.meta["CDELT2"] * u.arcsec**2
-    # The cube's unit, DN_IRIS_SJI_<passband>, holds the passband's photons per DN, those of DN2PHOT_SJI
+    # The unit of the cube, DN_IRIS_SJI_<passband>, converts to photons with the same factor as DN2PHOT_SJI
     return _calibrate(cube, per_photon / u.photon / solid_angle, unit)
 
 
@@ -251,9 +252,8 @@ def radiation_temperature(cube: SpectrogramCube) -> SpectrogramCube:
       radiation whose source function is the Planck function (:cite:t:`rybicki1985`, Sections 1.4
       and 1.5), which holds only approximately for Mg II h & k :cite:p:`leenaarts2013` and not at
       all for optically thin lines.
-    * Pixels with zero, negative or NaN radiance are NaN and masked, and +Inf pixels are +Inf and
-      masked; the input mask is kept.
-      Noise just above zero still gives several thousand kelvin.
+    * Pixels with zero, negative or NaN radiance are NaN and masked. Pixels of +Inf stay +Inf and
+      are masked. The input mask is kept. Noise just above zero still gives several thousand kelvin.
     * The uncertainty is propagated to first order, so it is unreliable where it is comparable to the radiance.
     """
     wavelength = cube.axis_world_coords(cube.wavelength_axis)[0]
@@ -293,8 +293,8 @@ def calculate_dn_to_radiance_factor(
     Calculate the factor that converts a photon rate to spectral radiance.
 
     ``cube.unit.to(u.photon)`` gives the photons per DN of a Level 2 spectrograph cube.
-    For a cube averaged along the slit with ``rebin``, pass the solid angle it had before, as its DN are means.
-    Average along wavelength after the calibration, as the response changes with it.
+    For a cube averaged along the slit with ``rebin``, pass the solid angle it had before, because its DN are means.
+    Average along wavelength only after the calibration, because the response depends on wavelength.
 
     Parameters
     ----------
@@ -339,7 +339,7 @@ def subtract_background(cube, windows, *, degree=1):
     cube : `irispy.spectrograph.SpectrogramCube`
         Input cube with a wavelength axis.
     windows : `astropy.units.Quantity`
-        A ``(lower, upper)`` wavelength window, or an ``(n, 2)`` array of them, holding no line.
+        A ``(lower, upper)`` wavelength window without spectral lines, or an ``(n, 2)`` array of them.
     degree : `int`, optional
         Degree of the polynomial in wavelength, fitted by unweighted least squares.
         Defaults to 1, a straight line.
@@ -349,13 +349,13 @@ def subtract_background(cube, windows, *, degree=1):
     `irispy.spectrograph.SpectrogramCube`
         ``cube`` minus the fitted background, with the same mask, uncertainty and coordinates, in
         the floating-point type of the data: float32 for Level 2 data.
-        Spectra with no more than ``degree`` pixels to fit are NaN, except their saturated pixels.
+        Spectra with ``degree`` or fewer pixels to fit are NaN, except for their saturated pixels,
+        which keep their value.
 
     Notes
     -----
-    The uncertainty of the fitted background is shared by all the pixels of a spectrum, so it adds
-    up coherently in a sum over wavelength, which a
-    `~astropy.nddata.StdDevUncertainty` of independent pixels cannot hold. For a constant
+    The uncertainty of the fitted background is not included in the result. It is correlated between the
+    pixels of a spectrum, so it does not average out in a sum over wavelength. For a constant
     (``degree=0``) fitted to :math:`n` pixels of uncertainty :math:`\sigma`, it is :math:`\sigma / \sqrt{n}`.
 
     Saturated pixels (see :ref:`irispy-tutorial-saturated-data`) are left out of the fit and stay marked.
@@ -364,7 +364,7 @@ def subtract_background(cube, windows, *, degree=1):
     index = np.flatnonzero(in_windows(wavelengths, windows))
     cube = _in_memory(cube)
     background = _fit_background(cube, wavelengths, index, degree)
-    # Their value minus NaN would be NaN
+    # Saturated pixels keep their value where there is no fit
     background[np.isnan(background) & _saturated_pixels(cube)] = 0
     values = np.subtract(cube.data, background, out=background)
     return make_map_cube(cube, values, cube.unit, uncertainty=cube.uncertainty)

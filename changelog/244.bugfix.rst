@@ -1,1 +1,0 @@
-Level 2 readers now raise ``ValueError`` for non-FITS and Level 3 files. The slit-jaw and raster readers also reject directories and files for the wrong product.

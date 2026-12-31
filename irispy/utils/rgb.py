@@ -21,20 +21,20 @@ from irispy.visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
 
 __all__ = ["calculate_rgb", "plot_rgb"]
 
-# The share of the image's grid cell given to the colorbar
+# The fraction of the grid cell of the image that the colorbar takes
 _COLORBAR_FRACTION = 0.1
 
 
 def _colorbar_axes(ax):
     """
-    Split the grid cell of ``ax`` so the colorbar stays under the layout engine.
+    Split the grid cell of ``ax`` to make space for the colorbar.
 
-    `mpl_toolkits.axes_grid1` hides the colorbar from the engine, so neighboring panels
-    overlap it; `matplotlib.colorbar.make_axes_gridspec` registers it as a colorbar of
-    ``ax``, and constrained layout then moves it into a margin.
+    The layout engine ignores a colorbar from `mpl_toolkits.axes_grid1`, so neighboring
+    panels overlap it. Constrained layout moves one from
+    `matplotlib.colorbar.make_axes_gridspec` into a margin.
     """
     figure = ax.get_figure()
-    # A layout engine measures the tick labels itself; without one the gap must hold them.
+    # Without a layout engine, the gap must be wide enough for the tick labels.
     pad = 0.08 if figure.get_layout_engine() is not None else 0.5
     widths = [1 - _COLORBAR_FRACTION, _COLORBAR_FRACTION]
     gridspec = ax.get_subplotspec().subgridspec(1, 2, width_ratios=widths, wspace=pad)
@@ -44,8 +44,10 @@ def _colorbar_axes(ax):
 
 def _wavelength_limits(wavelength, rest_wavelength, velocity_range):
     """
-    The wavelengths that ``velocity_range`` from ``rest_wavelength`` maps to the ends of
-    the visible range, or the ends of ``wavelength`` if it is `None`.
+    Return the wavelengths that are mapped to the ends of the visible range.
+
+    These are the ends of ``velocity_range``, or of ``wavelength`` if ``velocity_range``
+    is `None`.
     """
     wavelength = u.Quantity(wavelength).to(u.AA)
     if velocity_range is None:
@@ -89,21 +91,22 @@ def calculate_rgb(
         outside contribute no color. A range with no wavelength of the window raises a
         `ValueError`. Defaults to ``(-100, 100) * u.km / u.s``.
     rest_wavelength : `astropy.units.Quantity`, optional
-        Doppler reference for ``velocity_range`` and ``velocity_norm``. Supply it when the
+        Rest wavelength for ``velocity_range`` and ``velocity_norm``. Pass it if the
         :ref:`default rest wavelength <irispy-default-rest-wavelength>` is ambiguous or unavailable.
     velocity_norm : `callable`, optional
-        Monotonically increasing transform applied to velocity quantities, arrays and
-        scalars alike, returning plain numbers. Defaults to a linear mapping of the
-        velocity. For example, ``lambda v: np.arcsinh(v.to_value(u.km / u.s) / 25)``
-        makes small shifts stand out while compressing large ones.
+        Increasing function of the velocity. It gets a scalar or array
+        `~astropy.units.Quantity` and must return plain numbers. Defaults to a linear mapping
+        of the velocity. For example, ``lambda v: np.arcsinh(v.to_value(u.km / u.s) / 25)``
+        makes small shifts easier to see and compresses large ones.
     vmin : `astropy.units.Quantity`, optional
-        Intensity mapped to black. Defaults to zero. ``u.DN`` stands for the data's DN.
+        Intensity mapped to black. Defaults to zero. ``u.DN`` means the DN of the data.
     vmax : `astropy.units.Quantity`, optional
         Intensity mapped to full brightness. Defaults to the 99.9th percentile of the
-        finite data of all spectra in ``cube``. ``u.DN`` stands for the data's DN.
+        finite data of all spectra in ``cube``. ``u.DN`` means the DN of the data.
     stretch : `callable`, optional
-        Applied to the intensity once scaled to [0, 1], for example `numpy.sqrt` to
-        brighten faint structure.
+        Function applied to the intensity after it is scaled so that ``vmin`` is 0 and
+        ``vmax`` is 1, for example `numpy.sqrt` to brighten faint structures. Pixels
+        brighter than ``vmax`` are above 1.
 
     Returns
     -------
@@ -113,9 +116,9 @@ def calculate_rgb(
         which `plot_rgb` leaves blank.
     colorbar : `tuple`
         ``(intensity, wavelength, rgb)`` for the two dimensional colorbar, ready for
-        `matplotlib.pyplot.pcolormesh`. Each entry represents a spectrum with signal
-        in one wavelength bin. Finite-width lines can have different colors at the
-        same peak intensity; this is not a calibration of line intensity or velocity.
+        `matplotlib.pyplot.pcolormesh`. Each color is that of a spectrum with signal in
+        only one wavelength pixel. Real lines are wider and can have other colors at the
+        same peak intensity, so the colorbar does not give their intensity or velocity.
     """
     colorsynth = _import_optional("colorsynth", "rgb")
     axis_wavelength = cube.wavelength_axis
@@ -146,14 +149,14 @@ def calculate_rgb(
             msg = "Every pixel is masked or non-finite, so there is no intensity range to map"
             raise ValueError(msg)
         vmax = np.nanpercentile(data, 99.9)
-    # From 0 at vmin, as colorsynth's colorbar labels start at 0 (sun-data/colorsynth#27)
+    # Subtract vmin, as the colorbar labels from colorsynth always start at 0 (sun-data/colorsynth#27)
     rgb, (intensity, *colorbar) = colorsynth.rgb_and_colorbar(
         spd=data - vmin,
         wavelength=wavelength,
         axis=axis_wavelength,
         spd_min=0,
         spd_max=vmax - vmin,
-        # Data below vmin arrives negative, which would make sqrt NaN.
+        # Data below vmin are negative here, which a stretch such as sqrt would turn into NaN.
         spd_norm=None if stretch is None else (lambda x: stretch(np.clip(x, 0, None))),
         wavelength_min=wavelength_min,
         wavelength_max=wavelength_max,
@@ -191,8 +194,8 @@ def plot_rgb(
     cube : `irispy.spectrograph.SpectrogramCube`
         A three dimensional cube with one wavelength axis.
     ax : `matplotlib.axes.Axes`, optional
-        Axes to draw on, which the two dimensional colorbar takes its space from. They must sit in a
-        gridspec cell, as axes from `matplotlib.pyplot.subplots` do. A new figure is created if not given.
+        Axes to draw on. The two dimensional colorbar takes part of their space, so they must be in a
+        gridspec, as axes from `matplotlib.pyplot.subplots` are. By default, a new figure is created.
     velocity_range : `astropy.units.Quantity` or `None`, optional
         Doppler velocities mapped to the blue and red ends of the visible range, or `None`
         to map the whole window, as in `calculate_rgb`.
@@ -202,15 +205,15 @@ def plot_rgb(
     vmin, vmax : `astropy.units.Quantity`, optional
         Intensities mapped to black and to full brightness, as in `calculate_rgb`.
     stretch : `callable`, optional
-        Applied to the intensity once scaled to [0, 1], for example `numpy.sqrt`.
+        Function applied to the scaled intensity, as in `calculate_rgb`, for example `numpy.sqrt`.
     aspect : `str` or `float`, optional
         Aspect ratio of the image axes. Defaults to ``"equal"`` for a raster and ``"auto"`` for a
         sit-and-stare; use ``"auto"`` for a raster with few steps too.
     rest_wavelength : `astropy.units.Quantity` or `False`, optional
         Rest wavelength for the color mapping and the optical Doppler velocity axis,
-        as in `calculate_rgb`, whose default it shares. `False` hides the velocity axis while
-        keeping the default color mapping. Use ``False`` with ``velocity_range=None`` and
-        ``velocity_norm=None`` to plot a spectrum with no Doppler reference.
+        with the same default as in `calculate_rgb`. `False` hides the velocity axis and
+        keeps the default color mapping. To plot spectra without a rest wavelength, use
+        ``False`` with ``velocity_range=None`` and ``velocity_norm=None``.
 
     Returns
     -------
@@ -219,9 +222,9 @@ def plot_rgb(
 
     Notes
     -----
-    The colorbar shows spectra with signal in a single wavelength bin. The image
-    combines signal across the line profile, so its color also depends on line width
-    and asymmetry. The colorbar cannot uniquely determine a line's intensity or velocity.
+    The colorbar shows the colors of spectra with signal in only one wavelength pixel. The
+    colors of the image also depend on the width and asymmetry of the line, so the colorbar
+    does not give the intensity or velocity of a line.
     """
     if len(cube.shape) != 3:
         msg = (
@@ -272,8 +275,8 @@ def plot_rgb(
         aspect = "auto" if sit_and_stare else "equal"
     ax.set_aspect(aspect)
     if aspect != "auto":
-        # Pin both box aspects so the colorbar keeps the image's height; an axes
-        # locator would do the same but is replaced when the layout engine runs.
+        # Set both box aspects so that the colorbar keeps the height of the image. The layout engine
+        # would replace an axes locator.
         scale = 1.0 if aspect == "equal" else float(aspect)
         width = abs(np.subtract(*ax.get_xlim()))
         height = abs(np.subtract(*ax.get_ylim()))

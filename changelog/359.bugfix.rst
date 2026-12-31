@@ -1,1 +1,0 @@
-``calculate_red_blue_asymmetry`` now averages the measured pixels in matching wing intervals, weights each by its overlap with the wing and normalizes by the height of the line peak.

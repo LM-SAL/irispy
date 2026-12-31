@@ -60,8 +60,8 @@ n_rows = si_iv_1403.shape[1] // 2 * 2
 si_iv_1403 = si_iv_1403[:, :n_rows].rebin((1, 2, 1))
 
 ###############################################################################
-# We keep the wavelengths halfway to the O IV lines on either side of Si IV, from the
-# line catalog. ``meta.rest_wavelength`` holds the catalog wavelength of Si IV.
+# We crop the window halfway to the O IV lines on either side of Si IV. The line catalog
+# gives their wavelengths, and ``meta.rest_wavelength`` is its wavelength for Si IV.
 
 si_iv_core = si_iv_1403.meta.rest_wavelength
 lines = get_lines([1401, 1405] * u.AA, main_only=True)
@@ -71,13 +71,13 @@ upper_corner = [SpectralCoord((si_iv_core + red) / 2), None, None]
 si_iv_1403 = si_iv_1403.crop(lower_corner, upper_corner)
 
 ###############################################################################
-# We get the full field of view at the line core.
+# We also get an image of the whole region at the line core.
 
 si_iv_spec_crop = si_iv_1403.crop([SpectralCoord(si_iv_core), None, None])
 
 ###############################################################################
-# We start a Gaussian at Si IV in every spectrum and fit them all, as
-# :ref:`irispy-tutorial-fitting` explains.
+# We set the starting values of a Gaussian at Si IV for every spectrum and fit all of
+# them, as :ref:`irispy-tutorial-fitting` explains.
 
 model = starts_from_model(line_model(["Si IV 1403"]), si_iv_1403)
 wavelength = si_iv_1403.spectral_axis
@@ -97,7 +97,7 @@ iris_model_fit = parallel_fit_dask(
 )
 
 ###############################################################################
-# We turn the fit into maps, with the Doppler velocities against the Si IV rest wavelength.
+# We turn the fit into maps, with Doppler velocities relative to the Si IV rest wavelength.
 
 maps = maps_from_fit(iris_model_fit, si_iv_1403, fitter=fitter)
 print(list(maps.keys()))
@@ -107,7 +107,7 @@ print(list(maps.keys()))
 # 99th percentile of integrated intensity.
 
 intensity = maps["integrated_intensity_1"].data
-# The models' parameters are maps, so we evaluate them on wavelengths shaped to broadcast against them.
+# Each parameter of the models is a map, so we add two axes to the wavelengths before we evaluate them.
 bright = np.nanpercentile(intensity, 99)
 step, slit = np.unravel_index(np.nanargmin(np.abs(intensity - bright)), intensity.shape)
 plt.figure()
@@ -163,8 +163,8 @@ for ax in ax_dict.values():
 fig.tight_layout()
 
 ###############################################################################
-# We take the non-thermal velocity from the fitted width, as :ref:`irispy-tutorial-fitting`
-# explains, with the thermal width at log T = 4.9 from the line catalog, the peak of Si IV in
+# We calculate the non-thermal velocity from the fitted width, as :ref:`irispy-tutorial-fitting`
+# explains. The thermal width is calculated at log T = 4.9, where Si IV peaks in
 # CHIANTI's ionization equilibrium :cite:p:`dere2023`.
 
 non_thermal = non_thermal_velocity(maps["fwhm_1"], si_iv_core, ion="Si IV")
@@ -181,11 +181,11 @@ label_axes(ax)
 # ---------------------
 #
 # We select a bright spectrum where the Gaussian underestimates the intensity in both wings.
-# `~irispy.utils.fitting.starts_from_model` also starts other profiles, so we fit a
-# `~astropy.modeling.functional_models.Moffat1D` and a `~astropy.modeling.functional_models.Voigt1D`
-# with the same weights and a free constant background.
+# We also fit a `~astropy.modeling.functional_models.Moffat1D` and a
+# `~astropy.modeling.functional_models.Voigt1D` with the same weights and a free constant background.
+# `~irispy.utils.fitting.starts_from_model` sets the starting values for these profiles too.
 # We start their widths from the full width at half maximum (FWHM) of the fitted Gaussian.
-# A Voigt fit can fail at a width of zero, so we bound both of its widths above it.
+# A Voigt fit can fail at a width of zero, so we keep both of its widths above zero.
 
 pixel = (92, 36)
 spectrum = si_iv_1403[pixel]
@@ -204,7 +204,7 @@ for name, profile in {
     predictions[name] = fit(wavelength).to_value(spectrum.unit)
 
 ###############################################################################
-# We calculate reduced chi-square using all 73 valid wavelength pixels.
+# We calculate the reduced chi-square from all 73 valid wavelength pixels.
 # Including the background, the Gaussian has four free parameters and the others have five.
 
 fig, ax = plt.subplots(figsize=(8, 5), layout="constrained")

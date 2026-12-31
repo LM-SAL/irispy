@@ -12,14 +12,14 @@ __all__ = ["density_diagnostic"]
 
 def density_diagnostic(intensity_numerator, intensity_denominator, density_grid, theoretical_ratio):
     """
-    Map an observed IRIS line ratio onto a theoretical density curve.
+    Calculate the density from an observed line ratio and a theoretical curve.
 
     Parameters
     ----------
     intensity_numerator, intensity_denominator : array-like, `~astropy.units.Quantity` or `~astropy.nddata.NDData`
         Measured integrated intensities of the numerator and denominator lines on the same pixels, such as two
         `~ndcube.NDCube` maps of one raster. The uncertainties of `~astropy.nddata.NDData` intensities give the
-        density bounds, and their masked pixels give NaN. An intensity without uncertainty counts as exact.
+        limits of the density, and their masked pixels give NaN. An intensity without uncertainty is taken as exact.
     density_grid : `~astropy.units.Quantity`
         Densities in strictly increasing or decreasing order. If the grid represents another quantity,
         such as temperature in SolarSoft's
@@ -38,14 +38,12 @@ def density_diagnostic(intensity_numerator, intensity_denominator, density_grid,
     Returns
     -------
     `dict`
-        * ``"ratio"`` — the observed ratio, NaN where the denominator is not positive or a pixel is masked
-        * ``"ratio_uncertainty"`` — its uncertainty, NaN where the ratio is NaN, `None` for intensities without
-          uncertainties
-        * ``"density"`` — the density at the ratio, NaN off the curve
-        * ``"density_lower"``, ``"density_upper"`` — the smaller and larger densities at the two ends of
-          the ratio error bar. Each end is limited to the range of the curve. Both are `None` if
-          neither intensity has an uncertainty.
-        * ``"density_grid"``, ``"theoretical_ratio"`` — the finite points of the input curve
+        * ``"ratio"``: the observed ratio. It is NaN where the denominator is not positive or a pixel is masked.
+        * ``"ratio_uncertainty"``: the uncertainty of the ratio, or `None` if neither intensity has one.
+        * ``"density"``: the density for the observed ratio. It is NaN where the ratio is outside the curve.
+        * ``"density_lower"``, ``"density_upper"``: the lowest and highest density within the uncertainty of
+          the ratio, limited to the range of the curve. Both are `None` if neither intensity has an uncertainty.
+        * ``"density_grid"``, ``"theoretical_ratio"``: the finite points of the input curve.
 
     Raises
     ------
@@ -55,9 +53,9 @@ def density_diagnostic(intensity_numerator, intensity_denominator, density_grid,
 
     Notes
     -----
-    SolarSoft's ``iris_ne_oiv.pro`` gives every pixel the density of the nearest ratio in its table, also
-    where the ratio is off the curve or both intensities are negative. Neither measures a density, so
-    these pixels are NaN here.
+    SolarSoft's ``iris_ne_oiv.pro`` gives every pixel the density of the nearest ratio in its table, even
+    where the ratio is outside the curve or both intensities are negative. These pixels do not measure a
+    density, so they are NaN here.
     """
     density = np.ravel(u.Quantity(density_grid))
     theoretical_ratio = np.ravel(u.Quantity(theoretical_ratio, u.one).value)

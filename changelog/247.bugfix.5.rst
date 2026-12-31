@@ -1,1 +1,0 @@
-``SJICube.to_maps`` now uses the FITS reference pixel ``CRPIX``, correcting coordinate offsets in cropped slit-jaw images.

@@ -1,5 +1,5 @@
 """
-Mg II h and k line feature utilities for IRIS spectrogram cubes.
+Line centers and emission peaks of the Mg II h and k lines in IRIS spectra.
 """
 
 import numpy as np
@@ -15,7 +15,8 @@ from irispy.utils.utils import _boolean_mask, _in_memory, _saturated_pixels
 __all__ = ["calculate_mg_features"]
 
 _REST_WAVELENGTH = {"k": 279.63509493 * u.nm, "h": 280.35297192 * u.nm}  # vacuum
-# Inner (minima, maxima) counts where the center is the middle minimum, or the lowest between the two highest maxima.
+# Numbers of (minima, maxima) for which the line center is the middle minimum, or the lowest minimum between the two
+# highest maxima.
 _MIDDLE_MINIMUM = [(1, 2), (3, 1), (3, 2), (3, 4), (5, 4), (7, 6)]
 _BETWEEN_MAXIMA = [(2, 2), (2, 3), (3, 3), (4, 2), (4, 3), (4, 4)]
 
@@ -25,23 +26,23 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     """
     Find the line centers and emission peaks of the Mg II h and k lines.
 
-    As in :cite:t:`pereira2013`, each spectrum is interpolated to a fine velocity grid, its local
-    extrema are classified, and the line center is refined by a parabola fitted to its minimum.
-    Line centers that jump along the slit are redone from their neighbors.
+    The method follows :cite:t:`pereira2013`. Each spectrum is interpolated to a fine velocity grid.
+    The line center is chosen from its local minima and maxima, and refined with a parabola.
+    Line centers that jump along the slit are measured again, starting from a guess based on their neighbors.
 
     Parameters
     ----------
     cube : `~irispy.spectrograph.SpectrogramCube`
         One Mg II raster. For a 4D window, pass one scan
-        (``cube[0]``) or one step across scans (``cube[:, 3]``). Select individual slit
-        rows after fitting so the fit can use neighboring rows.
+        (``cube[0]``) or one step across scans (``cube[:, 3]``). Select slit rows from the
+        result, not from ``cube``, because the method uses neighboring rows.
     velocity_range : `~astropy.units.Quantity`, optional
-        ``(lower, upper)`` Doppler velocities from each line's rest wavelength within which to search,
-        widened by up to 3 km/s.
-        As in IDL, a peak within about 10 km/s of the ends does not count for the line center. For bright lines
-        with a peak beyond 30 km/s use ``(-50, 50) * u.km / u.s``; in faint spectra that finds more noise.
+        ``(lower, upper)`` Doppler velocities relative to the rest wavelength of each line. The search
+        extends up to 3 km/s beyond them. As in IDL, peaks within about 10 km/s of the ends are ignored
+        when finding the line center. For bright lines with a peak beyond 30 km/s, use
+        ``(-50, 50) * u.km / u.s``. In faint spectra, this wider range finds more noise.
     lines : `tuple` of `str`, optional
-        The lines to measure, ``"k"`` (279.635 nm) and/or ``"h"`` (280.353 nm, both in vacuum).
+        The lines to measure, ``"k"`` (2796.35 Å) and/or ``"h"`` (2803.53 Å, both in vacuum).
 
     Returns
     -------
@@ -49,38 +50,38 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
         (step, slit) or (raster, slit) maps keyed ``"{feature}_velocity"`` (km/s) and ``"{feature}_intensity"`` (the
         unit of ``cube``) for the blue peak, line center and red peak of each measured line:
         ``"k2v"``, ``"k3"``, ``"k2r"`` and ``"h2v"``, ``"h3"``, ``"h2r"``. Features that are not
-        found are NaN and masked. ``"{line}_saturated"`` is `True` where a pixel searched over
-        (``velocity_range`` widened by 3 km/s) is saturated (see :ref:`irispy-tutorial-saturated-data`);
-        such a line has no features either.
+        found are NaN and masked. ``"{line}_saturated"`` is `True` where a pixel in the searched range
+        is saturated (see :ref:`irispy-tutorial-saturated-data`). The features of that line are then
+        NaN too.
 
     Notes
     -----
-    As in IDL, a line that the window does not cover over ``velocity_range`` is left out;
-    `ValueError` is raised if the window covers none of ``lines``.
+    As in IDL, a line is left out if the window does not cover its whole ``velocity_range``.
+    A `ValueError` is raised if this leaves no line.
 
     The line centers match IDL's for almost every spectrum. Deliberate differences from IDL:
 
-    * The peaks are the highest maxima within 50 km/s on either side of the line center. IDL has a rule for each number
-      of maxima: it keeps only the middle four of more, and can take both peaks on one side of the center.
-      Noise adds maxima, so in faint spectra these rules often miss the line's peaks. On simulated lines
-      of 10 DN at rest they found 34 to 61% of the peaks within 5 km/s, and the highest maxima 82 to 95%.
-      Where the line is bright, the two agree in almost all spectra summed by 2 and in 85 to 98% of unsummed ones.
-    * The peaks are refined by the parabola through their highest grid point and its neighbors.
-      IDL evaluates its peak spline at decreasing velocities, which ``SPLINE`` does not support:
-      it extrapolates the last interval, moving the peaks by about 0.1 km/s, rarely more than 0.7 km/s.
-    * Spectra with missing data (non-finite, fill or masked pixels) in the velocity range give no
-      features; IDL interpolates through the -200 fill values and uses the line centers it finds
-      there in its guesses along the slit.
-      Beyond the first and last good line centers, the guess is held at their values instead.
-    * The line centers that are redone start from a guess spline along the slit through the others.
-      For unevenly spaced knots, as when slit positions are left out, IDL's ``SPLINE`` reuses the
-      first interval's diagonal in the last row of its system, so the guesses near and beyond the
-      last good slit position can differ.
-    * Not reproduced: IDL's ``/onlyk`` uses 279.644 nm for k, its reversed (V34) rasters are
-      descaled twice, its jump search along the slit takes the last line center as 0 km/s when
-      none is missing, and its minimum near a guessed line center is misplaced when the guess is
-      less than 15 grid points (7 in some cases) from the grid's blue end.
-    * IDL's ``wave_comp`` wavelength offset has no keyword; shift the cube's wavelength axis instead.
+    * The peaks are the highest maxima within 50 km/s on either side of the line center. IDL has a separate rule
+      for each number of maxima. If there are more than four, it uses only the middle four, and it can choose
+      both peaks on the same side of the center. Noise adds maxima, so these rules often miss the peaks in faint
+      spectra. In simulated spectra of lines at rest with 10 DN, they found 34 to 61% of the peaks to within
+      5 km/s, and the method used here found 82 to 95%. For bright lines, both methods agree in almost all spectra
+      summed by 2 and in 85 to 98% of unsummed spectra.
+    * Each peak is refined with the parabola through its highest grid point and the two neighbors.
+      IDL evaluates a spline at decreasing velocities, which ``SPLINE`` does not support. It then
+      extrapolates the last interval, which moves the peaks by about 0.1 km/s, rarely more than 0.7 km/s.
+    * Spectra with missing data (masked or non-finite pixels) in the velocity range give no features.
+      IDL interpolates through the -200 fill values, and uses the line centers it finds there to guess
+      others along the slit. Here, the guess beyond the first or last good line center is that line center.
+    * Line centers that are measured again start from a spline along the slit through the good line centers.
+      If the good slit positions are unevenly spaced, IDL's ``SPLINE`` uses the first interval instead of the
+      last in the last row of its equations, so its guesses near and beyond the last good position can differ.
+    * These errors in IDL are not reproduced. ``/onlyk`` uses 2796.44 Å for k. Reversed (V34) rasters
+      are scaled to DN twice. The search for jumps along the slit takes the last line center as 0 km/s when
+      none is missing. The minimum near a guessed line center is misplaced when the guess is less than
+      15 grid points (7 in some cases) from the blue end of the grid.
+    * There is no keyword for IDL's ``wave_comp`` wavelength offset. Shift the wavelength axis of the
+      cube instead.
 
     References
     ----------
@@ -127,7 +128,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
         window = np.asarray(cube.data[..., inside])
         masked = _boolean_mask(cube)[..., inside]
         missing = ~np.isfinite(window) | masked
-        # Masked, so missing, and no features
+        # Saturated pixels are masked, so these spectra also count as missing and get no features
         saturated = np.any(_saturated_pixels(cube)[..., inside], axis=-1)
         grid = np.linspace(velocity[inside][0], velocity[inside][-1], 300)
         features = np.full((*window.shape[:2], 3, 2), np.nan)  # blue peak, center, red peak
@@ -147,24 +148,26 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
 
 def _slit_features(grid, spectra, valid):
     """
-    Blue peak, line center and red peak, as (velocity, intensity), of a slit's spectra.
+    Return the (velocity, intensity) of the blue peak, line center and red peak of each
+    spectrum along the slit.
     """
     maxima, minima = _maxima(spectra), _maxima(-spectra)
     center = _centers(grid, spectra, maxima, minima, 0.0)
     positions = np.flatnonzero(valid)
     blended = np.count_nonzero(maxima & (grid > grid[0] + 20) & (grid < grid[-1] - 20), axis=-1) == 1
     for _ in range(2):
-        # Redo centers that jump from the smoothed slit (missing ones count as 0 km/s) from a spline through the
-        # rest. As in IDL, slits shorter than the 17-pixel kernel are not smoothed.
+        # Measure centers again if they differ from the average along the slit, in which missing centers count as
+        # 0 km/s. Start from a spline through the others. As in IDL, slits shorter than the 17-pixel kernel are not
+        # smoothed.
         slit = np.zeros(valid.size)
         slit[positions] = np.nan_to_num(center[:, 0])
         average = gaussian_filter1d(slit, 2, mode="nearest") if valid.size >= 17 else slit
         good = np.abs(center[:, 0] - average[positions]) <= 3
         if np.count_nonzero(good) >= 3:
-            # Held at the end centers beyond them, where IDL has knots on the fill and the spline would extrapolate
+            # Beyond the first and last good centers, use their values, because the spline would extrapolate there
             knots = positions[good]
             guess = _spline(knots, center[good, 0], np.clip(positions, knots[0], knots[-1]), tension=1)
-            center[~good] = np.nan  # and stays so where the peak is blended
+            center[~good] = np.nan  # blended peaks stay NaN here
             redo = ~good & ~blended
             center[redo] = _center_vertex(grid, spectra[redo], guess[redo], 15)
     redo = np.isnan(center[:, 0])
@@ -175,10 +178,10 @@ def _slit_features(grid, spectra, valid):
 
 def _maxima(spectra):
     """
-    Mask of the local maxima of each spectrum (``lclxtrem.pro``).
+    Return a mask of the local maxima of each spectrum, as ``lclxtrem.pro`` finds them.
 
-    A maximum is dropped when it is within 10 grid points of a kept one of larger
-    absolute value, so of two close minima, ``_maxima(-spectra)`` keeps the shallower.
+    Of maxima within 10 grid points of each other, the one with the largest absolute
+    value is kept. For minima, found with ``_maxima(-spectra)``, this is the shallowest.
     """
     turn = np.diff(np.sign(np.diff(spectra, axis=-1)), axis=-1)
     candidate = np.pad(turn < 0, ((0, 0), (1, 1)))
@@ -195,11 +198,12 @@ def _maxima(spectra):
 
 def _centers(grid, spectra, maxima, minima, guess, *, use_derivative=False):
     """
-    Line centers (IDL ``mg_single``), as an (n, 2) array of (velocity, intensity).
+    Find the line centers as IDL's ``mg_single`` does, and return (velocity, intensity)
+    for each.
 
-    The numbers of extrema away from the grid's ends pick a guess, and the center is the
-    vertex of a parabola fitted near it. A single blended peak gives NaN, or with
-    ``use_derivative`` the flattest point on its higher side.
+    The numbers of minima and maxima away from the ends of the grid decide the first
+    guess. The center is the vertex of a parabola fitted near it. A single blended peak
+    gives NaN, or with ``use_derivative`` the flattest point on its higher side.
     """
     rows = np.arange(len(spectra))
     inner = (grid > grid[0] + 10) & (grid < grid[-1] - 10)
@@ -232,7 +236,8 @@ def _centers(grid, spectra, maxima, minima, guess, *, use_derivative=False):
 
 def _center_vertex(grid, spectra, guess, half_width):
     """
-    Vertex of a parabola fitted to 7 points around the lowest point near ``guess``.
+    Return the vertex of a parabola fitted to 7 points around the lowest point near
+    ``guess``.
     """
     spacing = grid[1] - grid[0]
     nearest = np.clip(np.rint((guess - grid[0]) / spacing), 0, grid.size - 1).astype(int)
@@ -256,10 +261,11 @@ def _center_vertex(grid, spectra, guess, half_width):
 
 def _flattest(grid, spectra, peak):
     """
-    Flattest point within 15 km/s of a single blended peak, on its higher side.
+    Return the flattest point within 15 km/s of a single blended peak, on its higher
+    side.
     """
     rows = np.arange(len(spectra))
-    margin = 15  # grid points, as IDL's ``margin``, unlike the reach in km/s
+    margin = 15  # in grid points, as in IDL
     reach = int(15 / (grid[1] - grid[0]))
     first, last = np.maximum(peak - reach, 0), np.minimum(peak + reach, grid.size - 1)
     blue = spectra[rows, first] > spectra[rows, last]
@@ -275,10 +281,12 @@ def _flattest(grid, spectra, peak):
 
 def _peaks(grid, spectra, maxima, center):
     """
-    Blue and red emission peaks: the highest maximum within 50 km/s on each side of the
-    line center (0 km/s when it is unknown).
+    Return the blue and red emission peaks, the highest maxima within 50 km/s on each
+    side of the line center.
+
+    An unknown line center is taken as 0 km/s.
     """
-    # Not the rules of IDL's mg_peaks_single, which take noise for peaks in faint spectra
+    # The rules of IDL's mg_peaks_single are not used, because they often select noise in faint spectra
     center = np.nan_to_num(center)[:, np.newaxis]
     near = maxima & (np.abs(grid - center) < 50)
     return [_peak_vertex(grid, spectra, near & side) for side in (grid < center, grid > center)]
@@ -286,8 +294,8 @@ def _peaks(grid, spectra, maxima, center):
 
 def _peak_vertex(grid, spectra, maxima):
     """
-    Vertex (velocity, intensity) of the parabola through the highest maximum and its
-    neighbors.
+    Return the vertex (velocity, intensity) of the parabola through the highest maximum
+    and its neighbors.
     """
     rows = np.arange(len(spectra))
     index = np.argmax(np.where(maxima, spectra, -np.inf), axis=-1)
@@ -302,11 +310,12 @@ def _peak_vertex(grid, spectra, maxima):
 
 def _spline(x, y, t, *, tension):
     """
-    The spline under tension of :cite:t:`cline1974` through ``y`` (along its first axis)
-    at ``x``, with end slopes from 3-point formulas, evaluated at ``t``.
+    Interpolate ``y`` from ``x`` to ``t`` along its first axis, with the spline under
+    tension of :cite:t:`cline1974`.
 
-    Tension 0 gives a cubic spline. IDL's ``SPLINE`` differs for unevenly spaced ``x``;
-    see `calculate_mg_features`.
+    The slopes at the ends come from 3-point formulas. A tension of 0 gives a cubic
+    spline. IDL's ``SPLINE`` differs for unevenly spaced ``x`` (see
+    `calculate_mg_features`).
     """
     sigma = max(tension, 1e-3) * (x.size - 1) / (x[-1] - x[0])
     shape = (-1,) + (1,) * (y.ndim - 1)

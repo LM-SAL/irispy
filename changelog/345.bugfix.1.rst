@@ -1,1 +1,0 @@
-``read_raster`` now raises ``ValueError`` for an empty file list.

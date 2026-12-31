@@ -1,1 +1,0 @@
-Call ``get_latest_response`` once per observation time. If you previously passed multiple times, recompute the responses because all but the last had incorrect effective areas.

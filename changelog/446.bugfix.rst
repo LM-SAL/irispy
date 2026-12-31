@@ -1,1 +1,0 @@
-``plot_rgb`` now omits steps without pointing at the beginning or end of a raster. If a gap splits the raster, plot each continuous slice separately.

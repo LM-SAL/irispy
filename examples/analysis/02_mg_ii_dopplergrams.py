@@ -4,10 +4,10 @@ Produce Mg II Dopplergrams
 ==========================
 
 In this example we produce a Dopplergram for the Mg II k line from a
-400-step raster. The Dopplergram is obtained by subtracting the intensities at
-symmetrical velocity shifts from the line core (such as ±50 km/s), so every step needs
-the same wavelength scale. We measure and correct its drift with
-`~irispy.utils.wavelength_drift.calculate_wavelength_drift`, as the
+400-step raster. A Dopplergram is the difference between the intensities at
+two opposite velocity shifts from the line core (such as ±50 km/s), so every step needs
+the same wavelength scale. We measure the drift of this scale with
+`~irispy.utils.wavelength_drift.calculate_wavelength_drift` and correct it, as the
 `IDL tutorial <https://iris.lmsal.com/itn26/tutorials.html#mg-ii-dopplergrams>`__ does
 with ``iris_prep_wavecorr_l2``.
 """
@@ -66,18 +66,17 @@ vmin, vmax = np.nanpercentile(before, [1, 99])
 # The shifts can be measured from photospheric lines of known rest wavelength:
 # this window holds the Ni I 279.9474, Mn I 280.1902 and Fe I 280.5346 nm
 # absorption lines. `~irispy.utils.wavelength_drift.calculate_wavelength_drift`
-# measures them at every step and fits a sine with the orbital period, plus a slow
-# polynomial, to the Ni I shifts; see its documentation for the details. The table
-# has one row per exposure, sorted by time, with the ``raster`` and ``step`` it
-# belongs to.
+# measures them at every step. It then fits a sine with the orbital period, plus a slow
+# polynomial, to the Ni I shifts. See its documentation for the details. The table
+# has one row per exposure, sorted by time, with its ``raster`` and ``step``.
 
 drift = calculate_wavelength_drift(raster)
 drift[:5]
 
 ###############################################################################
-# We plot the measured shifts and the fitted NUV drift against time, with
-# the Doppler shift of the spacecraft's orbital velocity alone, which the Level
-# 2 files record in their auxiliary data. The difference between the two curves
+# We plot the measured shifts and the fitted NUV drift against time. We also plot
+# the Doppler shift from the orbital velocity of the spacecraft alone, which the
+# Level 2 files have in their auxiliary data. The difference between the two curves
 # is the thermal drift of the spectrograph.
 
 minutes = (drift["time"] - drift["time"][0]).to_value(u.min)
@@ -94,19 +93,19 @@ ax.set_ylabel("Wavelength shift (Å)")
 fig.legend(loc="outside upper center", ncols=5)
 
 ###############################################################################
-# Adding the drift to the wavelengths of a step corrects them. To look at the
-# whole image at a given wavelength, `~irispy.utils.wavelength_drift.remove_wavelength_drift`
-# instead interpolates each step onto the wavelengths of the window. It masks the pixels it
-# interpolates from bad ones or from outside the window.
+# To correct the wavelengths of one step, we could add its drift to them. As we want an
+# image at one wavelength, we use `~irispy.utils.wavelength_drift.remove_wavelength_drift`,
+# which interpolates every step onto the wavelengths of the window. It masks the pixels it
+# interpolates from bad pixels or from outside the window.
 
 mg_ii = remove_wavelength_drift(raster, drift)["Mg II k 2796"][0]
 
 ###############################################################################
 # Before the correction, the Mn I intensity shows a regular bright-dark pattern
-# along the raster steps: the intensities were not taken at the same position in
-# the line because of the wavelength shifts. After it, the map is uniform along
-# the solar disk. The two images share one gray scale and their difference is
-# shown on a separate scale centered on zero.
+# along the raster steps. Because of the wavelength shifts, each step shows a
+# different position in the line. After the correction, this pattern is
+# nearly gone. The two images share one gray scale. Their difference has its own
+# scale centered on zero.
 
 mg_crop = mg_ii.crop([mn_core, None, None])
 after = np.where(mg_crop.mask[:, :600], np.nan, mg_crop.data[:, :600])
@@ -135,7 +134,7 @@ pos = 50 * u.km / u.s  # Around the line center
 velocity = ((mg_wave - mg_k_center) * constants.c / mg_k_center).to(u.km / u.s)
 index_p = np.argmin(np.abs(velocity - pos))
 index_m = np.argmin(np.abs(velocity + pos))
-# Leave the result invalid if either wing is bad.
+# The result is NaN if either wing is masked.
 wings = np.where(mg_ii.mask[..., [index_m, index_p]], np.nan, mg_ii.data[..., [index_m, index_p]])
 doppler = wings[..., 0] - wings[..., 1]
 
@@ -155,7 +154,7 @@ plt.imshow(
     vmax=limit,
 )
 plt.colorbar()
-# This plots the array itself, so the axes are array indices rather than solar coordinates.
+# ``imshow`` has no WCS here, so the axes are array indices instead of solar coordinates.
 plt.xlabel("Raster step")
 plt.ylabel("Position along the slit (pixel)")
 plt.tight_layout()

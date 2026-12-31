@@ -1,1 +1,2 @@
-irispy no longer installs sunraster, and its cubes are no longer sunraster objects. If you use sunraster in your own code, install it yourself. ``cube.celestial`` and ``cube.instrument_axes`` have been removed: use ``cube.axis_world_coords("custom:pos.helioprojective.lon")[0]`` in place of ``cube.celestial``.
+The cubes are no longer sunraster objects, so they no longer have ``celestial`` and ``instrument_axes``.
+Use ``cube.axis_world_coords("custom:pos.helioprojective.lon")[0]`` in place of ``cube.celestial``.

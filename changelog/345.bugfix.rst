@@ -1,1 +1,0 @@
-``read_raster`` and ``read_observation`` now accept any iterable of names for ``spectral_windows``, including NumPy arrays.

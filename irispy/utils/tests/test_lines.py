@@ -10,7 +10,7 @@ from irispy.utils.lines import get_lines
 def test_wavelength_range(unit):
     table = get_lines()
     low, high = table["wavelength"][[100, 200]]
-    # Reversed in Å, in order once converted to frequency or energy; both ends are included.
+    # The limits decrease in Å and increase in Hz and eV. Both ends are included.
     result = get_lines(u.Quantity([high, low]).to(unit, equivalencies=u.spectral()))
     assert result["wavelength"][0] == low
     assert result["wavelength"][-1] == high

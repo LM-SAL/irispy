@@ -11,7 +11,7 @@ from irispy.data import sample
 
 # parfive leaves its event loops open, and Python can clean one up in the thread of the server
 @pytest.mark.filterwarnings("ignore:Exception ignored.*BaseEventLoop:pytest.PytestUnraisableExceptionWarning")
-def test_sample_file_is_downloaded_once_and_from_the_mirror_when_needed(tmp_path, monkeypatch):
+def test_sample_file_download(tmp_path, monkeypatch):
     folder = tmp_path / "samples"
     monkeypatch.delenv("SUNPY_SAMPLEDIR", raising=False)
     monkeypatch.setitem(sunpy.config["downloads"], "sample_dir", str(folder))

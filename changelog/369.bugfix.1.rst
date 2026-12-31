@@ -1,1 +1,2 @@
-``celestial_frame`` now matches the WCS of slit-jaw, AIA and Hinode/SOT cubes. Off-limb coordinates no longer become NaN in ``world_to_pixel`` or ``crop``.
+An off-limb ``SkyCoord`` in ``SJICube.celestial_frame`` no longer becomes NaN in ``world_to_pixel`` and ``crop``.
+``celestial_frame`` also works after you cut the cube to one row or column.

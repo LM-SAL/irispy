@@ -7,7 +7,7 @@ from importlib import import_module
 from .utils import *  # Avoids a double utils in the import path
 from .utils import __all__ as _utils_all
 
-# The submodules are imported on first use, so ``import irispy`` does not pay for them
+# Import the submodules on first use, so that ``import irispy`` stays fast
 _SUBMODULES = (
     "bursts",
     "constants",

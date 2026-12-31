@@ -8,7 +8,8 @@ from astropy.io import ascii as ascii_io
 
 __all__ = ["ObsID"]
 
-# The first choice of each option in the OBS tables, which start a new option at OBS ID 0
+# The key of each option. The options are found by the description of their first choice, which has OBS ID 0 in the
+# OBS tables.
 _OPTIONS = {
     "Large linelist": "linelist",
     "Default compression": "compression",
@@ -30,8 +31,8 @@ class ObsID(dict):
     Parameters
     ----------
     obsid : `int` or `str`
-        IRIS OBS ID to query, such as ``cube.meta.observing_mode_id`` of a cube or the ``OBSID`` header
-        keyword. Needs to be a valid OBS ID, with 10 digits.
+        The 10-digit IRIS OBS ID, for example from ``cube.meta.observing_mode_id`` or the ``OBSID``
+        header keyword.
 
     Notes
     -----
@@ -44,8 +45,8 @@ class ObsID(dict):
     * ``"raster_step"`` (`~astropy.units.Quantity`): the raster step, one per sub-raster for
       sparse/dense/sparse rasters.
     * ``"exptime"`` (`~astropy.units.Quantity`): the exposure time.
-    * ``"spec_cadence"`` (`~astropy.units.Quantity`): the nominal cadence of the OBS table, which counts
-      1 s per raster step; the cadence of the data is longer, as the cube's times show.
+    * ``"spec_cadence"`` (`~astropy.units.Quantity`): the nominal cadence in the OBS table, which assumes
+      1 s per raster step. The real cadence is longer and can be found from the times of the cube.
     * ``"linelist"``, ``"compression"``, ``"sji_cadence"``, ``"fuv_binning"``, ``"binning"`` and
       ``"sjis"`` (`str`): the options of the OBS table, such as ``"Flare linelist 1"``.
     * ``"readout"`` (`str`): ``"Non-simultaneous readout"`` or ``"Simultaneous readout"``, only in OBS

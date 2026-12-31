@@ -43,7 +43,7 @@ def test_classify(cards, expected):
 
 
 @pytest.mark.parametrize("kind", ["text file", "level 3 file"])
-def test_read_observation_rejects_what_is_not_level_2(tmp_path, level3_file, kind):
+def test_read_observation_not_level_2(tmp_path, level3_file, kind):
     path = {"text file": tmp_path / "notes.txt", "level 3 file": level3_file}[kind]
     if kind == "text file":
         path.write_text("not a FITS file")
@@ -57,7 +57,7 @@ def test_read_observation_rejects_what_is_not_level_2(tmp_path, level3_file, kin
     [(read_sji, "SJI", "sns_sg_file"), (read_raster, "raster", "sns_sji_1330_file")],
     ids=["sji-reader", "spectrograph-reader"],
 )
-def test_readers_reject_other_products_and_levels(request, level3_file, reader, product, wrong_fixture):
+def test_readers_other_products_and_levels(request, level3_file, reader, product, wrong_fixture):
     wrong_file = request.getfixturevalue(wrong_fixture)
     for path in (wrong_file, level3_file):
         message = re.escape(f"{path} is not an IRIS Level 2 {product} file")
@@ -69,7 +69,7 @@ def test_readers_reject_other_products_and_levels(request, level3_file, reader, 
     ("reader", "file_fixture"),
     [(read_sji, "sns_sji_1400_file"), (read_raster, "sns_sg_file"), (read_observation, "sns_sg_file")],
 )
-def test_readers_require_paths(request, reader, file_fixture):
+def test_readers_not_a_path(request, reader, file_fixture):
     filename = request.getfixturevalue(file_fixture)
     data = Path(filename).read_bytes()
     with fits.open(filename) as hdus, io.BytesIO(data) as stream:
@@ -81,12 +81,12 @@ def test_readers_require_paths(request, reader, file_fixture):
 
 
 @pytest.mark.parametrize("reader", [read_raster, read_observation])
-def test_readers_reject_an_open_file_in_a_list(reader, raster_sg_files):
+def test_readers_open_file_in_list(reader, raster_sg_files):
     with fits.open(raster_sg_files[1]) as hdus, pytest.raises(TypeError, match=r"path.*HDUList"):
         reader([raster_sg_files[0], hdus])
 
 
-def test_read_raster_refuses_an_empty_list():
+def test_read_raster_empty_list():
     with pytest.raises(ValueError, match="filenames is empty"):
         read_raster([])
 
@@ -109,8 +109,8 @@ def test_read_raster_refuses_an_empty_list():
         "spectrograph-reader-text file",
     ],
 )
-def test_readers_reject_what_is_not_fits_despite_its_suffix(tmp_path, sns_sg_file, reader, product, kind):
-    # Named like FITS, so it is opened before it is classified
+def test_readers_not_fits(tmp_path, sns_sg_file, reader, product, kind):
+    # The reader opens this path because it has the suffix of a FITS file
     path = tmp_path / "x.fits"
     if kind == "directory":
         path.mkdir()
@@ -133,7 +133,7 @@ def test_readers_reject_what_is_not_fits_despite_its_suffix(tmp_path, sns_sg_fil
     ("kind", "error"),
     [("missing file", FileNotFoundError), ("missing folder", FileNotFoundError), ("unreadable file", PermissionError)],
 )
-def test_readers_raise_the_os_error_for_a_path_they_cannot_read(tmp_path, sns_sg_file, reader, kind, error):
+def test_readers_os_error(tmp_path, sns_sg_file, reader, kind, error):
     path = tmp_path / ("obs" if kind == "missing folder" else Path(sns_sg_file).name)
     if kind == "unreadable file":
         if os.name == "nt" or os.geteuid() == 0:
@@ -149,6 +149,6 @@ def test_readers_raise_the_os_error_for_a_path_they_cannot_read(tmp_path, sns_sg
             reader([sns_sg_file, path])
 
 
-def test_read_raster_names_the_wrong_file_in_a_list(sns_sg_file, sns_sji_1330_file):
+def test_read_raster_wrong_file_in_list(sns_sg_file, sns_sji_1330_file):
     with pytest.raises(ValueError, match=re.escape(f"{sns_sji_1330_file} is not an IRIS Level 2 raster file")):
         read_raster([sns_sg_file, sns_sji_1330_file])

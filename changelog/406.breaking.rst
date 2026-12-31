@@ -1,2 +1,0 @@
-``generate_wobble_movie`` now uses the observation start time, OBS ID and passband in filenames.
-Use the returned path in scripts and save clips in separate directories to avoid overwriting them.

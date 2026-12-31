@@ -1,1 +1,0 @@
-When a line-ratio uncertainty extends beyond the theoretical curve, ``density_diagnostic`` now sets the affected density bound to the nearest endpoint.

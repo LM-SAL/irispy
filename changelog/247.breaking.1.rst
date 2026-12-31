@@ -1,1 +1,0 @@
-With ``uncertainty=True``, Level 2 uncertainties now use ``float32`` and take half as much memory. ``irispy.utils.calculate_uncertainty`` matches the input’s floating-point precision.

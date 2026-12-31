@@ -1,1 +1,1 @@
-``ObsID`` now decodes full-readout IDs beginning with 41 and raises ``ValueError`` for unknown IDs. For special programs starting at 4200000000, check ``OBS_DESC`` and ``OBSTITLE``.
+``irispy.obsid.ObsID`` now decodes OBS IDs that begin with 41, and raises a ``ValueError`` for an ID that does not exist.

@@ -1,5 +1,5 @@
 """
-This module provides general utility functions for IRIS responses.
+Read the IRIS response and interpolate its effective areas.
 """
 
 import warnings
@@ -29,8 +29,8 @@ def get_latest_response(observation_time):
 
     The response comes from the newest SolarSoft response file, version 9
     (``iris_sra_c_20231106.geny``), which ships with irispy; nothing is downloaded.
-    The effective areas are those SolarSoft's ``iris_get_response.pro`` gives for that file, within 0.3%
-    in the NUV, where the two draw different splines through the same calibration points.
+    The effective areas agree with those of SolarSoft's ``iris_get_response.pro`` for that file. In the NUV
+    they differ by up to 0.3%, because the two use different splines through the same calibration points.
 
     Parameters
     ----------
@@ -116,8 +116,7 @@ def get_latest_response(observation_time):
             iris_response["LAMBDA"].value >= lambda_range_fuv[j, 0],
             iris_response["LAMBDA"].value <= lambda_range_fuv[j, 1],
         )
-        # For some reason, in Python the mask above misses the last point for Si IV,
-        # so an extra True value is added to it
+        # The mask misses the last Si IV point, because 140.8 in the float32 grid is slightly above 140.8 in float64
         if j == 1:
             idx = np.argwhere(w_fuv)[-1] + 1
             w_fuv[idx] = True
@@ -127,14 +126,12 @@ def get_latest_response(observation_time):
             k=1,
         )(iris_response["LAMBDA"][w_fuv])
 
-    # The IDL code has a special case here for version 9 and later.
-    # Remove wavelength dependence for the Si IV part of the FUV window.
+    # As IDL does for version 9 and later, remove the wavelength dependence in the Si IV part of the FUV window.
     w_fuv_si_iv = np.logical_and(
         iris_response["LAMBDA"].value >= lambda_range_fuv[1, 0],
         iris_response["LAMBDA"].value <= lambda_range_fuv[1, 1],
     )
-    # For some reason, in Python the mask above misses the last point for Si IV,
-    # so an extra True value is added to it
+    # Add the last point, as above
     idx = np.argwhere(w_fuv_si_iv)[-1] + 1
     w_fuv_si_iv[idx] = True
     iris_response["AREA_SG"][0, w_fuv_si_iv] = np.mean(iris_response["AREA_SG"][0, w_fuv_si_iv])
@@ -208,7 +205,7 @@ def get_latest_response(observation_time):
             sca2 = interpol_sg2(wavelength) / area_sg2
             # Normalize slant so that total(wei*asj2*sca2)/total(wei*asj2)=1
             for m in range(2):
-                # After the last calibration interval sca2 is zero; IDL's "> 0.0" below turns this 0/0 into 0.
+                # After the last calibration interval sca2 is zero and this is 0/0, which IDL also turns into 0.
                 with np.errstate(invalid="ignore"):
                     sca2n = np.nan_to_num(
                         sca2 * np.sum(weight * area_sj2[:, m]) / np.sum(weight * area_sj2[:, m] * sca2)
@@ -222,7 +219,7 @@ def get_latest_response(observation_time):
                 sca1n = np.clip(sca1n, a_min=0, a_max=None)
                 iris_response["AREA_SJI"][m] = area_sji[m] * sca1n
         else:
-            # NUV is not processed
+            # The shape of the NUV curves does not depend on time
             iris_response["AREA_SJI"][2:4] = list(area_sji)
     for j in range(4):
         # SJI-specific time dependency
@@ -269,7 +266,7 @@ def _fit_xput_lite(observation_time, time_cal_coeffs, cal_coeffs):
         # After the last calibration interval, fit_iris_xput.pro gives zero.
         return 0.0
     idx = max(idx[0], 1)
-    # Odd indices select one interval. In a gap, blend the adjacent exponentials.
+    # An odd index is inside an interval. An even index is in a gap, where the adjacent exponentials are blended.
     if idx % 2 != 0:
         dtt_0 = 1
         exp_0 = np.exp(cal_coeffs[idx // 2, 2] * (t_diff[idx - 1]))
@@ -286,14 +283,12 @@ def _fit_xput_lite(observation_time, time_cal_coeffs, cal_coeffs):
 @u.quantity_input
 def get_interpolated_effective_area(iris_response, detector_type, obs_wavelength: u.AA):
     """
-    Compute the interpolated time-dependent effective area.
-
-    It will generalize to the time of the observation.
+    Interpolate the effective area of a spectrograph detector to the given wavelengths.
 
     Parameters
     ----------
     iris_response : dict
-        The IRIS response data loaded from `irispy.utils.response.get_latest_response`.
+        The IRIS response from `irispy.utils.response.get_latest_response` for the time of the observation.
     detector_type : `str`
         Detector type: ``"FUV"`` or ``"NUV"``.
     obs_wavelength : `astropy.units.Quantity`
@@ -302,21 +297,15 @@ def get_interpolated_effective_area(iris_response, detector_type, obs_wavelength
     Returns
     -------
     `astropy.units.Quantity`
-        The effective area(s) determined by interpolation with a spline fit.
-        Wavelengths outside the spectral ranges covered by the response file
-        are returned as NaN.
+        The effective areas from linear interpolation. They are NaN outside the nominal spectral
+        ranges of the detector.
 
     Notes
     -----
-    The response file only defines the effective area within the nominal
-    spectral ranges of each band (for example, ~1388-1408 Å for FUV2); outside of
-    these, the upstream IDL code (``iris_get_response.pro``) sets it to zero.
-    Some observations read out spectral windows wider than these nominal
-    ranges, and dividing by a zero (or partially interpolated near-zero)
-    effective area there produces infinite or wildly amplified values, as the
-    IDL code (``iris_calib_spectrum.pro``) silently does. Instead, this
-    function returns NaN for such wavelengths, making it explicit in the data
-    that no calibration is available there.
+    The response has effective areas only in the nominal spectral ranges, for example 1388-1408 Å for FUV2.
+    Some observations have wider spectral windows. SolarSoft's ``iris_get_response.pro`` sets the effective
+    area outside the nominal ranges to zero, so ``iris_calib_spectrum.pro`` gives infinite or very large
+    values there. This function returns NaN instead.
     """
     if detector_type.startswith("FUV"):
         detector_type_index = 0
@@ -328,17 +317,14 @@ def get_interpolated_effective_area(iris_response, detector_type, obs_wavelength
     eff_area = iris_response["AREA_SG"][detector_type_index, :]
     response_wavelength = iris_response["LAMBDA"]
     obs_wavelength = obs_wavelength.to(u.nm)
-    # Interpolate the effective areas to cover the wavelengths at which the data is recorded
     tck = make_interp_spline(
         response_wavelength,
         eff_area,
         k=1,
     )
     eff_area_interp = tck(obs_wavelength)
-    # The response file sets the effective area to 0 outside the nominal spectral
-    # ranges. Only wavelengths bracketed by two nonzero response points are
-    # covered; interpolating the support indicator keeps the gap between the two
-    # FUV CCDs excluded as well.
+    # The effective area is 0 outside the nominal spectral ranges. Keep only wavelengths between two nonzero
+    # points, which also leaves out the gap between the two FUV CCDs.
     supported = make_interp_spline(response_wavelength, (eff_area > 0).astype(float), k=1)(obs_wavelength) > 0.999
     eff_area_interp[~supported] = np.nan
     return eff_area_interp * u.cm**2

@@ -76,22 +76,26 @@ For example, ``TIME`` has the value 0, meaning that ``data[:, 0]`` gives an arra
     Exceptions are ``TIME``, which is set to the planned time of the respective exposure, and ``PZTX`` and ``PZTY``, which are set to the minimum value of all ``PZTX`` and ``PZTY`` values, respectively, within the particular FITS file.
     The following parameters are not separate for FUV and NUV: ``TIME``, ``PZTX``, ``PZTY``, ``XCENIX``, ``YCENIX``, ``OBS_VRIX``, ``OPHASEIX``, ``PC1_1IX``, ``PC1_2IX``, ``PC2_1IX``, ``PC2_2IX``, ``PC3_1IX``, ``PC3_2IX``, ``PC3_3IX``, ``PC2_3IX``.
 
-The technical metadata in the last extension are usually not useful for the end-user.
-Their content is only useful for reproducing the exact steps of the data calibration, and contains details such as FRM, FDB, and CRS IDs and the names of the Level 1 files used.
+You usually do not need the technical metadata in the last extension.
+They contain details such as the FRM, FDB, and CRS IDs and the names of the Level 1 files, which are mostly useful to reproduce the exact steps of the data calibration.
 
 Exposure timestamps
 -------------------
 
 The time coordinate of the cubes is the midpoint of each exposure, not its start.
 For slit-jaw data, ``STARTOBS`` plus the auxiliary ``TIME`` value is the exposure start :cite:p:`is0211`, and the midpoint adds half of the exposure time.
-For spectrograph data, the shared auxiliary ``TIME`` follows the FUV exposure start and is retained as ``meta["auxiliary times"]``.
-The NUV exposure starts at a different time and is calculated from its source-filename midpoint minus half its NUV exposure duration.
-The time coordinate of the FUV windows is the auxiliary ``TIME`` plus half the FUV exposure time, and that of the NUV windows is the source-filename midpoint.
+
+A spectrograph file has only one ``TIME`` for both detectors, which is the start of the FUV exposure.
+The cubes keep it as ``meta["auxiliary times"]``.
+For the FUV windows, the midpoint is this time plus half of the FUV exposure time.
+NUV exposures can start at a different time, so irispy reads their midpoints from the names of the Level 1 files listed in the last extension.
+To get the start of an exposure, subtract half of ``cube.exposure_time`` from ``cube.time``.
 
 Full-disk mosaics
 -----------------
 
-About once a month IRIS rasters the whole disk, which takes about 18 hours, and the IRIS team rearranges the rasters into one cube per spectral window :cite:p:`irismosaics`.
+About once a month, IRIS rasters the whole disk, which takes about 18 hours.
+The IRIS team combines these rasters into one cube per spectral window :cite:p:`irismosaics`.
 The `IRIS mosaic page <https://iris.lmsal.com/mosaic.html>`__ lists the mosaics.
 Each date has one ``IRISMosaic_<date>_<window>.fits.gz`` file for each of ``C1334``, ``C1335``, ``MgIIh``, ``MgIIk``, ``Si1393`` and ``Si1403``.
 
@@ -108,18 +112,22 @@ Each date has one ``IRISMosaic_<date>_<window>.fits.gz`` file for each of ``C133
 
 The data are in DN.
 The header keeps only a few Level 2 keywords (``DATE_OBS``, ``DATE_END``, ``OBSID``, ``EXPTIME``, ``SUMSPAT``, ``SUMSPTRN``, ``SUMSPTRF``) and adds the rest wavelength of the window, ``LAMREF``.
-The axes are named ``'Solar X'``, ``'Solar Y'`` and ``'Wavelength'`` and there is no observer.
+The axes are named ``'Solar X'``, ``'Solar Y'`` and ``'Wavelength'``, and the header does not give the position of the observer.
 Positions that no raster covered are 0 in the data, NaN in the time extension and -1 in ``Y_MASK``.
 
-`~irispy.io.read_mosaic` reads a mosaic into a `~irispy.spectrograph.MosaicCube`, masking those positions and putting the observer at Earth at ``DATE_OBS``, the start of the mosaic.
-Its array axes are solar X, solar Y and wavelength, as in a Level 2 raster, and `~irispy.spectrograph.MosaicCube` lists the analysis functions that take it.
-The mosaic is not derotated.
-Use ``mosaic.time`` for the observation time at each position.
-You can average wavelength pixels with ``rebin``. Spatial bins would combine positions observed at different times.
-`~irispy.spectrograph.MosaicCube.to_map` makes a `sunpy.map.Map` from it; see :ref:`sphx_glr_generated_gallery_how_to_08_full_disk_mosaic.py`.
+`~irispy.io.read_mosaic` reads a mosaic into a `~irispy.spectrograph.MosaicCube`.
+It masks the positions that no raster covered, and places the observer at Earth at ``DATE_OBS``, the start of the mosaic.
+The array axes are solar X, solar Y and wavelength, as in a Level 2 raster.
+The page of `~irispy.spectrograph.MosaicCube` lists the analysis functions that accept a mosaic.
 
-``AllSDOMaps.tar.gz`` holds SDO pseudo-mosaics, AIA 171, 193, 304, 1600 and 1700 Å and an HMI magnetogram, sampled at the times IRIS observed each part of the disk.
-They are plain FITS images that `sunpy.map.Map` opens directly.
+The mosaic is not corrected for solar rotation.
+Use ``mosaic.time`` for the observation time at each position.
+You can average wavelength pixels with ``rebin``, but not spatial pixels, because they were observed at different times.
+To make a `sunpy.map.Map`, use `~irispy.spectrograph.MosaicCube.to_map`, as in :ref:`sphx_glr_generated_gallery_how_to_08_full_disk_mosaic.py`.
+
+``AllSDOMaps.tar.gz`` contains SDO images to compare with the mosaic: AIA 171, 193, 304, 1600 and 1700 Å and an HMI magnetogram.
+Each part of the disk in these images was observed at about the same time as in the IRIS mosaic.
+They are FITS images that `sunpy.map.Map` can open.
 
 Hinode/SOT data
 ---------------
@@ -145,7 +153,7 @@ This section uses sample files from `an observation of active region NOAA 12880
     The readers load the data into memory in DN.
     Set ``uncertainty=True`` to compute uncertainties for IRIS pixels.
 
-    With ``lazy=True``, they read the pixels when you use them, in blocks of neighboring exposures.
+    With ``lazy=True``, they read the pixels of uncompressed files only when you use them.
     See :ref:`irispy-known-issues-memory` for ways to reduce memory use.
 
 The raster collection lists the spectral windows and their shared dimensions.
@@ -225,7 +233,7 @@ The default Si IV threshold uses the date of the first selected scan.
 Both ``cube.time`` and ``cube.exposure_time`` have shape (scan, step).
 For the first five exposure midpoints in one scan, use ``cube.time[0, :5]``.
 All scans share one wavelength grid.
-``cube.spectral_axis`` and ``cube.spectral_dispersion`` are in Å, while the WCS counts in nm.
+``cube.spectral_axis`` and ``cube.spectral_dispersion`` are in Å, but the WCS uses nm.
 The old reader used meters for both.
 
 **Check the order and units of numerical coordinates.**
@@ -238,21 +246,23 @@ Previously it returned wavelength in m, then latitude and longitude in degrees.
 Selecting one exposure with ``scan[step]`` drops the time axis. Its midpoint is still available as ``scan[step].time``.
 To keep the units, use ``wave, sky, time = scan.wcs.pixel_to_world(w, y, step)``.
 Use ``sky.Tx`` for longitude and ``sky.Ty`` for latitude.
-On raster maps the two axes have swapped order. Refer to them by name with ``ax.coords["longitude"]`` and ``ax.coords["latitude"]``.
+On raster maps, the order of these two axes has changed. Refer to them by name with ``ax.coords["longitude"]`` and ``ax.coords["latitude"]``.
 
 Use ``cube[:, 3]`` for the fourth step of each scan or ``cube[:, 3:4]`` to keep the step axis for burst detection.
-Keep all four axes when measuring wavelength drift. Use ``raster[:1]`` for one scan.
+To measure the wavelength drift, keep all four axes. For one scan, use ``raster[:1]``.
 
 Selecting a region on the Sun
 ------------------------------
 
-The pointing of a fixed step can move between scans.
-Use the sky coordinates to select the same region on each visit.
-The WCS gives wavelength, sky position and exposure midpoint, in that order.
-Give ``crop`` one point or the corners of a box. Give the same coordinates at every corner, and ``None`` for the others.
-Use finite wavelengths and sky positions. Skip exposures with missing pointing when choosing corners.
-A wavelength limit paired with a complete point selects that point's spectrum over the wavelength range.
-For example, take a sky box around two measured positions across all five scans.
+The pointing of a fixed step can change between scans, so use sky coordinates to select the same region in each scan.
+
+Pass ``crop`` one point, or the corners of a box.
+Each point is a list of wavelength, sky position and time, in that order.
+Use ``None`` for a coordinate that you do not want to limit, in all of the corners.
+The wavelengths and sky positions must be finite, so do not take a corner from an exposure with missing pointing.
+If one point is complete and the other has only a wavelength, ``crop`` selects the spectrum at the complete point between the two wavelengths.
+
+This example takes the corners of a box from two positions in the first scan, and crops all five scans to it.
 
 .. code-block:: python
 
@@ -264,19 +274,21 @@ For example, take a sky box around two measured positions across all five scans.
     >>> region.shape == cutout.shape  # doctest: +REMOTE_DATA
     True
 
-The rectangular crop can include spectra outside the box.
-Use ``region.mask`` to exclude those spectra and previously masked pixels from a fit.
-Pixels that touch the boundary count. A box that misses every slit raises ``ValueError``.
+The result of ``crop`` is rectangular, so it can include spectra outside the box.
+`~irispy.utils.spectrograph.mask_raster_region` masks these spectra. Use ``region.mask`` to leave them out of a fit.
+Pixels that touch the edge of the box are included.
+If no exposure covers the box, both functions raise a ``ValueError``.
 
-A time interval selects exposures whose shutters were open during any part of the interval, including its endpoints.
-Times match to within 1 ms, as printed times are rounded.
-The crop can still include steps outside the sky box.
-Pass the same interval as ``time_range=(start, stop)`` to `~irispy.utils.spectrograph.mask_raster_region` to enforce both limits.
+If the corners include times, ``crop`` selects the exposures whose shutters were open during any part of the interval, including its endpoints.
+Times match to within 1 ms, because printed times are rounded.
+The result can still include steps outside the sky box.
+To mask them, pass the same interval as ``time_range=(start, stop)`` to `~irispy.utils.spectrograph.mask_raster_region`.
 
-Use `astropy.time.Time` with ``crop`` to specify absolute times.
-For no upper time limit, use ``Time.now()``, and for no lower limit any time before the observation.
-To crop with numbers, make a `~astropy.coordinates.SkyCoord` in the frame of another corner.
+Pass times to ``crop`` as `astropy.time.Time`.
+To set only a lower limit, use ``Time.now()`` as the upper one. To set only an upper limit, use any time before the observation as the lower one.
+
 ``crop_by_values`` does not work on rasters.
+If you have the corners as numbers, make a `~astropy.coordinates.SkyCoord` in the frame of a position from the cube.
 
 .. code-block:: python
 
@@ -286,7 +298,7 @@ To crop with numbers, make a `~astropy.coordinates.SkyCoord` in the frame of ano
     >>> cube.crop([None, corners[0], None], [None, corners[1], None]).shape  # doctest: +REMOTE_DATA
     (5, 11, 62, 1018)
 
-Select the region before binning slit rows. Binning in wavelength preserves the slit footprints.
+Select the region before you bin slit rows. You can bin wavelengths before or after.
 
 .. warning::
 
@@ -296,17 +308,16 @@ Select the region before binning slit rows. Binning in wavelength preserves the 
 Averaging spectra across scans
 ------------------------------
 
-Each scan is a separate visit, and each step is a separate exposure.
 Use ``cube.rebin((1, 1, 2, 1))`` to average adjacent slit rows in a raster with an even number of rows.
-Keep the scan and step bin sizes at 1.
-A masked pixel masks the whole bin. Its value and uncertainty are NaN.
+The bin sizes of the scans and steps must be 1, because each step is a separate exposure.
+If any pixel of a bin is masked, the whole bin is masked, and its value and uncertainty are NaN.
 The uncertainty of a bin assumes that the errors of its pixels are independent.
 The IRIS pipeline interpolates the images, so the errors of neighboring pixels are related and the noise falls somewhat more slowly with the bin size.
 
-To average visits, choose what stays fixed.
-These examples average unmasked count rates in DN per second at each wavelength.
+To average over scans, decide whether to average the same detector pixel or the same position on the Sun.
+These examples average the unmasked count rates in DN per second at each wavelength.
 
-For the same detector pixels, use step 3 and slit row 200 in every scan.
+For the same detector pixel, use one step and slit row, here step 3 and row 200, in every scan.
 
 .. code-block:: python
 
@@ -316,10 +327,10 @@ For the same detector pixels, use step 3 and slit row 200 in every scan.
     >>> counts = np.ma.array(row.data, mask=row.mask)  # doctest: +REMOTE_DATA
     >>> detector_mean = (counts / row.exposure_time.to_value(u.s)[:, None]).mean(axis=0)  # doctest: +REMOTE_DATA
 
-For the same sky position, keep only slit pixels that cover the lower corner of the box.
-Each unmasked pixel has equal weight. A scan that misses the point contributes nothing.
-Solar rotation can carry different plasma through this fixed helioprojective position.
-Repeat for each position on a common sky grid.
+For the same sky position, keep only the slit pixels that cover it, here the lower corner of the box.
+Each unmasked pixel has equal weight, and scans that do not cover the position are left out.
+Because of solar rotation, the plasma at a fixed helioprojective position can change between scans.
+To make an average image, repeat this for each position of a sky grid.
 
 .. code-block:: python
 
@@ -445,7 +456,7 @@ You can also list the keys with ``iris_sji.meta.keys()`` and read a FITS value d
     >>> iris_sji.meta.observing_campaign_start.isot  # doctest: +REMOTE_DATA
     '2021-10-01T06:09:24.920'
 
-Selecting a scan gives you its FITS header.
+The metadata of a single scan come from its own FITS file.
 Here IRIS repeated a 16-position raster five times, with one exposure per position in each scan.
 
 .. code-block:: python
@@ -460,10 +471,10 @@ Here IRIS repeated a 16-position raster five times, with one exposure per positi
     >>> meta.cadence_executed_average  # doctest: +REMOTE_DATA
     <Quantity 27.7355 s>
 
-For a scanning raster, this cadence describes successive scans.
-Use ``raster["C II 1336"].time`` to find the interval between individual exposures.
+For a scanning raster, this is the cadence of the scans.
+To find the interval between single exposures, use ``raster["C II 1336"].time``.
 
-Compare the percentage of pixels recorded across all windows with the percentage in C II alone.
+``file_percent_present`` is the percentage of recorded pixels in all windows, and ``window_percent_present`` the percentage in this window.
 Both values describe the original file, even after cropping or binning.
 
 .. code-block:: python
@@ -471,13 +482,13 @@ Both values describe the original file, even after cropping or binning.
     >>> print(meta.file_percent_present, meta.window_percent_present)  # doctest: +REMOTE_DATA
     94.117 94.9619
 
-All 16 steps contain data. The header counts pixels with the fill value (−200 DN) as missing,
-including the first 22 slit rows in this C II window.
+All 16 steps contain data, but the header counts pixels with the fill value (−200 DN) as missing.
+They include the first 22 slit rows of this C II window.
 
 Automatic exposure compensation can shorten exposures during a flare.
-Use ``cube.exposure_time`` for calculations. It gives the detector duration for each exposure.
-``cube.meta.exposure_time`` reports the mean recorded in the FITS header (``EXPTIME``).
-Here are the first two exposures.
+Use ``cube.exposure_time`` for calculations, as it gives the duration of each exposure.
+``cube.meta.exposure_time`` is only the mean from the FITS header (``EXPTIME``).
+These are the first two exposures:
 
 .. code-block:: python
 
@@ -485,7 +496,7 @@ Here are the first two exposures.
     <Quantity [0.50031197, 0.50025398] s>
 
 The position on the disk is often given as μ, the cosine of the angle between the line of sight and the local vertical (1 at disk center, 0 at the limb, NaN off the disk).
-``meta.mu`` gives it at the center of the field of view, and for rasters ``meta.exposure_mu`` gives it at each raster step:
+``meta.mu`` is its value at the center of the field of view. For rasters, ``meta.exposure_mu`` is its value at each raster step:
 
 .. code-block:: python
 
@@ -494,7 +505,7 @@ The position on the disk is often given as μ, the cosine of the angle between t
     >>> raster["C II 1336"][0].meta.exposure_mu[:4]  # doctest: +REMOTE_DATA
     array([0.84654971, 0.84697349, 0.84739576, 0.8478167 ])
 
-For μ at each pixel, take the cosine of `~sunpy.coordinates.utils.get_heliocentric_angle` of the cube's coordinates, one image at a time:
+To calculate μ at each pixel of an image, use `~sunpy.coordinates.utils.get_heliocentric_angle`:
 
 .. code-block:: python
 
@@ -506,7 +517,7 @@ For μ at each pixel, take the cosine of `~sunpy.coordinates.utils.get_heliocent
 
 The metadata also has other values for each frame, such as the pointing, the slit position and the velocity of the spacecraft.
 ``meta.axes`` lists the names of these entries.
-Slit positions use zero-based pixels of the original Level 2 image, even after cropping or binning. FITS pixels start at one.
+The slit positions are pixels of the original Level 2 image, even after cropping or binning. They count from 0, but FITS pixels count from 1.
 
 .. code-block:: python
 

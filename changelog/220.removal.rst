@@ -1,1 +1,2 @@
-Replace ``irispy.utils.gaussian1d_on_linear_bg`` with Astropy’s ``Linear1D`` plus ``Gaussian1D`` for a linear background. Divide the old ``standard_deviation`` by √2 to obtain ``Gaussian1D.stddev``.
+Replace ``irispy.utils.gaussian1d_on_linear_bg`` with the sum of ``Linear1D`` and ``Gaussian1D`` from ``astropy.modeling.models``.
+Divide the old ``standard_deviation`` by √2 to get ``Gaussian1D.stddev``.

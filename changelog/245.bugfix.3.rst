@@ -1,1 +1,0 @@
-``SJICube.celestial_frame`` now works after spatial indexing such as ``sji[:, 5]`` and stays the same when you slice in time.

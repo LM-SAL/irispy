@@ -21,7 +21,7 @@ _MARKER = ".irispy-extracted.json"
 
 def _download_error(filename, reason):
     """
-    Name the original download when a cached FITS file is incomplete.
+    Return the message for an incomplete file, which names the file to download again.
     """
     filename = Path(filename)
     download = "the file"
@@ -38,10 +38,11 @@ def _download_error(filename, reason):
 
 def _extract_tarfile(filename, extract_dir=None, *, present=()):
     """
-    Extract the members without a loose copy and return their paths.
+    Extract a tar archive and return the paths of its files.
 
-    Each archive has its own cache folder, even when two have the same name. Reuse files
-    only while the archive is unchanged and each file has its full size.
+    Files named in ``present`` are skipped, as there is already an extracted copy. Each
+    archive has its own cache folder, even when two have the same name. Extracted files
+    are reused if the archive has not changed and each file has its full size.
     """
 
     def needed(name):
@@ -58,7 +59,7 @@ def _extract_tarfile(filename, extract_dir=None, *, present=()):
             if missing(member.name):
                 files[member.name] = member.size
                 yield member
-            # A later call may request the archive without the loose copy.
+            # List the skipped files too, as a later call may need them.
             files.setdefault(member.name)
         # tarfile stops at the first of two zero blocks. Finish reading to check the gzip checksum.
         if archive.fileobj.read(tarfile.BLOCKSIZE) != bytes(tarfile.BLOCKSIZE):
@@ -73,7 +74,7 @@ def _extract_tarfile(filename, extract_dir=None, *, present=()):
     digest = hashlib.sha1(os.fsencode(filename.resolve()), usedforsecurity=False).hexdigest()[:8]
     target = root / f"{stem}-{digest}"
     target.mkdir(parents=True, exist_ok=True)
-    # A waiting reader must check the cache after the first reader finishes extracting.
+    # Check the cache only after taking the lock, as another process may be extracting the same archive.
     with FileLock(target / ".irispy-extracted.lock"):
         marker = target / _MARKER
         source = [filename.stat().st_size, filename.stat().st_mtime_ns]

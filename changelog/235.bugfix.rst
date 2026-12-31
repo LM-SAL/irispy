@@ -1,1 +1,2 @@
-``calculate_moments`` now masks all maps, including intensity, where ``velocity_range`` contains no finite, unmasked pixels.
+The intensity map of ``irispy.utils.moments.calculate_moments`` is now masked where the selected range has no valid pixel.
+It was 0 there and not masked, which made averages of the map too low.

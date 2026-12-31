@@ -3,9 +3,9 @@
 Fix the dust pixels in slit-jaw images
 ======================================
 
-Dust on the slit-jaw detectors darkens the same detector pixels in every image, which
-the IRIS pipeline sets to zero.
-This example removes them and shows the difference.
+Dust on the slit-jaw detectors darkens the same detector pixels in every image. The IRIS
+pipeline sets these pixels to zero.
+We replace them with values from other images or nearby pixels and show the difference.
 """
 
 import matplotlib.pyplot as plt
@@ -30,9 +30,9 @@ sji_2832 = read_sji(sample.SJI_2832)
 clean_2832 = remove_dust(sji_2832)
 
 ###############################################################################
-# ``temporal_window`` sets how many images to use on each side, and ``spatial_box`` the width in pixels of the
-# local median. In a sit-and-stare the dust covers the same spot in every image, so the local median fills
-# nearly all of it, and a smaller box such as ``remove_dust(cube, spatial_box=3)`` follows small features better.
+# ``temporal_window`` sets how many images to use on each side, and ``spatial_box`` sets the width of the local
+# median in pixels. In a sit-and-stare, the dust covers the same spot in every image, so the local median fills
+# nearly all of it. A smaller box, such as ``remove_dust(cube, spatial_box=3)``, then follows small features better.
 
 ###############################################################################
 # To only mask the dust pixels and keep their values, use
@@ -49,7 +49,7 @@ original = sji_2832[0, 95:170, 350:430]
 cleaned = clean_2832[0, 95:170, 350:430]
 difference = cleaned - original.data * original.unit
 limit = np.nanmax(np.abs(difference.data))
-# The same stretch for both images, so that the dust pixels do not set it
+# We take the limits for both images from the cleaned one, so that the dust pixels do not affect them.
 vmin, vmax = np.nanpercentile(cleaned.data, [1, 99])
 
 fig = plt.figure(figsize=(14, 5), layout="constrained")

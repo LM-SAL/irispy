@@ -1,1 +1,2 @@
-``calculate_rgb`` and ``plot_rgb`` now take ``velocity_range`` in place of ``wavelength_min`` and ``wavelength_max``. If the default ±100 km/s around the rest wavelength misses the spectral window, use ``velocity_range=None`` for the full window to avoid ``ValueError``.
+In ``irispy.utils.rgb.calculate_rgb`` and ``irispy.utils.rgb.plot_rgb``, use ``velocity_range`` in place of ``wavelength_min`` and ``wavelength_max``.
+The default is ±100 km/s around the rest wavelength, and ``velocity_range=None`` uses the whole spectral window.

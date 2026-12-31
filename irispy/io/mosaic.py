@@ -28,23 +28,24 @@ def read_mosaic(filename, *, wavelength_range: u.AA = None):
     filename : `str` or `pathlib.Path`
         The mosaic file, gzipped or not.
     wavelength_range : `astropy.units.Quantity`, optional
-        Two wavelengths, in either order: only the mosaic wavelengths between them (inclusive) are read.
+        Two wavelengths, in either order. Only the mosaic wavelengths between them (inclusive) are read.
         Defaults to `None`, which reads every wavelength.
 
     Returns
     -------
     `irispy.spectrograph.MosaicCube`
         The mosaic in DN, with array axes solar X, solar Y and wavelength, as in a Level 2
-        raster. Positions no raster covered, and the Level 2 fill values, are masked and NaN.
-        Pixels at the Level 2 ceiling, `irispy.utils.constants.SATURATION_LIMIT`, keep
-        their value and are marked in the mask and, if there are any, in ``meta["saturated"]``
-        (see :ref:`irispy-tutorial-saturated-data`).
+        raster. Missing pixels are masked and NaN: those with a Level 2 fill value and those
+        at positions that no raster covered. Pixels at or above
+        `irispy.utils.constants.SATURATION_LIMIT` are masked and keep their value. If there
+        are any, ``meta["saturated"]`` flags them (see :ref:`irispy-tutorial-saturated-data`).
 
     Notes
     -----
     The WCS is helioprojective, with the observer at Earth at ``DATE_OBS``, the start of
-    the mosaic. The mosaic is not derotated and takes about 18 hours to acquire, so
-    ``meta["time"]`` holds the time of each position, masked where no raster covered it.
+    the mosaic. A mosaic takes about 18 hours to acquire and is not corrected for solar
+    rotation. ``meta["time"]`` holds the time of each position, masked where no raster
+    covered it.
 
     Gzipped files cannot be memory-mapped, so every read decompresses the file.
     Decompressing it once, for example with ``gunzip``, makes later reads much faster.
@@ -75,7 +76,7 @@ def read_mosaic(filename, *, wavelength_range: u.AA = None):
             raise ValueError(msg)
         date_obs = Time(header["DATE_OBS"], format="isot", scale="utc")
         wcs_header = header.copy()
-        # The headers describe a linear grid, within 0.01 arcsec of TAN over the disk.
+        # The headers describe a linear grid. On the disk it is within 0.01 arcsec of a TAN projection.
         wcs_header.update(
             {
                 "CTYPE1": "HPLN-TAN",
@@ -94,11 +95,11 @@ def read_mosaic(filename, *, wavelength_range: u.AA = None):
         # The file is (wavelength, solar Y, solar X); rasters are the reverse.
         wcs = wcs.sub([3, 2, 1])
         _set_wcs_aux_obs_coord(wcs, get_body_heliographic_stonyhurst("Earth", date_obs))
-        # The stored integers in one read: astropy seeks back after a read, which restarts a gzip decompression.
+        # Read the stored integers all at once. Astropy seeks back after each read, and then a gzip file has to be
+        # decompressed from the start again.
         stored = hdulist[0].section[indices[0] : indices[-1] + 1]
         time_offset = hdulist[2].data.T
-    # A contiguous copy, scaled in place as astropy does; calculate_moments takes over twice as long on a
-    # transposed view.
+    # Make a contiguous copy, as calculate_moments takes more than twice as long on a transposed view.
     data = stored.T.astype(np.float32, order="C")
     del stored
     data *= header["BSCALE"]

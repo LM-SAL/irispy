@@ -4,7 +4,8 @@
 IRIS spectral line database
 ***************************
 
-``irispy`` includes an offline catalog of the atomic lines in the three IRIS spectrograph passbands, taken from the NIST Atomic Spectra Database and CHIANTI, with predicted strengths in a few reference solar atmospheres.
+``irispy`` includes a catalog of the atomic lines in the three IRIS spectrograph passbands, taken from the NIST Atomic Spectra Database and CHIANTI.
+For lines in CHIANTI, it also gives the predicted strength in a few reference solar atmospheres.
 Query it with `irispy.utils.lines.get_lines`.
 
 These are the five strongest predicted FUV2 lines in the quiet Sun with coronal abundances:
@@ -28,10 +29,13 @@ Above 2000 Å most line lists give air wavelengths, which for Mg II are 0.82 Å 
 To find the window that holds a line, compare its wavelength with ``raster[window][0].meta.spectral_range`` for each window.
 A wavelength range can be given in any spectral unit, and both ends are included.
 Without ``region`` and ``abundance``, lines come in wavelength order.
-With them, lines are ranked strongest first within each passband (FUV1, FUV2, then NUV), and only the documented lines and the stage III and higher lines at least 2% of the passband's strongest are kept.
-Pass ``minimum_strength=0`` to rank every line; lines without a prediction come last.
+With them, lines are sorted by passband (FUV1, FUV2, then NUV) and, within each passband, from strongest to weakest.
+The result then has the documented lines, even weak ones.
+It also has other lines from stage III and higher (at least doubly ionized atoms) with at least 2% of the strength of the strongest such line in the passband.
+Pass ``minimum_strength=0`` to get every line. Lines without a predicted strength come last.
 ``main_only=True`` returns only the :ref:`documented IRIS lines <documented-lines>`.
-To keep one :ref:`category <line-categories>`, filter on the ``category`` column, as in ``lines[lines["category"] == "cool_metal"]``; for several, use `numpy.isin`, as in ``lines[np.isin(lines["category"], ["flare", "coronal"])]``.
+To keep one :ref:`category <line-categories>`, filter on the ``category`` column, as in ``lines[lines["category"] == "cool_metal"]``.
+For several categories, use `numpy.isin`, as in ``lines[np.isin(lines["category"], ["flare", "coronal"])]``.
 
 The :ref:`gallery example <sphx_glr_generated_gallery_how_to_06_identify_lines.py>` marks candidate lines on an observation.
 
@@ -50,8 +54,9 @@ Columns
 * Lines that are only in CHIANTI have ``wavelength_source="chianti"``.
   ``wavelength_is_theoretical`` marks the ones computed from theoretical energy levels, which can be less accurate: see `CHIANTI's wavelength conventions <https://db.chiantidatabase.org/o/o_4.html>`__.
   Documented lines in neither database have their published wavelength and ``wavelength_source="literature"``.
-* ``lower`` and ``upper`` give each level's configuration, term, and J; ``lower_energy`` and ``upper_energy`` are in cm\ :sup:`-1`.
-* ``nist_intensity`` is NIST's laboratory intensity, which depends on the light source and has no common scale.
+* ``lower`` and ``upper`` give the configuration, term, and J of each level.
+  ``lower_energy`` and ``upper_energy`` are in cm\ :sup:`-1`.
+* ``nist_intensity`` is NIST's laboratory intensity. It depends on the light source, so intensities from different sources cannot be compared.
 * ``intensity_<region>_<abundance>`` are the eight :ref:`predicted strengths <line-strengths>`, NaN where CHIANTI has no prediction.
 * ``strength_caveat`` is set for neutral and singly ionized ions, whose strengths are rough (see :ref:`line-limitations`).
 * ``log_t_max`` is the log\ :sub:`10` temperature in K at which the ion's equilibrium fraction peaks.
@@ -66,7 +71,7 @@ Documented IRIS lines
 ---------------------
 
 ``main_only=True`` returns these published IRIS identifications.
-Other lines in the catalog can matter too, such as the Si II and Fe II blends near Fe XXI in flares :cite:p:`young2015`.
+Other lines in the catalog can also be important, such as the Si II and Fe II blends near Fe XXI in flares :cite:p:`young2015`.
 
 ======== ========== ===========================
 Ion      Wavelength Reference
@@ -98,7 +103,8 @@ Ni I     2799.47    :cite:t:`wulser2018`
 Mg II    2803.53    :cite:t:`depontieu2014`
 ======== ========== ===========================
 
-O IV 1399.78, O IV 1404.81, and Mn XVIII are not in NIST and have CHIANTI's wavelengths; Fe II 1392.82 and Ni II 1393.33 are in neither and have their references' wavelengths.
+O IV 1399.78, O IV 1404.81, and Mn XVIII are not in NIST, so their wavelengths are from CHIANTI.
+Fe II 1392.82 and Ni II 1393.33 are in neither database, so their wavelengths are from the references in the table.
 
 .. _irispy-default-rest-wavelength:
 
@@ -109,11 +115,13 @@ For Doppler velocities, irispy uses ``cube.meta.rest_wavelength`` if the spectru
 If a crop excludes this wavelength, the default depends on which :ref:`documented lines <documented-lines>` remain.
 
 * With one line, irispy uses its rest wavelength.
-* For a blend spanning at most 0.1 Å, irispy uses the line with the highest :ref:`predicted quiet-Sun intensity <line-strengths>` in ``intensity_quiet_sun_coronal``. For example, the C II pair uses 1335.7079 Å even if the observed peak is closer to 1335.6626 Å.
-* With no documented lines, irispy keeps the window reference.
+* For a blend spanning at most 0.1 Å, irispy uses the line with the highest :ref:`predicted quiet-Sun intensity <line-strengths>` in ``intensity_quiet_sun_coronal``.
+  For example, the C II pair uses 1335.7079 Å even if the observed peak is closer to 1335.6626 Å.
+* With no documented lines, irispy uses the rest wavelength of the window.
 * If the lines span more than 0.1 Å, functions that need a velocity raise `ValueError` unless you specify the reference.
 
-`~irispy.utils.fitting.maps_from_fit` does not use this default: it takes the wavelength of the line that a component is named after, or ``rest_wavelength``.
+`~irispy.utils.fitting.maps_from_fit` does not use this default.
+It uses the wavelength of the line that a component is named after, or ``rest_wavelength`` if you pass it.
 
 Pass a positive, finite scalar ``rest_wavelength`` to select a line explicitly.
 For example, a crop from 1393.1 to 1393.5 Å contains Ni II at 1393.33 Å.
@@ -137,27 +145,31 @@ where :math:`\mathrm{DEM}(T)=n_e n_H\,\mathrm{d}h/\mathrm{d}T` and the contribut
 Strengths are divided by the strongest stage III or higher line in the same passband and model, so Si IV 1393.76 is 1 in FUV2.
 
 * **DEM:** CHIANTI's quiet-Sun and active-region DEMs from `Vernazza and Reeves (1978) <https://doi.org/10.1086/190539>`__, and its flare DEM from the 1973 August 9 flare of `Dere and Cook (1979) <https://doi.org/10.1086/157013>`__.
-* **Density:** a constant electron pressure of :math:`n_e T = 3\times10^{15}` K cm\ :sup:`-3`; ``flare_1e16`` is the flare DEM at :math:`10^{16}` K cm\ :sup:`-3`.
+* **Density:** a constant electron pressure of :math:`n_e T = 3\times10^{15}` K cm\ :sup:`-3`.
+  ``flare_1e16`` uses the flare DEM at :math:`10^{16}` K cm\ :sup:`-3`.
 * **Ionization:** CHIANTI's equilibrium ionization fractions, which depend on temperature only.
   CHIANTI 11's density-dependent and charge-transfer models, which can change strong UV lines by factors of two to five :cite:p:`dufresne2024`, are not used.
-* **Abundances:** ``photospheric`` is `Asplund, Amarsi, and Grevesse (2021) <https://doi.org/10.1051/0004-6361/202140445>`__; ``coronal`` is the same set with low first-ionization-potential elements such as Mg, Si, and Fe raised by 0.5 dex.
+* **Abundances:** ``photospheric`` is `Asplund, Amarsi, and Grevesse (2021) <https://doi.org/10.1051/0004-6361/202140445>`__.
+  ``coronal`` is the same set with low first-ionization-potential elements such as Mg, Si, and Fe raised by 0.5 dex.
 
 .. _line-limitations:
 
 Limitations
 -----------
 
-The region names select fixed reference atmospheres; nothing is fitted to your observation.
-Strengths rank integrated emission within one passband and model, and are not peak intensities or count rates.
-Confirm any candidate against the observed spectrum and published identifications.
+Each region name selects a fixed reference atmosphere, which is not fitted to your observation.
+Use the strengths to compare the integrated emission of lines within one passband and model. They are not peak intensities or count rates.
+Before you identify a line, check it against the observed spectrum and published identifications.
 
-* **Neutral and singly ionized ions:** the optically thin model is far off for them.
-  It puts Mg II k at 10\ :sup:`5` to 10\ :sup:`7` times the strongest NUV coronal line and Cr II above Si IV in active regions, so ranked queries keep them only when they are documented.
-  Mg II h and k and C II need optically thick radiative transfer :cite:p:`leenaarts2013,rathore_carlsson2015`, and O I 1355.6 is set by recombination and charge exchange with hydrogen :cite:p:`lin2015`.
+* **Neutral and singly ionized ions:** the optically thin model does not work for them.
+  For the quiet Sun and active regions, it predicts Mg II k to be more than 10\ :sup:`6` times stronger than the strongest NUV coronal line. For active regions, it also predicts Cr II to be stronger than Si IV.
+  For this reason, ranked queries keep only the documented lines of these ions by default.
+  Mg II h and k and C II need optically thick radiative transfer :cite:p:`leenaarts2013,rathore_carlsson2015`, and O I 1355.6 depends on recombination and charge exchange with hydrogen :cite:p:`lin2015`.
 * **Opacity and equilibrium:** Si IV can become optically thick in flares :cite:p:`kerr2019`, and dynamic plasma can be out of ionization equilibrium.
-* **Density:** at :math:`10^5` K the flare model has :math:`n_e=10^{11}` cm\ :sup:`-3`, while IRIS flare ribbons have shown about :math:`10^{13}` cm\ :sup:`-3`, which changes the O IV and S IV intensities and ratios :cite:p:`polito2016`.
-* **DEMs:** they are 1970s averages derived with older coronal abundances, least certain at low temperatures, and the same DEM is used with both abundance sets.
-  The two abundance sets show how sensitive a strength is to abundance, not how accurate it is.
+* **Density:** at :math:`10^5` K the ``flare`` model has :math:`n_e=3\times10^{10}` cm\ :sup:`-3` and ``flare_1e16`` has :math:`n_e=10^{11}` cm\ :sup:`-3`, but a flare ribbon observed with IRIS had about :math:`10^{13}` cm\ :sup:`-3`.
+  A higher density changes the intensities and ratios of O IV and S IV :cite:p:`polito2016`.
+* **DEMs:** they are averages from the 1970s, derived with older coronal abundances, and are least certain at low temperatures.
+  The same DEM is used with both abundance sets, so the two strengths show the effect of the abundance but not the accuracy of the prediction.
 * **Not modeled:** absorption, photoexcitation, sunspots, and molecular lines such as H\ :sub:`2` and CO.
 
 .. _line-categories:
@@ -165,7 +177,7 @@ Confirm any candidate against the observed spectrum and published identification
 Categories
 ----------
 
-Categories describe ions, not where or how a particular line forms.
+A category describes an ion. It does not say where or how a particular line forms.
 The temperature boundaries follow :cite:t:`tian2017,depontieu2021` and use ``log_t_max``:
 
 * ``flare``: :math:`T_\mathrm{max} \geq 10` MK, such as Fe XXI.

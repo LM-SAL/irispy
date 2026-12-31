@@ -1,1 +1,0 @@
-Remove ``SJICube.fits_wcs``. Use ``cube[i].to_maps().wcs`` for the coordinates of a slit-jaw frame.

@@ -28,7 +28,7 @@ def test_matches_idl(raster, index, line):
     idl = readsav(get_test_filepath("mg_features/iris_get_mg_features_lev2_4000005156_r00000.sav"))
     expected = {key: idl[key][..., index].copy() for key in ("lc", "bp", "rp")}
     if line == "h":
-        # IDL 9.2 interpolates through the fill. Pin irispy's (km/s, DN) where its guess differs.
+        # IDL 9.2 interpolates through fill values. Use the results of irispy (km/s, DN) where this matters.
         expected["lc"][0, 112] = -1.136019, 61.182734
         expected["lc"][2, 8] = 3.083510, 10.615381
         expected["lc"][2, 727] = -5.455099, 38.453334
@@ -39,7 +39,7 @@ def test_matches_idl(raster, index, line):
 @pytest.mark.timeout(180)
 def test_matches_live_idl(raster, idl_environment, index, line):
     cube = raster[WINDOWS[line]][0]
-    # Give both splines the same slit, including the first and last measured rows.
+    # Use the same rows for both splines, from the first to the last measured row.
     rows = np.flatnonzero(~cube.mask.any(axis=(0, 2)))
     first, last = rows[0], rows[-1]
     cube = cube[:, first : last + 1]
@@ -75,11 +75,10 @@ def test_matches_live_idl(raster, idl_environment, index, line):
 
 def _assert_features(cube, line, expected):
     features = calculate_mg_features(cube, lines=(line,))
-    missing = np.isnan(cube.data).any(axis=-1)  # IDL interpolates through the fill
-    # Velocity (km/s) and relative intensity tolerances. The line centers differ by at most 1.1e-4 km/s
-    # and 1.0e-6. IDL's extrapolated peak spline puts its peaks within 2 grid points (0.27 km/s each) of the
-    # highest one and the port's are within half a point, so they differ by less than 0.69 km/s (0.682
-    # seen), and by up to 0.049 in intensity. IDL picks other peaks in up to a fifth of these faint spectra.
+    missing = np.isnan(cube.data).any(axis=-1)  # IDL interpolates through fill values
+    # Tolerances of the velocity in km/s and of the relative intensity. The line centers agree within 1.1e-4 km/s
+    # and 1.0e-6. The peaks differ by up to 0.682 km/s and 0.049, because IDL extrapolates its spline at the peaks.
+    # In up to a fifth of these faint spectra, IDL picks other peaks.
     for feature, key, velocity, intensity, share in [
         ("3", "lc", 1e-3, 1e-5, 1),
         ("2v", "bp", 0.7, 0.05, 0.75),
@@ -102,7 +101,7 @@ def test_output(raster):
     assert set(features.aligned_axes.values()) == {(0, 1)}
 
 
-def test_fixed_step_across_rasters(raster_sg_files):
+def test_one_step_of_several_scans(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Mg II k 2796")["Mg II k 2796"]
     series = calculate_mg_features(cube[:, 3], lines=("k",))["k3_velocity"]
     assert (series.time == cube.time[:, 3]).all()
@@ -157,7 +156,7 @@ def test_velocity_range(raster):
         assert np.nanmax(np.abs(features[key].data)) <= 33  # the grid reaches 3 km/s beyond the range
 
 
-def test_leaves_out_uncovered_line(raster):
+def test_uncovered_line(raster):
     features = calculate_mg_features(raster["Mg II k 2796"][0])
     assert {key[0] for key in features} == {"k"}
     with pytest.raises(ValueError, match="does not cover Mg II h"):
@@ -173,7 +172,7 @@ def test_missing_data(raster):
     assert np.isfinite(velocity[1, [99, 199]]).all()
 
 
-def test_good_centers_far_from_slit_end(raster):
+def test_valid_centers_far_from_slit_end(raster):
     # Extrapolated far beyond the good line centers, the spline through them would overflow.
     cube = copy.deepcopy(raster["Mg II k 2796"][0])
     cube.data[:, 20:] = np.linspace(50, 100, cube.data.shape[-1])  # featureless
@@ -184,7 +183,7 @@ def test_good_centers_far_from_slit_end(raster):
 
 
 def test_short_slit(raster):
-    # As in IDL, a slit shorter than the 17-pixel kernel is not smoothed, so no line center jumps.
+    # As in IDL, the line centers are not smoothed along a slit shorter than the 17-pixel kernel.
     cube = copy.deepcopy(raster["Mg II k 2796"][0][:, 100:116])
     cube.data[:, 8, 2:] = cube.data[:, 8, :-2]  # its line center moves 5.5 km/s redward
     velocity = calculate_mg_features(cube, lines=("k",))["k3_velocity"].data
@@ -192,7 +191,7 @@ def test_short_slit(raster):
     np.testing.assert_array_equal(velocity[:, 8:9], alone)
 
 
-def test_rejects_other_input(raster):
+def test_unsupported_cube(raster):
     cube = raster["Mg II k 2796"]
     with pytest.raises(ValueError, match="step, slit, wavelength"):
         calculate_mg_features(cube)
@@ -212,12 +211,12 @@ def test_rejects_other_input(raster):
         ((-0.1, 0.1), "Too few wavelength points of Mg II k"),
     ],
 )
-def test_rejects_bad_velocity_ranges(raster, velocity_range, match):
+def test_invalid_velocity_range(raster, velocity_range, match):
     with pytest.raises(ValueError, match=match):
         calculate_mg_features(raster["Mg II k 2796"][0], velocity_range=velocity_range * u.km / u.s)
 
 
-def test_rejects_other_line_names(raster):
+def test_invalid_line_name(raster):
     with pytest.raises(ValueError, match="lines must be 'k', 'h' or both, not 'Mg II k'"):
         calculate_mg_features(raster["Mg II k 2796"][0], lines="Mg II k")
 
@@ -233,8 +232,8 @@ def test_maxima():
 
 def test_parabola_vertices():
     grid = np.linspace(-10, 10, 201)
-    # Vertices between grid points, the second next to the grid's start, where only the 5 points on the
-    # grid are fitted. The asymmetric term makes the fit depend on which points are used.
+    # Both vertices are between grid points. The second is near the start of the grid, where only 5 points
+    # can be fitted. The asymmetric term makes the fit depend on which points are used.
     vertices = np.array([0.237, -9.863])
     offset = grid - vertices[:, np.newaxis]
     spectra = 2 + 3 * offset**2 + offset**3 * np.exp(-(offset**2))
@@ -253,8 +252,8 @@ def test_peaks():
     grid = np.linspace(-40, 40, 161)
     spectra = np.zeros((4, grid.size))
     maxima = np.zeros(spectra.shape, dtype=bool)
-    # Five maxima, as in a faint spectrum, where IDL takes -15 and -10 km/s; two maxima redward of the center,
-    # -25 km/s; one maximum redward of the center, 0 km/s; and none.
+    # Row 0 has five maxima, as in a faint spectrum, where IDL takes -15 and -10 km/s. Row 1 has two maxima redward
+    # of its center at -25 km/s, row 2 has one redward of its center at 0 km/s, and row 3 has none.
     for row, velocities, heights in [
         (0, [-38, -15, -10, 2, 15], [1, 5, 4, 2, 3]),
         (1, [-20, 10], [2, 1]),
@@ -279,9 +278,9 @@ def test_spline_matches_idl(idl_spline):
 
 
 def test_spline_uneven_knots(idl_spline):
-    # At tension 0 the spline is the cubic spline with the slopes of the parabolas through the three
-    # knots at each end. IDL's SPLINE uses the first interval's diagonal in the last row of its system,
-    # which is right only for even knots, and here gives values up to 2.3 away.
+    # At tension 0, this is a cubic spline whose end slopes are those of parabolas through the three knots at
+    # each end. IDL's SPLINE uses the diagonal of the first interval in the last row of its system. That is
+    # correct only for evenly spaced knots, and here its values are off by up to 2.3.
     x, y, t = (idl_spline[f"uneven_{name}"] for name in "xyt")
     spline = _spline(x, y, t, tension=0)
     np.testing.assert_allclose(spline, CubicSpline(x, y, bc_type=((1, 2), (1, 7 / 6)))(t), atol=1e-6)

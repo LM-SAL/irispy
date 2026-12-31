@@ -1,1 +1,1 @@
-Plotting and coordinate lookups across slit-jaw frames are faster. Plotting one column across 1,000 frames took 0.3 seconds, down from 5 seconds.
+Plots and coordinates along the time axis of slit-jaw cubes are now much faster.

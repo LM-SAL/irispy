@@ -1,1 +1,0 @@
-``read_observation`` now extracts archives into the irispy cache, so it works in read-only directories and retries incomplete extractions. Use ``extract_dir`` to choose another location.

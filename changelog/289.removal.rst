@@ -1,1 +1,2 @@
-To download all sample data, replace ``irispy.data.download_all()`` with ``irispy.data.sample.download_all()``.
+Replace ``irispy.data.download_all()`` with ``irispy.data.sample.download_all()``, and delete a sample file to download it again, as ``force_download`` is gone.
+``file_dict``, ``file_list`` and ``AIA_1700`` of ``irispy.data.sample`` are also gone.

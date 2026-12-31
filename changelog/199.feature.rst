@@ -1,1 +1,2 @@
-``irispy.utils.mg_features.calculate_mg_features`` measures velocities and intensities at the line centers and emission peaks of Mg II h and k.
+``irispy.utils.mg_features.calculate_mg_features`` measures the velocities and intensities of the line centers and emission peaks of Mg II h and k.
+A new example maps them in a raster.

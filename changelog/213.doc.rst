@@ -1,1 +1,0 @@
-The slit-jaw example shows how to save an animation with FFmpeg.

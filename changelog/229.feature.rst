@@ -1,1 +1,1 @@
-``irispy.io.read_observation`` now loads Hinode/SOT images and magnetic data into ``SOTCube`` objects that preserve units, mask missing pixels and use SunPy’s SOT colormap.
+``irispy.io.read_observation`` and ``irispy.io.read_sji`` can now read the Hinode/SOT images, magnetograms and spectropolarimeter maps that are aligned with an IRIS observation.

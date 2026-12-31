@@ -1,1 +1,0 @@
-Where ``velocity_range`` contains no finite, unmasked pixels, ``calculate_rgb`` now returns NaN and ``plot_rgb`` leaves a blank. Use NaN to distinguish missing data from zero signal.

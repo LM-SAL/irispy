@@ -80,9 +80,9 @@ plt.title(f"IRIS SJI {sji_2832.meta['TWAVE1']:.0f} Å", pad=20)
 ax.coords.grid(grid_type="contours")
 
 ###############################################################################
-# The 45 degree roll makes manual alignment tricky and shows the usefulness of working
-# with WCS. We need the AIA 170 nm image closest to that time, which you can find and
-# download from the VSO with `sunpy.net.Fido`:
+# The 45 degree roll makes manual alignment difficult, so we use the WCS instead. We need
+# the AIA 1700 Å image closest to that time. We can find and download it from the VSO with
+# `sunpy.net.Fido`:
 #
 # .. code-block:: python
 #
@@ -98,7 +98,7 @@ ax.coords.grid(grid_type="contours")
 #
 # To keep this example independent of the VSO, we download the file this search
 # returns from `irispy-data <https://github.com/LM-SAL/irispy-data>`__ instead.
-# Once we have it, we use **aiapy** to prep this image.
+# We then update its pointing with **aiapy**.
 
 aia_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/aia.lev1.1700A_2014_09_19T05_59_18.71Z.image_lev1.fits",
@@ -110,8 +110,8 @@ pointing_table = get_pointing_table(
     time_range=(Time(time_stamp) - TimeDelta(5 * 60 * u.minute), Time(time_stamp) + TimeDelta(1 * u.minute)),
 )
 aia_map = update_pointing(aia_map, pointing_table=pointing_table)
-# We skip registering the image, the last step to level 1.5, which is only needed to
-# align AIA images with each other and resamples the data.
+# We do not register the image, which is the last step to level 1.5. It resamples the
+# data and is only needed to align AIA images with each other.
 
 ###############################################################################
 # We draw the IRIS field of view on the AIA image with
@@ -129,15 +129,15 @@ sji_map = sji_cut.to_maps()
 extent(ax, sji_map.wcs)
 
 ###############################################################################
-# The outline shows the IRIS field of view, rotated by its 45 degree roll. To work with
-# both datasets, it helps to align the image axes, so we rotate the AIA data onto the
-# IRIS grid with `sunpy.map.GenericMap.reproject_to`. As `sunpy` does not support gWCS
-# (yet), we use the FITS WCS of the frame's map.
+# The outline shows the IRIS field of view, rotated by its 45 degree roll. To compare
+# the two datasets, we rotate the AIA data onto the IRIS grid with
+# `sunpy.map.GenericMap.reproject_to`. As `sunpy` does not support gWCS (yet), we use
+# the FITS WCS of the frame's map.
 
 aia_reprojected = aia_sub.reproject_to(sji_map.wcs)
 
 ###############################################################################
-# Finally, one way to visualize the alignment is to plot the AIA contours on the IRIS SJI image.
+# Finally, we plot the AIA contours on the IRIS SJI image to see the alignment.
 
 fig = plt.figure()
 
@@ -149,8 +149,8 @@ ax1.set_title("IRIS SJI with AIA contours")
 plt.show()
 
 ###############################################################################
-# The reprojection alone does not align the two images, because the pointing was not
-# accurate to begin with. :ref:`sphx_glr_generated_gallery_coalign_01_coalign_iris_aia.py`
+# The reprojection alone does not align the two images, because the pointing is not
+# accurate enough. :ref:`sphx_glr_generated_gallery_coalign_01_coalign_iris_aia.py`
 # shows how to co-align them.
 
 # sphinx_gallery_thumbnail_number = 3

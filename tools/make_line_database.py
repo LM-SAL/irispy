@@ -7,8 +7,8 @@ Model assumptions are documented in docs/line_database.rst.
 
 python tools/make_line_database.py
 
-A run takes an hour or two on every core and overwrites the catalog. NIST responses are not archived, so a later run
-picks up NIST's changes; the table's meta records the versions and the NIST queries.
+A run uses every core for an hour or two and overwrites the catalog. NIST responses are not saved, so a later run can
+give different lines. The meta of the table records the versions and the NIST queries.
 """
 
 import io
@@ -38,7 +38,7 @@ OUTPUT = Path(__file__).resolve().parents[1] / "irispy" / "data" / "iris_lines.e
 NIST_URL = "https://physics.nist.gov/cgi-bin/ASD/lines1.pl"
 NIST_VERSION_URL = "https://physics.nist.gov/PhysRefData/ASD/Html/verhist.shtml"
 USER_AGENT = {"User-Agent": "Mozilla/5.0 (irispy line database generator)"}
-# Vacuum limits in Å from De Pontieu et al. (2014), Table 2; the FUV2 readout below 1389 Å is outside them.
+# Vacuum limits in Å from De Pontieu et al. (2014), Table 2. They do not include the FUV2 readout below 1389 Å.
 PASSBANDS = {band: limits.to_value(u.angstrom).tolist() for band, limits in PASSBAND_LIMITS.items()}
 # Reference models: the CHIANTI DEM file and the electron pressure n_e T in K cm^-3. The flare DEM is run at the
 # 3e15 of the other models and at 1e16.
@@ -49,7 +49,7 @@ MODELS = {
     "flare_1e16": ("flare", 1e16),
 }
 ABUNDANCES = {"coronal": "sun_coronal_2021_chianti", "photospheric": "sun_photospheric_2021_asplund"}
-# Neutral and singly ionized ions are ranked like the others, with this caveat recorded per line.
+# Lines of neutral atoms and singly charged ions are ranked like the others, but get this caveat.
 COOL_ION_CAVEAT = "optically thin estimate for a neutral or singly ionized ion"
 # Ion, vacuum wavelength (Å), and docs/references.bib key.
 DOCUMENTED = [
@@ -83,7 +83,7 @@ DOCUMENTED = [
 CATEGORY_BOUNDARIES = [("flare", 7.0), ("coronal", 5.9), ("transition_region", 4.3)]
 INTENSITY_COLUMNS = [f"intensity_{model}_{abundance}" for model in MODELS for abundance in ABUNDANCES]
 LEVELS = ("lower", "upper", "lower_energy", "upper_energy", "lower_j", "upper_j")
-# Matching tolerance in cm^-1; accommodates Fe XII's 2 cm^-1 catalog difference.
+# Matching tolerance in cm^-1. The two catalogs differ by 2 cm^-1 for Fe XII.
 ENERGY_TOLERANCE = 5.0
 # Mg II: Leenaarts et al. (2013); C II: Rathore & Carlsson (2015);
 # O I: Lin & Carlsson (2015); C I: Lin et al. (2017); Cl I: IRIS Technical Note 38.
@@ -112,7 +112,7 @@ NIST_PARAMETERS = {
     "bibrefs": 1,
     "remove_js": "on",
 }
-# Every catalog column with its empty value, in output order; each source overrides what it knows.
+# Every catalog column with its empty value, in output order. Each source replaces the values it has.
 DEFAULTS = {
     "ion": "",
     "element": "",
@@ -184,7 +184,7 @@ def _nist_version():
 
 def download_nist():
     """
-    Return NIST lines and query provenance for each passband.
+    Return the NIST lines of all passbands and a record of the query for each passband.
     """
     rows, queries = [], {}
     for band, (low, high) in PASSBANDS.items():
@@ -380,11 +380,10 @@ def _same_transition(nist, model):
 
 def merge_lines(rows, predictions, formation):
     """
-    Match NIST and CHIANTI transitions, retaining unmatched lines regardless of
-    strength.
+    Match NIST and CHIANTI transitions and keep all unmatched lines.
 
-    Normalize strengths per passband and model, add published identifications, and
-    assign categories.
+    Then normalize the strengths per passband and model, add published identifications
+    and assign categories.
     """
     nist_rows = list(rows)
     matches, model_pairs = [], {}
@@ -414,8 +413,8 @@ def merge_lines(rows, predictions, formation):
     for band in PASSBANDS:
         band_rows = [row for row in rows if row["passband"] == band]
         for column in INTENSITY_COLUMNS:
-            # Relative to the strongest line of an ion that has lost two or more electrons: the optically thin
-            # strengths of the cool ions are rough and can exceed it by orders of magnitude.
+            # Normalize to the strongest line of an ion that has lost two or more electrons. The optically thin
+            # strengths of cooler ions are rough and can be larger by orders of magnitude.
             hot = [row[column] for row in band_rows if row["ion_stage"] >= 3 and np.isfinite(row[column])]
             maximum = max(hot, default=0) or max(
                 (row[column] for row in band_rows if np.isfinite(row[column])), default=0

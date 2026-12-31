@@ -1,1 +1,2 @@
-Remove ``saturation_limit`` from ``calculate_moments`` and ``calculate_red_blue_asymmetry``. The Level 2 readers now flag pixels at or above 16182 DN in the mask and ``meta["saturated"]``, including some bright unsaturated pixels.
+IRIS pixels at or above 16182 DN, which may be saturated, are now masked when you read a file, and ``cube.meta.get("saturated")`` marks them.
+Remove ``saturation_limit`` from your calls of ``irispy.utils.moments.calculate_moments`` and ``irispy.utils.red_blue.calculate_red_blue_asymmetry``.

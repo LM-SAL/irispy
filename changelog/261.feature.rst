@@ -1,1 +1,2 @@
-``irispy.utils.lines.get_lines`` searches the bundled NIST and CHIANTI line catalog. It can rank lines by predicted strength in quiet-Sun, active-region and flare spectra.
+``irispy.utils.lines.get_lines`` lists the spectral lines in a range of IRIS wavelengths, from NIST, CHIANTI and the literature.
+Pass ``region`` and ``abundance`` to get the lines that should be strong in the quiet Sun, an active region or a flare.

@@ -1,1 +1,0 @@
-When ``RSUN_OBS`` is missing, ``BaseMeta.sun_angular_radius`` now agrees with SunPy’s angular radius, increasing the estimate by about 0.01 arcsec.

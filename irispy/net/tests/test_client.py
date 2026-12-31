@@ -26,7 +26,7 @@ FINAL_OBSERVATION, NRT_OBSERVATION = "20261218_230651_3460259102", "20261219_000
 NEAR_REAL_TIME = a.iris.NearRealTime(True)  # NOQA: FBT003
 
 
-def test_missing_net_dependencies_name_the_extra(monkeypatch):
+def test_import_net_missing_dependencies(monkeypatch):
     monkeypatch.delitem(sys.modules, "irispy.net")
     monkeypatch.setattr("sunpy.util.sysinfo.find_dependencies", lambda **_: ({"zeep": "Missing zeep"}, {}))
     with pytest.raises(ImportError, match=r"zeep.*pip install 'irispy-lmsal\[net\]'"):
@@ -36,8 +36,7 @@ def test_missing_net_dependencies_name_the_extra(monkeypatch):
 @pytest.fixture
 def hcr(monkeypatch):
     """
-    Answer the HCR searches with a recorded response, returning the mock of
-    `requests.get`.
+    Replace `requests.get` with a mock that returns a recorded HCR response.
     """
 
     def record(name):
@@ -135,14 +134,14 @@ def test_search_description(hcr, text, observations):
         ((TIME, a.Instrument.aia), "IRIS filters"),
     ],
 )
-def test_invalid_direct_search_sends_no_request(hcr, query, message):
+def test_search_invalid_query(hcr, query, message):
     get = hcr("hcr_20141024.json")
     with pytest.raises(ValueError, match=message):
         IRISClient().search(*query)
     get.assert_not_called()
 
 
-def test_unknown_product_lists_choices():
+def test_product_unknown():
     with pytest.raises(ValueError, match=r"raster.*sji"):
         a.iris.Product("rasters")
 
@@ -157,7 +156,7 @@ def test_search_products(hcr):
         "iris_l2_20141024_003952_3860261353_SOTSP.tar.gz",
     ]
     assert list(sdo["Filename"]) == ["iris_l2_20141024_003952_3860261353_SDO.tar.gz"]
-    # The tarballs have the observation's times and active region and no field of view or wavelength.
+    # These files have the times and active region of the observation, but no field of view or wavelength.
     assert sdo[0]["Start Time"].isot == "2014-10-24T00:39:52.000"
     assert sdo[0]["NOAA AR"] == 12192
     for name in ["FOV X", "FOV Y", "Wavelength", "Images", "Cadence"]:
@@ -235,7 +234,7 @@ def test_search_not_iris(hcr, monkeypatch, query):
 
 def test_search_iris_attr_only(hcr):
     get = hcr("hcr_20200303.json")
-    # No client answers: the a.iris attrs only refine a search for IRIS, and the VSO does not know them.
+    # The a.iris attrs only refine a search for IRIS, and the VSO does not support them, so no client answers.
     with pytest.raises(NoMatchError):
         Fido.search(TIME, a.iris.Target("AR"))
     get.assert_not_called()
@@ -275,11 +274,11 @@ def test_fetch_near_real_time(hcr, tmp_path):
     hcr("hcr_20261218.json")
     result = Fido.search(NRT_TIME, a.Instrument.iris, NEAR_REAL_TIME, a.iris.Product("raster"))
     downloader = mock.create_autospec(parfive.Downloader, instance=True)
-    # A table without the NRT column, as a selection of columns is, downloads to the same folders.
+    # A selection of columns without NRT must download to the same folders.
     for table in [result["iris"], result["iris"]["URL", "Filename"]]:
         downloader.reset_mock()
         Fido.fetch(table, path=tmp_path, downloader=downloader)
-        # A near-real-time file has the name of the final file that replaces it, so it gets a folder of its own.
+        # The final file that replaces a near-real-time file has the same name, so they need separate folders.
         assert [call.kwargs["filename"] for call in downloader.enqueue_file.call_args_list] == [
             str(tmp_path / FINAL_OBSERVATION / f"iris_l2_{FINAL_OBSERVATION}_raster.tar.gz"),
             str(tmp_path / f"{NRT_OBSERVATION}_nrt" / f"iris_l2_{NRT_OBSERVATION}_raster.tar.gz"),

@@ -23,13 +23,12 @@ __all__ = ["AIACube", "SJICube", "SOTCube"]
 
 def _slice_header(header, spatial):
     """
-    The FITS header of one frame after the spatial slice ``spatial`` (numpy order) of
-    its cube, in the file's own units.
+    Update the FITS header of one frame for the spatial slice of its cube.
 
-    ``preserve_units`` keeps the header's arcsec keywords; without it ``to_header``
-    rewrites the celestial keywords in degrees.
+    ``spatial`` is in numpy order. ``preserve_units`` keeps the sky coordinates in
+    arcsec. Without it, ``to_header`` converts them to degrees.
     """
-    # ndcube spells a full axis slice(0, n, None)
+    # ndcube gives slice(0, n, None) for a full axis
     shape = (header["naxis2"], header["naxis1"])
     if all(isinstance(axis, slice) and axis.indices(n) == (0, n, 1) for axis, n in zip(spatial, shape, strict=True)):
         return header
@@ -42,7 +41,7 @@ def _slice_header(header, spatial):
 
 class SJICube(_IRISCube):
     """
-    Class representing an SJI image described by a single WCS.
+    Slit-jaw images with a single WCS.
 
     Parameters
     ----------
@@ -149,9 +148,11 @@ class SJICube(_IRISCube):
     @cached_property
     def _frame_headers(self):
         """
-        The FITS header of each frame of this cube, following its slicing: one header
-        for a single frame, a list for a time axis, `None` when the cube has no frame
-        headers or an integer spatial index left a 1-D image, which no header describes.
+        FITS headers of the frames in this cube, updated for its slicing.
+
+        A cube with a time axis gives a list and a single frame gives one header. The
+        value is `None` if the cube has no frame headers, was rebinned, or was indexed
+        with an integer along a spatial axis.
         """
         headers = self.meta.get("frame_wcs_headers")
         root, item = _root_and_item(self)
@@ -215,11 +216,11 @@ class SJICube(_IRISCube):
             mask = None if cube.mask is None else cube.mask[index]
             frame = _make_map(cube.data[index], header, cube.unit, mask)
             if sigma is not None:
-                # Inherit the map's DN label in place of the detector-specific unit.
+                # Without a unit of its own, the uncertainty takes the unit of the map.
                 frame.uncertainty = StdDevUncertainty(sigma[index], copy=False)
             frame.plot_settings["cmap"] = cmap
             if not np.isfinite(frame.data).any():
-                # A dropped AIA frame, in which the ImageNormalize of sunpy's AIA maps finds no limits
+                # The ImageNormalize of sunpy's AIA maps finds no limits in a dropped frame, which has no data
                 frame.plot_settings["norm"] = Normalize(0, 1)
             return frame
 
@@ -231,9 +232,9 @@ class SJICube(_IRISCube):
 
 class AIACube(SJICube):
     """
-    Subclass of the SJICube.
+    SDO/AIA images co-aligned with an IRIS observation.
 
-    It is the same except for the name.
+    The class works in the same way as `~irispy.sji.SJICube`.
     """
 
     def __str__(self) -> str:

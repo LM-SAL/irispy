@@ -1,1 +1,1 @@
-``irispy.utils.fitting.line_model`` builds a model with a constant background and one Gaussian per line. Mg II h and k each use two Gaussians for their emission peaks.
+``irispy.utils.fitting.line_model`` builds a model of Gaussian lines on a constant background, and ``irispy.utils.fitting.starts_from_model`` estimates its starting values for each spectrum of a cube.

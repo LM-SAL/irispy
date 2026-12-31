@@ -1,1 +1,2 @@
-``to_maps`` no longer accepts ``index`` on IRIS slit-jaw, AIA or Hinode cubes. Use ``cube[i].to_maps()`` for one frame, ``cube[start:stop].to_maps()`` for a sequence or select nonconsecutive frames from ``maps = cube.to_maps()``.
+For one slit-jaw or AIA frame, replace ``cube.to_maps(i)`` with ``cube[i].to_maps()``, and ``cube.fits_wcs[i]`` with ``cube[i].to_maps().wcs``.
+For several frames, use ``sunpy.map.MapSequence([cube[i].to_maps() for i in indices], sortby=None)``.

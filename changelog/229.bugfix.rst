@@ -1,1 +1,0 @@
-``AIACube.plot`` and maps from ``AIACube.to_maps`` now use the SunPy colormap for the AIA channel, including 1600 Å.

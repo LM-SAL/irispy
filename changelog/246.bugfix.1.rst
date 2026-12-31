@@ -1,1 +1,1 @@
-Editing metadata or coordinates after calibration, cleaning, moments or red-blue asymmetry no longer affects other cubes. Calibration and cosmic-ray removal also copy the mask.
+You can now change the mask or metadata of a cube from ``irispy.utils.spectrograph.radiometric_calibration`` or ``irispy.utils.cosmic_rays.remove_cosmic_rays`` without changing the input cube.

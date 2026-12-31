@@ -1,1 +1,0 @@
-Slit-jaw metadata now includes planned and measured cadence statistics, missing frames in the file and missing Level 1 files across the observation.

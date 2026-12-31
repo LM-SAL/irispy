@@ -1,1 +1,1 @@
-The new spectral fitting tutorial shows how to fit a cube, assess fit quality, map the results and estimate non-thermal velocities.
+A new tutorial shows how to fit a spectral line in a whole cube, check the fits, map the results and calculate non-thermal velocities.

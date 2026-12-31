@@ -1,2 +1,2 @@
 ``cube.rebin`` now always keeps the uncertainties of a cube, as standard deviations, so remove ``propagate_uncertainties`` from your calls.
-If you fit a binned cube with Astropy's ``parallel_fit_dask`` and pass no weights, the fit now uses these uncertainties.
+If you pass a binned cube to Astropy's ``parallel_fit_dask`` without weights, the fit now uses these uncertainties.

@@ -1,1 +1,0 @@
-Spectrogram plots now label wavelengths to 0.01 nm and skip overlapping labels. Use ``aspect="auto"`` to give labels more room in narrow windows.

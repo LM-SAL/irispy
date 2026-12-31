@@ -1,1 +1,0 @@
-In ``calculate_red_blue_asymmetry``, replace ``continuum_windows`` with a separate call to ``irispy.utils.spectrograph.subtract_background`` before analysis.

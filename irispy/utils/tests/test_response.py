@@ -96,7 +96,7 @@ def test_get_latest_response_to_idl(idl_response):
         np_test.assert_almost_equal(iris_response[key].to_value(u.cm**2), idl_response[key], decimal=4, err_msg=key)
 
 
-def test_get_latest_response_returns_independent_results():
+def test_get_latest_response_independent_results():
     first = get_latest_response("2014-03-29")
     first["LAMBDA"][0] = np.nan * u.nm
     first["ELEMENTS"].trans[0] = None
@@ -112,12 +112,12 @@ def test_get_latest_response_datetime_input():
 
 
 @pytest.mark.parametrize("observation_time", [Time(["2014-01-01"]), ["2014-01-01", "2024-01-01"]])
-def test_get_latest_response_rejects_several_times(observation_time):
+def test_get_latest_response_several_times(observation_time):
     with pytest.raises(ValueError, match="observation_time must be a single time"):
         get_latest_response(observation_time)
 
 
-def test_get_latest_response_requires_explicit_time():
+def test_get_latest_response_without_time():
     with pytest.raises(ValueError, match="observation_time"):
         get_latest_response(None)
     assert abs(Time(get_latest_response("now")["DATE_OBS"]) - Time.now()) < 1 * u.min
@@ -137,10 +137,8 @@ def test_get_latest_response_end_of_calibration():
     assert not after["AREA_SJI"].value.any()
 
 
-def test_get_interpolated_effective_area_uncovered_wavelengths_are_nan():
-    # Wavelengths outside the spectral ranges covered by the response file
-    # (including the gap between the two FUV CCDs) must come back as NaN
-    # instead of zero/near-zero values that blow up the calibration.
+def test_get_interpolated_effective_area_uncovered_wavelengths():
+    # Wavelengths without a response must give NaN. An area near zero would make the calibrated intensity too large.
     iris_response = get_latest_response(parse_time("2025-08-05T22:25:04.723"))
     # 1385 Å is in the FUV1/FUV2 gap; 1394 Å and 2796 Å are covered.
     fuv_area = get_interpolated_effective_area(
@@ -158,7 +156,7 @@ def test_get_interpolated_effective_area_uncovered_wavelengths_are_nan():
     assert nuv_area[0] > 0 * u.cm**2
 
 
-def test_get_interpolated_effective_area_rejects_other_detectors():
+def test_get_interpolated_effective_area_other_detector():
     iris_response = get_latest_response("2025-08-05")
     with pytest.raises(ValueError, match="detector_type must be 'FUV' or 'NUV', not 'SJI'"):
         get_interpolated_effective_area(iris_response, "SJI", [1394, 1403] * u.AA)

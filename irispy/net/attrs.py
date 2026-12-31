@@ -43,7 +43,7 @@ class Target(SimpleAttr):
     The target of the observations as the archive labels it.
 
     For example ``"AR"`` (active region), ``"QS"`` (quiet Sun), ``"CH"`` (coronal hole) or
-    ``"FI"`` (filament); the ``Target`` column of a search shows the labels.
+    ``"FI"`` (filament). The ``Target`` column of a search shows the labels.
 
     Parameters
     ----------
@@ -51,18 +51,18 @@ class Target(SimpleAttr):
     """
 
     def __init__(self, value):
-        # The HCR matches the target case-sensitively: target=ar finds nothing.
+        # The target is case-sensitive in the HCR, where "ar" finds nothing.
         super().__init__(value.upper())
 
 
 class NearRealTime(SimpleAttr):
     """
-    Whether to also find the near-real-time files of the observations that have no final
+    Whether to also find the near-real-time files of observations that have no final
     files yet.
 
-    The archive lists an observation's near-real-time files for its first few days and its final
-    files after that. The ``NRT`` column of a search marks the near-real-time files, which are
-    downloaded to a folder of their own, the observation's with ``_nrt`` added.
+    For the first few days, the archive lists only the near-real-time files of an observation.
+    After that, it lists the final files. The ``NRT`` column of a search marks the near-real-time
+    files. They are downloaded to a separate folder, named after the observation with ``_nrt`` added.
 
     Parameters
     ----------
@@ -117,13 +117,13 @@ _PRODUCTS = {
 
 class Product(SimpleAttr):
     """
-    The files to find in place of the raster tarball and slit-jaw files.
+    The files to find instead of the raster tarball and slit-jaw files.
 
     One of ``"raster"``, ``"sji"``, ``"deconvolved"`` (deconvolved slit-jaw files), ``"sdo"``
     (co-aligned AIA cubes) or ``"sot"`` (Hinode/SOT tarballs).
     In ``Fido.search``, combine products with ``|``, as in ``Product("raster") | Product("sdo")``.
-    `irispy.io.read_observation` on a folder that holds both the slit-jaw and the deconvolved files
-    gives two cubes for each band.
+    If a folder has both the slit-jaw and the deconvolved files, `irispy.io.read_observation` returns
+    two cubes for each passband.
 
     Parameters
     ----------

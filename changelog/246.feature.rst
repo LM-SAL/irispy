@@ -1,1 +1,0 @@
-``calculate_red_blue_asymmetry`` ran about twice as fast on an eight-step Si IV 1403 raster.

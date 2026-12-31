@@ -8,14 +8,14 @@ these invariants:
     auxiliary table, the source-filename table and the NEXP keyword all
     describe the same selected exposures.
 - Spatial and wavelength axes are decimated with a stride, keeping real pixel
-    values only (bad-pixel and saturation sentinels survive exactly), and
+    values only (bad-pixel and saturation values do not change), and
     CDELT/CRPIX are updated so world coordinates still span the original
     observation.
 - The auxiliary table stays second-to-last and the Level 1 source-filename
     table last, as in real files.
-- Real spectrograph files understate TFIELDS in the source-filename table
-    header (7 declared for 9 TTYPEn cards); this is repaired before the table
-    is first parsed, since astropy caches the parse.
+- In real spectrograph files, TFIELDS in the source-filename table header is
+    too low (7 for 9 TTYPEn cards). It is corrected before the table is first
+    read, as astropy caches the columns.
 """
 
 import argparse
@@ -43,7 +43,8 @@ def _decimate_wcs(header, axis, stride):
 
 def _time_indices(hdus, sg, sns):
     """
-    The exposures to keep, or `None` to keep all of them (raster steps).
+    Return the indices of the exposures to keep, or `None` to keep all steps of a
+    raster.
     """
     if sg and not sns:
         return None
@@ -67,14 +68,14 @@ def compress(files: list) -> None:
             if "INSTRUME" not in header or "NRASTERP" not in header:
                 print(f"Skipping {file}: not an IRIS Level 2 file")
                 continue
-            # The layout this script relies on: the auxiliary per-exposure
-            # table second-to-last, the source-filename table last
+            # The auxiliary table must be second-to-last and the source-filename
+            # table last
             if not isinstance(hdus[-1], (fits.TableHDU, fits.BinTableHDU)) or "PZTX" not in hdus[-2].header:
                 print(f"Skipping {file}: unexpected HDU layout")
                 continue
 
-            # Repair understated TFIELDS before the table is first parsed -
-            # astropy caches the parse
+            # Correct TFIELDS before the table is first read, as astropy caches
+            # the columns
             table_header = hdus[-1].header
             n_columns = sum(1 for key in table_header if key.startswith("TTYPE"))
             if table_header["TFIELDS"] != n_columns:

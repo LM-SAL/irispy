@@ -1,1 +1,0 @@
-Time axes in ``plot_rgb`` now show the date once and label each tick with the time of day.

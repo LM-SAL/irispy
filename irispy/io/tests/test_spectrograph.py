@@ -15,27 +15,27 @@ from irispy.io.spectrograph import _nuv_t_obs_from_source_filenames, read_raster
 from irispy.utils.constants import SATURATION_LIMIT
 
 
-def test_crop_of_a_v34_raster_with_reversed_times(v34_sg_file):
+def test_crop_v34_raster(v34_sg_file):
     cube = read_raster(v34_sg_file, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
     cutout = cube.crop(cube.wcs.pixel_to_world(3, 8, 1), cube.wcs.pixel_to_world(7, 15, 4))
     np.testing.assert_array_equal(cutout.data, cube.data[1:5, 8:16, 3:8])
 
 
-def test_raster_indices_are_discrete(raster_sg_files):
+def test_raster_fractional_scan(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="C II 1336")["C II 1336"]
     raster = np.array([-1, -0.5, 0, 0.25, 0.5, np.nextafter(1.0, 0), 1, 1.75, 2, 2.5, 3])
     wave, x, y, time = cube.wcs.pixel_to_world_values(1, 24, 0.5, raster)
     np.testing.assert_allclose(wave, cube.spectral_axis[1].to_value(u.nm))
     for coord in (x, y, time):
         np.testing.assert_array_equal(np.isfinite(coord), np.isin(raster, np.arange(cube.shape[0])))
-    # A fixed step still spans separate visits.
+    # The same holds for one step of all scans.
     series = cube[:, 3].wcs.low_level_wcs
     assert np.isnan(series.pixel_to_world_values(1, 24, 0.5)[1:]).all()
 
 
-def test_pixel_corners_need_a_single_scan(raster_sg_files):
+def test_pixel_corners(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="C II 1336")["C II 1336"]
-    # Corners lie between scans. Select a scan to get sky and time at step edges.
+    # The corners lie halfway between scans, where there is no sky position or time.
     time, y, x, wave = cube.axis_world_coords_values(pixel_corners=True)
     assert np.isnan(time).all()
     assert np.isnan(x).all()
@@ -50,7 +50,7 @@ def test_pixel_corners_need_a_single_scan(raster_sg_files):
     assert_quantity_allclose(sky.Ty, expected_sky.Ty, equal_nan=False)
 
 
-def test_rebin_only_within_an_exposure(raster_sg_files):
+def test_rebin_invalid_bins(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="C II 1336")["C II 1336"]
     for window, bins in (
         (cube[:, 3], (-1, 1, 1)),
@@ -73,7 +73,7 @@ def test_duplicate_detector_times(raster_sg_file):
         read_raster([raster_sg_file, raster_sg_file], spectral_windows="C II 1336")
 
 
-def test_saturation_first_appears_in_a_later_scan(tmp_path, raster_sg_files):
+def test_saturated_in_later_scan(tmp_path, raster_sg_files):
     filename = tmp_path / "second.fits"
     with fits.open(raster_sg_files[1]) as second:
         window = second[0].header["TDESC1"]
@@ -92,7 +92,7 @@ def test_saturation_first_appears_in_a_later_scan(tmp_path, raster_sg_files):
         assert not np.shares_memory(deepcopy(view).meta["saturated"], saturated)
 
 
-def test_observer_follows_scan_selection(raster_sg_files):
+def test_observer_of_selected_scan(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     assert cube.meta.observer.obstime.shape == (3,)
     scan = cube[2]
@@ -104,13 +104,13 @@ def test_observer_follows_scan_selection(raster_sg_files):
 @pytest.mark.parametrize(
     ("window", "photons_per_dn", "readout_noise"), [("Si IV 1403", 4, 3.1), ("Mg II k 2796", 18, 1.2)]
 )
-def test_raster_uncertainty_uses_the_noise_of_the_detector(raster_sg_file, window, photons_per_dn, readout_noise):
+def test_raster_uncertainty(raster_sg_file, window, photons_per_dn, readout_noise):
     cube = read_raster(raster_sg_file, spectral_windows=window, uncertainty=True)[window]
     expected = np.sqrt(cube.data.clip(min=0) / photons_per_dn + readout_noise**2)
     np.testing.assert_allclose(cube.uncertainty.array, expected, rtol=1e-5)
 
 
-def test_pixel_statistics_follow_scans_and_describe_the_original_window(raster_sg_files):
+def test_pixel_statistics_sliced(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     headers = [fits.getheader(path) for path in raster_sg_files]
     np.testing.assert_array_equal(cube.meta.file_percent_present, [h["PERCENTD"] for h in headers])
@@ -178,16 +178,16 @@ def test_saved_raster_cube_times(raster_sg_files, tmp_path, count):
             np.testing.assert_allclose(actual, expected, atol=1e-9)
 
 
-def test_indexing_a_raster_shares_the_headers(raster_sg_files, monkeypatch):
+def test_raster_index_shares_headers(raster_sg_files, monkeypatch):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    # Copying every header for each scan makes iteration quadratic.
+    # Copying all headers for each scan would make a loop over many scans slow.
     monkeypatch.setattr(fits.Header, "__deepcopy__", lambda *_: pytest.fail("copied a header"))
     assert cube[1].meta.fits_header is cube.meta.fits_header[1]
     assert cube[1][3].meta.fits_header is cube[1, 3].meta.fits_header
     assert cube[:, 3].meta.fits_header[1] is cube.meta.fits_header[1]
 
 
-def test_deepcopy_keeps_raster_headers_independent(raster_sg_files):
+def test_deepcopy_raster_headers(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     for window in (cube, cube[:, 3], cube[1:]):
         duplicate = deepcopy(window)
@@ -218,7 +218,7 @@ def test_raster_observation_mismatch(raster_sg_file, sns_sg_file):
         read_raster([raster_sg_file, sns_sg_file])
 
 
-def test_raster_cube_starts_with_missing_pointing():
+def test_raster_first_scan_without_pointing():
     files = [
         get_test_filepath(f"data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r000{n}_test.fits")
         for n in (66, 67)
@@ -249,7 +249,7 @@ def test_spectral_windows_order_read_raster(sns_sg_file, container):
         np.testing.assert_array_equal(subset[key][0].data, all_windows[key][0].data)
 
 
-def test_each_window_has_the_spectral_axis_of_its_header(sns_sg_file):
+def test_window_spectral_axis(sns_sg_file):
     # The windows of the wavelength drift file have CRPIX1 -116, -61 and -243.
     drift = get_test_filepath(
         "wavelength_drift/iris_l2_20140708_114109_3824262996_raster_t000_r00000_wavelength_drift_test.fits"
@@ -264,7 +264,7 @@ def test_each_window_has_the_spectral_axis_of_its_header(sns_sg_file):
                 np.testing.assert_allclose(wavelength.to_value(u.AA), expected, rtol=1e-12)
 
 
-def test_each_window_meta_is_of_the_primary_header(sns_sg_file):
+def test_window_meta(sns_sg_file):
     header = fits.getheader(sns_sg_file)
     for window, (cube,) in read_raster(sns_sg_file).items():
         assert cube.meta.fits_header == header
@@ -290,7 +290,7 @@ def test_sns_read_raster(sns_sg_file):
     assert_quantity_allclose(meta.spectral_range, (1398.60550787, 1406.03398787) * u.AA)
 
 
-def test_read_raster_uses_auxiliary_pointing(raster_sg_file):
+def test_read_raster_auxiliary_pointing(raster_sg_file):
     windows = ["C II 1336", "Mg II k 2796"]
     raster = read_raster(raster_sg_file, spectral_windows=windows)
 
@@ -318,8 +318,9 @@ def test_read_raster_uses_auxiliary_pointing(raster_sg_file):
     assert raster[windows[0]][0].meta["auxiliary times"][0].isot == "2014-03-29T14:09:39.000"
 
 
-def test_slit_direction_follows_each_exposure(sns_sg_file, tmp_path):
-    # The 70-degree raster has unequal step and slit scales. The sit-and-stare has no step scale, a focus scan a drift.
+def test_slit_direction(sns_sg_file, tmp_path):
+    # The raster with a roll of 70° has different step and slit scales. The sit-and-stare has no step scale,
+    # and in a focus scan CDELT3 is a drift.
     rolled = get_test_filepath("unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits")
     focus = tmp_path / "focus.fits"
     with fits.open(sns_sg_file) as hdulist:
@@ -340,23 +341,23 @@ def test_slit_direction_follows_each_exposure(sns_sg_file, tmp_path):
 
 
 @pytest.mark.parametrize("windows", ["", [], np.array([]), iter(())], ids=["string", "list", "array", "iterator"])
-def test_read_raster_rejects_empty_window_selection(sns_sg_file, windows):
+def test_read_raster_empty_window_selection(sns_sg_file, windows):
     with pytest.raises(ValueError, match=r"spectral_windows.*None"):
         read_raster(sns_sg_file, spectral_windows=windows)
 
 
-def test_read_raster_reports_missing_spectral_window(sns_sg_file):
+def test_read_raster_missing_spectral_window(sns_sg_file):
     with pytest.raises(ValueError, match=r"Spectral windows \['NOPE'\] not in .*, which has \['C II 1336', "):
         read_raster(sns_sg_file, spectral_windows=["C II 1336", "NOPE"])
 
 
-def test_read_raster_reads_a_repeated_window_once(sns_sg_file):
+def test_read_raster_repeated_window(sns_sg_file):
     raster = read_raster(sns_sg_file, spectral_windows=["C II 1336", "Si IV 1394", "C II 1336"])
     assert list(raster) == ["C II 1336", "Si IV 1394"]
     assert raster["C II 1336"].shape[0] == 1
 
 
-def test_nuv_times_reject_invalid_source_filename(raster_sg_file):
+def test_nuv_times_invalid_source_filename(raster_sg_file):
     with fits.open(raster_sg_file) as hdulist:
         source_data = hdulist[-1].data.copy()
         exposure_times = hdulist[-2].data[:, hdulist[-2].header["EXPTIMEN"]] * u.s
@@ -367,7 +368,7 @@ def test_nuv_times_reject_invalid_source_filename(raster_sg_file):
         _nuv_t_obs_from_source_filenames(source_data, exposure_times, auxiliary_times, filename=raster_sg_file)
 
 
-def test_read_spectrograph_requires_one_source_row_per_step(raster_sg_file, tmp_path):
+def test_read_raster_missing_source_row(raster_sg_file, tmp_path):
     filename = tmp_path / "missing_source_row.fits"
     with fits.open(raster_sg_file, memmap=False) as hdulist:
         hdulist[-1].header["TFIELDS"] = 9
@@ -378,7 +379,7 @@ def test_read_spectrograph_requires_one_source_row_per_step(raster_sg_file, tmp_
         read_raster(filename, spectral_windows="Mg II k 2796")
 
 
-def test_read_spectrograph_retains_missing_nuv_exposure(raster_sg_file, tmp_path, caplog):
+def test_read_raster_missing_nuv_exposure(raster_sg_file, tmp_path, caplog):
     filename = tmp_path / "missing_nuv_exposure.fits"
     with fits.open(raster_sg_file, memmap=False) as hdulist:
         hdulist[-2].data[0, hdulist[-2].header["EXPTIMEN"]] = 0
@@ -390,9 +391,9 @@ def test_read_spectrograph_retains_missing_nuv_exposure(raster_sg_file, tmp_path
     assert abs((cube.time[0] - cube.meta["auxiliary times"][0]).to_value(u.s)) < 1e-6
 
 
-def test_read_spectrograph_reads_files_with_no_data_or_no_nuv_exposure(caplog):
-    # Real files of a data gap, r00066 with no data and r00067 with no NUV exposure (see data_gap/overview.txt).
-    # Given in reverse, the file with no data is ordered first.
+def test_read_raster_data_gap(caplog):
+    # r00066 has no data and r00067 has no NUV exposure (see data_gap/overview.txt).
+    # The reader must sort the files by time.
     no_data, no_nuv = (
         get_test_filepath(f"data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r0006{step}_test.fits")
         for step in (6, 7)
@@ -416,14 +417,14 @@ def test_read_spectrograph_reads_files_with_no_data_or_no_nuv_exposure(caplog):
         assert np.all(after.mask) != has_data
 
 
-def test_read_spectrograph_reads_an_unquoted_nan():
-    # STEPT_DV = NAN, as files made before June 2018 write a NaN (see unparsable_card/overview.txt)
+def test_read_raster_unquoted_nan():
+    # Files made before June 2018 write a NaN without quotes, such as STEPT_DV = NAN (unparsable_card/overview.txt)
     filename = get_test_filepath("unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits")
     assert read_raster(filename)["C II 1336"][0].meta.step_time_stddev == "NAN"
 
 
-def test_read_spectrograph_flips_a_real_v34_raster(v34_sg_file):
-    # OBS 3460104433 steps the slit by -2": solar x falls along the file's steps and rises along the cube's
+def test_read_raster_v34(v34_sg_file):
+    # OBS 3460104433 steps the slit by -2", so solar x decreases along the steps of the file.
     windows = ["C II 1336", "Mg II k 2796"]
     with fits.open(v34_sg_file) as hdulist:
         assert hdulist[0].header["STEPS_AV"] < -0.01
@@ -464,7 +465,7 @@ def test_fractional_step_roundtrip(raster_sg_file):
     np.testing.assert_allclose(cube.wcs.low_level_wcs.world_to_pixel_values(*world)[2], steps, atol=1e-3)
 
 
-def test_rebin_keeps_only_metadata_for_the_remaining_samples(raster_sg_files):
+def test_rebin_metadata(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     rows = cube[:, :, :10].rebin((1, 1, 2, 1))
     assert "slit row" not in rows.meta
@@ -472,7 +473,7 @@ def test_rebin_keeps_only_metadata_for_the_remaining_samples(raster_sg_files):
     np.testing.assert_array_equal(rows.meta.observer_radial_velocity, cube.meta.observer_radial_velocity)
 
 
-def test_read_spectrograph_masks_clipped_pixels(clipped_raster):
+def test_read_raster_saturated(clipped_raster):
     cube = clipped_raster["C II 1336"][0]
     pixel = (0, 20, 12)
     assert cube.meta["saturated"].sum() == 1

@@ -1,1 +1,2 @@
-``irispy`` now requires Python 3.13 or later and Dask 2025.9.0 or later. It adds ``filelock`` as a dependency and drops ``pandas``.
+``irispy`` now needs Python 3.13 or later and Astropy 8.0.3 or later, and it works with Python 3.15.
+It no longer installs ``dkist``, ``pandas`` and ``sunraster``, so install them yourself if your own code uses them.

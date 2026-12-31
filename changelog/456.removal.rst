@@ -1,0 +1,1 @@
+``irispy.utils.constants.BAD_PIXEL_VALUE_SCALED`` and ``BAD_PIXEL_VALUE_UNSCALED`` are removed, because missing pixels are now NaN.

@@ -1,1 +1,0 @@
-The slit-jaw, raster and radiometric calibration examples now use ``irispy.data.sample``.

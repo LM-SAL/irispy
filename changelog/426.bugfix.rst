@@ -1,0 +1,1 @@
+``cube.meta.automatic_exposure_control_enabled`` is no longer ``True`` if the control was off.

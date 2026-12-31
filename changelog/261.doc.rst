@@ -1,1 +1,0 @@
-The line catalog guide explains how to locate a line’s spectral window and account for the Mg II air–vacuum wavelength difference. A new example identifies lines in a flare raster.

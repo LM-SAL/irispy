@@ -1,1 +1,0 @@
-When a crop isolates a catalog line or blend and excludes the window reference, moments, red-blue asymmetry and RGB images now use the line or blend’s rest wavelength. Previous velocity errors in km/s were +786 for Mg II h, +435 for the 1404.81 Å blend, +281 for the 2798.75/2798.82 Å blend and −264 for C II 1334.

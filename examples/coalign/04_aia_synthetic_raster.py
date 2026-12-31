@@ -3,8 +3,8 @@
 Build an AIA synthetic raster
 =============================
 
-In this example we build an AIA 1700 Å synthetic raster, sampling the AIA
-image closest in time to each raster step along the IRIS slit. To correct the IRIS
+In this example we build an AIA 1700 Å synthetic raster. For each raster step, we
+sample the AIA image closest in time along the IRIS slit. To correct the IRIS
 pointing, we align the SJI 2832 Å images to AIA and apply the same correction to
 the spectrograph slit.
 """
@@ -30,9 +30,9 @@ from irispy.io import read_observation
 # The full observation is available as a `Level 2 raster tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2017/03/05/20170305_164021_3620106076/iris_l2_20170305_164021_3620106076_raster.tar.gz>`__
 # and an `SDO tarball <https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2017/03/05/20170305_164021_3620106076/iris_l2_20170305_164021_3620106076_SDO.tar.gz>`__.
 #
-# The IRIS team provides these AIA cubes on the IRIS field of view, so unlike in
-# :ref:`sphx_glr_generated_gallery_coalign_01_coalign_iris_aia.py`, they do not
-# need an AIA pointing update.
+# The IRIS team provides these AIA cubes for the IRIS field of view. They do not need
+# an AIA pointing update, unlike the AIA image in
+# :ref:`sphx_glr_generated_gallery_coalign_01_coalign_iris_aia.py`.
 
 raster_filename = pooch.retrieve(
     "https://github.com/LM-SAL/irispy-data/releases/download/v1/iris_l2_20170305_164021_3620106076_cutout_2832_raster.fits.gz",
@@ -73,9 +73,9 @@ print(f"Largest AIA time difference: {np.max(np.abs(aia_times[aia_indices] - ras
 ###############################################################################
 # To align an SJI image to AIA, we crop it to its valid region and fill any
 # remaining missing pixels with the median, as template matching needs finite
-# values. We reproject AIA onto the cropped SJI grid, padded by 20 arcsec so the
-# search has room to move. The pointing correction is how far ``coalign_map``
-# moves the reference coordinate.
+# values. We reproject AIA onto the cropped SJI grid with 20 arcsec of padding, which
+# limits how large a shift we can find. The pointing correction is the shift that
+# ``coalign_map`` applies to the reference coordinate.
 
 
 def align_sji(sji_map, aia_map):
@@ -106,11 +106,11 @@ def align_sji(sji_map, aia_map):
 
 
 ###############################################################################
-# To build the synthetic raster, we take at each step the coordinates of
-# every slit pixel from the raster WCS, which includes the per-step pointing, add
-# the pointing correction, and sample AIA there with bilinear interpolation.
+# To build the synthetic raster, we get the coordinates of every slit pixel at each
+# step from the raster WCS, which includes the pointing of each step. We add the
+# pointing correction and sample AIA there with bilinear interpolation.
 # The raster WCS has a single obstime, so we give the slit coordinates the frame of
-# the matching SJI exposure. Each SJI/AIA pair is only aligned once.
+# the matching SJI exposure. We align each SJI/AIA pair only once.
 
 slit_pixels = np.arange(raster.shape[1])
 aia_image = np.full(iris_image.shape, np.nan)
@@ -148,7 +148,7 @@ for ax, image, title in zip(axes, frames, titles, strict=True):
 axes[0].set_ylabel("Slit pixel")
 
 ###############################################################################
-# The pointing correction only changes when the SJI/AIA pair does; a large jump
+# The pointing correction only changes when the SJI/AIA pair changes. A large jump
 # suggests a bad match.
 
 fig, ax = plt.subplots(layout="constrained")

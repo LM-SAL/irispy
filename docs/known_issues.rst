@@ -4,55 +4,54 @@
 Known Issues
 ************
 
-This page documents commonly known issues.
-"Issues" here is defined broadly and refers to oddities or specifics of how ``irispy`` or the Python ecosystem works that can catch users off guard.
+This page describes behavior of ``irispy``, or of the packages it uses, that you may not expect.
 
 Per-exposure WCS metadata
 =========================
 
-The IRIS FITS files contain the per-exposure WCS metadata (reference coordinate and PCij matrix) in an extension, while the primary header has only values averaged over the observation.
-For example, in an SJI file of OBS ID 4204700138, ``CRVAL`` in the primary header is (1.93840, 1.96290), but the reference coordinate is (-3.56638378, 1.69258388), which is retrieved from the appropriate index in the ``XCENIX``/``YCENIX`` arrays in the extension.
+The IRIS FITS files store the reference coordinate and PCij matrix of each exposure in an extension.
+The primary header has only their averages over the observation.
+For example, in an SJI file of OBS ID 4204700138, ``CRVAL`` in the primary header is (1.93840, 1.96290), but the ``XCENIX`` and ``YCENIX`` arrays in the extension give (-3.56638378, 1.69258388) for one of its exposures.
 
 The slit-jaw and spectrograph readers use the pointing and rotation of each exposure.
 
 Spectrogram coordinates
 =======================
 
-The raster WCS uses exposure midpoints to distinguish repeated visits to the same position.
+A raster can observe the same position several times, so its WCS also has a time coordinate, the midpoint of each exposure.
 Pass wavelength, sky position and time to ``cube.wcs.world_to_pixel``.
 If the position lies outside the slit at that time, the slit row is NaN.
 
 Check that the pixel coordinates are finite and within the cube before indexing the data.
-The low-level ``world_to_array_index_values()`` method can convert NaN to index 0 on some platforms.
+On some platforms, the low-level ``world_to_array_index_values()`` method converts NaN to index 0.
 
-Use integer scan indices.
-At a fractional scan index, ``cube.wcs.pixel_to_world_values`` returns the wavelength and NaN for both sky coordinates and time.
-Astropy can warn when it converts an undefined time to UTC.
-For pixel corners, select a scan first, for example ``cube[0].axis_world_coords(pixel_corners=True)``.
+The scan index must be an integer.
+At a fractional scan index, ``cube.wcs.pixel_to_world_values`` returns the wavelength, but NaN for the sky coordinates and the time.
+Astropy can then warn about the undefined time.
+To get the coordinates of the pixel corners, select a scan first, for example ``cube[0].axis_world_coords(pixel_corners=True)``.
 
-The WCS interpolates between steps within a scan, even across gaps between slits.
-For a single scan (``cube[0]``), times between exposure midpoints give fractional steps.
-For a fixed step (``series = cube[:, 3]``), use the midpoints in ``series.time``, to within a millisecond.
-At other times the inverse preserves the wavelength pixel but returns NaN for the scan and slit row.
+Within a scan, the WCS interpolates between steps, even if there is a gap between the slit positions.
+In a single scan (``cube[0]``), a time between two exposure midpoints gives a fractional step.
+In a series at a fixed step (``series = cube[:, 3]``), ``world_to_pixel`` needs one of the midpoints in ``series.time``, to within a millisecond.
+For any other time, it returns the wavelength pixel, but NaN for the scan and the slit row.
 
-A plot across scans uses scan numbers because there is no observation between visits.
-For a light curve with the actual time intervals, plot the measured midpoints directly.
-Requesting ``axes_coordinates=["time"]`` can fail because WCSAxes samples fractional scan indices.
+A plot across scans has the scan number on its axis, because the WCS gives no time between two scans.
+To plot a light curve against time, use the exposure midpoints in ``series.time``.
+The option ``axes_coordinates=["time"]`` can fail, because WCSAxes asks for the time at fractional scan indices.
 
-A raster map at one wavelength still has a time coordinate.
-``ax.plot_coord(sky)`` supplies only the sky position, but the raster WCS also requires the exposure midpoint.
-For a map plotted with ``plot_axes=["x", "y"]``, convert the sky position and exposure midpoint to pixels before plotting a marker.
+A raster map at one wavelength still has a time coordinate, so ``ax.plot_coord(sky)`` does not work on it.
+To mark a position on a map plotted with ``plot_axes=["x", "y"]``, convert the sky position and the exposure midpoint to pixels first.
 
 .. code-block:: python
 
     row, step = image.wcs.world_to_pixel(sky, time)
     ax.plot(step, row, "o")
 
-Crops and masks use the full exposure duration.
+When you crop or mask by time, irispy selects every exposure whose shutter was open during part of the time range.
 Use `~irispy.utils.spectrograph.mask_raster_region` to keep only spectra that overlap a sky region.
 
-Read files from different observations or with different detector grids separately.
-The reader does not resample spectra to make them fit a common grid.
+Read files separately if they are from different observations or have different detector grids.
+The reader does not resample spectra to a common grid.
 
 Saving a raster WCS
 -------------------
@@ -66,25 +65,27 @@ To reproduce a slice, keep the Level 2 files and the indices you used.
 Reprojection and binning
 ------------------------
 
-Avoid ``cube.reproject_to()`` on raster spectra and slit-jaw cubes with ndcube 2.4.3.
-It drops the unit, mask and uncertainty and copies the exposure metadata from the input grid.
+Do not use ``cube.reproject_to()`` on raster spectra and slit-jaw cubes with ndcube 2.4.3.
+The result has no unit, mask or uncertainty, and its exposure metadata still describe the input grid.
 For example, ``cube[:, :4].reproject_to(cube[:, 2:6].wcs)`` can pair the spectrum at step 2 with the shutter time of step 0.
-This limitation does not affect SunPy maps.
-Interpolation also spreads the NaN of missing pixels, in maps too: bilinear to their neighbors, bicubic to most or all of the image.
+This problem does not affect SunPy maps.
 
-Rebin before selecting a single wavelength or spectrum. The result can lose a fixed wavelength or sky position.
-For a single exposure, ``cube.time`` retains its midpoint when you bin slit rows or wavelengths.
+In cubes and in maps, interpolation also spreads the NaN of missing pixels.
+Bilinear interpolation spreads them to the neighboring pixels, and bicubic interpolation to most or all of the image.
+
+You can rebin before or after you select a single exposure or wavelength.
+The result keeps the time or wavelength of the selection.
 
 Observation time of the sky frame
 =================================
 
-The slit-jaw and raster WCSes each use a single `~sunpy.coordinates.Helioprojective` frame.
-The frame's ``obstime`` is fixed at the first exposure for slit-jaw data and the first raster's reference time for spectra.
-The WCS uses each exposure’s pointing and returns its midpoint as the time coordinate.
-This matters when transforming to frames that depend on the time, such as heliographic coordinates.
-A gWCS output frame cannot yet change its ``obstime`` from one pixel to the next (`#43 <https://github.com/LM-SAL/irispy/issues/43>`__).
+The WCS uses the pointing of each exposure and returns its midpoint as the time coordinate.
+However, all sky coordinates of a cube share one `~sunpy.coordinates.Helioprojective` frame with one ``obstime``.
+For slit-jaw data this is the time of the first exposure, and for spectra the reference time of the first raster.
+The difference matters when you transform to frames that depend on time, such as heliographic coordinates.
+A gWCS cannot yet have a different ``obstime`` for each pixel (`#43 <https://github.com/LM-SAL/irispy/issues/43>`__).
 
-For a slit-jaw frame at its exposure time, use `sji_cube[i].to_maps() <irispy.sji.SJICube.to_maps>`.
+To get a slit-jaw frame with the ``obstime`` of its own exposure, use `sji_cube[i].to_maps() <irispy.sji.SJICube.to_maps>`.
 
 .. _irispy-known-issues-memory:
 
@@ -92,8 +93,9 @@ Memory use when reading data
 ============================
 
 IRIS Level 2 files store 16-bit integers with a scale and offset (``BSCALE`` and ``BZERO``).
-`irispy.io.read_observation` loads the scaled values into memory as 32-bit floats, so the data take twice the size of the file and the mask of fill values another half of it.
-For example, reading every spectral window of a 630 MB raster file holds about 1.6 GB of memory, and briefly about 1.9 GB while reading.
+`irispy.io.read_observation` loads the scaled values into memory as 32-bit floats, so the data take twice the size of the uncompressed file.
+The mask takes another half of that size.
+For example, reading every spectral window of a 630 MB raster file takes about 1.6 GB of memory, and for a short time about 1.9 GB.
 If any pixel saturates, the saturation mask takes one more byte per pixel across the whole spectral window.
 
 To use less memory:
@@ -101,17 +103,17 @@ To use less memory:
 * Use ``spectral_windows`` to read only the windows you need.
 * If you need one scan, read just its file.
   After a normal read, ``cube[i]`` is a view that keeps the full window in memory.
-* Leave ``uncertainty=False`` (the default); ``uncertainty=True`` adds an array of the data's type and size.
+* Keep ``uncertainty=False`` (the default), as ``uncertainty=True`` adds an array as large as the data.
 * Pass ``lazy=True`` to read the pixels when you use them, in blocks of neighboring exposures of about 4 MB.
   The data, mask, uncertainties and saturation flags are then Dask arrays with the values of a normal read.
   Slice the cube before an analysis: most analysis functions load the data they are given.
-  Loading a whole window this way briefly takes about twice the memory of a normal read.
+  Loading a whole window this way takes about twice the memory of a normal read for a short time.
   To plot one scan, use ``cube[i].plot()``.
-  Reprojecting more than one block of slit-jaw frames needs a normal read.
+  To reproject more slit-jaw frames than fit in one block, use a normal read.
 
 With ``lazy=True``, irispy opens an uncompressed file again each time it reads exposures from it.
 Keep the files in place and unchanged while you use the cube.
-If a file has a new size or modification time, using its pixels raises an `OSError`: read the file again.
+If the size or modification time of a file changes, using its pixels raises an `OSError`, and you have to read the file again.
 The reader decompresses gzip files into memory, so decompress them first to use less memory.
 
 .. _irispy-known-issues-extracted-archives:
@@ -124,8 +126,8 @@ The default location is ``~/.cache/irispy`` unless ``XDG_CACHE_HOME`` is set.
 The files can take several times the size of the archive: a 913 MB raster tarball expands to 2.0 GB.
 Moving or renaming an archive creates a new cache folder the next time you read it.
 
-Use a cache that only you can write to.
-To keep the extracted files on the same drive as the observation, pass ``extract_dir=folder / "extracted"`` to both readers, where ``folder`` is a `pathlib.Path`.
+Use a cache folder that only you can write to.
+To keep the extracted files on the same drive as the observation, pass ``extract_dir=folder / "extracted"`` to either reader, where ``folder`` is a `pathlib.Path`.
 
 The extracted files stay on disk until you delete them.
 With ``lazy=True``, keep the extracted files unchanged while you use the cubes.
@@ -134,4 +136,5 @@ With ``lazy=False`` (the default), you can use a `tempfile.TemporaryDirectory` f
 Searching the IRIS archive
 ==========================
 
-Searches of the IRIS archive run in parallel, such as from several threads or processes, can return wrong start and end times; run one at a time.
+Run only one search of the IRIS archive at a time.
+Searches that run in parallel, for example in several threads or processes, can return wrong start and end times.
