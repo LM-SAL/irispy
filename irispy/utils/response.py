@@ -281,7 +281,7 @@ def _fit_xput_lite(observation_time, time_cal_coeffs, cal_coeffs):
 
 
 @u.quantity_input
-def get_interpolated_effective_area(iris_response, detector_type, obs_wavelength: u.AA):
+def get_interpolated_effective_area(iris_response, detector_band, obs_wavelength: u.AA):
     """
     Interpolate the effective area of a spectrograph detector to the given wavelengths.
 
@@ -289,8 +289,8 @@ def get_interpolated_effective_area(iris_response, detector_type, obs_wavelength
     ----------
     iris_response : dict
         The IRIS response from `irispy.utils.response.get_latest_response` for the time of the observation.
-    detector_type : `str`
-        Detector type: ``"FUV"`` or ``"NUV"``.
+    detector_band : `str`
+        The detector band: ``"FUV"`` or ``"NUV"``.
     obs_wavelength : `astropy.units.Quantity`
         The wavelengths at which to give the effective area.
 
@@ -307,14 +307,14 @@ def get_interpolated_effective_area(iris_response, detector_type, obs_wavelength
     area outside the nominal ranges to zero, so ``iris_calib_spectrum.pro`` gives infinite or very large
     values there. This function returns NaN instead.
     """
-    if detector_type.startswith("FUV"):
-        detector_type_index = 0
-    elif detector_type.startswith("NUV"):
-        detector_type_index = 1
+    if detector_band.startswith("FUV"):
+        band_index = 0
+    elif detector_band.startswith("NUV"):
+        band_index = 1
     else:
-        msg = f"detector_type must be 'FUV' or 'NUV', not {detector_type!r}"
+        msg = f"detector_band must be 'FUV' or 'NUV', not {detector_band!r}"
         raise ValueError(msg)
-    eff_area = iris_response["AREA_SG"][detector_type_index, :]
+    eff_area = iris_response["AREA_SG"][band_index, :]
     response_wavelength = iris_response["LAMBDA"]
     obs_wavelength = obs_wavelength.to(u.nm)
     tck = make_interp_spline(

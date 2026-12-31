@@ -15,7 +15,7 @@ from irispy.io import read_raster, read_sji
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
-from irispy.utils.constants import RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
+from irispy.utils.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
 from irispy.utils.response import get_latest_response
 from irispy.utils.spectrograph import (
     calculate_dn_to_radiance_factor,
@@ -115,14 +115,14 @@ def test_raster_region_binning(raster_sg_files):
         mask_raster_region(sub.rebin((1, 2, 1)), lower, upper)
 
 
-@pytest.mark.parametrize("name", ["spectral_dispersion_per_pixel", "solid_angle"])
+@pytest.mark.parametrize("name", ["spectral_dispersion", "solid_angle"])
 def test_radiance_factor_invalid_pixel_size(si_iv_scans, name):
     cube = si_iv_scans[0]
     inputs = {
         "iris_response": get_latest_response(cube.meta.date_reference),
         "wavelength": cube.spectral_axis,
-        "detector_type": cube.meta.detector_band,
-        "spectral_dispersion_per_pixel": cube.spectral_dispersion,
+        "detector_band": cube.meta.detector_band,
+        "spectral_dispersion": cube.spectral_dispersion,
         "solid_angle": cube.solid_angle,
     }
     size = inputs[name]
@@ -135,18 +135,18 @@ def test_radiance_factor_invalid_pixel_size(si_iv_scans, name):
 
 def test_radiance_factor_against_solarsoft():
     wavelength = readsav(get_test_filepath("input_calibration.sav"))["wavelength"] * u.AA
-    expected = readsav(get_test_filepath("output_calibration.sav"))["factor"] * RADIANCE_UNIT
+    expected = readsav(get_test_filepath("output_calibration.sav"))["factor"]
 
     # get_cali_test_data.pro ran on 2025-08-25 with the unbinned FUV1 defaults in iris_calib_spectrum.pro.
     factor = calculate_dn_to_radiance_factor(
         iris_response=get_latest_response("2025-08-25"),
         wavelength=wavelength,
-        detector_type="FUV",
-        spectral_dispersion_per_pixel=0.0129 * u.AA,
+        detector_band="FUV1",
+        spectral_dispersion=0.0129 * u.AA,
         solid_angle=(u.arcsec / 3) * (u.arcsec / 6),
     )
-    # SolarSoft gives the radiance for 1 DN/s. The FUV detector records 4 photons per DN.
-    assert_quantity_allclose(factor * (4 * u.photon / u.s), expected, rtol=1e-5)
+    assert factor.unit == RADIANCE_UNIT / (DN_UNIT["FUV"] / u.s)
+    np.testing.assert_allclose(factor.value, expected, rtol=1e-5)
 
 
 @pytest.mark.parametrize("raster", ["r00066", "r00067"])
@@ -217,16 +217,16 @@ def test_calculate_dn_to_radiance_factor_iris_calib(sns_sg_file):
     cube = raster_collection["C II 1336"][0]
 
     solid_angle = cube.solid_angle
-    spectral_dispersion_per_pixel = cube.spectral_dispersion
+    spectral_dispersion = cube.spectral_dispersion
     iris_response = get_latest_response(parse_time("2014-09-10"))
     factor = calculate_dn_to_radiance_factor(
         iris_response=iris_response,
         wavelength=[1402.77] * u.Angstrom,
-        detector_type="FUV",
-        spectral_dispersion_per_pixel=spectral_dispersion_per_pixel,
+        detector_band="FUV2",
+        spectral_dispersion=spectral_dispersion,
         solid_angle=solid_angle,
     )
-    intensity = 1 * factor * 4 * (u.photon / u.s)  # factor assumes data is in photons / s
+    intensity = factor * DN_UNIT["FUV"] / u.s
     """
     The IDL code was changed to print out the entire number.
 
@@ -239,7 +239,7 @@ def test_calculate_dn_to_radiance_factor_iris_calib(sns_sg_file):
     Intensity:          43.6270027 erg cm^-2 s^-1 sr^-1
     """
     # iris_calib does not divide by the spectral dispersion.
-    intensity = intensity * spectral_dispersion_per_pixel
+    intensity = intensity * spectral_dispersion
     idl_unit = u.erg / (u.cm**2 * u.s * u.sr)
     intensity = intensity.to(idl_unit)
     # The test file has every tenth pixel along the slit, so its solid angle is 10 times that of the IDL run.

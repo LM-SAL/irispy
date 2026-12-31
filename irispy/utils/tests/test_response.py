@@ -143,14 +143,14 @@ def test_get_interpolated_effective_area_uncovered_wavelengths():
     # 1385 Å is in the FUV1/FUV2 gap; 1394 Å and 2796 Å are covered.
     fuv_area = get_interpolated_effective_area(
         iris_response,
-        detector_type="FUV",
+        detector_band="FUV",
         obs_wavelength=[1385, 1394] * u.Angstrom,
     )
     assert np.isnan(fuv_area[0])
     assert fuv_area[1] > 0 * u.cm**2
     nuv_area = get_interpolated_effective_area(
         iris_response,
-        detector_type="NUV",
+        detector_band="NUV",
         obs_wavelength=[2796] * u.Angstrom,
     )
     assert nuv_area[0] > 0 * u.cm**2
@@ -158,7 +158,7 @@ def test_get_interpolated_effective_area_uncovered_wavelengths():
 
 def test_get_interpolated_effective_area_other_detector():
     iris_response = get_latest_response("2025-08-05")
-    with pytest.raises(ValueError, match="detector_type must be 'FUV' or 'NUV', not 'SJI'"):
+    with pytest.raises(ValueError, match="detector_band must be 'FUV' or 'NUV', not 'SJI'"):
         get_interpolated_effective_area(iris_response, "SJI", [1394, 1403] * u.AA)
 
 
@@ -169,7 +169,7 @@ def test_plot_get_interpolated_effective_area():
     obs_wavelength = np.linspace(1400.5, 1404.9915000926703, num=692, endpoint=True) * u.Angstrom
     effective_area = get_interpolated_effective_area(
         iris_response,
-        detector_type="FUV",
+        detector_band="FUV",
         obs_wavelength=obs_wavelength,
     )
     assert effective_area.shape == obs_wavelength.shape

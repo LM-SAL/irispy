@@ -13,7 +13,7 @@ from irispy._wcs import _celestial_frame_from_cube, _raster_epoch
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube
 from irispy.utils._spectral import _fit_background, check_positive_scalar, in_windows, make_map_cube, standard_deviation
-from irispy.utils.constants import RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
+from irispy.utils.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
 from irispy.utils.response import get_interpolated_effective_area, get_latest_response
 from irispy.utils.utils import _in_memory, _saturated_pixels
 
@@ -162,8 +162,8 @@ def radiometric_calibration(
         return calculate_dn_to_radiance_factor(
             iris_response=get_latest_response(date),
             wavelength=wavelength,
-            detector_type=cube.meta.detector_band,
-            spectral_dispersion_per_pixel=cube.spectral_dispersion,
+            detector_band=cube.meta.detector_band,
+            spectral_dispersion=cube.spectral_dispersion,
             solid_angle=solid_angle,
         )
 
@@ -178,8 +178,8 @@ def radiometric_calibration(
 
 
 def _calibrate(cube, factor, unit):
-    # Multiply cube by factor, which converts photons per second to unit, and divide by the exposure times. Keep the
-    # data type of cube. The exposure axes come before the slit and wavelength axes.
+    # Multiply cube by factor, which converts DN or photons per second to unit, and divide by the exposure times.
+    # Keep the data type of cube. The exposure axes come before the slit and wavelength axes.
     exposure_time = cube.exposure_time.to_value(u.s)
     exposure_time = exposure_time.reshape(exposure_time.shape + (1,) * (cube.data.ndim - exposure_time.ndim))
     exposure_time = np.where(exposure_time == 0, np.nan, exposure_time)
@@ -285,14 +285,13 @@ def calculate_dn_to_radiance_factor(
     *,
     iris_response,
     wavelength: u.AA,
-    detector_type,
-    spectral_dispersion_per_pixel: u.AA,
+    detector_band,
+    spectral_dispersion: u.AA,
     solid_angle: u.sr,
 ):
     """
-    Calculate the factor that converts a photon rate to spectral radiance.
+    Calculate the factor that converts DN per second to spectral radiance.
 
-    ``cube.unit.to(u.photon)`` gives the photons per DN of a Level 2 spectrograph cube.
     For a cube averaged along the slit with ``rebin``, pass the solid angle it had before, because its DN are means.
     Average along wavelength only after the calibration, because the response depends on wavelength.
 
@@ -302,9 +301,9 @@ def calculate_dn_to_radiance_factor(
         The IRIS response data loaded from `irispy.utils.response.get_latest_response`.
     wavelength: `astropy.units.Quantity`
         Wavelengths for which the factor is to be calculated.
-    detector_type: `str`
-        Detector type: ``"FUV"`` or ``"NUV"``.
-    spectral_dispersion_per_pixel: scalar `astropy.units.Quantity`
+    detector_band: `str`
+        The detector band: ``"FUV"`` or ``"NUV"``. The detector names ``"FUV1"`` and ``"FUV2"`` also work.
+    spectral_dispersion: scalar `astropy.units.Quantity`
         Wavelength interval of one pixel, in units such as Å.
     solid_angle: scalar `astropy.units.Quantity`
         Solid angle of one spatial pixel, in units such as sr or arcsec².
@@ -312,7 +311,7 @@ def calculate_dn_to_radiance_factor(
     Returns
     -------
     `astropy.units.Quantity`
-        Factor from photons/s to spectral radiance at each wavelength.
+        The factor at each wavelength. It converts DN/s of this detector to `~irispy.utils.constants.RADIANCE_UNIT`.
         Values outside the response range are NaN.
 
     Raises
@@ -320,11 +319,13 @@ def calculate_dn_to_radiance_factor(
     ValueError
         If the wavelength interval or solid angle is not a positive finite scalar.
     """
-    check_positive_scalar(spectral_dispersion_per_pixel, "spectral_dispersion_per_pixel")
+    check_positive_scalar(spectral_dispersion, "spectral_dispersion")
     check_positive_scalar(solid_angle, "solid_angle")
-    area = get_interpolated_effective_area(iris_response, detector_type, wavelength)
+    area = get_interpolated_effective_area(iris_response, detector_band, wavelength)
     photon_energy = constants.h * constants.c / wavelength / u.photon
-    return photon_energy / spectral_dispersion_per_pixel / area / solid_angle
+    factor = photon_energy / spectral_dispersion / area / solid_angle
+    # FUV1 and FUV2 share the DN unit of the FUV
+    return factor.to(RADIANCE_UNIT / (DN_UNIT[detector_band[:3]] / u.s))
 
 
 def subtract_background(cube, windows, *, degree=1):

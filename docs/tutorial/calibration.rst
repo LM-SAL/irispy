@@ -103,9 +103,7 @@ From radiance to DN
 -------------------
 
 To predict the detector signal from a model spectrum, follow the same steps as IDL's ``iris_erg2dn``.
-Divide the spectral radiance by the factor returned by `~irispy.utils.spectrograph.calculate_dn_to_radiance_factor` to get photons per second.
-Convert to DN per second with ``.to(cube.unit / u.s)``.
-One DN corresponds to 18 photons in the NUV and 4 in the FUV.
+Divide the spectral radiance by the factor returned by `~irispy.utils.spectrograph.calculate_dn_to_radiance_factor` and convert the result to DN per second.
 
 In this example, multiplying by each exposure time recovers the original DN wherever the effective area is nonzero.
 The result is NaN where the effective area is zero.
@@ -118,10 +116,12 @@ The result is NaN where the effective area is zero.
    >>> factor = calculate_dn_to_radiance_factor(
    ...     iris_response=get_latest_response(cube.meta.date_reference),
    ...     wavelength=wavelength,
-   ...     detector_type=cube.meta.detector_band,
-   ...     spectral_dispersion_per_pixel=cube.spectral_dispersion,
+   ...     detector_band=cube.meta.detector_band,
+   ...     spectral_dispersion=cube.spectral_dispersion,
    ...     solid_angle=cube.solid_angle,
    ... )  # doctest: +REMOTE_DATA
+   >>> factor.unit  # doctest: +REMOTE_DATA
+   Unit("erg / (Angstrom DN_IRIS_NUV sr cm2)")
    >>> dn_per_second = (calibrated.data * calibrated.unit / factor).to(cube.unit / u.s)  # doctest: +REMOTE_DATA
    >>> dn = dn_per_second * cube.exposure_time[:, np.newaxis, np.newaxis]  # doctest: +REMOTE_DATA
    >>> dn.unit, bool(np.nanmax(np.abs(dn.value - cube.data)) < 1e-3)  # doctest: +REMOTE_DATA
