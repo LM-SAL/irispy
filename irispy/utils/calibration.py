@@ -14,7 +14,7 @@ from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube
 from irispy.utils._spectral import _fit_background, check_positive_scalar, in_windows, make_map_cube, standard_deviation
 from irispy.utils.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
-from irispy.utils.response import get_interpolated_effective_area, get_latest_response
+from irispy.utils.response import _interpolated_effective_area, get_latest_response
 from irispy.utils.utils import _in_memory, _saturated_pixels
 
 __all__ = [
@@ -321,7 +321,7 @@ def calculate_dn_to_radiance_factor(
     """
     check_positive_scalar(spectral_dispersion, "spectral_dispersion")
     check_positive_scalar(solid_angle, "solid_angle")
-    area = get_interpolated_effective_area(iris_response, detector_band, wavelength)
+    area = _interpolated_effective_area(iris_response, detector_band, wavelength)
     photon_energy = constants.h * constants.c / wavelength / u.photon
     factor = photon_energy / spectral_dispersion / area / solid_angle
     # FUV1 and FUV2 share the DN unit of the FUV

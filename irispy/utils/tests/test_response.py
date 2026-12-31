@@ -14,7 +14,7 @@ from sunpy.time import parse_time
 
 from irispy.data.test import ROOTDIR, get_test_filepath
 from irispy.tests.helpers import figure_test
-from irispy.utils.response import _fit_xput_lite, get_interpolated_effective_area, get_latest_response
+from irispy.utils.response import _fit_xput_lite, _interpolated_effective_area, get_latest_response
 
 
 @pytest.mark.parametrize(
@@ -137,18 +137,18 @@ def test_get_latest_response_end_of_calibration():
     assert not after["AREA_SJI"].value.any()
 
 
-def test_get_interpolated_effective_area_uncovered_wavelengths():
+def test_interpolated_effective_area_uncovered_wavelengths():
     # Wavelengths without a response must give NaN. An area near zero would make the calibrated intensity too large.
     iris_response = get_latest_response(parse_time("2025-08-05T22:25:04.723"))
     # 1385 Å is in the FUV1/FUV2 gap; 1394 Å and 2796 Å are covered.
-    fuv_area = get_interpolated_effective_area(
+    fuv_area = _interpolated_effective_area(
         iris_response,
         detector_band="FUV",
         obs_wavelength=[1385, 1394] * u.Angstrom,
     )
     assert np.isnan(fuv_area[0])
     assert fuv_area[1] > 0 * u.cm**2
-    nuv_area = get_interpolated_effective_area(
+    nuv_area = _interpolated_effective_area(
         iris_response,
         detector_band="NUV",
         obs_wavelength=[2796] * u.Angstrom,
@@ -156,18 +156,18 @@ def test_get_interpolated_effective_area_uncovered_wavelengths():
     assert nuv_area[0] > 0 * u.cm**2
 
 
-def test_get_interpolated_effective_area_other_detector():
+def test_interpolated_effective_area_other_detector():
     iris_response = get_latest_response("2025-08-05")
     with pytest.raises(ValueError, match="detector_band must be 'FUV' or 'NUV', not 'SJI'"):
-        get_interpolated_effective_area(iris_response, "SJI", [1394, 1403] * u.AA)
+        _interpolated_effective_area(iris_response, "SJI", [1394, 1403] * u.AA)
 
 
 @figure_test
-def test_plot_get_interpolated_effective_area():
+def test_plot_interpolated_effective_area():
     start_obs = parse_time("2025-08-05T22:25:04.723")
     iris_response = get_latest_response(start_obs)
     obs_wavelength = np.linspace(1400.5, 1404.9915000926703, num=692, endpoint=True) * u.Angstrom
-    effective_area = get_interpolated_effective_area(
+    effective_area = _interpolated_effective_area(
         iris_response,
         detector_band="FUV",
         obs_wavelength=obs_wavelength,

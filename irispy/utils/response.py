@@ -20,7 +20,7 @@ from sunpy.time import parse_time
 
 from irispy.data import ROOTDIR
 
-__all__ = ["get_interpolated_effective_area", "get_latest_response"]
+__all__ = ["get_latest_response"]
 
 
 def get_latest_response(observation_time):
@@ -281,7 +281,7 @@ def _fit_xput_lite(observation_time, time_cal_coeffs, cal_coeffs):
 
 
 @u.quantity_input
-def get_interpolated_effective_area(iris_response, detector_band, obs_wavelength: u.AA):
+def _interpolated_effective_area(iris_response, detector_band, obs_wavelength: u.AA):
     """
     Interpolate the effective area of a spectrograph detector to the given wavelengths.
 
