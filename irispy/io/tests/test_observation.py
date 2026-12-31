@@ -80,6 +80,13 @@ def test_fits_info_narrow_terminal(capsys, monkeypatch, request, file_fixture, d
     assert "..." not in out
 
 
+def test_fits_info_short_terminal(capsys, monkeypatch, raster_sg_files):
+    monkeypatch.setenv("LINES", "10")
+    fits_info(raster_sg_files[0])
+    with fits.open(raster_sg_files[0]) as hdulist:
+        assert len(capsys.readouterr().out.splitlines()) == 5 + len(hdulist)
+
+
 def test_read_observation_revert_v34(v34_sg_file):
     flipped = read_observation(v34_sg_file)["raster"]["C II 1336"][0]
     reverted = read_observation(v34_sg_file, revert_v34=True)["raster"]["C II 1336"][0]
@@ -192,6 +199,14 @@ def test_read_observation_truncated_archive(tmp_path, raster_archive):
     raster_archive.write_bytes(gzip.compress(gzip.decompress(raster_archive.read_bytes())[:end]))
     with pytest.raises(tarfile.ReadError, match=rf"{re.escape(raster_archive.name)}.*Download"):
         read_observation(raster_archive, extract_dir=tmp_path)
+
+
+def test_read_raster_version_of_incomplete_scan(tmp_path, raster_sg_files, caplog):
+    incomplete = shutil.copy(raster_sg_files[0], tmp_path)
+    fits.setval(incomplete, "IPRPVER", value=0.0)
+    with caplog.at_level("WARNING", logger="sunpy"):
+        read_raster([incomplete, *raster_sg_files[1:]], spectral_windows="Si IV 1403")
+    assert "processing versions" not in caplog.text
 
 
 def test_read_observation_loose_and_archived_scans(tmp_path, raster_sg_files, raster_archive, caplog):

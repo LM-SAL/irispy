@@ -67,8 +67,9 @@ def calculate_wavelength_drift(raster):
           seconds earlier or later.
         * ``"raster"`` and ``"step"``: the indices of the exposure.
         * ``"Ni I"``, ``"Mn I"``, ``"Fe I"``, ``"O I"`` and ``"Fe II"``: the shift of each line in Å,
-          before smoothing. It is NaN if the line is in no window, is too faint or has too few pixels, or
-          if its fit is rejected.
+          before smoothing. It is NaN if the line is in no window or has too few pixels, if its fit is
+          rejected, or if the mean over the slit and the fitted wavelengths is too faint: 5 DN or less in the
+          NUV, 0.5 DN or less in the FUV.
         * ``"NUV"`` and ``"FUV"``: the drift of each detector in Å, which includes the constant offset of
           the wavelength scale. Add it to the wavelengths of the detector to correct them. It is NaN if the
           line is in no window. It is also NaN, with a warning, if there are too few shifts for the fit or if

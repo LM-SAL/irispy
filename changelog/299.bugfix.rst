@@ -1,1 +1,1 @@
-``irispy.io.fits_info`` now names the passband in AIA files, and prints the whole table in a narrow terminal.
+``irispy.io.fits_info`` now names the channel in AIA files, prints the whole table in a small terminal, and works on full-disk mosaics.

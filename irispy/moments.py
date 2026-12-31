@@ -40,7 +40,8 @@ def calculate_moments(
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
-        Input cube with a wavelength axis.
+        Input cube with a wavelength axis and at least one other axis.
+        For one spectrum from a single scan, use ``scan[3, 24:25]``.
     rest_wavelength : `astropy.units.Quantity`, optional
         Rest wavelength of the line. If the :ref:`default rest wavelength <irispy-default-rest-wavelength>` is
         ambiguous, pass one, or set ``velocity_range=None`` and do without the velocity maps.
@@ -79,7 +80,8 @@ def calculate_moments(
     * Spectra with a saturated pixel (see :ref:`irispy-tutorial-saturated-data`) within
       ``velocity_range`` are NaN in every moment map and `True` in ``"saturated"``.
     * Every map is masked where all pixels within ``velocity_range`` are masked or NaN and none of them
-      is saturated.
+      is saturated. The moments are NaN there. ``iris_moment`` gives an intensity of about 0 instead, which
+      makes averages too low.
     * Uncertainties are propagated to first order. They are NaN for an intensity without usable pixels,
       for a centroid or velocity from fewer than two pixels, and for a width of 0.
     * The uncertainty of the width is too large for faint lines, where noise leaves some spectra without a width.
@@ -114,9 +116,9 @@ def calculate_moments(
     if sigma is not None:
         sigma = sigma[used]
     saturated = np.any(clipped, axis=wavelength_axis)
-    # Mask the maps where the range used has no valid and no saturated pixel
-    used_mask = ~np.any((~np.isnan(data) & ~mask) | clipped, axis=wavelength_axis)
     dropped = ~np.isfinite(data) | mask
+    # Mask the maps where the range used has no valid and no saturated pixel
+    used_mask = np.all(dropped, axis=wavelength_axis) & ~saturated
     data[dropped] = 0
 
     weights = np.moveaxis(data, wavelength_axis, -1)
@@ -138,7 +140,7 @@ def calculate_moments(
         centroid_value = np.where(low_intensity, np.nan, centroid_value)
         stddev_value = np.where(low_intensity, np.nan, stddev_value)
 
-    intensity_value = np.where(saturated, np.nan, intensity_value)
+    intensity_value = np.where(saturated | used_mask, np.nan, intensity_value)
     centroid_value = np.where(saturated, np.nan, centroid_value)
     stddev_value = np.where(saturated, np.nan, stddev_value)
 
@@ -175,6 +177,7 @@ def calculate_moments(
         maps += [("velocity", velocity, u.km / u.s), ("velocity_width", to_velocity(stddev_value), u.km / u.s)]
 
     template = make_spatial_template(cube, wavelength_axis)
+    template.mask = None  # it also masks spectra whose pixels are all saturated
     if rest_wavelength is not None:
         # Each map copies the template's meta
         template.meta["rest wavelength"] = rest_wavelength.to(u.AA)
@@ -196,7 +199,8 @@ def intensity_map(cube, wavelength_range: u.AA, *, method="mean"):
     Parameters
     ----------
     cube : `irispy.spectrograph.SpectrogramCube`
-        Input cube with a wavelength axis.
+        Input cube with a wavelength axis and at least one other axis.
+        For one spectrum from a single scan, use ``scan[3, 24:25]``.
     wavelength_range : `astropy.units.Quantity`
         The two ends of the range, in either order. Both are included.
     method : `str`, optional

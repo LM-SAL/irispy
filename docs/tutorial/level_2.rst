@@ -331,10 +331,8 @@ For the same detector pixel, use one step and slit row, here step 3 and row 200,
 .. code-block:: python
 
     >>> import numpy as np
-    >>> import astropy.units as u
-    >>> row = cube[:, 3, 200]  # doctest: +REMOTE_DATA
-    >>> counts = np.ma.array(row.data, mask=row.mask)  # doctest: +REMOTE_DATA
-    >>> detector_mean = (counts / row.exposure_time.to_value(u.s)[:, None]).mean(axis=0)  # doctest: +REMOTE_DATA
+    >>> rates = cube[:, 3, 200].apply_exposure_time_correction()  # doctest: +REMOTE_DATA
+    >>> detector_mean = np.ma.array(rates.data, mask=rates.mask).mean(axis=0)  # doctest: +REMOTE_DATA
 
 For the same sky position, keep only the slit pixels that cover it, here the lower corner of the box.
 Each unmasked pixel has equal weight, and scans that do not cover the position are left out.
@@ -343,10 +341,8 @@ To make an average image, repeat this for each position of a sky grid.
 
 .. code-block:: python
 
-    >>> point = mask_raster_region(cutout, lower, lower)  # doctest: +REMOTE_DATA
-    >>> counts = np.ma.array(point.data, mask=point.mask)  # doctest: +REMOTE_DATA
-    >>> rates = counts / point.exposure_time.to_value(u.s)[..., None, None]  # doctest: +REMOTE_DATA
-    >>> sky_mean = rates.mean(axis=(0, 1, 2))  # doctest: +REMOTE_DATA
+    >>> rates = mask_raster_region(cutout, lower, lower).apply_exposure_time_correction()  # doctest: +REMOTE_DATA
+    >>> sky_mean = np.ma.array(rates.data, mask=rates.mask).mean(axis=(0, 1, 2))  # doctest: +REMOTE_DATA
     >>> detector_mean.shape, sky_mean.shape  # doctest: +REMOTE_DATA
     ((1018,), (1018,))
 

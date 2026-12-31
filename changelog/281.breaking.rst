@@ -1,2 +1,2 @@
 The constants of the slit-jaw images are now given for each of the four main passbands, so replace the key ``"SJI"`` of the dictionaries in ``irispy.constants`` with ``"SJI_1330"``, ``"SJI_1400"``, ``"SJI_2796"`` or ``"SJI_2832"``.
-The unit of a 1400 Å cube, for example, is now ``DN_IRIS_SJI_1400``.
+The unit of a 1400 Å cube, for example, is now ``DN_IRIS_SJI_1400``, and that of an AIA cutout is DN.

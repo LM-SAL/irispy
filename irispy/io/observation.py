@@ -18,7 +18,7 @@ __all__ = ["fits_info", "read_observation"]
 
 def fits_info(filename: str) -> None:
     """
-    Print what each extension of a Level 2 raster, slit-jaw, AIA or SOT file holds.
+    Print what each extension of a raster, slit-jaw, AIA, SOT or mosaic file holds.
 
     Parameters
     ----------
@@ -50,8 +50,10 @@ def fits_info(filename: str) -> None:
         header = hdulist[0].header
         rows = [list(map(str, row[:-1])) for row in hdulist.info(output=False)]
     # Windows 1 to NWIN are the first HDUs with data. A raster has none in its primary HDU.
-    descriptions = ["Primary Header (no data)"] if header["INSTRUME"] == "SPEC" else []
-    for i in range(1, header["NWIN"] + 1):
+    # The header of a mosaic has no INSTRUME, NWIN or OBS_DESC.
+    mosaic = ["Mosaic", "Integrated spectrum", "Time of each position", "Y coordinate in the Level 2 frame"]
+    descriptions = {"SPEC": ["Primary Header (no data)"], None: mosaic}.get(header.get("INSTRUME"), [])
+    for i in range(1, header.get("NWIN", 0) + 1):
         description = header[f"TDESC{i}"].replace("_", " ")
         # AIA and SOT files give no wavelength range.
         if f"TWMIN{i}" in header:
@@ -63,9 +65,10 @@ def fits_info(filename: str) -> None:
         names=("No.", "Name", "Ver", "Type", "Cards", "Dimensions", "Format", "Description"),
     )
     sys.stdout.write(
-        f"Filename: {Path(filename).absolute()}\nObservation: {header['OBS_DESC']}\nOBS ID: {header['OBSID']}\n"
+        f"Filename: {Path(filename).absolute()}\nObservation: {header.get('OBS_DESC', 'Full-disk mosaic')}\n"
+        f"OBS ID: {header['OBSID']}\n"
     )
-    table.pprint(max_width=-1)
+    table.pprint_all()
 
 
 def _is_level2_file(path):

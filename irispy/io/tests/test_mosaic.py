@@ -12,7 +12,7 @@ from sunpy.coordinates import get_earth
 from irispy.bursts import find_bright_spectral_events
 from irispy.constants import DN_UNIT
 from irispy.data.test import get_test_filepath
-from irispy.io import read_mosaic, read_observation
+from irispy.io import fits_info, read_mosaic, read_observation
 from irispy.mg_features import calculate_mg_features
 from irispy.moments import calculate_moments, intensity_map
 from irispy.mosaic import MosaicCube
@@ -77,6 +77,14 @@ def _write_mosaic(filename, **keywords):
 @pytest.fixture
 def mosaic_file(tmp_path):
     return _write_mosaic(tmp_path / "IRISMosaic_20150222_MgIIk.fits.gz")
+
+
+def test_fits_info_mosaic(capsys):
+    fits_info(get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits"))
+    out = capsys.readouterr().out
+    assert "Observation: Full-disk mosaic\n" in out
+    assert out.splitlines()[5].endswith(" Mosaic")
+    assert out.splitlines()[-1].endswith(" Y coordinate in the Level 2 frame")
 
 
 def test_read_mosaic(mosaic_file):
