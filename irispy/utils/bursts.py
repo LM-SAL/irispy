@@ -36,7 +36,7 @@ _EIGHT_CONNECTED = np.ones((3, 3), dtype=bool)
 
 @u.quantity_input
 def find_bright_spectral_events(
-    raster,
+    cube,
     *,
     threshold=None,
     rest_wavelength: u.AA = None,
@@ -57,7 +57,7 @@ def find_bright_spectral_events(
 
     Parameters
     ----------
-    raster : `~irispy.spectrograph.SpectrogramCube`
+    cube : `~irispy.spectrograph.SpectrogramCube`
         Level 2 spectra of one window, in DN with axes (step, slit, wavelength)
         or (raster, step, slit, wavelength). To select one step across all rasters,
         keep the step axis with a slice such as ``cube[:, 5:6]``.
@@ -112,14 +112,14 @@ def find_bright_spectral_events(
     ----------
     * :cite:t:`young2018`
     """
-    if isinstance(raster, MosaicCube):
+    if isinstance(cube, MosaicCube):
         msg = "The burst finders need the exposure time of each raster step, which a mosaic does not have"
         raise TypeError(msg)
     # One step selected across rasters also gives three dimensions, but neighboring rasters are not neighboring steps
-    if raster._raster_binning and not {"step", "slit row"}.issubset(raster.wcs.low_level_wcs.pixel_axis_names):
+    if cube._raster_binning and not {"step", "slit row"}.issubset(cube.wcs.low_level_wcs.pixel_axis_names):
         msg = "Burst detection needs both step and slit axes. To keep either axis, slice with a range such as 5:6."
         raise ValueError(msg)
-    first = raster[0] if raster.data.ndim == 4 else raster
+    first = cube[0] if cube.data.ndim == 4 else cube
     meta = first.meta
     rest_wavelength = resolve_rest_wavelength(first, rest_wavelength)
     unit = DN_UNIT[meta.detector_band] / u.s
@@ -136,37 +136,37 @@ def find_bright_spectral_events(
         threshold = 500 * (now / then).to_value(u.one) * summing * unit
     threshold = _to_unit(threshold, unit, "threshold")
     check_velocity_range(velocity_range)
-    if not DN_UNIT[meta.detector_band].is_equivalent(raster.unit):
-        msg = f"The spectra must be in DN, not {raster.unit}; do not correct or calibrate them first"
+    if not DN_UNIT[meta.detector_band].is_equivalent(cube.unit):
+        msg = f"The spectra must be in DN, not {cube.unit}; do not correct or calibrate them first"
         raise ValueError(msg)
     limits = velocity_range.to(u.AA, equivalencies=u.doppler_optical(rest_wavelength))
-    bins = _wavelength_indices(raster.spectral_axis, limits, allow_empty=True)
+    bins = _wavelength_indices(cube.spectral_axis, limits, allow_empty=True)
     if not bins.size:
         msg = (
             f"The spectral window has no wavelength bins between {velocity_range[0]} and {velocity_range[1]} "
             f"from {rest_wavelength}"
         )
         raise ValueError(msg)
-    raster = _in_memory(raster)
+    cube = _in_memory(cube)
     maps, tables, offset = [], [], 0
-    for index, cube in enumerate(raster if raster.data.ndim == 4 else [raster]):
-        duration = cube.exposure_time.to_value(u.s)
-        data = cube.data[..., bins]
+    for index, scan in enumerate(cube if cube.data.ndim == 4 else [cube]):
+        duration = scan.exposure_time.to_value(u.s)
+        data = scan.data[..., bins]
         # Leave out NaN and, as iris_getwindata.pro does, values below -10
         data = np.ma.masked_where(~(data >= -10), data)
-        if cube.mask is not None:
-            data[_missing_pixels(cube)[..., bins]] = np.ma.masked
+        if scan.mask is not None:
+            data[_missing_pixels(scan)[..., bins]] = np.ma.masked
         mean = data.mean(axis=-1, dtype=float)
         intensity = (mean / duration[:, np.newaxis]).filled(np.nan)
-        burst = intensity >= threshold.to_value(cube.unit / u.s)
+        burst = intensity >= threshold.to_value(scan.unit / u.s)
         if median_factor is not None:
             burst[burst] = mean[burst] < median_factor * np.ma.median(data[burst], axis=-1)
         labels, count = ndimage.label(burst, structure=_EIGHT_CONNECTED)
         label, npix, (step, y) = _events(intensity, labels, count)
         labels[labels > 0] += offset
         # Read peak coordinates from the scan so the label cube only needs one spatial WCS.
-        _, coordinate, *times = cube.wcs.array_index_to_world(step, y, 0)
-        time = times[0] if times else cube.time[step]
+        _, coordinate, *times = scan.wcs.array_index_to_world(step, y, 0)
+        time = times[0] if times else scan.time[step]
         table = QTable(
             {
                 "label": label + offset,
@@ -176,16 +176,16 @@ def find_bright_spectral_events(
                 "y": y,
                 "time": time,
                 "coordinate": coordinate,
-                "intensity": intensity[step, y] * cube.unit / u.s,
+                "intensity": intensity[step, y] * scan.unit / u.s,
             },
             meta={"threshold": threshold, "rest_wavelength": rest_wavelength.to(u.AA)},
         )
         maps.append(labels)
         tables.append(table)
         offset += count
-    template = make_spatial_template(raster, raster.wavelength_axis)
+    template = make_spatial_template(cube, cube.wavelength_axis)
     template.meta["rest wavelength"] = rest_wavelength.to(u.AA)
-    if raster.data.ndim == 4:
+    if cube.data.ndim == 4:
         return make_map_cube(template, np.stack(maps), u.one), vstack(tables)
     return make_map_cube(template, maps[0], u.one), tables[0]
 
