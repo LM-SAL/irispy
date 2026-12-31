@@ -627,7 +627,7 @@ def test_maps_from_fit_of_a_moffat_without_a_width():
     fitted.alpha.value[0, :3] = [-0.1, 0, 1e-4]  # As some fits to faint spectra end.
     maps = maps_from_fit(fitted, cube, fitter=fitter, rest_wavelength=1402.77 * u.AA)
     assert np.isnan(maps["fwhm_0"].data[0, :3]).all()
-    # The parameters of a single component have no number in their names
+    # A model of one component keeps its own parameter names, such as x_0
     assert maps["x_0"].meta["rest wavelength"] == 1402.77 * u.AA
 
 

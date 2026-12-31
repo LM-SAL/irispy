@@ -99,7 +99,7 @@ It takes the fitter that ran with ``fit_info=True``: parameter maps carry the 1Ï
     >>> maps["velocity_1"].unit, maps["integrated_intensity_1"].unit  # doctest: +REMOTE_DATA
     (Unit("km / s"), Unit("Angstrom DN_IRIS_FUV"))
 
-For a component named after a catalog line, irispy measures velocity relative to that line's rest wavelength.
+By default, irispy measures the velocity of a component named after a catalog line relative to that line's rest wavelength.
 Each map of the component gives this wavelength as ``meta.rest_wavelength``.
 Here the line is Si IV.
 

@@ -427,7 +427,7 @@ def maps_from_fit(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         If every fit of a spectrum with a usable pixel failed, as when a model with bounds is
         fitted against wavelengths that are not in Å; see :ref:`irispy-tutorial-fitting`. If a key
         of ``rest_wavelength`` is not the name of a line of the model, or
-        if a component is not named after a documented line and has no ``rest_wavelength``.
+        if a line component is not named after a documented line and has no ``rest_wavelength``.
 
     Notes
     -----
