@@ -65,7 +65,7 @@ def calculate_dust_mask(cube):
         raise ValueError(msg)
     root, item = _root_and_item(cube)
     if cube.meta.get("frame_wcs_headers") is None or not isinstance(root, gwcs.WCS):
-        msg = "The bad pixels can be placed only in a cube read from a Level 2 slit-jaw file and not rebinned."
+        msg = "The bad pixels can be placed only in a cube read from a Level 2 slit-jaw file and not rebinned or reprojected."
         raise ValueError(msg)
     spatial = item[1:]  # the cube's slice after the time axis, in array order
     if not all(isinstance(axis, slice) for axis in spatial):

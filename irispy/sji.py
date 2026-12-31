@@ -1,6 +1,6 @@
 import textwrap
 from typing import override
-from functools import cached_property
+from functools import wraps, cached_property
 
 import numpy as np
 from matplotlib.colors import Normalize
@@ -134,6 +134,15 @@ class SJICube(_IRISCube):
             binned.meta.pop("frame_wcs_headers", None)
             binned.meta["sji binning"] = True
         return binned
+
+    @override
+    @wraps(_IRISCube.reproject_to)
+    def reproject_to(self, *args, **kwargs):
+        result = super().reproject_to(*args, **kwargs)
+        cube = result[0] if isinstance(result, tuple) else result
+        # The frame headers describe the original pixels
+        cube.meta.pop("frame_wcs_headers", None)
+        return result
 
     celestial_frame = property(_celestial_frame_from_cube)
 

@@ -268,7 +268,7 @@ def test_sji_matches_idl_with_updated_fill_mask(bursts_sjicube_1400):
     coordinate, time = bursts_sjicube_1400.wcs.pixel_to_world(events["x"], events["y"], events["frame"])
     assert all(events["coordinate"] == coordinate)
     assert all(events["time"] == time)
-    assert set(labels.extra_coords.keys()) == set(bursts_sjicube_1400.extra_coords.keys())
+    assert all(labels.meta["slit x position"] == bursts_sjicube_1400.meta["slit x position"])
 
 
 def test_bursts_skip_incomplete_bins(bursts_sjicube_1400):

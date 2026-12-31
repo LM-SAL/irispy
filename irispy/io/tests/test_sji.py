@@ -212,9 +212,11 @@ def test_read_sji_exposure_metadata(sns_sji_1400_file):
         "slit y position": (aux[:, columns["SLTPX2IX"]] - 1) * u.pix,
     }
     assert set(cube.meta.axes) == {*expected, "exposure FOV center"}
+    assert cube.extra_coords.is_empty
+    frame, frames = cube[3, :20], cube[2:5]
     for name, values in expected.items():
         assert_quantity_allclose(cube.meta[name], values, rtol=0, err_msg=name)
-        assert cube[3, :20].meta[name] == cube[2:5].meta[name][1] == cube.meta[name][3]
+        assert frame.meta[name] == frames.meta[name][1] == cube.meta[name][3]
     # The pointing is the sky position of the reference pixel
     x, y = cube.meta["CRPIX1"] - 1, cube.meta["CRPIX2"] - 1
     sky = cube.wcs.pixel_to_world(x, y, np.arange(cube.shape[0]))[0]
@@ -241,6 +243,8 @@ def test_read_aia_cube(aia_1700_file):
     assert aia.meta.cadence_executed_average is None
     # The file has zeros in place of a slit position and a velocity
     assert set(aia.meta.axes) == {"exposure time", "exposure FOV center"}
+    assert_quantity_allclose(aia.meta["exposure FOV center"].Tx, aux[:, columns["XCENIX"]] * u.arcsec)
+    assert_quantity_allclose(aia.meta["exposure FOV center"].Ty, aux[:, columns["YCENIX"]] * u.arcsec)
     assert aia.meta.observer_radial_velocity is None
     np.testing.assert_array_equal(aia.data, data)
     assert not aia.mask.any()
@@ -357,6 +361,12 @@ def test_read_sot_cube(kind, unit, date, request):
     np.testing.assert_array_equal(cube.mask, np.isnan(raw))
     assert np.isnan(raw).any() == (kind != "MG")
     assert cube.meta.date_reference.isot == date
+    center, first = (view.meta["exposure FOV center"] for view in (cube, cube[0]))
+    assert_quantity_allclose(center.Tx, aux[:, columns["XCENIX"]] * u.arcsec)
+    assert_quantity_allclose(center.Ty, aux[:, columns["YCENIX"]] * u.arcsec)
+    assert first.isscalar
+    assert first == center[0]
+    assert cube[:1].meta["exposure FOV center"].shape == (1,)
     # DSUN_OBS and TWAVE1 are 0, so the solar distance and wavelength are missing
     assert cube.meta.distance_to_sun is None
     assert cube.meta.sun_angular_radius is None

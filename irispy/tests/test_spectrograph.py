@@ -507,8 +507,10 @@ def test_raster_crop_without_metadata(sns_sg_file):
 
 
 def test_length_one_step_axis(sns_sg_file):
-    # The combined WCS of a length-1 step axis raises in ndcube
-    cube = read_raster(sns_sg_file)["C II 1336"][0][0:1]
+    # ndcube raises for the axis types of a length-1 axis with an extra coordinate
+    cube = read_raster(sns_sg_file)["C II 1336"][0]
+    cube.extra_coords.add("velocity", 0, cube.meta["observer radial velocity"])
+    cube = cube[:1]
     assert cube.wavelength_axis == 2
     assert "('em.wl',)" in str(cube)
 

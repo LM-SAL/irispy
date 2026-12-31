@@ -14,7 +14,6 @@ def test_remove_dust_does_not_share_meta_or_coordinates(sns_sjicube_1330):
     cube = sns_sjicube_1330
     image = cube[0]
     cleaned, cleaned_image = remove_dust(cube), remove_dust(image)
-    # The copied coordinates still place the dust in each frame
     np.testing.assert_array_equal(calculate_dust_mask(cleaned), calculate_dust_mask(cube))
     np.testing.assert_array_equal(calculate_dust_mask(cleaned_image), calculate_dust_mask(image))
     assert type(cleaned) is type(cube)
@@ -211,6 +210,12 @@ def test_calculate_dust_mask_has_the_cube_shape(sns_sjicube_2832):
 def test_calculate_dust_mask_rejects_other_instruments(aia_1700_file):
     with pytest.raises(ValueError, match="No bad-pixel table"):
         calculate_dust_mask(read_sji(aia_1700_file))
+
+
+def test_calculate_dust_mask_rejects_reprojected_images(sns_sjicube_1330):
+    reprojected = sns_sjicube_1330[0].reproject_to(sns_sjicube_1330[40].wcs)
+    with pytest.raises(ValueError, match="not rebinned or reprojected"):
+        calculate_dust_mask(reprojected)
 
 
 def test_dust_mask_leaves_out_pixels_without_values(bursts_sji_1400_file):
