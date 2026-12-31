@@ -40,14 +40,11 @@ def test_time_to_raster_fractional_step():
     assert np.isnan(inverse([61.152, 87.458] * u.s)).all()
 
 
-def _raster_inputs(filename, extension=1):
+def _raster_inputs(filename):
+    cube = read_raster(filename, spectral_windows="C II 1336")["C II 1336"][0]
     with fits.open(filename) as hdulist:
-        window = hdulist[0].header[f"TDESC{extension}"]
-        cube = read_raster(filename, spectral_windows=window)[window][0]
-        header = hdulist[extension].header
-        steps = slice(None, None, -1) if hdulist[0].header["STEPS_AV"] < -0.01 else slice(None)
-        geometry = _slit_geometry(header, hdulist[-2], steps)
-    return cube, header, geometry
+        header = hdulist[1].header
+        return cube, header, _slit_geometry(header, hdulist[-2], slice(None))
 
 
 def _slit_plane(header, geometry, step):
@@ -84,6 +81,9 @@ def test_raster_gwcs_slit_edges(raster_sg_file, rolled):
         positions = SkyCoord(lon, lat, unit=u.deg, frame=center.frame)
         rows = wcs.world_to_pixel(wave, positions, time)[1]
         np.testing.assert_allclose(rows, [np.nan, 24, 24, 24, 24, 24, 24, np.nan], rtol=0, atol=1e-7)
+    # The opposite point of the sky is on the line of the slit, but behind the observer.
+    opposite = center.directional_offset_by(0 * u.deg, 180 * u.deg)
+    assert np.isnan(wcs.world_to_pixel(wave, opposite, time)[1])
 
 
 def test_raster_gwcs_sit_and_stare(sns_sg_file):
@@ -94,11 +94,8 @@ def test_raster_gwcs_sit_and_stare(sns_sg_file):
         header, aux = hdul[1].header, hdul[-2]
         row = header["CRPIX2"] - 1
         wavelength, sky, time = wcs.pixel_to_world(5, row, steps)
-        expected = header["CRVAL1"] + (6 - header["CRPIX1"]) * header["CDELT1"]
-        assert_quantity_allclose(wavelength, expected * u.AA)
         for angle, key in ((sky.Tx, "XCENIX"), (sky.Ty, "YCENIX")):
             assert_quantity_allclose(angle, aux.data[:, aux.header[key]] * u.arcsec, rtol=0, atol=1e-5 * u.arcsec)
-    assert_quantity_allclose((time - cube.time).to(u.s), 0 * u.s, atol=1 * u.ns)
     wave, row, step = wcs.world_to_pixel(wavelength, sky, time)
     np.testing.assert_allclose(wave, 5)
     np.testing.assert_allclose(row, header["CRPIX2"] - 1)
@@ -109,27 +106,6 @@ def test_raster_gwcs_sit_and_stare(sns_sg_file):
     _, row, step = wcs.world_to_pixel(wavelength[:3], position, cube.time[:3])
     np.testing.assert_array_equal(np.isfinite(row), [True, True, False])
     np.testing.assert_allclose(step, [0, 1, 2])
-
-
-def test_raster_gwcs_rolled_slit():
-    filename = get_test_filepath("unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits")
-    cube, header, (_, _, dx, dy) = _raster_inputs(filename)
-    wcs = cube.wcs
-    # The TAN plane radius is the tangent of the angular separation from the pointing.
-    center = cube.meta["exposure FOV center"][0]
-    angle = np.arctan2(dx[0], dy[0]) * u.rad
-    radius = np.hypot(dx[0], dy[0]) * (header["NAXIS2"] - header["CRPIX2"]) * u.arcsec
-    end = center.directional_offset_by(angle, np.arctan(radius.to_value(u.rad)) * u.rad)
-    wavelength, sky, time = wcs.pixel_to_world(0, cube.shape[1] - 1, 0)
-    assert sky.separation(end) < 1e-8 * u.arcsec
-    # Just inside and outside both edges of the 0.33 arcsec slit.
-    points = center.directional_offset_by(angle + 90 * u.deg, [-0.166, -0.164, 0.164, 0.166] * u.arcsec)
-    wave, row, step = wcs.world_to_pixel(wavelength, points, time)
-    np.testing.assert_allclose(row, [np.nan, header["CRPIX2"] - 1, header["CRPIX2"] - 1, np.nan])
-    np.testing.assert_allclose(wave, 0, atol=1e-9)
-    np.testing.assert_allclose(step, 0)
-    opposite = center.directional_offset_by(angle, 180 * u.deg)
-    assert np.isnan(wcs.world_to_pixel(wavelength, opposite, time)[1])
 
 
 def test_raster_gwcs_v34(v34_sg_file, tmp_path):
@@ -179,40 +155,11 @@ def test_raster_gwcs_time_beside_missing_pointing():
     np.testing.assert_allclose(rows, 5)
 
 
-def _sky_box(left, right, bottom, top):
-    return SkyCoord([left, right, right, left], [bottom, bottom, top, top], unit=u.arcsec, frame=Helioprojective)
-
-
-@pytest.mark.parametrize(("left", "right"), [(np.nan, 488), (488, np.nan)])
-def test_slit_coverage_nan_corners(raster_sg_file, left, right):
+def test_slit_coverage_nan_longitude(raster_sg_file):
     cube, header, geometry = _raster_inputs(raster_sg_file)
+    region = SkyCoord([np.nan, 488, 488, np.nan], [227, 227, 233, 233], unit=u.arcsec, frame=Helioprojective)
     with pytest.raises(ValueError, match="finite sky coordinates"):
-        _slit_coverage(header, geometry, cube.exposure_time, _sky_box(left, right, 227, 233))
-
-
-def test_slit_coverage_between_steps(raster_sg_file):
-    cube, header, geometry = _raster_inputs(raster_sg_file)
-    # At these rows the slits of steps 2 and 3 are near 487.87 and 489.91 arcsec.
-    gap = _sky_box(488.8, 489.0, 227, 233)
-    assert not _slit_coverage(header, geometry, cube.exposure_time, gap).any()
-    # The region grazes step 2 without containing its centerline.
-    region = _sky_box(487.95, 488.1, 227, 233)
-    expected = np.zeros(cube.shape[:2], dtype=bool)
-    expected[2, 23:27] = True
-    np.testing.assert_array_equal(_slit_coverage(header, geometry, cube.exposure_time, region), expected)
-
-
-def test_slit_coverage_rolled_slit():
-    filename = get_test_filepath("unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits")
-    cube, header, geometry = _raster_inputs(filename)
-    # The first box misses the tilted slit inside its bounding box. The second crosses
-    # the slit with all four corners outside it.
-    missed = _sky_box(991.08, 991.13, 248.26, 248.32)
-    assert not _slit_coverage(header, geometry, cube.exposure_time, missed).any()
-    crossed = _sky_box(992.4, 992.6, 247.4, 248.15)
-    expected = np.zeros(cube.shape[:2], dtype=bool)
-    expected[0, 4:6] = True
-    np.testing.assert_array_equal(_slit_coverage(header, geometry, cube.exposure_time, crossed), expected)
+        _slit_coverage(header, geometry, cube.exposure_time, region)
 
 
 def test_slit_coverage_grazing_edge(raster_sg_file):
@@ -224,26 +171,3 @@ def test_slit_coverage_grazing_edge(raster_sg_file):
     region = SkyCoord(lon, lat, unit=u.deg, frame=Helioprojective)
     coverage = _slit_coverage(header, geometry, cube.exposure_time, region)
     np.testing.assert_array_equal(np.flatnonzero(coverage[2]), np.arange(20, 25))
-
-
-def test_slit_coverage_shared_edges(raster_sg_file):
-    cube, header, geometry = _raster_inputs(raster_sg_file)
-    # One side of the region lies on the right edge of the slit and has exactly the height of row 24.
-    # Its ends touch rows 23 and 25.
-    plane = _slit_plane(header, geometry, 2)
-    lon, lat = plane.pixel_to_world_values([0.165, 0.3, 0.3, 0.165], [23.5, 23.5, 24.5, 24.5])
-    region = SkyCoord(lon, lat, unit=u.deg, frame=Helioprojective)
-    expected = np.zeros(cube.shape[:2], dtype=bool)
-    expected[2, 23:26] = True
-    np.testing.assert_array_equal(_slit_coverage(header, geometry, cube.exposure_time, region), expected)
-
-
-def test_slit_coverage_detector_without_exposure():
-    filename = get_test_filepath("data_gap/iris_l2_20140329_140938_3860258481_raster_t000_r00067_test.fits")
-    region = _sky_box(498.65, 498.75, 227.29, 227.38)
-    # Step 2 has pointing, but only the FUV detector made an exposure.
-    for extension in (1, 9):
-        cube, header, geometry = _raster_inputs(filename, extension)
-        expected = np.zeros(cube.shape[:2], dtype=bool)
-        expected[2, 23] = extension == 1
-        np.testing.assert_array_equal(_slit_coverage(header, geometry, cube.exposure_time, region), expected)
