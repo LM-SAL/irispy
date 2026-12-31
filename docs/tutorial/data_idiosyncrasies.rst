@@ -15,13 +15,13 @@ The light leak effectively acts as an extra "dark current", although it appears 
 This background has been characterized and is automatically removed by ``iris_prep.pro``, so it is subtracted in Level 1.5 and Level 2 data.
 
 A background or continuum left under a line can be removed with `~irispy.calibration.subtract_background`.
-You choose the wavelength windows that it fits.
-Look at the spectra of your observation, and choose windows that contain no line, line wing or weaker line.
-For the C II 1334.53 and 1335.71 Å lines, the plot below uses windows 150 to 300 km/s blueward of the first line and redward of the second.
+You choose the wavelength ranges that it fits.
+Look at the spectra of your observation, and choose ranges that contain no line, line wing or weaker line.
+For the C II 1334.53 and 1335.71 Å lines, the plot below uses the ranges 150 to 300 km/s blueward of the first line and redward of the second.
 
 The plot compares one spectrum from the first raster step before and after a straight-line background is subtracted.
-The shaded regions on either side of the C II lines are the background fit windows.
-Only unmasked, finite pixels in these windows determine the straight-line background.
+The shaded regions on either side of the C II lines are the ranges that are fitted.
+Only unmasked, finite pixels in these ranges determine the straight-line background.
 The fitted background is then evaluated and subtracted at every wavelength, including the C II lines.
 
 .. plot::
@@ -37,18 +37,18 @@ The fitted background is then evaluated and subtracted at every wavelength, incl
 
     blue = ([-300, -150] * u.km / u.s).to(u.AA, equivalencies=u.doppler_optical(1334.53 * u.AA))
     red = ([150, 300] * u.km / u.s).to(u.AA, equivalencies=u.doppler_optical(1335.71 * u.AA))
-    windows = u.Quantity([blue, red])
+    wavelength_ranges = u.Quantity([blue, red])
 
     c_ii = read_raster(sample_data.RASTER_FITS, spectral_windows="C II 1336")["C II 1336"][0]
     spectrum = c_ii[0, 150]
-    corrected = subtract_background(spectrum, windows)
+    corrected = subtract_background(spectrum, wavelength_ranges)
 
     wavelengths = spectrum.spectral_axis.to_value(u.AA)
     shown = (wavelengths >= blue[0].value) & (wavelengths <= red[1].value)
     fig, ax = plt.subplots(figsize=(7, 4), layout="constrained")
     ax.plot(wavelengths[shown], spectrum.data[shown], label="Original")
     ax.plot(wavelengths[shown], corrected.data[shown], label="Background subtracted")
-    for low, high in windows.to_value(u.AA):
+    for low, high in wavelength_ranges.to_value(u.AA):
         ax.axvspan(low, high, color="gray", alpha=0.2)
     ax.axhline(0, color="black", linewidth=0.5)
     ax.set(xlabel="Wavelength [Å]", ylabel=f"Intensity [{spectrum.unit}]")
@@ -158,7 +158,7 @@ After ``rebin``, a bin is flagged if any of its pixels was flagged.
 The effect of a pixel that is both masked and flagged as saturated depends on the analysis.
 
 * `~irispy.moments.calculate_moments`, `~irispy.mg_features.calculate_mg_features` and `~irispy.red_blue.calculate_red_blue_asymmetry` flag the spectrum and return no measurement if the pixel falls in the range they use.
-* `~irispy.moments.intensity_map` masks the result if the pixel falls in the selected window.
+* `~irispy.moments.intensity_map` masks the result if the pixel falls in the selected range.
 * The burst finders use the stored value of a saturated pixel, as IDL does. In a binned cube, they skip the bins that contain one.
 
 To include these values, unmask the pixels before binning.

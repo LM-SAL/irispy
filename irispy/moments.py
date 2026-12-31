@@ -208,7 +208,7 @@ def intensity_map(cube, wavelength_range: u.AA, *, method="mean"):
     Notes
     -----
     * Masked and NaN pixels are left out, so a sum over a partly masked range is low. Spectra with
-      no pixel left are NaN and masked, as are spectra with a saturated pixel (see
+      no pixel left are NaN and masked, as are spectra with a saturated pixel in the range (see
       :ref:`irispy-tutorial-saturated-data`).
     * The uncertainties assume that pixels are independent, as in `calculate_moments`.
     * For :math:`\int I(\lambda) \, d\lambda`, multiply a sum by the wavelength step:

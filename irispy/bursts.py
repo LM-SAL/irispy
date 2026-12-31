@@ -113,7 +113,7 @@ def find_bright_spectral_events(
     * :cite:t:`young2018`
     """
     if isinstance(cube, MosaicCube):
-        msg = "The burst finders need the exposure time of each raster step, which a mosaic does not have"
+        msg = "find_bright_spectral_events needs the exposure time of each raster step, which a mosaic does not have"
         raise TypeError(msg)
     # One step selected across rasters also gives three dimensions, but neighboring rasters are not neighboring steps
     if cube._raster_binning and not {"step", "slit row"}.issubset(cube.wcs.low_level_wcs.pixel_axis_names):

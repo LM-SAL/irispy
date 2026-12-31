@@ -53,7 +53,7 @@ def assert_si_iv_matches_idl(labels, events, idl, y_offset):
 
 @pytest.mark.parametrize("threshold", [40 * u.DN / u.s, 2400 * DN_UNIT["FUV"] / u.min])
 def test_si_iv_matches_idl(bursts_si_iv_raster, idl_si_iv, threshold):
-    labels, events = find_bright_spectral_events(bursts_si_iv_raster, threshold=threshold)
+    labels, events = find_bright_spectral_events(cube=bursts_si_iv_raster, threshold=threshold)
     assert isinstance(labels, SpectrogramCube)
     assert events.meta["threshold"].value == 40
     assert_si_iv_matches_idl(labels.data[0], events, idl_si_iv, idl_si_iv.meta["y_offset"])

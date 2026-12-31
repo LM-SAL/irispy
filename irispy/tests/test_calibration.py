@@ -324,7 +324,7 @@ def test_subtract_background(degree):
     cube = make_test_spectrogram_cube(
         data, wavelengths, uncertainty=StdDevUncertainty(np.full(data.shape, 0.1)), mask=mask
     )
-    result = subtract_background(cube, windows, degree=degree)
+    result = subtract_background(cube, wavelength_ranges=windows, degree=degree)
     expected = np.tile(line, (2, 3, 1))
     expected[0, 0, 0] = 1e6 - background[0]
     expected[1, 2] = np.nan
