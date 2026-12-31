@@ -504,15 +504,15 @@ For μ at each pixel, take the cosine of `~sunpy.coordinates.utils.get_heliocent
     >>> mu.shape, f"{mu.min():.2f} to {mu.max():.2f}"  # doctest: +REMOTE_DATA
     ((548, 555), '0.75 to 0.92')
 
-More auxiliary data of each frame, such as the pointing and the slit position, are in ``extra_coords``.
+The metadata also has other values for each frame, such as the pointing, the slit position and the velocity of the spacecraft.
+``meta.axes`` lists the names of these entries.
 Slit positions use zero-based pixels of the original Level 2 image, even after cropping or binning. FITS pixels start at one.
 
 .. code-block:: python
 
-    >>> iris_sji.extra_coords.keys()  # doctest: +REMOTE_DATA
-    ('obs_vrix', 'ophaseix', 'pofffsji', 'poffxsji', 'poffysji', 'pztx', 'pzty', 'slit x position', 'slit y position', 'xcenix', 'ycenix')
-    >>> slit_x = iris_sji.axis_world_coords(wcs=iris_sji.extra_coords["slit x position"])[0]  # doctest: +REMOTE_DATA
-    >>> slit_x[:2]  # doctest: +REMOTE_DATA
+    >>> list(iris_sji.meta.axes)  # doctest: +REMOTE_DATA
+    ['exposure time', 'observer radial velocity', 'orbital phase', 'pofffsji', 'poffxsji', 'poffysji', 'pztx', 'pzty', 'slit x position', 'slit y position', 'exposure FOV center']
+    >>> iris_sji.meta["slit x position"][:2]  # doctest: +REMOTE_DATA
     <Quantity [257.75      , 269.74543085] pix>
 
 Use ``rebin`` to average spatial pixels within each frame. Keep the frame bin size at 1.

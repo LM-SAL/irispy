@@ -1,6 +1,7 @@
 import numpy as np
 
 import astropy.units as u
+from astropy.coordinates import SkyCoord
 from astropy.nddata import StdDevUncertainty
 from astropy.time import Time
 from astropy.wcs.utils import celestial_frame_to_wcs
@@ -188,7 +189,7 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
     filename = _file_path(filename)
     with _open_level2(filename, "SJI") as hdulist:
         instrume = hdulist[0].header["INSTRUME"]
-        is_sot = instrume.startswith("SOT")
+        is_iris, is_sot = instrume in ["IRIS", "SJI"], instrume.startswith("SOT")
         if len(hdulist) < 2:
             msg = _download_error(hdulist.filename(), "is missing the auxiliary table")
             raise ValueError(msg)
@@ -197,40 +198,6 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
             hdulist[1].data = hdulist[1].data[np.newaxis]
         t_obs = _t_obs(hdulist)
         _fill_dropped_pointing_rows(hdulist)
-        extra_coords = [
-            (
-                "obs_vrix",
-                0,
-                hdulist[1].data[:, hdulist[1].header["OBS_VRIX"]] * u.m / u.s,
-            ),
-            (
-                "ophaseix",
-                0,
-                hdulist[1].data[:, hdulist[1].header["OPHASEIX"]] * u.one,
-            ),
-            # The shift iris_prep recorded for each image, in summed pixels, and the flag of what it includes; an AIA
-            # or SOT cube has none
-            *(
-                (key.lower(), 0, hdulist[1].data[:, hdulist[1].header[key]] * unit)
-                for key, unit in (("POFFFSJI", u.one), ("POFFXSJI", u.pix), ("POFFYSJI", u.pix))
-                if key in hdulist[1].header
-            ),
-            ("pztx", 0, hdulist[1].data[:, hdulist[1].header["PZTX"]] * u.arcsec),
-            ("pzty", 0, hdulist[1].data[:, hdulist[1].header["PZTY"]] * u.arcsec),
-            # SLTPX1IX and SLTPX2IX are 1-based FITS pixels (the Level 1 CRPIX); the cube's pixels are 0-based
-            (
-                "slit x position",
-                0,
-                (hdulist[1].data[:, hdulist[1].header["SLTPX1IX"]] - 1) * u.pix,
-            ),
-            (
-                "slit y position",
-                0,
-                (hdulist[1].data[:, hdulist[1].header["SLTPX2IX"]] - 1) * u.pix,
-            ),
-            ("xcenix", 0, hdulist[1].data[:, hdulist[1].header["XCENIX"]] * u.arcsec),
-            ("ycenix", 0, hdulist[1].data[:, hdulist[1].header["YCENIX"]] * u.arcsec),
-        ]
         data = _lazy_images([_stored_image(filename, hdulist[0])])[0] if lazy else hdulist[0].data
         if data.dtype.kind == "i":  # AIA files hold integers, which have no NaN
             data = data.astype(np.float32)
@@ -245,7 +212,7 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
         if not is_sot:
             mask |= np.isin(data, BAD_PIXEL_VALUES_SCALED)
         data[mask] = np.nan
-        if instrume in ["IRIS", "SJI"]:
+        if is_iris:
             saturated = data >= SATURATION_LIMIT.value
             mask |= saturated
             if uncertainty:
@@ -253,7 +220,7 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
                     msg = f"No photons per DN is published for {passband}; read it with uncertainty=False"
                     raise ValueError(msg)
                 out_uncertainty = StdDevUncertainty(calculate_uncertainty(data, READOUT_NOISE[passband], unit))
-        cube_class = SJICube if instrume in ["IRIS", "SJI"] else AIACube
+        cube_class = SJICube if is_iris else AIACube
         if is_sot:
             # Hinode/SOT cubes are floats without FITS scaling
             cube_class = SOTCube
@@ -261,12 +228,30 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
             unit = u.Unit(_SOT_BUNIT.get(bunit, bunit), parse_strict="silent")
         meta = SJIMeta(hdulist[0].header)
         meta["frame_wcs_headers"] = _create_headers_wcs(hdulist, t_obs)  # root-relative, not axis-aware
-        exposure_time = u.Quantity(hdulist[1].data[:, hdulist[1].header["EXPTIMES"]], u.s, dtype=float)
-        meta.add("exposure time", exposure_time, None, 0)
+        auxiliary, columns = hdulist[1].data, hdulist[1].header
+
+        def column(key):
+            return auxiliary[:, columns[key]].astype(float)
+
+        per_exposure = {"exposure time": column("EXPTIMES") * u.s}
+        if is_iris:
+            # In the files of AIA and SOT cubes these columns are zero or missing
+            per_exposure |= {
+                "observer radial velocity": column("OBS_VRIX") * u.m / u.s,
+                "orbital phase": column("OPHASEIX"),
+                # The shift iris_prep recorded for each image, in summed pixels, and the flag of what it includes
+                "pofffsji": column("POFFFSJI"),
+                "poffxsji": column("POFFXSJI") * u.pix,
+                "poffysji": column("POFFYSJI") * u.pix,
+                "pztx": column("PZTX") * u.arcsec,
+                "pzty": column("PZTY") * u.arcsec,
+                # SLTPX1IX and SLTPX2IX are 1-based FITS pixels (the Level 1 CRPIX); the cube's pixels are 0-based
+                "slit x position": (column("SLTPX1IX") - 1) * u.pix,
+                "slit y position": (column("SLTPX2IX") - 1) * u.pix,
+            }
         # Looking for a saturated pixel would read every frame of a lazy cube
         if saturated is not None and (lazy or saturated.any()):
             meta.add("saturated", saturated, "Pixels at the level 2 ceiling, also masked", (0, 1, 2))
-        auxiliary, columns = hdulist[1].data, hdulist[1].header
         wcs = _create_sji_gwcs(
             auxiliary[:, columns["PC1_1IX"] : columns["PC2_2IX"] + 1].reshape(-1, 2, 2),
             auxiliary[:, columns["XCENIX"] : columns["YCENIX"] + 1],
@@ -284,5 +269,9 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
             meta=meta,
             mask=mask,
         )
-        [map_cube.extra_coords.add(*extra_coord) for extra_coord in extra_coords]
+        per_exposure["exposure FOV center"] = SkyCoord(
+            column("XCENIX"), column("YCENIX"), unit=u.arcsec, frame=map_cube.celestial_frame
+        )
+        for name, values in per_exposure.items():
+            map_cube.meta.add(name, values, axes=0)
     return map_cube

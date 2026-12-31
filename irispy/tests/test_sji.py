@@ -201,8 +201,10 @@ def test_spatial_bins_preserve_saturation(bursts_sjicube_1400):
 def test_spatial_bins_and_rows_have_no_maps(sns_sjicube_1330):
     # The spatial axes and frame axis have the same length after binning.
     cube = sns_sjicube_1330[:4, 16:24, 12:20]
+    cube.extra_coords.add("sequence", 0, np.arange(4) * u.one)
     rebinned = cube.rebin((1, 2, 2))
 
+    assert rebinned.extra_coords.keys() == ("sequence",)
     assert_quantity_allclose(rebinned.exposure_time, cube.exposure_time)
     corrected = rebinned.apply_exposure_time_correction()
     np.testing.assert_allclose(corrected.data, rebinned.data / cube.exposure_time.to_value(u.s)[:, None, None])

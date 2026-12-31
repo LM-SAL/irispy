@@ -212,8 +212,7 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
     Returns
     -------
     labels : `~irispy.sji.SJICube`
-        Event labels with the WCS and extra coordinates of ``cube``: 0 outside events, and 1 to N
-        for the N events.
+        Event labels with the WCS and metadata of ``cube``: 0 outside events, and 1 to N for the N events.
     events : `~astropy.table.QTable`
         One row per event: ``label``, ``frame``, number of pixels ``npix``, the frame's ``threshold``,
         and the ``y``, ``x``, ``time``, ``coordinate`` and ``intensity`` of its brightest pixel.

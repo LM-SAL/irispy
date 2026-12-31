@@ -202,10 +202,9 @@ class BaseMeta(NDMeta):
         """
         Radial velocity of the observer relative to the Sun (m/s).
 
-        Level 2 primary headers have no ``OBS_VR``; they record the velocity per
-        exposure (``OBS_VRIX``). For rasters this returns those per-exposure values,
-        which the reader stores as ``"observer radial velocity"``. For slit-jaw images
-        it is `None`; use the ``obs_vrix`` extra coordinate instead.
+        For rasters and slit-jaw images this is the velocity of each exposure
+        (``OBS_VRIX``), which the readers store as ``meta["observer radial velocity"]``.
+        `None` if the file has no velocity.
         """
         velocity = self._quantity("OBS_VR", u.m / u.s)
         if velocity is None:

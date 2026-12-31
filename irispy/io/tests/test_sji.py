@@ -194,15 +194,15 @@ def test_sji_gwcs_matches_the_fits_pointing(request, file):
         assert_quantity_allclose(sky.Ty, expected.Ty, atol=1e-6 * u.arcsec)
 
 
-def test_sji_extra_coordinates_match_the_file(sns_sji_1400_file):
+def test_read_sji_exposure_metadata(sns_sji_1400_file):
     cube = read_sji(sns_sji_1400_file)
     with fits.open(sns_sji_1400_file) as hdulist:
         aux, columns = hdulist[1].data, hdulist[1].header
-    assert_quantity_allclose(cube.exposure_time, aux[:, columns["EXPTIMES"]] * u.s, rtol=0)
     expected = {
-        "obs_vrix": aux[:, columns["OBS_VRIX"]] * u.m / u.s,
-        "ophaseix": aux[:, columns["OPHASEIX"]] * u.one,
-        "pofffsji": aux[:, columns["POFFFSJI"]] * u.one,
+        "exposure time": aux[:, columns["EXPTIMES"]] * u.s,
+        "observer radial velocity": aux[:, columns["OBS_VRIX"]] * u.m / u.s,
+        "orbital phase": aux[:, columns["OPHASEIX"]],
+        "pofffsji": aux[:, columns["POFFFSJI"]],
         "poffxsji": aux[:, columns["POFFXSJI"]] * u.pix,
         "poffysji": aux[:, columns["POFFYSJI"]] * u.pix,
         "pztx": aux[:, columns["PZTX"]] * u.arcsec,
@@ -210,12 +210,17 @@ def test_sji_extra_coordinates_match_the_file(sns_sji_1400_file):
         # FITS slit positions start at one and cube pixels start at zero.
         "slit x position": (aux[:, columns["SLTPX1IX"]] - 1) * u.pix,
         "slit y position": (aux[:, columns["SLTPX2IX"]] - 1) * u.pix,
-        "xcenix": aux[:, columns["XCENIX"]] * u.arcsec,
-        "ycenix": aux[:, columns["YCENIX"]] * u.arcsec,
     }
+    assert set(cube.meta.axes) == {*expected, "exposure FOV center"}
+    assert cube.extra_coords.is_empty
+    frame, frames = cube[3, :20], cube[2:5]
     for name, values in expected.items():
-        actual = cube.axis_world_coords(wcs=cube.extra_coords[name])[0]
-        assert_quantity_allclose(actual, values, rtol=0, err_msg=name)
+        assert_quantity_allclose(cube.meta[name], values, rtol=0, err_msg=name)
+        assert frame.meta[name] == frames.meta[name][1] == cube.meta[name][3]
+    # The pointing is the sky position of the reference pixel
+    x, y = cube.meta["CRPIX1"] - 1, cube.meta["CRPIX2"] - 1
+    sky = cube.wcs.pixel_to_world(x, y, np.arange(cube.shape[0]))[0]
+    assert sky.separation(cube.meta["exposure FOV center"]).max() < 1e-6 * u.arcsec
 
 
 def test_read_aia_cube(aia_1700_file):
@@ -236,6 +241,10 @@ def test_read_aia_cube(aia_1700_file):
     assert aia.meta.spectral_range is None
     assert "3620106076" in str(aia.meta)
     assert aia.meta.cadence_executed_average is None
+    # The file has zeros in place of a slit position and a velocity
+    assert set(aia.meta.axes) == {"exposure time", "exposure FOV center"}
+    assert_quantity_allclose(aia.meta["exposure FOV center"].Tx, aux[:, columns["XCENIX"]] * u.arcsec)
+    assert_quantity_allclose(aia.meta["exposure FOV center"].Ty, aux[:, columns["YCENIX"]] * u.arcsec)
     assert aia.meta.observer_radial_velocity is None
     np.testing.assert_array_equal(aia.data, data)
     assert not aia.mask.any()
@@ -352,6 +361,12 @@ def test_read_sot_cube(kind, unit, date, request):
     np.testing.assert_array_equal(cube.mask, np.isnan(raw))
     assert np.isnan(raw).any() == (kind != "MG")
     assert cube.meta.date_reference.isot == date
+    center, first = (view.meta["exposure FOV center"] for view in (cube, cube[0]))
+    assert_quantity_allclose(center.Tx, aux[:, columns["XCENIX"]] * u.arcsec)
+    assert_quantity_allclose(center.Ty, aux[:, columns["YCENIX"]] * u.arcsec)
+    assert first.isscalar
+    assert first == center[0]
+    assert cube[:1].meta["exposure FOV center"].shape == (1,)
     # DSUN_OBS and TWAVE1 are 0, so the solar distance and wavelength are missing
     assert cube.meta.distance_to_sun is None
     assert cube.meta.sun_angular_radius is None

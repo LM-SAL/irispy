@@ -63,10 +63,10 @@ To reproduce a slice, keep the Level 2 files and the indices you used.
 
 .. _irispy-raster-reprojection:
 
-Raster reprojection and binning
--------------------------------
+Reprojection and binning
+------------------------
 
-Avoid ``cube.reproject_to()`` on raster spectra with ndcube 2.4.3.
+Avoid ``cube.reproject_to()`` on raster spectra and slit-jaw cubes with ndcube 2.4.3.
 It drops the unit, mask and uncertainty and copies the exposure metadata from the input grid.
 For example, ``cube[:, :4].reproject_to(cube[:, 2:6].wcs)`` can pair the spectrum at step 2 with the shutter time of step 0.
 This limitation does not affect SunPy maps.
