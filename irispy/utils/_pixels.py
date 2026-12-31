@@ -1,5 +1,6 @@
 """
-General utility functions.
+Helpers for the pixels of a cube: load them, and find the masked, saturated and missing
+ones.
 """
 
 from copy import copy
@@ -7,10 +8,6 @@ from importlib import import_module
 
 import dask
 import numpy as np
-
-import astropy.units as u
-
-__all__ = ["calculate_uncertainty"]
 
 
 def _import_optional(module_name, extra):
@@ -77,30 +74,3 @@ def _missing_pixels(cube):
     if cube.meta.get("sji binning") or any(size > 1 for size in cube.meta.get("raster binning", {}).values()):
         return mask
     return mask & ~_saturated_pixels(cube)
-
-
-@u.quantity_input
-def calculate_uncertainty(data: np.ndarray, readout_noise: u.photon, unit: u.UnitBase) -> np.ndarray:
-    """
-    Calculate the uncertainty of a given data array.
-
-    Parameters
-    ----------
-    data : numpy.ndarray
-        The data array.
-    readout_noise : astropy.units.Quantity
-        The readout noise, in a unit that is convertible to photon.
-    unit : astropy.units.Unit
-        The unit of ``data``, and of the result.
-
-    Returns
-    -------
-    numpy.ndarray
-        The standard deviation of each value from photon and readout noise, as plain
-        numbers in ``unit``.
-    """
-    # Negative DN (dark-subtracted noise) have no photon noise, only readout noise
-    photons = np.clip(data * unit.to(u.photon), 0, None)
-    # A Python float keeps the data's dtype; a numpy scalar would promote float32 data to float64
-    readout_photons = float(readout_noise.to_value(u.photon))
-    return np.sqrt(photons + readout_photons**2) * u.photon.to(unit)

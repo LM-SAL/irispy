@@ -6,12 +6,12 @@ from astropy.nddata import InverseVariance, StdDevUncertainty, VarianceUncertain
 from astropy.time import Time
 
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
-from irispy.utils._spectral import _to_unit, in_ranges, make_map_cube, standard_deviation
-from irispy.utils.calibration import radiometric_calibration, subtract_background
+from irispy.utils._pixels import _boolean_mask
+from irispy.utils._spectral import _to_unit, make_map_cube, standard_deviation
+from irispy.utils.calibration import _in_ranges, radiometric_calibration, subtract_background
 from irispy.utils.constants import DN_UNIT
 from irispy.utils.moments import calculate_moments, intensity_map
 from irispy.utils.red_blue import RedBlueQualityFlag, calculate_red_blue_asymmetry
-from irispy.utils.utils import _boolean_mask
 
 # Each takes the Si IV 1403 window and returns its cubes by name
 ANALYSES = {
@@ -110,13 +110,13 @@ def test_to_unit_invalid():
 def test_in_ranges_partly_outside(wavelength_ranges):
     wavelengths = np.arange(5) * u.nm
     np.testing.assert_array_equal(
-        in_ranges(wavelengths, u.Quantity(wavelength_ranges, u.nm)), [False, True, True, False, False]
+        _in_ranges(wavelengths, u.Quantity(wavelength_ranges, u.nm)), [False, True, True, False, False]
     )
 
 
 def test_in_ranges_outside():
     with pytest.raises(ValueError, match="No wavelengths"):
-        in_ranges(np.arange(5) * u.nm, [[10, 11], [20, 21]] * u.nm)
+        _in_ranges(np.arange(5) * u.nm, [[10, 11], [20, 21]] * u.nm)
 
 
 @pytest.mark.parametrize(

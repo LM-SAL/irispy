@@ -8,9 +8,9 @@ from astropy.wcs import WCS
 from sunpy.coordinates.ephemeris import get_body_heliographic_stonyhurst
 from sunpy.coordinates.wcs_utils import _set_wcs_aux_obs_coord
 
+from irispy._wcs import _wavelength_indices
 from irispy.meta import MosaicMeta
 from irispy.mosaic import MosaicCube
-from irispy.spectrograph import _wavelength_indices
 from irispy.utils.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, SATURATION_LIMIT
 
 __all__ = ["read_mosaic"]

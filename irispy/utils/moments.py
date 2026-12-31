@@ -10,7 +10,8 @@ from astropy.nddata import NDDataArray, StdDevUncertainty
 
 from ndcube import NDCollection
 
-from irispy.spectrograph import _wavelength_indices
+from irispy._wcs import _wavelength_indices
+from irispy.utils._pixels import _boolean_mask, _in_memory, _saturated_pixels
 from irispy.utils._spectral import (
     _to_unit,
     check_velocity_range,
@@ -19,7 +20,6 @@ from irispy.utils._spectral import (
     resolve_rest_wavelength,
     standard_deviation,
 )
-from irispy.utils.utils import _boolean_mask, _in_memory, _saturated_pixels
 
 __all__ = ["calculate_moments", "intensity_map"]
 

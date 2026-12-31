@@ -9,7 +9,8 @@ from astropy import constants
 
 from ndcube import NDCollection
 
-from irispy.spectrograph import _wavelength_indices
+from irispy._wcs import _wavelength_indices
+from irispy.utils._pixels import _boolean_mask, _in_memory, _saturated_pixels
 from irispy.utils._spectral import (
     _QualityFlag,
     _to_unit,
@@ -18,7 +19,6 @@ from irispy.utils._spectral import (
     make_spatial_template,
     resolve_rest_wavelength,
 )
-from irispy.utils.utils import _boolean_mask, _in_memory, _saturated_pixels
 
 __all__ = ["RedBlueQualityFlag", "calculate_red_blue_asymmetry"]
 

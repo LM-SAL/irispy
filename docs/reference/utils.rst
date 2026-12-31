@@ -6,6 +6,11 @@ utils (`irispy.utils`)
 
 This page lists the `irispy.utils` modules by task.
 
+Selecting a region
+==================
+
+.. automodapi:: irispy.utils.region
+
 Cleaning
 ========
 
@@ -23,9 +28,6 @@ Calibration
 .. automodapi:: irispy.utils.wavelength_drift
 
 .. automodapi:: irispy.utils.wobble
-
-.. automodapi:: irispy.utils
-    :no-main-docstr:
 
 Spectral analysis
 =================

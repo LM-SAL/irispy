@@ -379,23 +379,3 @@ class SpectrogramCube(_IRISCube):
         except StopIteration:
             msg = "Could not identify a spectral wavelength axis on the cube"
             raise ValueError(msg) from None
-
-
-def _wavelength_indices(wavelengths, wavelength_range, *, allow_empty=False):
-    """
-    Return the indices of the ``wavelengths`` between two limits, including the limits.
-
-    The limits can be in either order. They are widened by 1e-6 Å, as rounding in the
-    WCS could otherwise exclude a wavelength equal to a limit. With
-    ``allow_empty=True``, a range without wavelengths returns an empty array.
-    """
-    wavelength_range = u.Quantity(wavelength_range)
-    if wavelength_range.shape != (2,):
-        msg = f"Expected two wavelengths, got {wavelength_range}"
-        raise ValueError(msg)
-    low, high = np.sort(wavelength_range) + [-1e-6, 1e-6] * u.AA
-    indices = np.flatnonzero((wavelengths >= low) & (wavelengths <= high))
-    if not indices.size and not allow_empty:
-        msg = f"No wavelengths between {wavelength_range[0]} and {wavelength_range[1]}"
-        raise ValueError(msg)
-    return indices

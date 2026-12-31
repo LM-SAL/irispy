@@ -11,7 +11,7 @@ from astropy.visualization import AsinhStretch, AsymmetricPercentileInterval, Im
 
 from sunpy.visualization.colormaps.color_tables import iris_sji_color_table
 
-from .utils import _boolean_mask, _in_memory, _missing_pixels
+from irispy.utils._pixels import _boolean_mask, _in_memory, _missing_pixels
 
 __all__ = ["generate_wobble_movie"]
 

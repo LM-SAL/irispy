@@ -4,9 +4,6 @@ Analysis and calibration helpers.
 
 from importlib import import_module
 
-from .utils import *  # Avoids a double utils in the import path
-from .utils import __all__ as _utils_all
-
 # Import the submodules on first use, so that ``import irispy`` stays fast
 _SUBMODULES = (
     "bursts",
@@ -20,12 +17,13 @@ _SUBMODULES = (
     "mg_features",
     "moments",
     "red_blue",
+    "region",
     "response",
     "rgb",
     "wavelength_drift",
     "wobble",
 )
-__all__ = [*_SUBMODULES, *_utils_all]  # NOQA: PLE0604
+__all__ = list(_SUBMODULES)
 
 
 # See PEP 562 (https://peps.python.org/pep-0562/) for module-level __getattr__() and __dir__()
@@ -37,5 +35,4 @@ def __getattr__(name):
 
 
 def __dir__():
-    # utils is the submodule behind the star import above
-    return sorted([*__all__, "utils"])
+    return sorted(__all__)

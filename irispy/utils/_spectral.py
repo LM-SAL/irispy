@@ -13,9 +13,9 @@ from astropy.nddata import StdDevUncertainty
 
 from ndcube import ExtraCoords
 
-from irispy.spectrograph import SpectrogramCube, _RasterSlice, _wavelength_indices
+from irispy.spectrograph import SpectrogramCube, _RasterSlice
+from irispy.utils._pixels import _boolean_mask
 from irispy.utils.lines import _BLEND_WIDTH, get_lines
-from irispy.utils.utils import _boolean_mask
 
 
 class _QualityFlag(IntEnum):
@@ -59,72 +59,6 @@ def check_velocity_range(velocity_range):
     if velocity_range.shape != (2,) or not velocity_range[0] < velocity_range[1]:
         msg = f"velocity_range must be two increasing velocities, (lower, upper), not {velocity_range}"
         raise ValueError(msg)
-
-
-def in_ranges(wavelengths, wavelength_ranges):
-    """
-    Return a boolean array, `True` where ``wavelengths`` are inside any of
-    ``wavelength_ranges``.
-
-    Each range is ``(lower, upper)``, ends included. Ranges without any of the
-    wavelengths are ignored. Raise a `ValueError` if no range has one.
-    """
-    wavelength_ranges = u.Quantity(wavelength_ranges)
-    if not wavelength_ranges.unit.is_equivalent(u.AA):
-        msg = f"wavelength_ranges must be wavelengths, such as [1401.5, 1402.0] * u.AA, not {wavelength_ranges}"
-        raise u.UnitConversionError(msg)
-    if wavelength_ranges.shape == (2,):
-        wavelength_ranges = wavelength_ranges[np.newaxis]
-    if wavelength_ranges.ndim != 2 or wavelength_ranges.shape[1] != 2:
-        msg = "wavelength_ranges must have shape (2,) or (n, 2)"
-        raise ValueError(msg)
-    inside = np.zeros(wavelengths.shape, dtype=bool)
-    for limits in wavelength_ranges:
-        inside[_wavelength_indices(wavelengths, limits, allow_empty=True)] = True
-    if not inside.any():
-        msg = f"No wavelengths in any of the ranges: {wavelength_ranges}"
-        raise ValueError(msg)
-    return inside
-
-
-def _fit_background(cube, wavelengths, index, degree):
-    """
-    Fit the background that `~irispy.utils.calibration.subtract_background` removes.
-
-    The polynomial is fitted to the pixels ``index`` along the wavelength axis. The
-    result has the shape of ``cube``. Spectra with ``degree`` or fewer pixels to fit are
-    NaN.
-    """
-    wavelength_axis = cube.wavelength_axis
-    # Wavelengths centered on the fitted pixels keep the fit well conditioned
-    vander = np.polynomial.polynomial.polyvander((wavelengths - wavelengths[index].mean()).to_value(u.AA), degree)
-    values = np.moveaxis(cube.data, wavelength_axis, -1)[..., index].astype(float)
-    kept = np.isfinite(values)
-    kept &= ~np.moveaxis(_boolean_mask(cube), wavelength_axis, -1)[..., index]
-    # Subtract the first usable pixel of each spectrum, so that a constant spectrum gives residuals of exactly
-    # zero. Rounding could make them slightly negative, and calculate_moments drops negative pixels.
-    anchor = np.take_along_axis(values, np.argmax(kept, axis=-1)[..., np.newaxis], axis=-1)
-    anchor = np.where(kept.any(axis=-1)[..., np.newaxis], anchor, 0.0)
-    values = np.where(kept, values - anchor, 0)
-    # The normal equations differ between spectra, as each has its own usable pixels
-    normal = np.einsum("...k,ki,kj->...ij", kept, vander[index], vander[index], optimize=True)
-    enough = kept.sum(axis=-1) > degree
-    normal[~enough] = np.eye(degree + 1)
-    rhs = np.einsum("...k,ki->...i", values, vander[index], optimize=True)
-    coefficients = np.linalg.solve(normal, rhs[..., np.newaxis])[..., 0]
-    # The background is as large as the cube, so store it in the floating-point type of the data. Evaluate it in
-    # float64, in blocks of spectra, because float32 is not precise enough for polynomials of degree 3 and higher.
-    background = np.empty((*coefficients.shape[:-1], len(vander)), np.promote_types(cube.data.dtype, np.float32))
-    flat, flat_coefficients, flat_anchor = (
-        background.reshape(-1, len(vander)),
-        coefficients.reshape(-1, degree + 1),
-        anchor.reshape(-1, 1),
-    )
-    for start in range(0, len(flat), 4096):
-        block = slice(start, start + 4096)
-        flat[block] = flat_anchor[block] + flat_coefficients[block] @ vander.T
-    background[~enough] = np.nan
-    return np.moveaxis(background, -1, wavelength_axis)
 
 
 def check_positive_scalar(quantity, name):

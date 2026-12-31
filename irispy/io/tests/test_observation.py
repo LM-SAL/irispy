@@ -19,9 +19,9 @@ from astropy.io import fits
 from ndcube import NDCollection
 
 from irispy.io._archive import _extract_tarfile
+from irispy.io.observation import fits_info, read_observation
 from irispy.io.sji import read_sji
 from irispy.io.spectrograph import read_raster
-from irispy.io.utils import fits_info, read_observation
 from irispy.sji import SOTCube
 
 

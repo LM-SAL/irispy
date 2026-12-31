@@ -11,8 +11,8 @@ import astropy.units as u
 from ndcube import NDCollection
 
 from irispy.spectrograph import SpectrogramCube
+from irispy.utils._pixels import _boolean_mask, _in_memory, _saturated_pixels
 from irispy.utils._spectral import check_velocity_range, make_map_cube, make_spatial_template
-from irispy.utils.utils import _boolean_mask, _in_memory, _saturated_pixels
 
 __all__ = ["calculate_mg_features"]
 

@@ -266,7 +266,7 @@ Things to know
 
   If you need the background level itself, fit a second time.
   Start from ``fitted``, and calculate the uncertainty from the fitted model instead of the data.
-  The model is ``cube.data - maps["residual"].data``. Pass it to `~irispy.utils.calculate_uncertainty` with the `~irispy.utils.constants.READOUT_NOISE` of the detector.
+  The model is ``cube.data - maps["residual"].data``. Pass it to `~irispy.utils.calibration.calculate_uncertainty` with the `~irispy.utils.constants.READOUT_NOISE` of the detector.
   This works only for a cube in DN.
   If you averaged n pixels with ``rebin``, divide the result by √n.
 * **Bounds**

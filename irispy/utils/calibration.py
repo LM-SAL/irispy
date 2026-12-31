@@ -1,5 +1,5 @@
 """
-Mask, calibrate and subtract the background of IRIS cubes.
+Calibrate IRIS cubes, estimate their uncertainty and subtract their background.
 """
 
 import numpy as np
@@ -7,83 +7,22 @@ import numpy as np
 import astropy.units as u
 from astropy import constants
 from astropy.nddata import StdDevUncertainty
-from astropy.time import Time
 
-from irispy._wcs import _celestial_frame_from_cube, _raster_epoch
+from irispy._wcs import _wavelength_indices
 from irispy.sji import SJICube
 from irispy.spectrograph import SpectrogramCube
-from irispy.utils._spectral import _fit_background, check_positive_scalar, in_ranges, make_map_cube, standard_deviation
+from irispy.utils._pixels import _boolean_mask, _in_memory, _saturated_pixels
+from irispy.utils._spectral import check_positive_scalar, make_map_cube, standard_deviation
 from irispy.utils.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
 from irispy.utils.response import _interpolated_effective_area, get_latest_response
-from irispy.utils.utils import _in_memory, _saturated_pixels
 
 __all__ = [
     "calculate_dn_to_radiance_factor",
-    "mask_raster_region",
+    "calculate_uncertainty",
     "radiation_temperature",
     "radiometric_calibration",
     "subtract_background",
 ]
-
-
-def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
-    """
-    Mask the spectra of a raster that are outside a region of the sky.
-
-    ``cube.crop`` returns a rectangular cutout that can include spectra outside the region.
-    This function masks them and keeps the shape of the cube.
-
-    Parameters
-    ----------
-    cube : `irispy.spectrograph.SpectrogramCube`
-        One spectral window of a raster, not binned along the slit.
-    bottom_left, top_right : `astropy.coordinates.SkyCoord`
-        Two scalar coordinates at opposite corners of the sky region. Pixels that touch the boundary are included.
-    time_range : pair of `astropy.time.Time`, optional
-        Also mask exposures that do not overlap this interval. Anything `astropy.time.Time` reads
-        as two times works, such as two ISO strings.
-
-    Returns
-    -------
-    `irispy.spectrograph.SpectrogramCube`
-        A new cube that shares the data of ``cube``. Pixels outside the region or time interval are
-        masked in addition to the pixels that were already masked.
-
-    Raises
-    ------
-    TypeError
-        If the input is not one spectral window of a raster.
-    ValueError
-        If a corner or time is masked, a corner is not finite, the slit rows are binned, or no exposure
-        covers the region.
-    """
-    # Reject a raster collection, a mosaic or a slit-jaw cube
-    if not getattr(cube, "_raster_binning", None):
-        msg = "Select a spectral window of a raster first, for example raster['Si IV 1403']."
-        raise TypeError(msg)
-    time_range = None if time_range is None else Time(time_range)
-    # Astropy ignores the mask and would use the value under it
-    if any(limit is not None and np.any(limit.mask) for limit in (bottom_left, top_right, time_range)):
-        msg = "The corners and times of the region cannot be masked."
-        raise ValueError(msg)
-    frame = _celestial_frame_from_cube(cube)
-    corners = [point.transform_to(frame) for point in (bottom_left, top_right)]
-    start, stop = (None, None) if time_range is None else (time_range - _raster_epoch(cube)).sec
-    selected = cube._exposure_overlap(start, stop, sky=True)
-    covered = cube._slit_coverage(*[(p.Tx.arcsec, p.Ty.arcsec) for p in corners], selected)
-    inside = np.zeros((*selected.shape, covered.shape[1]), dtype=bool)
-    inside[selected] = covered
-    names = cube.wcs.low_level_wcs.pixel_axis_names
-    if "slit row" not in names:
-        inside = inside[..., 0]
-    if "wavelength" in names:
-        inside = inside[..., None]
-    result = cube[...]
-    result.mask = np.broadcast_to(~inside, cube.shape).copy() if result.mask is None else result.mask | ~inside
-    # The burst finders use saturated pixels although they are masked, so remove the marks outside the region.
-    if np.shape(cube.meta.get("saturated")) == cube.shape:
-        result.meta["saturated"] = cube.meta["saturated"] & inside
-    return result
 
 
 @u.quantity_input
@@ -363,10 +302,103 @@ def subtract_background(cube, wavelength_ranges, *, degree=1):
     Saturated pixels (see :ref:`irispy-tutorial-saturated-data`) are left out of the fit and stay marked.
     """
     wavelengths = cube.axis_world_coords(cube.wavelength_axis)[0]
-    index = np.flatnonzero(in_ranges(wavelengths, wavelength_ranges))
+    index = np.flatnonzero(_in_ranges(wavelengths, wavelength_ranges))
     cube = _in_memory(cube)
     background = _fit_background(cube, wavelengths, index, degree)
     # Saturated pixels keep their value where there is no fit
     background[np.isnan(background) & _saturated_pixels(cube)] = 0
     values = np.subtract(cube.data, background, out=background)
     return make_map_cube(cube, values, cube.unit, uncertainty=cube.uncertainty)
+
+
+def _in_ranges(wavelengths, wavelength_ranges):
+    """
+    Return a boolean array, `True` where ``wavelengths`` are inside any of
+    ``wavelength_ranges``.
+
+    Each range is ``(lower, upper)``, ends included. Ranges without any of the
+    wavelengths are ignored. Raise a `ValueError` if no range has one.
+    """
+    wavelength_ranges = u.Quantity(wavelength_ranges)
+    if not wavelength_ranges.unit.is_equivalent(u.AA):
+        msg = f"wavelength_ranges must be wavelengths, such as [1401.5, 1402.0] * u.AA, not {wavelength_ranges}"
+        raise u.UnitConversionError(msg)
+    if wavelength_ranges.shape == (2,):
+        wavelength_ranges = wavelength_ranges[np.newaxis]
+    if wavelength_ranges.ndim != 2 or wavelength_ranges.shape[1] != 2:
+        msg = "wavelength_ranges must have shape (2,) or (n, 2)"
+        raise ValueError(msg)
+    inside = np.zeros(wavelengths.shape, dtype=bool)
+    for limits in wavelength_ranges:
+        inside[_wavelength_indices(wavelengths, limits, allow_empty=True)] = True
+    if not inside.any():
+        msg = f"No wavelengths in any of the ranges: {wavelength_ranges}"
+        raise ValueError(msg)
+    return inside
+
+
+def _fit_background(cube, wavelengths, index, degree):
+    """
+    Fit the background that `~irispy.utils.calibration.subtract_background` removes.
+
+    The polynomial is fitted to the pixels ``index`` along the wavelength axis. The
+    result has the shape of ``cube``. Spectra with ``degree`` or fewer pixels to fit are
+    NaN.
+    """
+    wavelength_axis = cube.wavelength_axis
+    # Wavelengths centered on the fitted pixels keep the fit well conditioned
+    vander = np.polynomial.polynomial.polyvander((wavelengths - wavelengths[index].mean()).to_value(u.AA), degree)
+    values = np.moveaxis(cube.data, wavelength_axis, -1)[..., index].astype(float)
+    kept = np.isfinite(values)
+    kept &= ~np.moveaxis(_boolean_mask(cube), wavelength_axis, -1)[..., index]
+    # Subtract the first usable pixel of each spectrum, so that a constant spectrum gives residuals of exactly
+    # zero. Rounding could make them slightly negative, and calculate_moments drops negative pixels.
+    anchor = np.take_along_axis(values, np.argmax(kept, axis=-1)[..., np.newaxis], axis=-1)
+    anchor = np.where(kept.any(axis=-1)[..., np.newaxis], anchor, 0.0)
+    values = np.where(kept, values - anchor, 0)
+    # The normal equations differ between spectra, as each has its own usable pixels
+    normal = np.einsum("...k,ki,kj->...ij", kept, vander[index], vander[index], optimize=True)
+    enough = kept.sum(axis=-1) > degree
+    normal[~enough] = np.eye(degree + 1)
+    rhs = np.einsum("...k,ki->...i", values, vander[index], optimize=True)
+    coefficients = np.linalg.solve(normal, rhs[..., np.newaxis])[..., 0]
+    # The background is as large as the cube, so store it in the floating-point type of the data. Evaluate it in
+    # float64, in blocks of spectra, because float32 is not precise enough for polynomials of degree 3 and higher.
+    background = np.empty((*coefficients.shape[:-1], len(vander)), np.promote_types(cube.data.dtype, np.float32))
+    flat, flat_coefficients, flat_anchor = (
+        background.reshape(-1, len(vander)),
+        coefficients.reshape(-1, degree + 1),
+        anchor.reshape(-1, 1),
+    )
+    for start in range(0, len(flat), 4096):
+        block = slice(start, start + 4096)
+        flat[block] = flat_anchor[block] + flat_coefficients[block] @ vander.T
+    background[~enough] = np.nan
+    return np.moveaxis(background, -1, wavelength_axis)
+
+
+@u.quantity_input
+def calculate_uncertainty(data: np.ndarray, readout_noise: u.photon, unit: u.UnitBase) -> np.ndarray:
+    """
+    Calculate the uncertainty of a given data array.
+
+    Parameters
+    ----------
+    data : numpy.ndarray
+        The data array.
+    readout_noise : astropy.units.Quantity
+        The readout noise, in a unit that is convertible to photon.
+    unit : astropy.units.Unit
+        The unit of ``data``, and of the result.
+
+    Returns
+    -------
+    numpy.ndarray
+        The standard deviation of each value from photon and readout noise, as plain
+        numbers in ``unit``.
+    """
+    # Negative DN (dark-subtracted noise) have no photon noise, only readout noise
+    photons = np.clip(data * unit.to(u.photon), 0, None)
+    # A Python float keeps the data's dtype; a numpy scalar would promote float32 data to float64
+    readout_photons = float(readout_noise.to_value(u.photon))
+    return np.sqrt(photons + readout_photons**2) * u.photon.to(unit)

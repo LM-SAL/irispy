@@ -11,7 +11,8 @@ import astropy.units as u
 from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 
 from irispy._visualization import _make_map
-from irispy.spectrograph import SpectrogramCube, _wavelength_indices
+from irispy._wcs import _wavelength_indices
+from irispy.spectrograph import SpectrogramCube
 from irispy.utils.moments import intensity_map
 
 __all__ = ["MosaicCube"]

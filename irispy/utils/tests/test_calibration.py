@@ -17,12 +17,12 @@ from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
 from irispy.utils.calibration import (
     calculate_dn_to_radiance_factor,
-    mask_raster_region,
     radiation_temperature,
     radiometric_calibration,
     subtract_background,
 )
 from irispy.utils.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
+from irispy.utils.region import mask_raster_region
 from irispy.utils.response import get_latest_response
 
 

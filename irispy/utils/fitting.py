@@ -15,6 +15,7 @@ from astropy.nddata import StdDevUncertainty
 
 from ndcube import NDCollection
 
+from irispy.utils._pixels import _boolean_mask, _in_memory
 from irispy.utils._spectral import (
     _QualityFlag,
     _to_unit,
@@ -25,7 +26,6 @@ from irispy.utils._spectral import (
 )
 from irispy.utils.constants import ATOMIC_MASS, INSTRUMENTAL_FWHM, PASSBAND_LIMITS
 from irispy.utils.lines import _BLEND_WIDTH, _load_lines, get_lines
-from irispy.utils.utils import _boolean_mask, _in_memory
 
 __all__ = [
     "FitQualityFlag",

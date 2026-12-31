@@ -13,8 +13,7 @@ from ndcube import NDCollection
 
 from irispy.io import read_raster
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
-from irispy.utils import calculate_uncertainty
-from irispy.utils.calibration import subtract_background
+from irispy.utils.calibration import calculate_uncertainty, subtract_background
 from irispy.utils.constants import DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
 from irispy.utils.moments import calculate_moments, intensity_map
 

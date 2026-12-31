@@ -14,7 +14,7 @@ from irispy.io._lazy import _lazy_images, _stored_image
 from irispy.io._level2 import _file_path, _open_level2
 from irispy.meta import SJIMeta
 from irispy.sji import AIACube, SJICube, SOTCube
-from irispy.utils import calculate_uncertainty
+from irispy.utils.calibration import calculate_uncertainty
 from irispy.utils.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
 
 __all__ = ["read_sji"]

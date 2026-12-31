@@ -13,8 +13,9 @@ import astropy.units as u
 from astropy.table import QTable, vstack
 from astropy.time import Time
 
+from irispy._wcs import _wavelength_indices
 from irispy.mosaic import MosaicCube
-from irispy.spectrograph import _wavelength_indices
+from irispy.utils._pixels import _in_memory, _missing_pixels
 from irispy.utils._spectral import (
     _to_unit,
     check_velocity_range,
@@ -24,7 +25,6 @@ from irispy.utils._spectral import (
 )
 from irispy.utils.constants import DN_UNIT
 from irispy.utils.response import _interpolated_effective_area, get_latest_response
-from irispy.utils.utils import _in_memory, _missing_pixels
 
 __all__ = ["find_bright_image_events", "find_bright_spectral_events"]
 

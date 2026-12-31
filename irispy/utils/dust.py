@@ -15,7 +15,7 @@ from astropy.io import fits
 
 from irispy._wcs import _root_and_item
 from irispy.data import ROOTDIR
-from .utils import _boolean_mask, _in_memory
+from irispy.utils._pixels import _boolean_mask, _in_memory
 
 __all__ = ["calculate_dust_mask", "remove_dust"]
 

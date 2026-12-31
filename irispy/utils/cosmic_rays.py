@@ -4,7 +4,7 @@ Utilities for removing cosmic rays from IRIS data.
 
 import numpy as np
 
-from irispy.utils.utils import _boolean_mask, _import_optional, _in_memory
+from irispy.utils._pixels import _boolean_mask, _import_optional, _in_memory
 
 __all__ = ["remove_cosmic_rays"]
 

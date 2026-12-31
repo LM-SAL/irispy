@@ -15,8 +15,8 @@ from astropy.nddata import StdDevUncertainty
 from astropy.table import QTable
 from astropy.utils.exceptions import AstropyUserWarning
 
+from irispy.utils._pixels import _boolean_mask, _in_memory
 from irispy.utils._spectral import make_map_cube, standard_deviation
-from irispy.utils.utils import _boolean_mask, _in_memory
 
 __all__ = ["calculate_wavelength_drift", "remove_wavelength_drift"]
 

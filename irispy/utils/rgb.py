@@ -15,9 +15,9 @@ import numpy as np
 import astropy.units as u
 
 from irispy._visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
-from irispy.spectrograph import _wavelength_indices
+from irispy._wcs import _wavelength_indices
+from irispy.utils._pixels import _boolean_mask, _import_optional, _in_memory
 from irispy.utils._spectral import _to_unit, check_velocity_range, resolve_rest_wavelength
-from irispy.utils.utils import _boolean_mask, _import_optional, _in_memory
 
 __all__ = ["calculate_rgb", "plot_rgb"]
 

@@ -72,12 +72,12 @@ def set_axis_properties(ax, units=()):
             axis.set_major_formatter("x")
             axis.set_axislabel(_RASTER_LABELS[axis.default_label])
         elif axis.default_label.lower() in LAT_LABELS:
-            _set_axis_properties(axis, LAT_AXIS_LABEL, "red")
+            _label_axis(axis, LAT_AXIS_LABEL, "red")
         elif axis.default_label.lower() in LON_LABELS:
-            _set_axis_properties(axis, LON_AXIS_LABEL, "black")
+            _label_axis(axis, LON_AXIS_LABEL, "black")
 
 
-def _set_axis_properties(axis, label, color):
+def _label_axis(axis, label, color):
     """
     Set the axis colors and labels for IRIS SJI and Raster data.
 
