@@ -49,6 +49,21 @@ The output is a dictionary with the following keys:
 Here ``AREA_SG`` and ``AREA_SJI`` are the effective areas (in cm\ :sup:`2`) as a function of wavelength (``LAMBDA``, in Å) for the spectrograph and the slit-jaw camera, respectively.
 The ``DN2PHOT_*`` tags give the conversion from DN to photons.
 
+The effective areas change with time, so calibrate observations from different years before you compare them.
+In January 2014, the effective area at Si IV 1402.77 Å was almost six times that of January 2022.
+
+.. code-block:: python
+
+   >>> import numpy as np
+   >>> import astropy.units as u
+
+   >>> for date in ("2014-01-01", "2022-01-01"):
+   ...     response = get_response(date)
+   ...     fuv_area = response["AREA_SG"][0]  # The second row is the NUV
+   ...     print(date, np.interp(1402.77 * u.AA, response["LAMBDA"], fuv_area).round(2))
+   2014-01-01 1.89 cm2
+   2022-01-01 0.32 cm2
+
 .. warning::
 
    ``get_response`` uses the version of the calibration data that is included in irispy.
@@ -158,7 +173,7 @@ Here :math:`A_\mathrm{eff}` is the passband's effective area (``response["AREA_S
    >>> from irispy.lines import get_lines
    >>> from irispy.calibration import apply_radiometric_calibration
 
-   >>> sji = read_sji(sample_data.SJI_2796)  # doctest: +REMOTE_DATA
+   >>> sji = read_sji(sample_data.SJI_2796, uncertainty=True)  # doctest: +REMOTE_DATA
    >>> mg_ii_k = get_lines([2796, 2797] * u.AA, published_only=True)["wavelength"][0]
    >>> apply_radiometric_calibration(sji, line_wavelength=mg_ii_k).unit  # doctest: +REMOTE_DATA
    Unit("erg / (s sr cm2)")
@@ -170,12 +185,14 @@ In late 2021, the response of the 1330 passband at Si IV 1394 and 1403 Å was 33
 
 Averaging 2 × 2 blocks requires an even number of rows and columns.
 The sample has 555 columns, so trim the last column before binning.
+Because the images were read with ``uncertainty=True``, the result also has uncertainties.
 
 .. code-block:: python
 
    >>> calibrated = apply_radiometric_calibration(sji[:, :, :-1])  # doctest: +REMOTE_DATA
-   >>> calibrated.rebin((1, 2, 2)).shape  # doctest: +REMOTE_DATA
-   (20, 274, 277)
+   >>> binned = calibrated.rebin((1, 2, 2))  # doctest: +REMOTE_DATA
+   >>> binned.shape, binned.uncertainty.unit  # doctest: +REMOTE_DATA
+   ((20, 274, 277), Unit("erg / (Angstrom s sr cm2)"))
 
 Radiation temperature
 =====================
