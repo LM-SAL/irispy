@@ -6,7 +6,7 @@
     "cookiecutter": {
       "package_name": "irispy",
       "module_name": "irispy",
-      "short_description": "``irispy`` is a library that provides the tools to read in and analyze data from Interface Region Imaging Spectrograph (IRIS).",
+      "short_description": "irispy is a library that provides the tools to read in and analyze data from the Interface Region Imaging Spectrograph (IRIS).",
       "author_name": "IRIS Instrument Team",
       "author_email": "https://iris.lmsal.com/contact.html",
       "project_url": "https://pypi.org/project/irispy-lmsal/",

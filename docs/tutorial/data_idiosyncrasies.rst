@@ -136,7 +136,7 @@ Sequential readout avoids this interference.
 You can identify the readout mode from the OBS ID.
 
 * For OBS IDs starting with 38, 40 or 41, check the last two digits. Values below 50 indicate simultaneous readout. Values above 50 indicate sequential readout.
-* For OBS IDs starting with 36, check the fourth digit. Digits 0–4 indicate sequential readout (as in 3624103603) and 5–9 indicate simultaneous readout (as in 3629103603).
+* For OBS IDs starting with 34 or 36, check the fourth digit. Digits 0–4 indicate sequential readout (as in 3624103603) and 5–9 indicate simultaneous readout (as in 3629103603).
 * The high-cadence flare programs with OBS IDs 4204700126–4204700143 use simultaneous readout.
 
 .. _irispy-tutorial-saturated-data:
