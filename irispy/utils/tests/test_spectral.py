@@ -10,7 +10,7 @@ from irispy.utils._spectral import _to_unit, in_ranges, make_map_cube, standard_
 from irispy.utils.calibration import radiometric_calibration, subtract_background
 from irispy.utils.constants import DN_UNIT
 from irispy.utils.moments import calculate_moments, intensity_map
-from irispy.utils.red_blue import RBAQualityFlag, calculate_red_blue_asymmetry
+from irispy.utils.red_blue import RedBlueQualityFlag, calculate_red_blue_asymmetry
 from irispy.utils.utils import _boolean_mask
 
 # Each takes the Si IV 1403 window and returns its cubes by name
@@ -85,7 +85,7 @@ def test_analyses_saturated(si_iv_scans, name):
         assert result.meta.spectral_window == "Si IV 1403"
         np.testing.assert_array_equal(result.data[others], expected[key].data[others], err_msg=key)
         if key in {"saturated", "quality"}:
-            assert result.data[1, 0, 1] == {"saturated": True, "quality": RBAQualityFlag.SATURATED}[key]
+            assert result.data[1, 0, 1] == {"saturated": True, "quality": RedBlueQualityFlag.SATURATED}[key]
         else:
             assert np.isnan(result.data[1, 0, 1]), key
             assert result.mask[1, 0, 1], key

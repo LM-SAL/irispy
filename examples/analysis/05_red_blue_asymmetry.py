@@ -22,7 +22,7 @@ import astropy.units as u
 
 from irispy.io import read_raster
 from irispy.utils.constants import READOUT_NOISE
-from irispy.utils.red_blue import RBAQualityFlag, calculate_red_blue_asymmetry
+from irispy.utils.red_blue import RedBlueQualityFlag, calculate_red_blue_asymmetry
 
 ###############################################################################
 # We use a cutout of `this observation <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20210429_110908_3660259102_2021-04-29T11%3A09%3A082021-04-29T11%3A09%3A08.xml>`__
@@ -144,7 +144,7 @@ ax.axvspan(v_peak - v_high, v_peak - v_low, color="C0", alpha=0.1, label="Blue w
 ax.axvspan(v_peak + v_low, v_peak + v_high, color="C3", alpha=0.1, label="Red wing")
 ax.legend()
 
-quality_flag = RBAQualityFlag(int(quality.data[selected_pixel_index]))
+quality_flag = RedBlueQualityFlag(int(quality.data[selected_pixel_index]))
 ax.set_title(f"RBA = {float(asymmetry.data[selected_pixel_index]):.2f}   Quality: {quality_flag.name}")
 ax.set_xlabel("Velocity [km/s]")
 ax.set_ylabel(f"Intensity [{si_iv.unit.to_string()}]")
@@ -182,7 +182,7 @@ for _ in range(n_trials):
     signal = rng.poisson(mean_photons) / photons_per_dn
     trial.data[0] = signal + rng.normal(0, read_noise, spectrum.shape)
     result = calculate_red_blue_asymmetry(trial, velocity_range=velocity_range, min_intensity=min_intensity)
-    if result["quality"].data[0] == RBAQualityFlag.OK:
+    if result["quality"].data[0] == RedBlueQualityFlag.OK:
         samples.append(result["red_blue_asymmetry"].data[0])
 
 print(f"{len(samples)} of {n_trials} trials passed the quality checks.")

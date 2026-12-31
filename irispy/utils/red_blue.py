@@ -20,13 +20,13 @@ from irispy.utils._spectral import (
 )
 from irispy.utils.utils import _boolean_mask, _in_memory, _saturated_pixels
 
-__all__ = ["RBAQualityFlag", "calculate_red_blue_asymmetry"]
+__all__ = ["RedBlueQualityFlag", "calculate_red_blue_asymmetry"]
 
 # The number of spectra measured at a time, to limit the memory used by the several copies made of them
 _CHUNK_ROWS = 10000
 
 
-class RBAQualityFlag(_QualityFlag):
+class RedBlueQualityFlag(_QualityFlag):
     """
     Quality flags for the red-blue asymmetry of each spectrum.
     """
@@ -89,7 +89,7 @@ def calculate_red_blue_asymmetry(
         velocity of ``rest_wavelength`` (see Notes).
     min_intensity : `astropy.units.Quantity`, optional
         Minimum intensity of the peak pixel (see Notes). Weaker spectra are flagged as
-        `~irispy.utils.red_blue.RBAQualityFlag.LOW_SIGNAL`. By default there is no intensity cutoff.
+        `~irispy.utils.red_blue.RedBlueQualityFlag.LOW_SIGNAL`. By default there is no intensity cutoff.
         ``u.DN`` means the DN of the data.
 
     Returns
@@ -97,7 +97,7 @@ def calculate_red_blue_asymmetry(
     `ndcube.NDCollection`
         The ``"red_blue_asymmetry"`` and ``"quality"`` maps retain all axes except wavelength.
         The asymmetry is NaN and masked wherever ``"quality"`` is not
-        `~irispy.utils.red_blue.RBAQualityFlag.OK`.
+        `~irispy.utils.red_blue.RedBlueQualityFlag.OK`.
         ``meta["rest wavelength"]`` of each map is the rest wavelength that was used.
 
         The maps have no uncertainty. See :ref:`irispy-red-blue-noise` for an example of how to
@@ -118,12 +118,12 @@ def calculate_red_blue_asymmetry(
     The asymmetry of each spectrum is calculated in these steps:
 
     * The peak pixel is the brightest pixel within ``velocity_range[1]`` of ``rest_wavelength``.
-      The spectrum is flagged `~irispy.utils.red_blue.RBAQualityFlag.NO_FINITE_DATA` if it has no finite
-      pixel there, and `~irispy.utils.red_blue.RBAQualityFlag.NO_POSITIVE_PEAK` if the peak pixel is not
+      The spectrum is flagged `~irispy.utils.red_blue.RedBlueQualityFlag.NO_FINITE_DATA` if it has no finite
+      pixel there, and `~irispy.utils.red_blue.RedBlueQualityFlag.NO_POSITIVE_PEAK` if the peak pixel is not
       above zero.
     * If the peak pixel is the first or last pixel of this range, the next pixel outside the range must be
       fainter. Otherwise the intensity may still rise there, and the spectrum is flagged
-      `~irispy.utils.red_blue.RBAQualityFlag.PEAK_AT_EDGE`.
+      `~irispy.utils.red_blue.RedBlueQualityFlag.PEAK_AT_EDGE`.
     * The peak is the vertex of the parabola through the peak pixel and its two neighbors, or the peak
       pixel itself if a neighbor is missing. ``I_p`` is the height of the peak, limited to 1.125 times the
       peak pixel.
@@ -131,7 +131,7 @@ def calculate_red_blue_asymmetry(
       pixel is weighted by the part of it inside the range. If only a part is inside, its intensity is
       corrected with the slope between the neighboring pixels. Negative pixels are kept, because noise around
       zero averages to zero. The spectrum is flagged
-      `~irispy.utils.red_blue.RBAQualityFlag.INCOMPLETE_WINGS` if a pixel in a wing is missing
+      `~irispy.utils.red_blue.RedBlueQualityFlag.INCOMPLETE_WINGS` if a pixel in a wing is missing
       or outside the spectral window.
 
     In a line with two peaks of similar brightness, such as Mg II k, noise or spectral binning can
@@ -139,7 +139,7 @@ def calculate_red_blue_asymmetry(
 
     Spectra with a saturated pixel (see :ref:`irispy-tutorial-saturated-data`) within
     ``velocity_range[1]`` of ``rest_wavelength`` or of the peak are flagged
-    `~irispy.utils.red_blue.RBAQualityFlag.SATURATED`.
+    `~irispy.utils.red_blue.RedBlueQualityFlag.SATURATED`.
 
     If the spectrum has a background, subtract it first with
     `~irispy.utils.calibration.subtract_background`.
@@ -228,15 +228,15 @@ def calculate_red_blue_asymmetry(
         near[:, in_range] = True
         # The first flag that applies is used
         flags = {
-            RBAQualityFlag.SATURATED: (saturated[rows] & near).any(axis=-1),
-            RBAQualityFlag.LOW_SIGNAL: top < (-np.inf if min_intensity is None else min_intensity.value),
-            RBAQualityFlag.NO_FINITE_DATA: np.isnan(top),
-            RBAQualityFlag.PEAK_AT_EDGE: rising,
-            RBAQualityFlag.NO_POSITIVE_PEAK: top <= 0,
-            RBAQualityFlag.INCOMPLETE_WINGS: np.isnan(difference),
+            RedBlueQualityFlag.SATURATED: (saturated[rows] & near).any(axis=-1),
+            RedBlueQualityFlag.LOW_SIGNAL: top < (-np.inf if min_intensity is None else min_intensity.value),
+            RedBlueQualityFlag.NO_FINITE_DATA: np.isnan(top),
+            RedBlueQualityFlag.PEAK_AT_EDGE: rising,
+            RedBlueQualityFlag.NO_POSITIVE_PEAK: top <= 0,
+            RedBlueQualityFlag.INCOMPLETE_WINGS: np.isnan(difference),
         }
-        quality[rows] = np.select(list(flags.values()), list(flags), RBAQualityFlag.OK)
-        np.divide(difference, height, out=red_blue[rows], where=quality[rows] == RBAQualityFlag.OK)
+        quality[rows] = np.select(list(flags.values()), list(flags), RedBlueQualityFlag.OK)
+        np.divide(difference, height, out=red_blue[rows], where=quality[rows] == RedBlueQualityFlag.OK)
 
     red_blue = red_blue.reshape(output_shape)
     quality = quality.reshape(output_shape)

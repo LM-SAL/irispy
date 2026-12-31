@@ -16,7 +16,7 @@ from irispy.io import read_raster
 from irispy.spectrograph import SpectrogramCube
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
 from irispy.utils.calibration import radiometric_calibration, subtract_background
-from irispy.utils.red_blue import RBAQualityFlag, calculate_red_blue_asymmetry
+from irispy.utils.red_blue import RedBlueQualityFlag, calculate_red_blue_asymmetry
 
 REST_WAVELENGTH = 140.277 * u.nm
 
@@ -51,8 +51,8 @@ def test_calculate_red_blue_asymmetry_sign():
     assert_quantity_allclose(result["red_blue_asymmetry"].data[0, 1] * u.one, -0.3 * u.one)
     assert result["red_blue_asymmetry"].uncertainty is None
     assert result["quality"].unit == u.dimensionless_unscaled
-    assert RBAQualityFlag(result["quality"].data[0, 0]) is RBAQualityFlag.OK
-    assert RBAQualityFlag(result["quality"].data[0, 0]).description == "ok"
+    assert RedBlueQualityFlag(result["quality"].data[0, 0]) is RedBlueQualityFlag.OK
+    assert RedBlueQualityFlag(result["quality"].data[0, 0]).description == "ok"
 
 
 @pytest.mark.parametrize("velocity_range", [(25, 75), (50, 150)])
@@ -150,7 +150,7 @@ def test_calculate_red_blue_asymmetry_chunks(monkeypatch):
     saturated[1, 1, cube.shape[-1] // 2] = True
     mark_saturated(cube, saturated)
     result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH)
-    flags = {RBAQualityFlag.OK, RBAQualityFlag.INCOMPLETE_WINGS, RBAQualityFlag.SATURATED}
+    flags = {RedBlueQualityFlag.OK, RedBlueQualityFlag.INCOMPLETE_WINGS, RedBlueQualityFlag.SATURATED}
     assert set(np.unique(result["quality"].data)) == flags
     for i, j in np.ndindex(2, 3):
         alone = calculate_red_blue_asymmetry(cube[i : i + 1, j : j + 1], rest_wavelength=REST_WAVELENGTH)
@@ -178,7 +178,7 @@ def test_calculate_red_blue_asymmetry_cube_without_metadata(sns_sg_file):
         calculate_red_blue_asymmetry(each, rest_wavelength=1402.77 * u.AA, velocity_range=(25, 75) * u.km / u.s)
         for each in (cube, by_hand)
     )
-    assert (expected["quality"].data == RBAQualityFlag.OK).any()
+    assert (expected["quality"].data == RedBlueQualityFlag.OK).any()
     np.testing.assert_array_equal(result["quality"].data, expected["quality"].data)
     np.testing.assert_array_equal(result["red_blue_asymmetry"].data, expected["red_blue_asymmetry"].data)
 
@@ -216,7 +216,7 @@ def test_calculate_red_blue_asymmetry_zero_peak():
     spectrum = read_raster(path, spectral_windows=line)[line][0, 2, 86:87]
     # The brightest pixel in the search range is zero, with positive samples outside it.
     result = calculate_red_blue_asymmetry(spectrum)
-    assert result["quality"].data[0] == RBAQualityFlag.NO_POSITIVE_PEAK
+    assert result["quality"].data[0] == RedBlueQualityFlag.NO_POSITIVE_PEAK
     assert np.isnan(result["red_blue_asymmetry"].data[0])
 
 
@@ -229,7 +229,7 @@ def test_calculate_red_blue_asymmetry_radiance_units(v34_sg_file):
     si = calculate_red_blue_asymmetry(radiance)
     jy = calculate_red_blue_asymmetry(radiance.to(u.Jy / u.sr))
 
-    assert np.all(si["quality"].data == RBAQualityFlag.OK)
+    assert np.all(si["quality"].data == RedBlueQualityFlag.OK)
     np.testing.assert_array_equal(si["quality"].data, jy["quality"].data)
     a, b = si["red_blue_asymmetry"], jy["red_blue_asymmetry"]
     np.testing.assert_allclose(a.data, b.data, equal_nan=False)
@@ -248,7 +248,7 @@ def test_calculate_red_blue_asymmetry_brighter_line_in_window(v34_sg_file):
     }
     result = calculate_red_blue_asymmetry(cube, **kwargs)
     expected = calculate_red_blue_asymmetry(_crop(cube, (2800, 2806)), **kwargs)
-    assert set(np.unique(result["quality"].data)) == {RBAQualityFlag.OK, RBAQualityFlag.LOW_SIGNAL}
+    assert set(np.unique(result["quality"].data)) == {RedBlueQualityFlag.OK, RedBlueQualityFlag.LOW_SIGNAL}
     np.testing.assert_array_equal(result["quality"].data, expected["quality"].data)
     np.testing.assert_allclose(result["red_blue_asymmetry"].data, expected["red_blue_asymmetry"].data, rtol=1e-10)
 
@@ -271,8 +271,8 @@ def test_calculate_red_blue_asymmetry_saturated(v34_sg_file):
     # Profile 40 also peaks at -15.8 km/s. The pixel at -32 km/s is within 30 km/s of the peak, but not of rest
     saturated[0, 40, np.flatnonzero(velocity >= -30)[0] - 1] = True
     expected = calculate_red_blue_asymmetry(cube, **kwargs)["quality"].data
-    assert np.all(expected[0, [10, 20, 30, 40]] == RBAQualityFlag.OK)
-    expected[0, [20, 30, 40]] = RBAQualityFlag.SATURATED
+    assert np.all(expected[0, [10, 20, 30, 40]] == RedBlueQualityFlag.OK)
+    expected[0, [20, 30, 40]] = RedBlueQualityFlag.SATURATED
     mark_saturated(cube, saturated)
     quality = calculate_red_blue_asymmetry(cube, **kwargs)["quality"].data
     np.testing.assert_array_equal(quality, expected)
@@ -293,14 +293,14 @@ def test_calculate_red_blue_asymmetry_peak_at_edge(v34_sg_file):
     first, last = np.flatnonzero(np.abs(velocity) <= 10)[[0, -1]]
     quality = calculate_red_blue_asymmetry(cube, **kwargs)["quality"].data
     at_edge = calculate_red_blue_asymmetry(cube[..., first : last + 1], **kwargs)["quality"].data
-    at_edge = at_edge == RBAQualityFlag.PEAK_AT_EDGE
+    at_edge = at_edge == RedBlueQualityFlag.PEAK_AT_EDGE
     at_first = np.argmax(cube.data[..., first : last + 1], axis=-1) == 0
     edge = np.where(at_first, cube.data[..., first], cube.data[..., last])
     beyond = np.where(at_first, cube.data[..., first - 1], cube.data[..., last + 1])
     rising = at_edge & (beyond >= edge)
     assert 0 < np.count_nonzero(rising) < np.count_nonzero(at_edge)
-    np.testing.assert_array_equal(quality == RBAQualityFlag.PEAK_AT_EDGE, rising)
-    assert np.all(quality[at_edge & ~rising] == RBAQualityFlag.OK)
+    np.testing.assert_array_equal(quality == RedBlueQualityFlag.PEAK_AT_EDGE, rising)
+    assert np.all(quality[at_edge & ~rising] == RedBlueQualityFlag.OK)
 
 
 @pytest.mark.parametrize(
@@ -336,7 +336,7 @@ def test_calculate_red_blue_asymmetry_negative_pixels():
         make_test_spectrogram_cube(data, _wavelengths_from_velocity(velocity * u.km / u.s)),
         rest_wavelength=REST_WAVELENGTH,
     )
-    assert result["quality"].data[0, 0] == RBAQualityFlag.NO_POSITIVE_PEAK
+    assert result["quality"].data[0, 0] == RedBlueQualityFlag.NO_POSITIVE_PEAK
     # The excess is 3 of 30 DN. The peak is the brightest of a few noisy pixels, which lowers the result by a tenth
     np.testing.assert_allclose(np.nanmedian(result["red_blue_asymmetry"].data), 0.1, atol=0.015)
 
@@ -355,7 +355,7 @@ def test_calculate_red_blue_asymmetry_wing_ends_inside_pixel():
         1000 * np.diff(total)[None], _wavelengths_from_velocity((edges[:-1] + edges[1:]) / 2 * u.km / u.s)
     )
     result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH, velocity_range=(30, 55) * u.km / u.s)
-    assert np.all(result["quality"].data == RBAQualityFlag.OK)
+    assert np.all(result["quality"].data == RedBlueQualityFlag.OK)
     assert np.abs(result["red_blue_asymmetry"].data).max() < 0.005
 
 
@@ -384,7 +384,7 @@ def test_calculate_red_blue_asymmetry_accepts_a_peak_at_the_end_of_velocity_rang
             rest_wavelength=REST_WAVELENGTH,
             velocity_range=u.Quantity([velocity[pixel] / 2, velocity[pixel]]),
         )
-        assert result["quality"].data == RBAQualityFlag.OK
+        assert result["quality"].data == RedBlueQualityFlag.OK
 
 
 def test_calculate_red_blue_asymmetry_shifted_line():
