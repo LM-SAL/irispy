@@ -1,3 +1,0 @@
-With ``memmap=True``, the Level 2 readers now return Dask arrays in DN, with the same mask as a normal read, and can also calculate uncertainties.
-Remove your own scaling with ``BSCALE`` and ``BZERO``, and use ``cube.data.compute()`` where you need a NumPy array.
-Do not change the files while you use the cube.
