@@ -1,1 +1,1 @@
-The exposure times of slit-jaw cubes are in ``cube.meta["exposure time"]``, as for rasters, and no longer in ``cube.extra_coords``. ``cube.exposure_time`` gives them for every cube.
+The exposure times of slit-jaw cubes have moved from ``cube.extra_coords`` to ``cube.meta["exposure time"]``, where raster cubes already had them. Use ``cube.exposure_time`` to get them from either cube.

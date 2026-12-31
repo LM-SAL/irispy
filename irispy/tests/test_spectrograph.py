@@ -33,7 +33,7 @@ def cube(raster_sg_files):
 
 @pytest.mark.parametrize("cube_class", [SpectrogramCube, SJICube])
 def test_cube_requires_unit_as_a_keyword(si_iv_scans, cube_class):
-    # ndcube takes the uncertainty third, so a unit given by position would land there.
+    # The third argument of NDCube is the uncertainty, so a unit there would be misread
     with pytest.raises(TypeError, match="positional"):
         cube_class(si_iv_scans.data, si_iv_scans.wcs, si_iv_scans.unit)
 
@@ -430,22 +430,32 @@ def test_raster_time_uses_exposure_midpoints(cube):
     assert cube[1, 3].time == midpoints[3]
 
 
+@pytest.mark.parametrize("uncertainty_type", [StdDevUncertainty, VarianceUncertainty])
 @pytest.mark.parametrize("item", [np.s_[:], np.s_[1], np.s_[:, 3], np.s_[1, 3], np.s_[..., 5]])
-def test_exposure_time_correction_of_a_raster(raster_sg_files, item):
-    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403", uncertainty=True)["Si IV 1403"]
-    seconds = np.broadcast_to(cube.exposure_time.to_value(u.s)[..., None, None], cube.shape)[item]
-    view = cube[item]
-    variance = view[...]
-    variance.uncertainty = view.uncertainty.represent_as(VarianceUncertainty)
-    for source in (view, variance):
-        rate = source.apply_exposure_time_correction()
-        assert rate.unit == cube.unit / u.s
-        np.testing.assert_allclose(rate.data, view.data / seconds)
-        sigma = rate.uncertainty.represent_as(StdDevUncertainty)
-        np.testing.assert_allclose(sigma.array, view.uncertainty.array / seconds, rtol=1e-6)
-    np.testing.assert_allclose(rate.apply_exposure_time_correction(undo=True).data, view.data)
-    with pytest.raises(ValueError, match="force=True"):
-        rate.apply_exposure_time_correction()
+def test_apply_exposure_time_correction_raster(raster_sg_files, item, uncertainty_type):
+    raster = read_raster(raster_sg_files, spectral_windows="Si IV 1403", uncertainty=True)["Si IV 1403"]
+    exposure_time = np.broadcast_to(raster.exposure_time.to_value(u.s)[..., None, None], raster.shape)[item]
+    cube = raster[item]
+    expected_uncertainty = cube.uncertainty.array / exposure_time
+    cube.uncertainty = cube.uncertainty.represent_as(uncertainty_type)
+
+    corrected = cube.apply_exposure_time_correction()
+    assert corrected.unit == cube.unit / u.s
+    np.testing.assert_allclose(corrected.data, cube.data / exposure_time)
+    uncertainty = corrected.uncertainty.represent_as(StdDevUncertainty).array
+    np.testing.assert_allclose(uncertainty, expected_uncertainty, rtol=1e-6)
+
+
+def test_apply_exposure_time_correction_undo(si_iv_scans):
+    corrected = si_iv_scans.apply_exposure_time_correction()
+    with pytest.raises(ValueError, match="already applied"):
+        corrected.apply_exposure_time_correction()
+
+    undone = corrected.apply_exposure_time_correction(undo=True)
+    assert undone.unit == si_iv_scans.unit
+    np.testing.assert_allclose(undone.data, si_iv_scans.data, rtol=1e-6)
+    with pytest.raises(ValueError, match="already undone"):
+        undone.apply_exposure_time_correction(undo=True)
 
 
 def test_time_from_extra_coordinates_after_slicing():

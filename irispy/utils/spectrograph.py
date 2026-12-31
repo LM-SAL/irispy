@@ -136,7 +136,7 @@ def radiometric_calibration(
     gives the intensity of a whole line, in :math:`erg s^{-1} sr^{-1} cm^{-2}`: to compare with it, sum the
     calibrated spectra over the line and multiply by ``abs(cube.spectral_dispersion)``.
     """
-    # The test of apply_exposure_time_correction
+    # apply_exposure_time_correction uses the same check
     if u.s in cube.unit.decompose().bases:
         msg = f"The cube must be in DN, not {cube.unit}; do not correct or calibrate it first"
         raise ValueError(msg)

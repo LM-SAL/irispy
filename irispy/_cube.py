@@ -1,5 +1,5 @@
 """
-What the slit-jaw and spectrograph cubes share.
+Base class for the IRIS cubes.
 """
 
 from copy import copy, deepcopy
@@ -13,8 +13,7 @@ from ndcube import ExtraCoords, GlobalCoords, NDCube
 
 
 class _IRISCube(NDCube):
-    # shortcut: ndcube has no exposure times or wavelengths of its own; drop these once it does
-    # (https://github.com/sunpy/ndcube/issues/811)
+    # These methods can be removed once ndcube provides them: https://github.com/sunpy/ndcube/issues/811
 
     def __init__(self, data, wcs, *, uncertainty=None, unit=None, meta=None, mask=None, copy=False, **kwargs) -> None:
         super().__init__(data, wcs, uncertainty=uncertainty, unit=unit, meta=meta, mask=mask, copy=copy, **kwargs)
@@ -22,16 +21,16 @@ class _IRISCube(NDCube):
     @property
     def time(self):
         """
-        Exposure midpoints as an `~astropy.time.Time`, scalar for one exposure.
+        Midpoint time of each exposure, as an `~astropy.time.Time`.
 
-        A raster has one per scan and step. The WCS takes precedence over a time table
-        in ``extra_coords``.
+        For a raster, the shape is (scan, step). If the WCS has no time axis, the time
+        is read from ``extra_coords``.
         """
         if "time" in self.wcs.world_axis_physical_types:
             return self.axis_world_coords("time")[0]
         if "time" in self.extra_coords.keys():  # NOQA: SIM118
             return self.axis_world_coords(wcs=self.extra_coords["time"])[0]
-        # Selecting one exposure moves its time to the global coordinates. A mosaic has it in the metadata.
+        # ndcube moves the time to the global coordinates when one exposure is selected. Mosaics keep it in the metadata.
         coords = self.global_coords
         time = coords.get("Time (UTC)", coords.get("time", self.meta.get("time")))
         if time is None:
@@ -42,7 +41,7 @@ class _IRISCube(NDCube):
     @property
     def exposure_time(self):
         """
-        The duration of each exposure, scalar for one exposure.
+        Duration of each exposure.
         """
         exposure_time = self.meta.get("exposure time")
         if exposure_time is None:
@@ -52,23 +51,23 @@ class _IRISCube(NDCube):
 
     def apply_exposure_time_correction(self, undo=False, force=False):  # NOQA: FBT002
         """
-        Divide the data and uncertainty by the exposure times, or multiply with
-        ``undo=True``.
+        Divide the data and uncertainty by the exposure time.
 
-        Raises `ValueError` if the unit shows that this is already done, unless
-        ``force=True``.
+        Use ``undo=True`` to multiply by the exposure time instead. If the unit shows
+        that the correction was already applied (or undone), a `ValueError` is raised.
+        Use ``force=True`` to skip this check.
         """
-        # Exposure axes precede the slit and wavelength axes.
+        # Add axes of length 1, so that the exposure times broadcast along the slit and wavelength
         exposure = self.exposure_time.to(u.s)
         exposure = exposure.reshape(exposure.shape + (1,) * (self.data.ndim - exposure.ndim))
-        exposure[exposure == 0] = np.nan  # a dropped frame, whose pixels are missing
+        exposure[exposure == 0] = np.nan  # dropped frames have no exposure time and no data
         if not force and u.s in (self.unit * u.s if undo else self.unit).decompose().bases:
             done = "undone" if undo else "applied"
-            msg = f"The unit {self.unit} shows that the correction is already {done}. Pass force=True to repeat it."
+            msg = f"The exposure time correction was already {done}: the unit is {self.unit}. Use force=True to skip this check."
             raise ValueError(msg)
         cube = self
         if isinstance(self.uncertainty, VarianceUncertainty | InverseVariance):
-            # ndcube scales every kind of uncertainty by the factor itself.
+            # ndcube multiplies a variance by the factor, not by its square, so use standard deviations
             cube = copy(self)
             cube.uncertainty = self.uncertainty.represent_as(StdDevUncertainty)
         return cube * exposure if undo else cube / exposure

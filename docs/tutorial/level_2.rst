@@ -504,7 +504,7 @@ For μ at each pixel, take the cosine of `~sunpy.coordinates.utils.get_heliocent
     >>> mu.shape, f"{mu.min():.2f} to {mu.max():.2f}"  # doctest: +REMOTE_DATA
     ((548, 555), '0.75 to 0.92')
 
-``iris_sji.exposure_time`` gives the exposure time of each frame, and ``extra_coords`` holds the other coordinates from the auxiliary data.
+The other auxiliary data of each frame, such as the pointing and the slit position, are in ``extra_coords``.
 Slit positions use zero-based pixels of the original Level 2 image, even after cropping or binning. FITS pixels start at one.
 
 .. code-block:: python

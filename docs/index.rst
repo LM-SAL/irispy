@@ -20,7 +20,8 @@
 
 The goal of ``irispy`` is to provide a set of classes for handling both imaging (slit-jaw) and spectral (spectrograph) observations.
 The classes link the observations with various forms of supporting data including: measurement uncertainties; units; a data mask to mark pixels with unreliable or unphysical data values; WCS (World Coordinate System) transformations that describe the position, wavelengths, and times represented by the pixels; and general metadata.
-They also correct for the exposure time, and functions convert data numbers (DN) to energy units, referred to as radiometric calibration.
+They also have a method for exposure time correction.
+``irispy`` also has functions for radiometric calibration, which convert data numbers (DN) to energy units.
 
 .. warning::
 

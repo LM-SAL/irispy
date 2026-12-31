@@ -188,7 +188,7 @@ def remove_dust(cube, *, temporal_window=2, spatial_box=5):
     frames, dust, invalid, unfilled = (
         array.reshape(-1, *cube.data.shape[-2:]) for array in (clean_data, dust_mask, invalid_mask, output_mask)
     )
-    # Counts scale with the exposure time and a rate does not
+    # Scale the neighbors by exposure time, unless the data are already per second
     exposure_times = np.ones(len(frames))
     if len(frames) > 1 and u.s not in cube.unit.decompose().bases:
         exposure_times = np.broadcast_to(cube.exposure_time.to_value(u.s), len(frames))

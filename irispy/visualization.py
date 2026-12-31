@@ -162,7 +162,7 @@ def _prepare_slider_labels(cube, plot_axes, kwargs):
     sizes = [cube.shape[i] for i in sliders]
     labels = kwargs.pop("slider_labels", None)
     if labels is None:
-        # The FITS WCS of a mosaic has no names.
+        # Mosaics use a FITS WCS, which has no pixel axis names
         wcs = cube.wcs.low_level_wcs
         unnamed_spectrum = "em.wl" in wcs.world_axis_physical_types and not any(wcs.pixel_axis_names)
         if cube.data.ndim == 3 and unnamed_spectrum:
@@ -330,7 +330,7 @@ class IRISPlotter(MatplotlibPlotter):
         return ax
 
     def _not_visible_coords(self, axes, axes_coordinates):
-        # WCSAxes normalizes names such as Longitude to lowercase.
+        # WCSAxes converts axis names to lowercase
         names = [name.lower() if name else name for name in axes_coordinates]
         return super()._not_visible_coords(axes, names)
 

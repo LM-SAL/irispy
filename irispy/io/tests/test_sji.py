@@ -136,13 +136,16 @@ def test_read_sji_fills_dropped_pointing_rows(dropped_sji_file):
                 np.testing.assert_allclose(header[coord], expected)
 
 
-def test_exposure_time_correction_of_dropped_frames(dropped_sji_file):
+def test_apply_exposure_time_correction_dropped_frames(dropped_sji_file):
     cube = read_sji(dropped_sji_file)
     dropped = cube.exposure_time == 0
-    rate = cube.apply_exposure_time_correction()
-    assert np.isnan(rate.data[dropped]).all()
-    np.testing.assert_array_equal(rate.mask, cube.mask)
-    np.testing.assert_allclose(rate.data[~dropped][0], cube.data[~dropped][0] / cube.exposure_time[~dropped][0].value)
+    assert dropped.any()
+
+    corrected = cube.apply_exposure_time_correction()
+    assert np.isnan(corrected.data[dropped]).all()
+    np.testing.assert_array_equal(corrected.mask, cube.mask)
+    expected = cube.data[~dropped] / cube.exposure_time[~dropped].value[:, None, None]
+    np.testing.assert_allclose(corrected.data[~dropped], expected)
 
 
 def test_rebin_keeps_frames_separate(dropped_sji_file):
