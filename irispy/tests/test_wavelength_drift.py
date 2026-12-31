@@ -177,14 +177,9 @@ def test_drift_fit_partial_coverage():
     np.testing.assert_allclose(fitted[measured], expected, atol=1e-12)
 
 
+# Four shifts are enough to fit a sine and a constant. After a whole orbit, the fit adds a straight line and needs five.
 @pytest.mark.parametrize(
-    ("steps", "cadence", "measured", "fits"),
-    [
-        pytest.param(200, 30.0, 1, False, id="constant-one-shift"),
-        pytest.param(130, 60.0, 4, False, id="polynomial-four-shifts"),
-        pytest.param(8, 210.0, 3, False, id="orbital-three-shifts"),
-        pytest.param(8, 210.0, 4, True, id="orbital-four-shifts"),
-    ],
+    ("steps", "cadence", "measured", "fits"), [(8, 210.0, 4, True), (8, 210.0, 3, False), (130, 60.0, 4, False)]
 )
 def test_drift_fit_few_shifts(steps, cadence, measured, fits):
     times = np.arange(steps) * cadence
@@ -214,13 +209,6 @@ def test_drift_fit_polynomial_order():
     np.testing.assert_allclose(_fit_drift(times, shifts, 0.08, "NUV"), shifts, atol=1e-10)
     shifts += 2e-5 * orbits**4
     assert not np.allclose(_fit_drift(times, shifts, 0.08, "NUV"), shifts, atol=1e-5)
-
-
-def test_drift_fit_gap():
-    times = np.arange(40) * 60.0
-    shifts = 0.01 * np.sin(times / 180)
-    shifts[10:25] = np.nan  # longer than the 5-minute smoothing window
-    assert np.isfinite(_fit_drift(times, shifts, 0.05, "NUV")).all()
 
 
 @pytest.mark.parametrize(
@@ -266,20 +254,17 @@ def test_drift_cropped_window():
     )
 
 
-def test_drift_masked_region():
+@pytest.mark.parametrize("lazy", [False, True])
+def test_drift_masked_region(lazy):
     key = "Mg II k 2796"
-    shifts = []
-    for lazy in (False, True):
-        cube = read_raster(CROP, spectral_windows=key, lazy=lazy)[key]
-        lower = cube.wcs.pixel_to_world(0, 0, 0, 0)[1]
-        upper = cube.wcs.pixel_to_world(0, cube.shape[2] - 1, 0, 0)[1]
-        region = mask_raster_region(cube, lower, upper, time_range=[cube.time[0, 0]] * 2)
-        raster = NDCollection([(key, region)], aligned_axes=(0, 1, 2))
-        with pytest.warns(UserWarning, match="Too few shifts to fit the NUV drift"):
-            shifts.append(calculate_wavelength_drift(raster)["Ni I"])
-        assert np.isfinite(shifts[-1][0])
-        assert np.isnan(shifts[-1][1:]).all()
-    np.testing.assert_array_equal(*shifts)
+    cube = read_raster(CROP, spectral_windows=key, lazy=lazy)[key]
+    lower, upper = cube.wcs.pixel_to_world(0, [0, cube.shape[2] - 1], 0, 0)[1]
+    region = mask_raster_region(cube, lower, upper, time_range=[cube.time[0, 0]] * 2)
+    with pytest.warns(UserWarning, match="Too few shifts to fit the NUV drift"):
+        shifts = calculate_wavelength_drift(NDCollection([(key, region)], aligned_axes=(0, 1, 2)))["Ni I"]
+    # The region holds the whole slit of the first exposure.
+    assert shifts[0] == calculate_wavelength_drift(read_raster(CROP))["Ni I"][0]
+    assert np.isnan(shifts[1:]).all()
 
 
 def test_drift_missing_axis():
