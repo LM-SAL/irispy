@@ -282,8 +282,8 @@ If no exposure covers the box, both functions raise a ``ValueError``.
 
 If the corners include times, ``crop`` selects the exposures whose shutters were open during any part of the interval, including its endpoints.
 Times match to within 1 ms, because printed times are rounded.
-The result can still include steps outside the sky box.
-To mask them, pass the same interval as ``time_range=(start, stop)`` to `~irispy.region.mask_raster_region`.
+The result can still include steps outside the sky box and exposures outside the interval.
+To mask them, use ``region = mask_raster_region(cutout, lower, upper, time_range=(start, stop))``, where ``lower`` and ``upper`` are the sky positions of the corners.
 
 Pass times to ``crop`` as `astropy.time.Time`.
 To set only a lower limit, use ``Time.now()`` as the upper one. To set only an upper limit, use any time before the observation as the lower one.

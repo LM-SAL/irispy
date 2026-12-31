@@ -1,2 +1,2 @@
-``irispy.rgb.plot_rgb`` now plots sit-and-stare observations against time and scanning rasters against solar longitude, and no longer takes ``cax``, ``coordinates``, ``cbar_fraction``, ``cbar_pad`` and the ``pcolormesh`` keywords.
+``irispy.rgb.plot_rgb`` now plots sit-and-stare observations against time and scanning rasters against helioprojective longitude, and no longer takes ``cax``, ``coordinates``, ``cbar_fraction``, ``cbar_pad`` and the ``pcolormesh`` keywords.
 For another layout, plot the colors from ``irispy.rgb.calculate_rgb`` yourself.

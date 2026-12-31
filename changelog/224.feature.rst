@@ -1,2 +1,2 @@
-``irispy.fitting.non_thermal_velocity`` calculates the non-thermal velocity of a line from its width.
+``irispy.fitting.non_thermal_velocity`` calculates the non-thermal velocity of a line from the full width at half maximum of a Gaussian profile.
 It removes the instrumental broadening, which is in ``irispy.constants.INSTRUMENTAL_FWHM``, and the thermal broadening, by default at the temperature where the ion is most abundant.

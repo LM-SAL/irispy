@@ -51,10 +51,10 @@ del raster
 # where :math:`E_\lambda \equiv h \cdot c / \lambda` is the photon energy (in erg),
 # :math:`DN2PHOT\_SG` is the number of photons per DN,
 # :math:`A_\mathrm{eff}` is the effective area (in :math:`cm^{2}`),
-# :math:`Pix_{xy}` is the size of the spatial pixels in radians (for example, multiply the spatial binning factor by :math:`\pi/(180\cdot3600\cdot6)`),
+# :math:`Pix_{xy}` is the size of the spatial pixels in radians (``CDELT2`` in the header of the spectral window, converted from arcsec),
 # :math:`Pix_{\lambda}` is the size of the spectral pixels in :math:`Å`,
 # :math:`t_\mathrm{exp}` is the exposure time in seconds and
-# :math:`W_\mathrm{slit}` is the slit width in radians (:math:`W_\mathrm{slit} \equiv \pi/(180\cdot3600\cdot3)`).
+# :math:`W_\mathrm{slit}` is the slit width in radians (:math:`W_\mathrm{slit} \equiv 0.33\cdot\pi/(180\cdot3600)`).
 #
 # `irispy.calibration.radiometric_calibration` does this calculation and takes care of the units.
 

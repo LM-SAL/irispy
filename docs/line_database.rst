@@ -32,7 +32,7 @@ Without ``region`` and ``abundance``, lines come in wavelength order.
 With them, lines are sorted by passband (FUV1, FUV2, then NUV) and, within each passband, from strongest to weakest.
 The result then has the documented lines, even weak ones.
 It also has other lines from stage III and higher (at least doubly ionized atoms) with at least 2% of the strength of the strongest such line in the passband.
-Pass ``min_strength=0`` to get every line. Lines without a predicted strength come last.
+Pass ``min_strength=0`` to get every line. In each passband, the lines without a predicted strength come last.
 ``main_only=True`` returns only the :ref:`documented IRIS lines <documented-lines>`.
 To keep one :ref:`category <line-categories>`, filter on the ``category`` column, as in ``lines[lines["category"] == "cool_metal"]``.
 For several categories, use `numpy.isin`, as in ``lines[np.isin(lines["category"], ["flare", "coronal"])]``.
