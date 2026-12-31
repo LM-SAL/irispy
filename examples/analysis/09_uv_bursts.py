@@ -38,8 +38,8 @@ si_iv = raster["Si IV 1403"][0]
 # A pixel is part of a burst when its mean Si IV intensity within 50 km/s of the line core
 # reaches a threshold. The mean must also be less than ten times the median, to reject
 # particle hits. The default threshold is 500 DN/s, scaled with the IRIS sensitivity and the
-# summing of the data. Nothing in this raster reaches it, so we lower it to 40 DN/s. Each
-# row of the table describes one event and its brightest pixel.
+# summing of the data. Nothing in this raster reaches it, so we lower it to 40 DN/s, a value
+# that we chose by eye. Each row of the table describes one event and its brightest pixel.
 
 labels, events = find_bright_spectral_events(si_iv, threshold=40 * u.DN / u.s)
 events
