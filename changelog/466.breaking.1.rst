@@ -1,2 +1,2 @@
 The modules of ``irispy.utils`` are now directly in ``irispy``, so remove ``.utils`` from your imports, for example ``from irispy.moments import calculate_moments``.
-Import ``calculate_uncertainty`` and the functions of ``irispy.utils.spectrograph`` from ``irispy.calibration``, and ``calculate_dust_mask`` from ``irispy.dust``.
+Import ``calculate_uncertainty`` and ``calculate_dn_to_radiance_factor`` from ``irispy.calibration``, and ``calculate_dust_mask`` from ``irispy.dust``.

@@ -64,8 +64,9 @@ def test_get_response_to_idl(idl_response):
 
     np_test.assert_equal(iris_response["VERSION"], int(idl_response["VERSION"]))
     np_test.assert_equal(iris_response["DATE_OBS"], idl_response["DATE_OBS"].decode())
-    assert iris_response["LAMBDA"].unit == u.AA
     np_test.assert_allclose(iris_response["LAMBDA"].value, 10 * idl_response["LAMBDA"])
+    for key in ("LAMBDA", "C_F_LAMBDA", "C_N_LAMBDA"):
+        assert iris_response[key].unit == u.AA
     for key in ("AREA_SG", "AREA_SJI"):
         np_test.assert_almost_equal(iris_response[key].to_value(u.cm**2), idl_response[key], decimal=4, err_msg=key)
 

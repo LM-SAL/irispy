@@ -1,1 +1,1 @@
-``irispy.fitting.make_line_model`` builds a model of Gaussian lines on a constant background, and ``irispy.fitting.estimate_starting_values`` estimates its starting values for each spectrum of a cube.
+``irispy.fitting.make_line_model`` builds a model of Gaussian lines on a constant background, and ``irispy.fitting.estimate_starting_values`` adapts it to each spectrum of a cube before you fit.

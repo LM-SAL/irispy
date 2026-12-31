@@ -8,9 +8,9 @@ You fit spectral lines with astropy.
 The functions in `irispy.fitting` make starting models for IRIS lines and maps of the results:
 
 * `~irispy.fitting.make_line_model` makes a model with a constant background and a Gaussian for each documented line that you name. ``"Mg II k"`` and ``"Mg II h"`` get two Gaussians each, for their two emission peaks.
-* `~irispy.fitting.estimate_starting_values` estimates the starting values of a model for each spectrum of a cube.
+* `~irispy.fitting.estimate_starting_values` finds the background and the peak of each line in every spectrum of a cube, and starts the model there.
 * `~irispy.fitting.make_fit_maps` makes maps of the fitted parameters, velocities, widths and intensities, with their uncertainties if the fit information includes the covariance.
-* `~irispy.fitting.calculate_non_thermal_velocity` calculates the non-thermal velocity from a map of the full width at half maximum of a Gaussian profile.
+* `~irispy.fitting.calculate_non_thermal_velocity` removes the instrumental and thermal widths from a map of the full width at half maximum of a Gaussian profile, and gives the rest as a velocity.
 
 This page explains how to use them on the sample raster.
 The gallery examples :ref:`sphx_glr_generated_gallery_analysis_01_spectral_fitting.py` and :ref:`sphx_glr_generated_gallery_analysis_07_mg_ii_two_gaussian_fitting.py` apply them to Si IV and Mg II k and plot the maps.
@@ -288,7 +288,7 @@ Things to know
   Build such a model with astropy and pass it to `~irispy.fitting.estimate_starting_values`.
 * **Other line profiles**
   `~irispy.fitting.estimate_starting_values` accepts any profile that has its peak at a parameter called ``mean`` or ``x_0`` and one height parameter, called ``amplitude`` or ``amplitude_L``.
-  `~irispy.fitting.make_fit_maps` maps the parameters and the velocity of all these profiles, but the width and the integrated intensity only of Gaussian, Lorentzian and Moffat lines.
+  `~irispy.fitting.make_fit_maps` gives the parameters and the velocity for all these profiles, but the width and the integrated intensity only for Gaussian, Lorentzian and Moffat lines.
 * **Lines with broad wings**
   If a Gaussian underestimates the wings of a spectral line, try `~astropy.modeling.functional_models.Moffat1D` or `~astropy.modeling.functional_models.Voigt1D`.
   The :ref:`Si IV example <sphx_glr_generated_gallery_analysis_01_spectral_fitting.py>` compares the profiles for one spectrum.

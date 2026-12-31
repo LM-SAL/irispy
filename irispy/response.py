@@ -46,7 +46,8 @@ def get_response(observation_time):
         ``DATE_OBS`` : `str`
             The observation time, in ISO format.
         ``LAMBDA`` : `astropy.units.Quantity`
-            Wavelength grid of the effective areas in Å, shape ``(3601,)``. The IDL structure has nm.
+            Wavelengths in Å at which the effective areas are given, shape ``(3601,)``. They are in nm in the
+            IDL structure.
         ``AREA_SG``, ``AREA_SJI`` : `astropy.units.Quantity`
             Effective areas in square centimeters at the observation time, shape ``(2, 3601)`` for the
             spectrograph (FUV, NUV) and ``(4, 3601)`` for the slit-jaw passbands.

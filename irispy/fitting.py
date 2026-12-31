@@ -89,7 +89,7 @@ def make_line_model(lines):
     Make a starting model for documented IRIS lines, with a Gaussian for each line on a
     constant background.
 
-    Use `estimate_starting_values` to estimate its starting values for every spectrum of a cube.
+    Pass the model to `estimate_starting_values` to adapt it to every spectrum of a cube.
 
     Parameters
     ----------

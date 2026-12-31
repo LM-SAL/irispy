@@ -183,7 +183,7 @@ label_axes(ax)
 # We select a bright spectrum where the Gaussian underestimates the intensity in both wings.
 # We also fit a `~astropy.modeling.functional_models.Moffat1D` and a
 # `~astropy.modeling.functional_models.Voigt1D` with the same weights and a free constant background.
-# `~irispy.fitting.estimate_starting_values` sets the starting values for these profiles too.
+# `~irispy.fitting.estimate_starting_values` also works for these profiles.
 # We start their widths from the full width at half maximum (FWHM) of the fitted Gaussian.
 # A Voigt fit can fail at a width of zero, so we keep both of its widths above zero.
 

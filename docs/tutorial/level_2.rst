@@ -522,7 +522,8 @@ To calculate μ at each pixel of an image, use `~sunpy.coordinates.utils.get_hel
 The metadata also has other values for each frame, such as the pointing, the slit position and the velocity of the spacecraft.
 ``meta.axes`` lists the names of these entries.
 The slit positions are pixels of the original Level 2 image, even after cropping or binning. They count from 0, but FITS pixels count from 1.
-The image shifts, in summed pixels, are those that the Level 2 processing applied to align the images.
+The image shifts, in summed pixels, are the values that ``iris_prep`` recorded when it moved the slit to the same place in each image.
+They do not always include the constant shift of the passband.
 
 .. code-block:: python
 

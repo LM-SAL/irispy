@@ -235,6 +235,8 @@ def test_read_aia_cube(aia_1700_file):
     assert "AIACube" in str(aia)
     assert aia.unit == u.DN
     assert aia.meta.automatic_exposure_control_enabled is None
+    # These header fields are blank
+    assert aia.meta.observatory is aia.meta.data_unit is aia.meta.data_status is None
     assert aia.meta.mostly_in_saa is None
     assert aia.meta.high_latitude_zone_code is None
     assert aia.meta.spectral_range is None

@@ -52,7 +52,7 @@ def _mu(center):
 def _observing_mode_id(header):
     obsid = header.get("OBSID")
     # Aligned AIA and SOT files use DATE_TIME_OBSID, which int() would read as one number.
-    return None if obsid is None else int(str(obsid).split("_")[-1])
+    return int(str(obsid).split("_")[-1]) if obsid else None
 
 
 class BaseMeta(NDMeta):
@@ -173,7 +173,7 @@ class BaseMeta(NDMeta):
 
     @property
     def processing_level(self):
-        level = self.get("DATA_LEV")
+        level = self._nonblank("DATA_LEV")
         return None if level is None else int(level)
 
     @property
@@ -426,7 +426,7 @@ class BaseMeta(NDMeta):
         Whether automatic exposure control was enabled, or `None` if the header has no
         ``IAECFLAG``.
         """
-        flag = self.get("IAECFLAG")
+        flag = self._nonblank("IAECFLAG")
         return None if flag is None else flag == "YES"
 
     @property
@@ -802,9 +802,9 @@ class SGMeta(_SpectralMeta):
         Continuum windows such as ``'2832'`` use `window_nominal_wavelength`. Both
         properties are `None` if the header has no usable wavelength.
 
-        Maps of moments, fits, red-blue asymmetry, non-thermal velocity and burst labels
-        store the value that was used as ``meta["rest wavelength"]``, and this property
-        returns it.
+        Maps of moments, fits, red-blue asymmetry, non-thermal velocity, Mg II features
+        and burst labels store the value that was used as ``meta["rest wavelength"]``,
+        and this property returns it.
         """
         if "rest wavelength" in self:
             return self["rest wavelength"]

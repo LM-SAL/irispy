@@ -553,7 +553,7 @@ def test_moffat_fit_matches_iris_mpfitpeak():
 
 
 @pytest.mark.parametrize("amplitude", [0, 1])
-def test_starts_and_maps_voigt(amplitude):
+def test_estimate_starting_values_and_make_fit_maps_voigt(amplitude):
     cube = read_raster(get_test_filepath(MOFFAT_FILE))["Si IV 1403"][0]
     wavelength = cube.axis_world_coords("em.wl")[0].to(u.AA)
     bounds = {"fwhm_L": (1e-4, None), "fwhm_G": (1e-4, None)}
