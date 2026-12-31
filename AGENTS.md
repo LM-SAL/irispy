@@ -66,7 +66,7 @@ An agent proposes these and lists them under **Needs a person**; a person makes 
 - A cleaning or analysis step is a function that returns a new cube, in the module for its topic, such as `irispy/dust.py`. A cube method is only for what needs the class.
 - What only calls astropy, ndcube or sunpy is a recipe in the docs. Quick-look and GUI tools belong in glue-solar.
 - A procedure that has not been validated is a gallery example on data that shows its effect, not a function.
-- Public API changes break outright: remove or rename, with a `breaking` fragment that says how to migrate, and no aliases or deprecation warnings.
+- Public API changes break outright: remove or rename, with a `breaking` fragment that says how to migrate, and no aliases or deprecation warnings. From 1.0.0, make them only in a new major version. The public API is defined in `docs/reference/index.rst`.
 - Tests cover the workflows irispy supports; an unsupported one gets no xfail test. Pickling a cube is unsupported: pass arrays across process boundaries. ASDF is the planned save format.
 - Test agreement with SolarSoft using saved IDL output so the tests can run without IDL. For new comparisons, store the output, its generator (`make_idl_references.pro`) and an `overview.txt` describing the inputs together in a subfolder of `irispy/data/test/`.
 - Mark data downloads `@pytest.mark.remote_data` and other network tests `@pytest.mark.online`. Visual output is tested with the `figure_test` helper.
