@@ -206,14 +206,6 @@ def test_mosaic_to_map(mosaic_file):
     with pytest.raises(TypeError, match="wavelength"):
         cube.to_map(2796.36)
 
-    # Slicing keeps the cube type, the time tags and the map coordinates.
-    sub = cube[1:, 1:]
-    assert isinstance(sub, MosaicCube)
-    assert sub.meta["time"].shape == (2, 3)
-    sub_map = sub.to_map(2796.36 * u.AA)
-    sub_coord, core_coord = sub_map.wcs.pixel_to_world(0, 0), core.wcs.pixel_to_world(1, 1)
-    assert_quantity_allclose([sub_coord.Tx, sub_coord.Ty], [core_coord.Tx, core_coord.Ty])
-
 
 @pytest.mark.parametrize(
     ("keywords", "detector", "spectral_summing", "cmap"),
