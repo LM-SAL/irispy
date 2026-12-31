@@ -89,7 +89,7 @@ def test_calculate_rgb_stretch_below_vmin(si_iv_cube):
 
 def test_calculate_rgb_shifted_lines():
     data = np.zeros((2, 1, 81))
-    data[0, 0, 32] = data[1, 0, 48] = 100  # 0.4 Å to either side of Si IV
+    data[0, 0, 32] = data[1, 0, 48] = 100  # 0.4 Å to either side of Si IV 1402.77 Å
     cube = make_test_spectrogram_cube(data, 1402.77 * u.AA + np.linspace(-2, 2, 81) * u.AA)
     rgb, _ = calculate_rgb(cube, rest_wavelength=1402.77 * u.AA)
     blue_shifted, red_shifted = rgb[:, 0]

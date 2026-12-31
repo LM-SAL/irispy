@@ -76,7 +76,7 @@ def test_saturated_in_later_scan(tmp_path, raster_sg_files):
         second.writeto(filename)
     files = [raster_sg_files[0], filename, raster_sg_files[2]]
     raster = read_raster(files, uncertainty=True)
-    # Windows without clipped pixels have no saturated meta.
+    # Windows without clipped pixels have no "saturated" entry in their metadata.
     assert [name for name, other in raster.items() if "saturated" in other.meta] == [window]
     cube = raster[window]
     saturated = cube.meta["saturated"]
@@ -161,9 +161,9 @@ def test_raster_gwcs_between_steps_and_asdf(raster_sg_files, tmp_path, count):
     cube = read_raster(raster_sg_files[:count], spectral_windows="Si IV 1403")["Si IV 1403"]
     raster, step = np.meshgrid(np.arange(count), [0, 2, 2.5, 3, 7])
     world = cube.wcs.pixel_to_world(4, 23, step, raster)
-    # Halfway between two steps is halfway between their sky positions.
+    # The longitude at step 2.5 is the mean of the longitudes at steps 2 and 3.
     assert_quantity_allclose(world[1].Tx[2], (world[1].Tx[1] + world[1].Tx[3]) / 2)
-    # Times within a millisecond of a midpoint all belong to its step, so a fraction of a step is not exact.
+    # A time within 1 ms of an exposure midpoint gives exactly that step, so step 6.25 comes back only to within 0.001.
     scan = cube[0].wcs
     assert scan.world_to_pixel(*scan.pixel_to_world(4, 23, 6.25))[2] == pytest.approx(6.25, abs=1e-3)
     # FITS exposure midpoints have more precision than the default ASDF time format.
@@ -177,7 +177,7 @@ def test_raster_gwcs_between_steps_and_asdf(raster_sg_files, tmp_path, count):
             np.testing.assert_allclose(actual, expected, atol=1e-9)
 
 
-def test_raster_headers_shared_by_slices_but_not_by_deepcopy(raster_sg_files, monkeypatch):
+def test_raster_headers_slice_and_deepcopy(raster_sg_files, monkeypatch):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     for window in (cube, cube[:, 3], cube[1:]):
         deepcopy(window).meta.fits_header[0]["TESTCOPY"] = True
@@ -234,7 +234,7 @@ def test_raster_first_scan_without_pointing():
 
 @pytest.mark.parametrize("container", [list, np.array, iter])
 def test_read_raster_reordered_and_repeated_windows(sns_sg_file, container):
-    # Requesting windows in an order different from the file order, or twice, must not swap the data.
+    # Each name must give the data of its own window, in any order. A window that is requested twice is read once.
     all_windows = read_raster(sns_sg_file)
     subset = read_raster(sns_sg_file, spectral_windows=container(["Mg II k 2796", "Si IV 1394", "Mg II k 2796"]))
     assert list(subset) == ["Mg II k 2796", "Si IV 1394"]

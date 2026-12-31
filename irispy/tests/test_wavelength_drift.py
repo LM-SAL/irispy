@@ -177,9 +177,10 @@ def test_drift_fit_partial_coverage():
     np.testing.assert_allclose(fitted[measured], expected, atol=1e-12)
 
 
-# Four shifts are enough to fit a sine and a constant. After a whole orbit, the fit adds a straight line and needs five.
+# Four shifts are enough to fit a sine and a constant. Shifts over a whole orbit also get a slope, which needs five.
 @pytest.mark.parametrize(
-    ("steps", "cadence", "measured", "fits"), [(8, 210.0, 4, True), (8, 210.0, 3, False), (130, 60.0, 4, False)]
+    ("steps", "cadence", "measured", "fits"),
+    [(8, 210.0, 4, True), (8, 210.0, 3, False), (130, 60.0, 5, True), (130, 60.0, 4, False)],
 )
 def test_drift_fit_few_shifts(steps, cadence, measured, fits):
     times = np.arange(steps) * cadence
@@ -262,7 +263,7 @@ def test_drift_masked_region(lazy):
     region = mask_raster_region(cube, lower, upper, time_range=[cube.time[0, 0]] * 2)
     with pytest.warns(UserWarning, match="Too few shifts to fit the NUV drift"):
         shifts = calculate_wavelength_drift(NDCollection([(key, region)], aligned_axes=(0, 1, 2)))["Ni I"]
-    # The region holds the whole slit of the first exposure.
+    # The region covers the whole slit of the first exposure, so its shift is the same as without the mask.
     assert shifts[0] == calculate_wavelength_drift(read_raster(CROP))["Ni I"][0]
     assert np.isnan(shifts[1:]).all()
 

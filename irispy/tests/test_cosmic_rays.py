@@ -117,6 +117,6 @@ def test_remove_cosmic_rays_options_and_saturated_pixels(sns_sjicube_1330, metho
     np.testing.assert_allclose(cleaned.data[5, 5], 10.0, atol=2.0)
     assert np.isfinite(np.delete(cleaned.data, 22)).all()
     # With a high threshold, the cosmic ray stays.
-    options = {threshold: 1000}
+    options = {**kwargs, threshold: 1000}
     assert remove_cosmic_rays(cube, method=method, method_kwargs=options).data[5, 5] == 500
-    assert options == {threshold: 1000}
+    assert options == {**kwargs, threshold: 1000}

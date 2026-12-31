@@ -44,6 +44,7 @@ def assert_same_events(labels, pixels, groups):
 def assert_si_iv_matches_idl(labels, events, idl, y_offset):
     steps, rows = np.asarray(idl["step"]), np.asarray(idl["y"]) - y_offset
     assert_same_events(labels, (steps, rows), idl["group"])
+    assert len(events) == labels.max()
     for event in events:
         at_peak = (steps == event["step"]) & (rows == event["y"])
         group = idl[idl["group"] == idl["group"][at_peak][0]]
@@ -54,12 +55,12 @@ def assert_si_iv_matches_idl(labels, events, idl, y_offset):
 @pytest.mark.parametrize(
     ("item", "threshold"),
     [(np.s_[:], 40 * u.DN / u.s), (0, 2400 * DN_UNIT["FUV"] / u.min)],
-    ids=["raster per second", "one scan per minute"],
+    ids=["raster, threshold per second", "one scan, threshold per minute"],
 )
 def test_si_iv_matches_idl(bursts_si_iv_raster, idl_si_iv, item, threshold):
     labels, events = find_bright_spectral_events(cube=bursts_si_iv_raster[item], threshold=threshold)
     assert isinstance(labels, SpectrogramCube)
-    assert events.meta["threshold"].value == 40
+    assert events.meta["threshold"] == 40 * DN_UNIT["FUV"] / u.s
     assert labels.shape == bursts_si_iv_raster[item].shape[:-1]
     cube = bursts_si_iv_raster[0]
     assert_si_iv_matches_idl(labels.data.reshape(cube.shape[:2]), events, idl_si_iv, idl_si_iv.meta["y_offset"])

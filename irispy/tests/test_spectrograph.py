@@ -31,11 +31,11 @@ def cube(raster_sg_files):
     return read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
 
 
-@pytest.mark.parametrize("cls", [SJICube, SpectrogramCube])
-def test_cube_positional_unit(si_iv_scans, cls):
+@pytest.mark.parametrize("cube_class", [SpectrogramCube, SJICube])
+def test_cube_positional_unit(si_iv_scans, cube_class):
     # NDCube takes a third positional argument as the uncertainty
     with pytest.raises(TypeError, match="positional"):
-        cls(si_iv_scans.data, si_iv_scans.wcs, si_iv_scans.unit)
+        cube_class(si_iv_scans.data, si_iv_scans.wcs, si_iv_scans.unit)
 
 
 def test_time_between_rasters(cube):
@@ -96,16 +96,17 @@ def test_inverse_at_fixed_raster(cube):
 
 
 def test_inverse_after_slicing_and_rebinning(cube):
-    # Slicing before or after rebinning gives the same pixels. A time outside the selected step or scan gives NaN
-    # for the slit row and for the scan or step.
+    # Slicing before or after rebinning gives the same pixel coordinates.
     cube = cube[:, :, :108, :28]
     world = cube.wcs.pixel_to_world(5.5, 22.5, [3, 4, 3], [1, 1, 2])
+    # One step of all scans: the time of another step gives NaN for the slit row and the scan.
     for series in (cube.rebin((1, 1, 2, 4))[:, 3], cube[:, 3].rebin((1, 2, 4))):
         wave, row, raster = series.wcs.world_to_pixel(*world)
         np.testing.assert_allclose(wave, 1)
         np.testing.assert_allclose(row, [11, np.nan, 11])
         np.testing.assert_allclose(raster, [1, np.nan, 2])
         np.testing.assert_allclose(series[1].wcs.world_to_pixel(world[0][0], world[1][0]), [1, 11])
+    # One scan: the time of another scan gives NaN for the slit row and the step.
     for scan in (cube.rebin((1, 1, 2, 4))[1], cube[1].rebin((1, 2, 4))):
         wave, row, step = scan.wcs.world_to_pixel(*world)
         np.testing.assert_allclose(wave, 1)
@@ -137,7 +138,7 @@ def test_slit_coverage_during_an_exposure(cube):
         cube.crop(start, end)
 
 
-def test_raster_crop_with_extra_coordinates(cube):
+def test_raster_crop_wcs_argument(cube):
     cube = cube[0]
     cube.extra_coords.add("focus", 0, np.arange(8) * u.um)
     np.testing.assert_array_equal(cube.crop([2 * u.um], [4 * u.um], wcs=cube.extra_coords).data, cube.data[2:5])
@@ -248,7 +249,7 @@ def test_crop_by_values_raster(raster_sg_file):
 
 def test_raster_crop_with_more_than_two_corners(raster_sg_file):
     cube = read_raster(raster_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
-    # The first and last corners give neither the outer rows nor step 3.
+    # A crop from only the first and last corners would miss rows 23 and 26 and step 3.
     corners = [[None, cube.wcs.pixel_to_world(3, *pixel)[1], None] for pixel in ((24, 2), (23, 3), (26, 3), (25, 2))]
     np.testing.assert_array_equal(cube.crop(*corners).data, cube.data[2:4, 23:27])
 

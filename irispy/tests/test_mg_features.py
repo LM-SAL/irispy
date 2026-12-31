@@ -203,8 +203,8 @@ def test_unsupported_cube(raster):
 @pytest.mark.parametrize(
     ("velocity_range", "match"),
     [
-        (40, "two increasing velocities"),
         ((40, -40), "two increasing velocities"),
+        (40, "two increasing velocities"),
         ((-0.1, 0.1), "Too few wavelength points of Mg II k"),
     ],
 )

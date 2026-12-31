@@ -690,7 +690,7 @@ def test_maps_from_fit_masked_input():
     fitted, fitter = _fit_si_iv(cube)
     cube.mask = np.zeros(cube.data.shape, dtype=bool)
     cube.mask[0, 1, 5] = True
-    # The fitter reports success even for a spectrum in which every weight is zero, so this flag comes from the mask.
+    # A fully masked spectrum gets NO_FIT and NaN, whatever its fit returned.
     cube.mask[0, 2] = True
     maps = maps_from_fit(fitted, cube, fitter=fitter)
     flags = [FitQualityFlag.OK, FitQualityFlag.MASKED_INPUT, FitQualityFlag.NO_FIT]

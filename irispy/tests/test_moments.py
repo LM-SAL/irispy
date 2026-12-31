@@ -35,7 +35,7 @@ def test_calculate_moments_asymmetric_velocity_range(velocity_range):
     """
     wvls = np.linspace(1.0, 5.0, 5) * u.nm
     cube = make_test_spectrogram_cube(np.ones((1, 1, len(wvls))), wvls)
-    cube.uncertainty = StdDevUncertainty(3.0)  # one value for all pixels
+    cube.uncertainty = StdDevUncertainty(3.0)  # the same for every pixel
     moments = calculate_moments(cube, rest_wavelength=3 * u.nm, velocity_range=velocity_range)
     np.testing.assert_allclose(moments["intensity"].uncertainty.array, 3 * np.sqrt(2))
     assert_quantity_allclose(moments["intensity"].data[0, 0] * moments["intensity"].unit, 2 * u.DN)
@@ -343,16 +343,17 @@ def test_calculate_moments_uncertainty_monte_carlo(background, peak, low, high):
 
 
 def test_calculate_moments_uncertainty_by_hand():
-    # The first three spectra have one, zero and one positive pixels. The width of the third is 0, which rounds to
-    # about 1e-14 Å. The last has intensity 7, offsets of (-10, -3, 4)/7 Å from its centroid and variance 26/49 Å^2.
-    data = [[[33.9, -0.9, -2.0], [-1.0, -2.0, np.nan], [0.0, 33.9, 0.0], [1.0, 2.0, 4.0]]]
+    # The first three spectra have one, zero and one positive pixels. The width of the third should be 0, but is
+    # about 6e-14 Å because of rounding. The last has intensity 7, offsets of (-10, -3, 4)/7 Å from its centroid
+    # and variance 26/49 Å^2.
+    data = [[[33.9, -0.9, -2.0], [-1.0, -2.0, np.nan], [33.9, 0.0, 0.0], [1.0, 2.0, 4.0]]]
     sigma = [[[0.1, 0.1, 0.1], [0.1, 0.1, 0.1], [0.1, 0.1, 0.1], [0.1, 0.2, 0.3]]]
     cube = make_test_spectrogram_cube(data, [500.0, 501.0, 502.0] * u.AA, uncertainty=StdDevUncertainty(sigma))
     moments = calculate_moments(cube, rest_wavelength=500.5 * u.AA, velocity_range=None)
     np.testing.assert_array_equal(moments["intensity"].data[0], [33.9, 0, 33.9, 7])
     assert np.isnan(moments["centroid"].data[0, 1])
     assert np.isnan(moments["width"].data[0, 1])
-    centroid_error = np.array([np.nan, np.nan, np.sqrt(0.02) / 33.9, np.sqrt(2.8) / 49])
+    centroid_error = np.array([np.nan, np.nan, np.sqrt(0.05) / 33.9, np.sqrt(2.8) / 49])
     width_error = np.array([np.nan, np.nan, np.nan, np.sqrt(75.32) / 98 / np.sqrt(26)])
     speed = constants.c.to_value(u.km / u.s) / 500.5
     expected = {

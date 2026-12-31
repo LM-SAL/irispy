@@ -141,6 +141,7 @@ def test_make_map_cube_coordinates():
     maps = [make_map_cube(template, np.ones(template.shape), u.km / u.s) for _ in range(2)]
     maps[0].extra_coords.add("exposure", 0, np.ones(3) * u.s, physical_types="time.duration")
     maps[0].global_coords.remove("reference_time")
+    assert all(output.wcs is template.wcs for output in maps)
     for unchanged in (template, maps[1]):
         assert unchanged.extra_coords.keys() == ("time",)
         assert unchanged.global_coords["reference_time"] == times[0]

@@ -109,8 +109,9 @@ def test_search_attrs(hcr):
     assert params["target"] == "QS"
     assert (params["minxcen"], params["maxxcen"]) == (-60, 0)
     assert (params["minycen"], params["maxycen"]) == (0, 20)
-    # The a.iris attributes are optional
+    # The a.iris attributes are optional, and the provider can be in lower case.
     assert IRISClient._can_handle_query(TIME, a.Instrument.iris)
+    assert IRISClient._can_handle_query(TIME, a.Provider("lmsal"))
     assert len(IRISClient().search(TIME, a.Instrument.iris)) == 14
 
 
@@ -125,7 +126,7 @@ def test_search_attrs(hcr):
 )
 def test_search_description(hcr, text, observations):
     hcr("hcr_20200303.json")
-    table = Fido.search(TIME, a.Provider("lmsal"), a.iris.Description(text))["iris"]
+    table = Fido.search(TIME, a.Provider("LMSAL"), a.iris.Description(text))["iris"]
     assert {name[8:34] for name in table["Filename"]} == observations
 
 
@@ -208,9 +209,15 @@ def test_search_limit(hcr, monkeypatch):
         IRISClient().search(TIME)
 
 
-# The a.iris attributes only refine a search for IRIS, so a query needs the instrument or provider too.
 @pytest.mark.parametrize(
-    "query", [(TIME,), (TIME, a.Instrument.aia), (TIME, a.Provider("VSO")), (TIME, a.iris.Target("AR"))]
+    "query",
+    [
+        (TIME,),
+        (TIME, a.Instrument.aia),
+        (TIME, a.Provider("VSO")),
+        # The a.iris attributes only refine a search for IRIS, so a query needs the instrument or provider too.
+        (TIME, a.iris.Target("AR")),
+    ],
 )
 def test_search_not_iris(hcr, monkeypatch, query):
     get = hcr("hcr_20200303.json")

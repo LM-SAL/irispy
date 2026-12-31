@@ -13,7 +13,7 @@ from irispy.density import density_diagnostic
 def test_density_diagnostic_interpolation():
     density = [1e8, 1e9, 1e10] * u.cm**-3
 
-    # A curve at one temperature can be a row of a table with temperature and density axes.
+    # The curve has shape (1, 3), like one temperature row of a table of ratios by temperature and density.
     result = density_diagnostic([0.2, 0.65, 1.0], 1.0, density, [[0.2, 0.5, 0.8]])
 
     assert result["density"].unit == density.unit

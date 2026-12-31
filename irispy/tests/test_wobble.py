@@ -12,6 +12,7 @@ from astropy.visualization.wcsaxes import WCSAxes
 
 from irispy.data.test import get_test_filepath
 from irispy.io import read_sji
+from irispy.tests.helpers import assert_frame_matches
 from irispy.wobble import generate_wobble_movie
 
 # Frames 2 to 4 are empty.
@@ -55,7 +56,7 @@ def test_generate_wobble_movie(sns_sjicube_2832, tmp_path, figures, trim, spatia
     (figure,) = figures
     ax = figure.axes[0]
     assert ax.texts[0].get_text() == sns_sjicube_2832.time[frames[-1]].isot
-    np.testing.assert_array_equal(ax.images[0].get_array(), sns_sjicube_2832[(frames[-1], *spatial)].data)
+    assert_frame_matches(ax.images[0].get_array(), sns_sjicube_2832[(frames[-1], *spatial)])
     # Solar coordinates would be wrong in all images but one, as each has its own pointing
     assert not isinstance(ax, WCSAxes)
     assert (ax.get_xlabel(), ax.get_ylabel()) == ("X (pixels)", "Y (pixels)")
@@ -66,7 +67,7 @@ def test_generate_wobble_movie_same_observation(sns_sjicube_2832, tmp_path, figu
     movie = generate_wobble_movie(sns_sjicube_2832[3:4], outdir=tmp_path)
     assert movie == tmp_path / "iris_l2_20210905_001833_3620258102_SJI_2832_wobble.mp4"
     assert count_frames(movie) == 1
-    np.testing.assert_array_equal(figures[0].axes[0].images[0].get_array(), sns_sjicube_2832[3].data)
+    assert_frame_matches(figures[0].axes[0].images[0].get_array(), sns_sjicube_2832[3])
 
     second = generate_wobble_movie(sns_sjicube_2832[:2], outdir=tmp_path, wobble_cadence=1 * u.s)
     assert second == movie
@@ -100,7 +101,7 @@ def test_generate_wobble_movie_empty_frames(tmp_path, figures, trim, spatial):
     assert count_frames(movie) == 5
     (figure,) = figures
     assert figure.axes[0].texts[0].get_text() == cube.time[7].isot
-    np.testing.assert_array_equal(figure.axes[0].images[0].get_array(), cube[(7, *spatial)].data)
+    assert_frame_matches(figure.axes[0].images[0].get_array(), cube[(7, *spatial)])
 
 
 def test_generate_wobble_movie_cadence_across_gap(tmp_path, figures):

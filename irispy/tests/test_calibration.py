@@ -118,19 +118,20 @@ def test_radiometric_calibration_several_scans(si_iv_scans):
         expected = radiometric_calibration(scan)
         assert expected.meta is not scan.meta
         assert expected.extra_coords is not scan.extra_coords
+        np.testing.assert_array_equal(expected.mask, scan.mask)
         assert not np.shares_memory(expected.mask, scan.mask)
         np.testing.assert_array_equal(calibrated.data[i], expected.data)
         np.testing.assert_allclose(temperature.data[i], radiation_temperature(expected).data, rtol=1e-12)
 
 
 def test_calculate_dn_to_radiance_factor_iris_calib():
-    # The IDL code was changed to print the entire number for 1 DN in 1 s.
+    # iris_calib, changed to print all digits, gives this for 1 DN in an exposure of 1 s:
     # IDL> iris_calib, 1, 1402.77, '10-sep-2014'
     # % IRIS_CALIB: instrument response version is 009
     # Eff. area:       1.0060300 cm^2
     # Y-binning:        1.0000000000000000
     # Intensity:          43.6270027 erg cm^-2 s^-1 sr^-1
-    dispersion = 0.0254 * u.AA
+    dispersion = 0.0254 * u.AA  # does not change the result, as it cancels below
     factor = calculate_dn_to_radiance_factor(
         iris_response=get_latest_response("2014-09-10"),
         wavelength=1402.77 * u.AA,
@@ -167,8 +168,8 @@ def test_radiation_temperature_uncertainty_and_mask():
     radiance = [[[1e-6, 2e-6, 0, -1e-6]], [[1e-9, 1e-9, 1e-9, 1e-9]]] * RADIANCE_UNIT_PER_HZ
     mask = np.array([[[False, True, False, False]], [[False] * 4]])
     temperature = radiation_temperature(make_radiance_cube(radiance, uncertainty=1e-8 * radiance.unit, mask=mask))
-    # A radiance fainter than its uncertainty is kept
-    assert not temperature.mask[1].any()
+    # A radiance fainter than its uncertainty still gives a temperature
+    assert not (temperature.mask[1] | np.isnan(temperature.data[1])).any()
     # The input mask is kept and pixels without a positive radiance are NaN and masked
     assert np.array_equal(temperature.mask[0], [[False, True, True, True]])
     assert np.isfinite(temperature.data[0, 0, :2]).all()
@@ -179,7 +180,7 @@ def test_radiation_temperature_uncertainty_and_mask():
         radiation_temperature(make_radiance_cube(radiance + step)).data[:, 0, 0]
         - radiation_temperature(make_radiance_cube(radiance - step)).data[:, 0, 0]
     ) / 2e-12
-    np.testing.assert_allclose(temperature.uncertainty.array[:, 0, 0], finite_difference * 1e-8, rtol=1e-5)
+    np.testing.assert_allclose(temperature.uncertainty.array[:, 0, 0], finite_difference * 1e-8, rtol=1e-6)
 
 
 def test_radiation_temperature_uncalibrated_cube(si_iv_scans):
@@ -194,7 +195,7 @@ def test_subtract_background(degree):
     line = 50 * np.exp(-0.5 * ((x - 0.7) / 0.05) ** 2)
     background = np.polynomial.polynomial.polyval(x, [3, 0.5, -0.2][: degree + 1])
     data = np.tile(line + background, (2, 3, 1))
-    data[0, 0, 0] = 1e6  # masked below
+    data[0, 0, 0] = 1e6  # a spike that the mask covers
     data[0, 1, 0] = data[0, 2, 54] = np.inf  # one in a background range, one in the line
     windows = [[1333, 1334], [1336.5, 1337]] * u.AA
     window_mask = (wavelengths <= 1334 * u.AA) | (wavelengths >= 1336.5 * u.AA)
@@ -325,7 +326,7 @@ def test_in_ranges_partly_outside(wavelength_ranges):
 
 @pytest.mark.parametrize("dtype", [np.float32, np.float64])
 def test_calculate_uncertainty(dtype):
-    # Negative values have only readout noise. Level 2 data are float32, and their uncertainty must be too.
+    # Negative values have only readout noise. Level 2 data are float32, and so must their uncertainty be.
     data = np.array([-200.0, -3.0, 0.0, 50.0, np.nan], dtype=dtype)
     uncertainty = calculate_uncertainty(data, READOUT_NOISE["FUV"], DN_UNIT["FUV"])
     assert uncertainty.dtype == dtype
