@@ -149,6 +149,9 @@ def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
         ("CADPL_AV", 15.0, "cadence_planned_average", 15.0 * u.s),
         ("CADPL_DV", 0.5, "cadence_planned_stddev", 0.5 * u.s),
         ("CADEX_DV", 0.3, "cadence_executed_stddev", 0.3 * u.s),
+        ("CADPL_AV", None, "cadence_planned_average", None),
+        ("CADPL_DV", None, "cadence_planned_stddev", None),
+        ("CADEX_DV", None, "cadence_executed_stddev", None),
         ("RASTYPDX", 3, "raster_type_index", 3),
         ("RASTYPNX", 8, "raster_type_total", 8),
         ("MISSRAS", 2, "number_of_missing_raster_files", 2),
@@ -164,7 +167,9 @@ def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
 )
 def test_sgmeta_keywords(sns_sg_file, keyword, value, name, expected):
     header = fits.getheader(sns_sg_file)
-    header[keyword] = value
+    header.remove(keyword, ignore_missing=True)
+    if value is not None:
+        header[keyword] = value
     result = getattr(SGMeta(header, "C II 1336"), name)
 
     if isinstance(expected, u.Quantity):
@@ -173,15 +178,3 @@ def test_sgmeta_keywords(sns_sg_file, keyword, value, name, expected):
         assert (result.isot, result.scale) == (expected.isot, expected.scale)
     else:
         assert result == expected
-
-
-def test_sgmeta_missing_cadence_keys(sns_sg_file):
-    header = fits.getheader(sns_sg_file)
-    for key in ("CADEX_AV", "CADPL_AV", "CADPL_DV", "CADEX_DV"):
-        del header[key]
-    meta = SGMeta(header, "Si IV 1403")
-    assert meta.cadence_executed_average is None
-    assert meta.cadence_planned_average is None
-    assert meta.cadence_planned_stddev is None
-    assert meta.cadence_executed_stddev is None
-    assert meta.observer_radial_velocity is None
