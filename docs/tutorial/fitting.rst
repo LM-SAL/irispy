@@ -78,12 +78,15 @@ Now fit every spectrum:
     ...     world=(wavelength,),
     ...     fitting_axes=2,
     ...     fit_info=True,
+    ...     fitter_kwargs={"acc": 1e-9},
     ...     scheduler="single-threaded",
     ... )  # doctest: +REMOTE_DATA
     >>> fitted.mean_1.quantity.shape  # doctest: +REMOTE_DATA
     (16, 60)
 
 Each parameter of ``fitted`` has one value per spectrum.
+``acc`` is the tolerance of the fitter.
+With its default of 1e-7, some fits stop too early, as `Things to know`_ explains.
 To get other results of each fit, such as ``"status"``, ``"success"`` and ``"nfev"``, use ``fitter.fit_info.get_property_as_array``.
 This example uses the ``"single-threaded"`` scheduler to keep it simple. The default ``scheduler`` uses several processes, and you can also pass any other dask scheduler or a ``dask.distributed.Client``.
 
@@ -140,9 +143,9 @@ Fixed and tied parameters do not count as free parameters.
     >>> reduced_chi2 = chi2 / (good.sum(axis=-1) - len(free))  # doctest: +REMOTE_DATA
     >>> converged = maps["quality"].data == FitQualityFlag.OK  # doctest: +REMOTE_DATA
     >>> f"{round(converged.mean(), 1):.0%}", bool(np.nanmedian(snr[converged]) < 1)  # doctest: +REMOTE_DATA
-    ('80%', True)
+    ('70%', True)
 
-About 80% of the 960 spectra pass the quality check, but the median signal-to-noise ratio for those fits is below 1.
+About 70% of the 960 spectra pass the quality check, but the median signal-to-noise ratio for those fits is below 1.
 A fitted Gaussian far outside the window, or a very narrow one between two pixels, adds nothing to any pixel, so the fit cannot measure its parameters.
 Their uncertainties and ``snr`` are then NaN, and a condition such as ``snr > 3`` leaves the spectrum out.
 For a line much narrower than one pixel, the uncertainty of the amplitude can also be far too small, so check the width of the line too.
@@ -176,11 +179,13 @@ Its uncertainty is :math:`\sqrt{\sum \sigma^2} / n`.
     >>> spectrum = spectra.mean(axis=(0, 1))  # doctest: +REMOTE_DATA
     >>> spectrum_error = np.sqrt(np.sum(sigma**2, axis=(0, 1))) / spectra.count(axis=(0, 1))  # doctest: +REMOTE_DATA
 
-Fit the same model to it:
+Fit the same model to it, starting from the peak of the mean spectrum:
 
 .. code-block:: python
 
-    >>> mean_fit = TRFLSQFitter()(make_line_model(["Si IV 1394"]), wavelength, spectrum * region.unit, weights=1 / spectrum_error)  # doctest: +REMOTE_DATA
+    >>> mean_model = make_line_model(["Si IV 1394"])
+    >>> mean_model.amplitude_1 = spectrum.max()  # doctest: +REMOTE_DATA
+    >>> mean_fit = TRFLSQFitter()(mean_model, wavelength, spectrum * region.unit, weights=1 / spectrum_error)  # doctest: +REMOTE_DATA
     >>> print(f"{mean_fit.stddev_1.quantity:.2f}")  # doctest: +REMOTE_DATA
     0.09 Angstrom
 
@@ -202,6 +207,7 @@ This width can be larger than that of a single spectrum, because the mean combin
     ...     weights=np.where(clean_good, 1 / clean_cube.uncertainty.array, 0),
     ...     world=(wavelength,),
     ...     fitting_axes=2,
+    ...     fitter_kwargs={"acc": 1e-9},
     ...     scheduler="single-threaded",
     ... )  # doctest: +REMOTE_DATA
     >>> cube_fit.amplitude_1.shape  # doctest: +REMOTE_DATA
@@ -272,8 +278,15 @@ Things to know
   This works only for a cube in DN.
   If you averaged n pixels with ``rebin``, divide the result by √n.
 * **Bounds**
-  `~astropy.modeling.fitting.TRFLSQFitter` keeps the parameters within their bounds while it fits.
-  `~astropy.modeling.fitting.LMLSQFitter` is faster, but it clips the parameters to their bounds at each step.
+  `~astropy.modeling.fitting.TRFLSQFitter` keeps the parameters within their bounds.
+  `~astropy.modeling.fitting.LMLSQFitter` is faster, but it can return parameters outside their bounds, such as a negative width, that do not describe the spectrum.
+  Astropy has deprecated it for models with bounds, which includes every model with a Gaussian.
+* **A fit can stop too early**
+  The tolerance of `~astropy.modeling.fitting.TRFLSQFitter` is relative to the largest parameter, usually the wavelength.
+  Its default of 1e-7 is too coarse for the width and the amplitude, so the fitter can report success before it reaches the best fit.
+  In five observations, this happened in 1 to 4% of the spectra, depending on the line, and almost never with ``fitter_kwargs={"acc": 1e-9}``.
+  With this tolerance, more fits reach the limit of 100 steps and get the flag `~irispy.fitting.FitQualityFlag.NOT_CONVERGED`.
+  To continue them, call `~astropy.modeling.fitting.parallel_fit_dask` again with ``model=fitted``. Almost half of them then converge.
 * **Faint lines**
   If a line is not much brighter than the noise, its fitted parameters are uncertain even with good starting values.
   Average pairs of slit rows in each exposure with ``cube.rebin((1, 2, 1))``.
