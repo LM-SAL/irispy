@@ -149,13 +149,12 @@ def calculate_rgb(
             msg = "Every pixel is masked or non-finite, so there is no intensity range to map"
             raise ValueError(msg)
         vmax = np.nanpercentile(data, 99.9)
-    # Subtract vmin, as the colorbar labels from colorsynth always start at 0 (sun-data/colorsynth#27)
-    rgb, (intensity, *colorbar) = colorsynth.rgb_and_colorbar(
-        spd=data - vmin,
+    rgb, colorbar = colorsynth.rgb_and_colorbar(
+        spd=data,
         wavelength=wavelength,
         axis=axis_wavelength,
-        spd_min=0,
-        spd_max=vmax - vmin,
+        spd_min=vmin,
+        spd_max=vmax,
         # Data below vmin are negative here, which a stretch such as sqrt would turn into NaN.
         spd_norm=None if stretch is None else (lambda x: stretch(np.clip(x, 0, None))),
         wavelength_min=wavelength_min,
@@ -164,7 +163,7 @@ def calculate_rgb(
     )
     rgb = np.moveaxis(rgb, axis_wavelength, -1)
     rgb[no_data] = np.nan
-    return rgb, (intensity + vmin, *colorbar)
+    return rgb, colorbar
 
 
 def plot_rgb(
