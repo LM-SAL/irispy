@@ -39,7 +39,7 @@ dependencies = [
   "mpl-animators>=1.2.3",
   "ndcube[all]>=2.4.3",
   "scipy>=1.17.0",
-  "sunpy>=7.1.0",
+  "sunpy>=8.0.0",
 ]
 
 optional-dependencies.all = [
