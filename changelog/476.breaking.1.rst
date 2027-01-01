@@ -1,0 +1,2 @@
+In ``irispy.red_blue.calculate_red_blue_asymmetry``, use ``wing_range`` in place of ``velocity_range`` and ``min_peak_intensity`` in place of ``min_intensity``, because ``irispy.moments.calculate_moments`` uses the old names for other quantities.
+Read the range from ``meta["wing range"]`` of the maps, which has a unit, in place of ``meta["rba_velocity_range"]``, which was in km/s without a unit.

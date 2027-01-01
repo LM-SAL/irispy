@@ -1,0 +1,2 @@
+Three arguments have new names: ``keep_v34_order`` in place of ``revert_v34`` when you read V34 rasters, ``max_frame_distance`` in place of ``temporal_window`` in ``irispy.dust.remove_dust``, and ``output_dir`` in place of ``outdir`` in ``irispy.wobble.generate_wobble_movie``.
+Their values mean the same as before.

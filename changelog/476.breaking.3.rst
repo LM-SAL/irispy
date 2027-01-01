@@ -1,0 +1,1 @@
+Replace ``irispy.utils.spectrograph.radiometric_calibration`` with ``irispy.calibration.apply_radiometric_calibration``, ``irispy.utils.density.density_diagnostic`` with ``irispy.density.calculate_density``, and ``irispy.utils.response.get_latest_response`` with ``irispy.response.get_response``.

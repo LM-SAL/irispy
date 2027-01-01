@@ -1,0 +1,1 @@
+``irispy.moments.calculate_moments`` now returns the line width as ``"stddev"`` and ``"stddev_velocity"``, in place of ``"width"`` and ``"velocity_width"``, as it is a standard deviation and not a full width at half maximum.

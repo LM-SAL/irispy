@@ -1,0 +1,1 @@
+Use ``cube.meta["FUV start time"]`` in place of ``cube.meta["auxiliary times"]``, and ``cube.meta["frame headers"]`` in place of ``cube.meta["frame_wcs_headers"]``.

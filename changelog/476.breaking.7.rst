@@ -1,0 +1,14 @@
+These properties of ``cube.meta`` have new names, and the old ones are gone:
+
+* ``file_mean``, ``file_rms``, ``file_median``, ``file_min`` and ``file_max`` in place of ``data_mean``, ``data_rms``, ``data_median``, ``data_min`` and ``data_max``, as they cover the whole file.
+* ``file_saturated_pixels`` in place of ``number_of_saturated_pixels``, and ``file_spikes`` in place of ``number_of_spikes``.
+* ``exposure_time_average`` in place of ``exposure_time``. ``cube.exposure_time`` still gives the duration of each exposure.
+* ``observation_start`` and ``observation_end`` in place of ``observing_campaign_start`` and ``observing_campaign_end``.
+* ``date_start`` in place of ``date_reference``.
+* ``fov_width_x`` and ``fov_width_y`` in place of ``raster_fov_width_x`` and ``raster_fov_width_y``.
+* ``roll_angle`` in place of ``satellite_rotation``.
+* ``wavelength_range`` in place of ``spectral_range``.
+* ``number_of_exposures_in_observation`` in place of ``number_of_exposures_observation``.
+* ``number_of_raster_types`` in place of ``raster_type_total``, for spectra.
+* ``observer_coordinate`` in place of ``observer``, for spectra.
+* ``passband`` in place of ``spectral_window``, for slit-jaw images. Spectra keep ``spectral_window``.
