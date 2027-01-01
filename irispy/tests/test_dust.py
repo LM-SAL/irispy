@@ -101,6 +101,11 @@ def test_local_median():
     rows, cols = np.nonzero(rng.random(frame.shape) < 0.5)
     np.testing.assert_array_equal(_local_median(frame, invalid, rows, cols, 5), expected[rows, cols])
 
+    # In the middle of a large dust spot, only the fourth box has valid pixels. It is 17 pixels wide.
+    invalid[5:16, 5:16] = True
+    box = np.s_[2:19, 2:19]
+    assert _local_median(frame, invalid, np.array([10]), np.array([10]), 3) == np.median(frame[box][~invalid[box]])
+
 
 def _dark_fraction(frame, where):
     """
