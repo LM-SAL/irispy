@@ -26,6 +26,8 @@ DETECTOR_YIELD = {"NUV": 1.0, "FUV": 1.5, "SJI_1330": 1.5, "SJI_1400": 1.5, "SJI
 DN_UNIT = {
     band: u.def_unit(f"DN_IRIS_{band}", DETECTOR_GAIN[band] / DETECTOR_YIELD[band] * u.photon) for band in DETECTOR_GAIN
 }
+# Without this, a table saved as ECSV comes back with units that cannot be converted
+u.add_enabled_units(DN_UNIT.values())
 #: The readout noise of each spectrograph detector and slit-jaw passband, in its DN unit.
 READOUT_NOISE = {band: (3.1 if band == "FUV" else 1.2) * DN_UNIT[band] for band in DETECTOR_GAIN}
 # irisl12_savesjidata.pro (545-552) and irisl12_savespectraldata.pro (935-945) clip finite values at the integer 32760.

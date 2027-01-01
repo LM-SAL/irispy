@@ -6,7 +6,7 @@ import pytest
 
 import astropy.units as u
 from astropy.coordinates import SkyCoord, SpectralCoord
-from astropy.table import Table
+from astropy.table import QTable, Table
 from astropy.time import Time
 
 from irispy.bright_events import find_bright_image_events, find_bright_spectral_events
@@ -106,6 +106,13 @@ def test_bursts_several_scans(raster_sg_files):
     peaks = labels.data[events["scan"], events["step"], events["slit_row"]]
     np.testing.assert_array_equal(peaks, events["label"])
     np.testing.assert_array_equal(np.bincount(labels.data.ravel())[1:], events["n_pixels"])
+
+
+def test_bursts_table_round_trip(raster_sg_files, tmp_path):
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    _, events = find_bright_spectral_events(cube, threshold=80 * u.DN / u.s)
+    events.write(tmp_path / "events.ecsv")
+    assert (QTable.read(tmp_path / "events.ecsv")["intensity"] == events["intensity"]).all()
 
 
 def test_bursts_sliced_scans(raster_sg_files):
