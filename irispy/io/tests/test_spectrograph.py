@@ -243,6 +243,7 @@ def test_read_raster_reordered_and_repeated_windows(sns_sg_file, container):
     assert all(type(key) is str for key in subset)
     for key in subset:
         np.testing.assert_array_equal(subset[key].data, all_windows[key].data)
+    assert list(read_raster(sns_sg_file, spectral_windows=2832)) == ["2832"]
 
 
 def test_window_spectral_axis(sns_sg_file):
