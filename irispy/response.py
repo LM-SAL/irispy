@@ -320,7 +320,7 @@ def _interpolated_effective_area(iris_response, detector_band, obs_wavelength: u
         raise ValueError(msg)
     eff_area = iris_response["AREA_SG"][band_index, :]
     response_wavelength = iris_response["LAMBDA"]
-    obs_wavelength = obs_wavelength.to(u.AA)
+    obs_wavelength = obs_wavelength.to(response_wavelength.unit)
     tck = make_interp_spline(
         response_wavelength,
         eff_area,

@@ -267,8 +267,9 @@ class BaseMeta(NDMeta):
     @property
     def observation_start(self):
         """
-        Start of the whole observation, from the times of its exposures and not from the
-        plan.
+        Start of the whole observation, calculated from the time of its first exposure.
+
+        It is not the planned start.
         """
         # irisl12_getkeywords.pro: DATE_OBS of the first exposure it has, minus the planned offset of that exposure
         return self._construct_time("STARTOBS")
@@ -276,8 +277,9 @@ class BaseMeta(NDMeta):
     @property
     def observation_end(self):
         """
-        End of the whole observation, from the times of its exposures and not from the
-        plan.
+        End of the whole observation, calculated from the time of its last exposure.
+
+        It is not the planned end.
         """
         # irisl12_getkeywords.pro: DATE_OBS of the last exposure it has, plus the planned time from there to the end
         return self._construct_time("ENDOBS")
@@ -611,7 +613,8 @@ class BaseMeta(NDMeta):
     @property
     def file_min(self):
         """
-        Minimum value of all pixels in the file.
+        Minimum value of all pixels in the file, calculated before the pipeline set all
+        values below -199 DN to -199 DN.
         """
         return self._nonblank("DATAMIN")
 
