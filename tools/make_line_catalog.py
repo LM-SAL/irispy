@@ -40,6 +40,9 @@ NIST_VERSION_URL = "https://physics.nist.gov/PhysRefData/ASD/Html/verhist.shtml"
 USER_AGENT = {"User-Agent": "Mozilla/5.0 (irispy line catalog generator)"}
 # Vacuum limits in Å from De Pontieu et al. (2014), Table 2. They do not include the FUV2 readout below 1389 Å.
 PASSBANDS = {band: limits.to_value(u.angstrom).tolist() for band, limits in PASSBAND_LIMITS.items()}
+# Uncertainty in Å to assume for an observed wavelength that NIST gives without one. About 98% of the uncertainties that
+# NIST does give are smaller, so a Ritz wavelength is used unless it is clearly less certain.
+UNKNOWN_OBSERVED_UNCERTAINTY = 0.1
 # Reference models: the CHIANTI DEM file and the electron pressure n_e T in K cm^-3. The flare DEM is run at the
 # 3e15 of the other models and at 1e16.
 MODELS = {
@@ -198,13 +201,10 @@ def download_nist():
             ritz = _number(record["ritz_wl_vac(A)"])
             observed_uncertainty = _number(record["unc_obs_wl"])
             ritz_uncertainty = _number(record["unc_ritz_wl"])
-            # Prefer the smaller known uncertainty, falling back to observed wavelengths.
+            # Prefer the smaller uncertainty, and the observed wavelength if NIST gives no Ritz uncertainty.
             prefer_ritz = np.isfinite(ritz) and (
                 not np.isfinite(observed)
-                or (
-                    np.isfinite(ritz_uncertainty)
-                    and (not np.isfinite(observed_uncertainty) or ritz_uncertainty < observed_uncertainty)
-                )
+                or ritz_uncertainty < np.nan_to_num(observed_uncertainty, nan=UNKNOWN_OBSERVED_UNCERTAINTY)
             )
             source = "ritz" if prefer_ritz else "observed"
             wavelength = observed if source == "observed" else ritz
