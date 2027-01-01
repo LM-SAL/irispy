@@ -99,7 +99,7 @@ def apply_radiometric_calibration(
 
     def conversion(date):
         return calculate_dn_to_radiance_factor(
-            iris_response=get_response(date),
+            response=get_response(date),
             wavelength=wavelength,
             detector_band=cube.meta.detector_band,
             spectral_dispersion=cube.spectral_dispersion,
@@ -221,7 +221,7 @@ def calculate_radiation_temperature(cube: SGCube) -> SGCube:
 @u.quantity_input
 def calculate_dn_to_radiance_factor(
     *,
-    iris_response,
+    response,
     wavelength: u.AA,
     detector_band,
     spectral_dispersion: u.AA,
@@ -235,7 +235,7 @@ def calculate_dn_to_radiance_factor(
 
     Parameters
     ----------
-    iris_response: dict
+    response: dict
         The IRIS response data loaded from `irispy.response.get_response`.
     wavelength: `astropy.units.Quantity`
         Wavelengths for which the factor is to be calculated.
@@ -259,7 +259,7 @@ def calculate_dn_to_radiance_factor(
     """
     check_positive_scalar(spectral_dispersion, "spectral_dispersion")
     check_positive_scalar(solid_angle, "solid_angle")
-    area = _interpolated_effective_area(iris_response, detector_band, wavelength)
+    area = _interpolated_effective_area(response, detector_band, wavelength)
     photon_energy = constants.h * constants.c / wavelength / u.photon
     factor = photon_energy / spectral_dispersion / area / solid_angle
     # FUV1 and FUV2 share the DN unit of the FUV
