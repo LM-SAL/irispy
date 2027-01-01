@@ -10,8 +10,7 @@ from os import SEEK_END, PathLike
 from pathlib import Path
 from contextlib import ExitStack, contextmanager
 
-import numpy as np
-
+import astropy.units as u
 from astropy.io import fits
 from astropy.time import Time
 from astropy.utils.exceptions import AstropyUserWarning
@@ -86,9 +85,9 @@ def _exposure_midpoints(header, auxiliary, exposure_key):
     """
     data, columns = auxiliary.data, auxiliary.header
     seconds = data[:, columns["TIME"]] + data[:, columns[exposure_key]] / 2
-    # TIME does not count leap seconds (irisl12_savespectraldata.pro), and neither does datetime64
-    midpoints = np.datetime64(header["STARTOBS"]) + np.rint(seconds * 1e9).astype("timedelta64[ns]")
-    return Time(np.datetime_as_string(midpoints))
+    # TIME does not count leap seconds (irisl12_savespectraldata.pro), so add it on the TAI scale, which has none
+    midpoints = Time(header["STARTOBS"], scale="tai", precision=9) + seconds * u.s
+    return Time(midpoints.isot)
 
 
 def _window_names(spectral_windows):
