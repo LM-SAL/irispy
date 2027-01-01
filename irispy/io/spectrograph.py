@@ -57,7 +57,8 @@ def _nuv_t_obs_from_source_filenames(source_data, exposure_times, auxiliary_time
 
 def _auxiliary_times(hdulist):
     """
-    Return the start of each exposure of a raster file: ``STARTOBS`` plus the auxiliary ``TIME``.
+    Return the start of each exposure of a raster file, half an exposure before its
+    midpoint.
     """
     # A raster needs one extension per window followed by two auxiliary tables.
     if len(hdulist) < hdulist[0].header["NWIN"] + 3:

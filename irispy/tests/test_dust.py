@@ -178,7 +178,7 @@ def test_remove_dust_spatial_box(bursts_sji_1400_file):
         assert cleaned.data[row, 294] == np.median(image.data[box][valid[box]])
         assert not cleaned.mask[row, 294]
 
-    # A box of 5 pixels gives another value at the first of them.
+    # For the first of these pixels, a box of 5 pixels gives another value.
     box = np.s_[317:322, 292:297]
     assert remove_dust(image, spatial_box=5).data[319, 294] == np.median(image.data[box][valid[box]])
 

@@ -223,8 +223,8 @@ def test_read_sji_exposure_metadata(sns_sji_1400_file):
 
 
 def test_read_sji_leap_second(tmp_path, dust_sji_2796_file):
-    # Three 2796 images of 20150630_235415_3630104144, which ran over the leap second at the end of June 2015.
-    # The expected midpoints are from the names of the Level 1 files.
+    # The times of three 2796 Å images of 20150630_235415_3630104144, which ran over the leap second at the end of
+    # June 2015, with the exposure time rounded to 2 s. The expected midpoints are from the names of the Level 1 files.
     with fits.open(dust_sji_2796_file) as hdulist:
         hdulist[0].header["STARTOBS"] = "2015-06-30T23:54:15.450"
         aux, columns = hdulist[1].data, hdulist[1].header

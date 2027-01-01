@@ -170,8 +170,8 @@ def read_observation(
         Folder for extracted archives. Defaults to the irispy cache. See
         :ref:`irispy-known-issues-extracted-archives`.
     progress : `callable`, optional
-        Pass ``tqdm.tqdm`` to show one progress bar for the raster files and one for the images, as in
-        `irispy.io.read_raster`.
+        Pass ``tqdm.tqdm`` to show one progress bar for the raster files and one for the image files,
+        as in `irispy.io.read_raster`.
 
     Returns
     -------

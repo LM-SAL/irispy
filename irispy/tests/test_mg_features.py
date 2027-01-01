@@ -25,7 +25,7 @@ def raster():
 
 @pytest.fixture
 def idl_rest_wavelengths(monkeypatch):
-    # From iris_get_mg_features.pro. irispy uses those of its line catalog.
+    # The values in iris_get_mg_features.pro. irispy uses those of its line catalog.
     monkeypatch.setattr("irispy.mg_features._REST_WAVELENGTH", {"k": 2796.3509493 * u.AA, "h": 2803.5297192 * u.AA})
 
 

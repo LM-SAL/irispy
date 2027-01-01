@@ -49,7 +49,8 @@ def test_published_only():
 
 
 def test_observed_wavelength_without_uncertainty():
-    # NIST gives no uncertainty for the observed wavelength. Its calculated one, 2819 Å, is uncertain by 6 Å.
+    # NIST gives no uncertainty for the observed wavelength of Ni XXI. The calculated one, 2819 Å, is uncertain
+    # by 6 Å.
     lines = get_lines()
     (line,) = lines[lines["ion"] == "Ni XXI"]
     assert line["wavelength"] == 2819.35 * u.angstrom

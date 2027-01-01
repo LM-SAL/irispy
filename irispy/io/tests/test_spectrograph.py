@@ -395,8 +395,8 @@ def test_read_raster_data_gap(caplog):
 
 
 def test_read_raster_leap_second(tmp_path, raster_sg_file):
-    # Eight steps of 20150630_235415_3630104144, which ran over the leap second at the end of June 2015.
-    # The expected midpoints are from the names of the Level 1 files.
+    # The times of eight steps of 20150630_235415_3630104144, which ran over the leap second at the end of June 2015,
+    # with the exposure time rounded to 2 s. The expected midpoints are from the names of the Level 1 files.
     fuv = ["0630_23595181", "0630_23595506", "0630_23595800", "0701_00000009"]
     fuv += ["0701_00000325", "0701_00000662", "0701_00000962", "0701_00001284"]
     nuv = ["0630_23595174", "0630_23595499", "0630_23595793", "0701_00000002"]
