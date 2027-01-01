@@ -21,7 +21,7 @@ from irispy._wcs import _celestial_frame_from_cube, _raster_epoch, _root_wcs, _w
 from irispy.constants import SLIT_WIDTH
 from irispy.meta import SGMeta
 
-__all__ = ["SpectrogramCube"]
+__all__ = ["SGCube"]
 
 
 class _RasterSlice(SlicedLowLevelWCS):
@@ -63,17 +63,17 @@ class _RasterSlice(SlicedLowLevelWCS):
     @override
     def world_to_pixel_values(self, *world_arrays):
         # A mosaic has no scans. If the cube was sliced and then rebinned, the inner slice already makes this check.
-        if tuple(self._wcs.pixel_axis_names[-2:]) != ("step", "raster"):
+        if tuple(self._wcs.pixel_axis_names[-2:]) != ("step", "scan"):
             return super().world_to_pixel_values(*world_arrays)
-        raster, step = self._slices_array[:2]
-        if isinstance(raster, slice) == isinstance(step, slice):
+        scan, step = self._slices_array[:2]
+        if isinstance(scan, slice) == isinstance(step, slice):
             return super().world_to_pixel_values(*world_arrays)
-        *pixels, at_step, at_raster = self._all_exposures.world_to_pixel_values(*world_arrays)
+        *pixels, at_step, at_scan = self._all_exposures.world_to_pixel_values(*world_arrays)
         if isinstance(step, slice):
             pixels.append(at_step)
-            selected = at_raster == raster
+            selected = at_scan == scan
         else:
-            pixels.append(at_raster)
+            pixels.append(at_scan)
             selected = np.abs(at_step - step) <= _PIXEL_TOLERANCE
         for i, name in enumerate(self.pixel_axis_names):
             if name != "wavelength":
@@ -81,9 +81,9 @@ class _RasterSlice(SlicedLowLevelWCS):
         return pixels[0] if self.pixel_n_dim == 1 else tuple(pixels)
 
 
-class SpectrogramCube(_IRISCube):
+class SGCube(_IRISCube):
     """
-    Data of one spectral window, with one WCS for all scans.
+    Data of one spectral window of the spectrograph (SG), with one WCS for all scans.
 
     Sit-and-stare observations use the same class.
 
@@ -112,7 +112,7 @@ class SpectrogramCube(_IRISCube):
 
     Examples
     --------
-    The array axes are raster, step, slit row and wavelength.
+    The array axes are scan, step, slit row and wavelength.
     Index the first axis to select a complete scan.
 
     >>> from irispy.data.test import get_test_filepath
@@ -121,8 +121,8 @@ class SpectrogramCube(_IRISCube):
     ...     "sns/iris_l2_20210905_001833_3620258102_raster_t000_r00000_test.fits"
     ... )
     >>> cube = read_raster(filename, spectral_windows="Si IV 1403")["Si IV 1403"][0]
-    >>> cube.shape, cube.unit, cube.wavelength_axis
-    ((187, 40, 29), Unit("DN_IRIS_FUV"), 2)
+    >>> cube.shape, cube.unit
+    ((187, 40, 29), Unit("DN_IRIS_FUV"))
     >>> cube.meta.spectral_window, cube.meta.rest_wavelength
     ('Si IV 1403', <Quantity 1402.77 Angstrom>)
     >>> cube.spectral_dispersion.to("pm")
@@ -142,20 +142,20 @@ class SpectrogramCube(_IRISCube):
             instance_start, instance_end = times.min().isot, times.max().isot
         return textwrap.dedent(
             f"""
-            SpectrogramCube
-            ---------------
-            Obs ID:             {self.meta.get("OBSID")}
-            Obs Description:    {self.meta.get("OBS_DESC")}
-            Obs Date:           {instance_start} -- {instance_end}
+            SGCube
+            ------
+            OBS ID:             {self.meta.get("OBSID")}
+            OBS description:    {self.meta.get("OBS_DESC")}
+            OBS date:           {instance_start} -- {instance_end}
             Data shape:         {self.shape}
-            Axis Types:         {_wcs_array_axis_physical_types(self)}
+            Axis types:         {_wcs_array_axis_physical_types(self)}
             Roll:               {self.meta.get("SAT_ROT")}
             """,
         )
 
     @property
     def _has_raster_wcs(self):
-        return tuple(_root_wcs(self).pixel_axis_names[-2:]) == ("step", "raster")
+        return tuple(_root_wcs(self).pixel_axis_names[-2:]) == ("step", "scan")
 
     @override
     def _slice_mask(self, item):
@@ -236,7 +236,7 @@ class SpectrogramCube(_IRISCube):
         only limit the wavelength, which ndcube handles.
 
         Time selects exposures by shutter overlap. Without a time limit, the sky box
-        selects the exposures. Use ``mask_raster_region`` to exclude pixels outside the
+        selects the exposures. Use ``mask_outside_region`` to exclude pixels outside the
         box that the rectangular slice retains.
         """
         wcs = self.wcs.low_level_wcs
@@ -281,7 +281,7 @@ class SpectrogramCube(_IRISCube):
             bounds["slit row"] = np.nanmin(rows), np.nanmax(rows)
         # Take the step limits from the selected exposures. A time between two exposures could round to one that does
         # not overlap the time range.
-        exposure_axes = [name for name in ("raster", "step") if name in names]
+        exposure_axes = [name for name in ("scan", "step") if name in names]
         bounds |= zip(exposure_axes, np.nonzero(np.atleast_1d(selected)), strict=False)
 
         # Let ndcube round and clip the pixel coordinates.
@@ -315,7 +315,7 @@ class SpectrogramCube(_IRISCube):
         """
         # Use the WCS, as a cube built by hand may have no metadata
         pixels = np.zeros((self.data.ndim, 2))
-        pixels[-1 - self.wavelength_axis] = 0, 1
+        pixels[-1 - self._wavelength_axis] = 0, 1
         low = self.wcs.low_level_wcs
         axis = list(low.world_axis_physical_types).index("em.wl")
         world = np.atleast_2d(low.pixel_to_world_values(*pixels))
@@ -363,10 +363,10 @@ class SpectrogramCube(_IRISCube):
         """
         Wavelengths of the spectrum, in Å.
         """
-        return self.axis_world_coords(self.wavelength_axis)[0].to(u.AA)
+        return self.axis_world_coords(self._wavelength_axis)[0].to(u.AA)
 
     @property
-    def wavelength_axis(self):
+    def _wavelength_axis(self):
         """
         Index of the wavelength axis.
         """

@@ -1,7 +1,7 @@
 .. _irspy_known_issues:
 
 ************
-Known Issues
+Known issues
 ************
 
 This page describes behavior of ``irispy``, or of the packages it uses, that you may not expect.
@@ -48,7 +48,7 @@ To mark a position on a map plotted with ``plot_axes=["x", "y"]``, convert the s
     ax.plot(step, row, "o")
 
 When you crop or mask by time, irispy selects every exposure whose shutter was open during part of the time range.
-Use `~irispy.region.mask_raster_region` to keep only spectra that overlap a sky region.
+Use `~irispy.region.mask_outside_region` to keep only spectra that overlap a sky region.
 
 Read files separately if they are from different observations or have different detector grids.
 The reader does not resample spectra to a common grid.
@@ -81,7 +81,7 @@ Observation time of the sky frame
 
 The WCS uses the pointing of each exposure and returns its midpoint as the time coordinate.
 However, all sky coordinates of a cube share one `~sunpy.coordinates.Helioprojective` frame with one ``obstime``.
-For slit-jaw data this is the time of the first exposure, and for spectra the reference time of the first raster.
+For slit-jaw data this is the time of the first exposure, and for spectra the reference time of the first scan.
 The difference matters when you transform to frames that depend on time, such as heliographic coordinates.
 A gWCS cannot yet have a different ``obstime`` for each pixel (`#43 <https://github.com/LM-SAL/irispy/issues/43>`__).
 

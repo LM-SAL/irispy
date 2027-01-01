@@ -7,19 +7,19 @@ from astropy.time import Time
 
 from irispy._pixels import _boolean_mask
 from irispy._spectral import _to_unit, make_map_cube, standard_deviation
-from irispy.calibration import radiometric_calibration, subtract_background
+from irispy.calibration import apply_radiometric_calibration, subtract_background
 from irispy.constants import DN_UNIT
-from irispy.moments import calculate_moments, intensity_map
+from irispy.moments import calculate_intensity, calculate_moments
 from irispy.red_blue import RedBlueQualityFlag, calculate_red_blue_asymmetry
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
 
 # Each takes the Si IV 1403 window and returns its cubes by name
 ANALYSES = {
     "moments": lambda cube: calculate_moments(cube, velocity_range=(-300, 300) * u.km / u.s, min_intensity=1 * u.DN),
-    "average": lambda cube: {"average": intensity_map(cube, [1402, 1404] * u.AA)},
+    "average": lambda cube: {"average": calculate_intensity(cube, [1402, 1404] * u.AA)},
     "red_blue": calculate_red_blue_asymmetry,
     "background": lambda cube: {"background": subtract_background(cube, [[1401.5, 1402.2], [1403.4, 1405]] * u.AA)},
-    "calibration": lambda cube: {"calibration": radiometric_calibration(cube)},
+    "calibration": lambda cube: {"calibration": apply_radiometric_calibration(cube)},
 }
 every_analysis = pytest.mark.parametrize("analyze", ANALYSES.values(), ids=ANALYSES)
 

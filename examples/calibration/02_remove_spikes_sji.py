@@ -1,6 +1,6 @@
 """
 =====================================
-Remove Cosmic Rays from IRIS SJI data
+Remove cosmic rays from IRIS SJI data
 =====================================
 
 We use ``astroscrappy`` to remove cosmic-ray hits from IRIS slit-jaw images.

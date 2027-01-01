@@ -15,12 +15,12 @@ from sunpy.coordinates.frames import Helioprojective
 
 from irispy._gwcs import _create_raster_gwcs
 from irispy.calibration import calculate_uncertainty
-from irispy.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
+from irispy.constants import DN_UNIT, MISSING_PIXEL_VALUES, READOUT_NOISE, SATURATION_LIMIT
 from irispy.io._archive import _download_error, _extract_tarfile
 from irispy.io._lazy import _lazy_images, _stored_image
 from irispy.io._level2 import _file_paths, _fits_errors, _open_level2, _window_names
 from irispy.meta import SGMeta
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 
 __all__ = ["read_raster"]
 
@@ -114,7 +114,7 @@ def _pixel_arrays(data, band, *, uncertainty):
     Return the data, mask, uncertainties and saturation flags for a NumPy or Dask array
     in DN.
     """
-    missing = np.isin(data, BAD_PIXEL_VALUES_SCALED)
+    missing = np.isin(data, MISSING_PIXEL_VALUES)
     saturated = data >= SATURATION_LIMIT.value
     data[missing] = np.nan
     arrays = {"data": data, "mask": missing | saturated}
@@ -173,10 +173,10 @@ class _RasterWindow:
         geometry = tuple(np.stack(component) for component in zip(*geometries, strict=True))
         wcs = _create_raster_gwcs(header, geometry, np.stack(times), observer, filenames=filenames)
         meta = SGMeta(primaries[0], name, data_shape=wcs.array_shape)
-        # Link the keywords that differ between files to the raster axis, so that they are sliced with the cube.
+        # Link the keywords that differ between files to the scan axis, so that they are sliced with the cube.
         originals = np.empty(len(headers), dtype=object)
         originals[:] = headers
-        meta.add("raster headers", originals, axes=0)
+        meta.add("scan headers", originals, axes=0)
         for key in headers[0]:
             values = [primary.get(key) for primary in primaries]
             if any(v != values[0] for v in values[1:]):
@@ -188,7 +188,7 @@ class _RasterWindow:
             arrays = _pixel_arrays(_lazy_images(self.images), meta.detector_band, uncertainty=uncertainty)
         if "saturated" in arrays:
             meta.add("saturated", arrays["saturated"], axes=(0, 1, 2, 3))
-        # Link the slit geometry to the raster, step and slit axes, so that it is sliced with the cube.
+        # Link the slit geometry to the scan, step and slit axes, so that it is sliced with the cube.
         meta.add("slit geometry", np.rec.fromarrays(geometry, names="x,y,dx,dy"), axes=(0, 1))
         meta.add("slit row", np.arange(header["NAXIS2"]), axes=2)
         meta["slit reference pixel"] = header["CRPIX2"]
@@ -196,7 +196,7 @@ class _RasterWindow:
         meta["raster binning"] = dict.fromkeys(wcs.pixel_axis_names, 1)
 
         uncertainty = StdDevUncertainty(arrays["error"], copy=False) if "error" in arrays else None
-        return SpectrogramCube(
+        return SGCube(
             arrays["data"],
             wcs,
             meta=meta,
@@ -228,7 +228,7 @@ def read_raster(
     spectral_windows=None,
     uncertainty=False,
     lazy=False,
-    revert_v34=False,
+    keep_v34_order=False,
     extract_dir=None,
     progress=None,
 ):
@@ -252,7 +252,7 @@ def read_raster(
         about 4 MB. The data, mask, uncertainties and saturation flags are then Dask
         arrays. Do not move or change the files while the cube is in use. Gzip files are
         loaded into memory. Defaults to `False`. See :ref:`irispy-known-issues-memory`.
-    revert_v34 : `bool`, optional
+    keep_v34_order : `bool`, optional
         If `True`, keep the steps of each V34 scan in acquisition order.
         By default, the reader reverses the steps, including the exposure
         times, pointing and other per-step metadata.
@@ -267,8 +267,8 @@ def read_raster(
     Returns
     -------
     `ndcube.NDCollection`
-        Each window is a `~irispy.spectrograph.SpectrogramCube` with axes
-        (raster, step, slit row, wavelength), even for a single file. Missing pixels (the
+        Each window is an `~irispy.spectrograph.SGCube` with axes
+        (scan, step, slit row, wavelength), even for a single file. Missing pixels (the
         ``-200`` DN fill value and the ``-199`` DN lower clipping limit) are masked and NaN.
         Pixels at or above `irispy.constants.SATURATION_LIMIT` are masked and keep their
         value. If there are any, ``meta["saturated"]`` flags them (see :ref:`irispy-tutorial-saturated-data`).
@@ -325,7 +325,7 @@ def read_raster(
                 # The IRIS team agreed that STEPS_AV below -0.01, rather than the OBS ID, identifies V34 observations.
                 v34 = header["STEPS_AV"] < -0.01
                 # Reverse the steps of V34 rasters. Everything with a step axis has to use this slice.
-                steps = slice(None, None, -1) if v34 and not revert_v34 else slice(None)
+                steps = slice(None, None, -1) if v34 and not keep_v34_order else slice(None)
                 windows = _window_indices(header, spectral_windows, filename)
                 data_dict = {name: _RasterWindow(len(filenames)) for name in windows}
                 base_time = Time(header["DATE_OBS"] or aux_times[0])
@@ -341,7 +341,7 @@ def read_raster(
                         raise ValueError(msg)
             auxiliary = hdulist[-2]
             columns = {
-                "auxiliary times": aux_times[steps],
+                "FUV start time": aux_times[steps],
                 "exposure FOV center": SkyCoord(
                     *_exposure_pointing(auxiliary.data, auxiliary.header),
                     unit=u.arcsec,

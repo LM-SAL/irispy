@@ -83,7 +83,7 @@ def calculate_rgb(
 
     Parameters
     ----------
-    cube : `irispy.spectrograph.SpectrogramCube`
+    cube : `irispy.spectrograph.SGCube`
         Spectra of any shape, such as one exposure, one scan or several scans.
     velocity_range : `astropy.units.Quantity` or `None`, optional
         ``(lower, upper)`` Doppler velocities from ``rest_wavelength`` mapped to the blue
@@ -121,7 +121,7 @@ def calculate_rgb(
         same peak intensity, so the colorbar does not give their intensity or velocity.
     """
     colorsynth = _import_optional("colorsynth", "rgb")
-    axis_wavelength = cube.wavelength_axis
+    axis_wavelength = cube._wavelength_axis
     wavelength = u.Quantity(cube.spectral_axis).to(u.AA)
     if rest_wavelength is not None or velocity_range is not None or velocity_norm is not None:
         rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength)
@@ -191,7 +191,7 @@ def plot_rgb(
 
     Parameters
     ----------
-    cube : `irispy.spectrograph.SpectrogramCube`
+    cube : `irispy.spectrograph.SGCube`
         A three dimensional cube with one wavelength axis.
     ax : `matplotlib.axes.Axes`, optional
         Axes to draw on. The two dimensional colorbar takes part of their space, so they must be in a

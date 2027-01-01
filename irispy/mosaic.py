@@ -12,23 +12,23 @@ from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 
 from irispy._visualization import _make_map
 from irispy._wcs import _wavelength_indices
-from irispy.moments import intensity_map
-from irispy.spectrograph import SpectrogramCube
+from irispy.moments import calculate_intensity
+from irispy.spectrograph import SGCube
 
 __all__ = ["MosaicCube"]
 
 
-class MosaicCube(SpectrogramCube):
+class MosaicCube(SGCube):
     """
     An IRIS full-disk mosaic of one spectral window, read by `irispy.io.read_mosaic`.
 
     The array axes are solar X, solar Y and wavelength, as in a Level 2 raster.
-    `to_map`, `~irispy.moments.calculate_moments`, `~irispy.moments.intensity_map`,
+    `to_map`, `~irispy.moments.calculate_moments`, `~irispy.moments.calculate_intensity`,
     `~irispy.red_blue.calculate_red_blue_asymmetry`, `~irispy.rgb.calculate_rgb`,
     `~irispy.rgb.plot_rgb`, `~irispy.mg_features.calculate_mg_features` and
     `~irispy.calibration.subtract_background` work on a mosaic.
-    `~irispy.calibration.radiometric_calibration` and
-    `~irispy.bursts.find_bright_spectral_events` do not, as they need the exposure time
+    `~irispy.calibration.apply_radiometric_calibration` and
+    `~irispy.bright_events.find_bright_spectral_events` do not, as they need the exposure time
     of each raster step, which a mosaic does not have.
     """
 
@@ -37,11 +37,11 @@ class MosaicCube(SpectrogramCube):
             f"""
             MosaicCube
             ----------
-            Obs ID:          {self.meta.get("OBSID")}
+            OBS ID:          {self.meta.get("OBSID")}
             Rest wavelength: {self.meta.get("LAMREF")} Angstrom
-            Obs Date:        {self.meta.get("DATE_OBS")} -- {self.meta.get("DATE_END")}
+            OBS date:        {self.meta.get("DATE_OBS")} -- {self.meta.get("DATE_END")}
             Data shape:      {self.shape}
-            Axis Types:      {self.array_axis_physical_types}
+            Axis types:      {self.array_axis_physical_types}
             """,
         )
 
@@ -50,7 +50,7 @@ class MosaicCube(SpectrogramCube):
         """
         Return a `sunpy.map.Map` at one wavelength or averaged over a range.
 
-        As in `~irispy.moments.intensity_map`, masked values are left out of the mean
+        As in `~irispy.moments.calculate_intensity`, masked values are left out of the mean
         and positions with a saturated pixel (see :ref:`irispy-tutorial-saturated-data`) are NaN.
         The color map is that of the nearest slit-jaw passband.
         Use a slice to map one column (``mosaic[1:2]``) or row (``mosaic[:, 5:6]``).
@@ -91,7 +91,7 @@ class MosaicCube(SpectrogramCube):
             nearest = wavelengths[np.argmin(distance)]
             wavelength = u.Quantity([nearest, nearest])
         mean_wavelength = wavelengths[_wavelength_indices(wavelengths, wavelength)].mean()
-        window = intensity_map(self, wavelength)
+        window = calculate_intensity(self, wavelength)
         header = unwrap_wcs_to_fitswcs(self.wcs)[0].celestial.swapaxes(0, 1).to_header()
         header.update(
             {

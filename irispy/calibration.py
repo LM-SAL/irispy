@@ -12,38 +12,38 @@ from irispy._pixels import _boolean_mask, _in_memory, _saturated_pixels
 from irispy._spectral import check_positive_scalar, make_map_cube, standard_deviation
 from irispy._wcs import _wavelength_indices
 from irispy.constants import DN_UNIT, RADIANCE_UNIT, RADIANCE_UNIT_PER_HZ
-from irispy.response import _interpolated_effective_area, get_latest_response
+from irispy.response import _interpolated_effective_area, get_response
 from irispy.sji import SJICube
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 
 __all__ = [
+    "apply_radiometric_calibration",
     "calculate_dn_to_radiance_factor",
+    "calculate_radiation_temperature",
     "calculate_uncertainty",
-    "radiation_temperature",
-    "radiometric_calibration",
     "subtract_background",
 ]
 
 
 @u.quantity_input
-def radiometric_calibration(
-    cube: SpectrogramCube | SJICube,
+def apply_radiometric_calibration(
+    cube: SGCube | SJICube,
     *,
-    line: u.AA = None,
-) -> SpectrogramCube | SJICube:
+    line_wavelength: u.AA = None,
+) -> SGCube | SJICube:
     """
     Convert a cube from DN to radiance.
 
     The data are divided by their exposure times and converted with the effective areas at the
-    observation time (`~irispy.response.get_latest_response`).
+    observation time (`~irispy.response.get_response`).
     Calibrate spectra before binning wavelengths. Slit rows, or the pixels of slit-jaw images, can be
     averaged before or after calibration.
 
     Parameters
     ----------
-    cube : `irispy.spectrograph.SpectrogramCube` | `irispy.sji.SJICube`
+    cube : `irispy.spectrograph.SGCube` | `irispy.sji.SJICube`
         The input cube to be calibrated, in DN.
-    line : `astropy.units.Quantity`, optional
+    line_wavelength : `astropy.units.Quantity`, optional
         Only for slit-jaw cubes. If all counts come from one line, pass its wavelength to get the
         line intensity in :math:`erg s^{-1} sr^{-1} cm^{-2}`. The default, `None`, assumes a continuum that
         is flat across the passband and gives :math:`erg s^{-1} sr^{-1} cm^{-2} Å^{-1}`.
@@ -51,9 +51,9 @@ def radiometric_calibration(
 
     Returns
     -------
-    `irispy.spectrograph.SpectrogramCube` or `irispy.sji.SJICube`
+    `irispy.spectrograph.SGCube` or `irispy.sji.SJICube`
         New cube with the data type and mask of ``cube``, in :math:`erg s^{-1} sr^{-1} cm^{-2} Å^{-1}`,
-        or :math:`erg s^{-1} sr^{-1} cm^{-2}` for a slit-jaw cube with ``line``.
+        or :math:`erg s^{-1} sr^{-1} cm^{-2}` for a slit-jaw cube with ``line_wavelength``.
         Pixels with zero exposure time have NaN radiance and uncertainty.
         Spectra are NaN, but not masked, where the response has no effective area: outside
         1331-1359 Å and 1388-1408 Å in the FUV and 2782-2835 Å in the NUV. An example is the blue end
@@ -64,7 +64,7 @@ def radiometric_calibration(
     ValueError
         If the cube has no observation time, is already calibrated or corrected for
         exposure time, is binned in wavelength, or has images that are not from an IRIS
-        slit-jaw passband. Also if ``line`` is given for spectra, is not a single wavelength,
+        slit-jaw passband. Also if ``line_wavelength`` is given for spectra, is not a single wavelength,
         or is where the passband has no effective area.
 
     Notes
@@ -80,13 +80,13 @@ def radiometric_calibration(
     if u.s in cube.unit.decompose().bases:
         msg = f"The cube must be in DN, not {cube.unit}; do not correct or calibrate it first"
         raise ValueError(msg)
-    if line is not None and not line.isscalar:
-        msg = f"line must be one wavelength, not {line}"
+    if line_wavelength is not None and not line_wavelength.isscalar:
+        msg = f"line_wavelength must be one wavelength, not {line_wavelength}"
         raise ValueError(msg)
     if isinstance(cube, SJICube):
-        return _calibrate_sji(cube, line)
-    if line is not None:
-        msg = "line is only for slit-jaw cubes. Do not pass it for spectra."
+        return _calibrate_sji(cube, line_wavelength)
+    if line_wavelength is not None:
+        msg = "line_wavelength is only for slit-jaw cubes. Do not pass it for spectra."
         raise ValueError(msg)
     solid_angle = cube.solid_angle
     if factors := cube._raster_binning:
@@ -95,22 +95,22 @@ def radiometric_calibration(
             raise ValueError(msg)
         # Binned pixels are means in DN, so use the solid angle of one detector row.
         solid_angle /= factors["slit row"]
-    wavelength = cube.axis_world_coords(cube.wavelength_axis)[0]
+    wavelength = cube.axis_world_coords(cube._wavelength_axis)[0]
 
     def conversion(date):
         return calculate_dn_to_radiance_factor(
-            iris_response=get_latest_response(date),
+            iris_response=get_response(date),
             wavelength=wavelength,
             detector_band=cube.meta.detector_band,
             spectral_dispersion=cube.spectral_dispersion,
             solid_angle=solid_angle,
         )
 
-    dates = cube.meta.date_reference
+    dates = cube.meta.date_start
     if dates is None or dates.isscalar:
         factor = conversion(dates)
     else:
-        # Each raster has its own response even when only one step per raster remains.
+        # Each scan has its own response, even when only one step per scan remains.
         factor = np.stack([conversion(date) for date in dates])
         factor = factor.reshape(len(dates), *([1] * (cube.data.ndim - 2)), -1)
     return _calibrate(cube, factor, RADIANCE_UNIT)
@@ -130,34 +130,34 @@ def _calibrate(cube, factor, unit):
     return make_map_cube(cube, cube.data * factor, unit, uncertainty=uncertainty)
 
 
-def _calibrate_sji(cube, line):
-    response = get_latest_response(cube.meta.date_reference)
+def _calibrate_sji(cube, line_wavelength):
+    response = get_response(cube.meta.date_start)
     # NAME_SJI holds the first three digits of each passband, "133" to "283"
     names = [name.decode() for name in response["NAME_SJI"]]
-    if cube.meta.spectral_window[:3] not in names:
-        msg = f"There is no IRIS slit-jaw response for {cube.meta.spectral_window}"
+    if cube.meta.passband[:3] not in names:
+        msg = f"There is no IRIS slit-jaw response for {cube.meta.passband}"
         raise ValueError(msg)
-    band = names.index(cube.meta.spectral_window[:3])
+    band = names.index(cube.meta.passband[:3])
     area, wavelength = response["AREA_SJI"][band], response["LAMBDA"]
     # The intensity for one detected photon, times the exposure time t and the solid angle Ω
-    if line is None:
+    if line_wavelength is None:
         # DN2PHOT DN = t Ω ∫ A(λ) I_λ λ / (hc) dλ, solved for a constant I_λ
         per_photon = constants.h * constants.c / np.trapezoid(area * wavelength, wavelength)
         unit = RADIANCE_UNIT
     else:
         # Wavelengths outside the response table have no effective area
-        line_area = np.interp(line, wavelength, area, left=0, right=0)
+        line_area = np.interp(line_wavelength, wavelength, area, left=0, right=0)
         if not line_area > 0:
-            msg = f"The {cube.meta.spectral_window} slit-jaw passband has no effective area at line={line}"
+            msg = f"The {cube.meta.passband} slit-jaw passband has no effective area at {line_wavelength}"
             raise ValueError(msg)
-        per_photon = constants.h * constants.c / line / line_area
+        per_photon = constants.h * constants.c / line_wavelength / line_area
         unit = RADIANCE_UNIT * u.AA
     solid_angle = cube.meta["CDELT1"] * cube.meta["CDELT2"] * u.arcsec**2
     # The unit of the cube, DN_IRIS_SJI_<passband>, converts to photons with the same factor as DN2PHOT_SJI
     return _calibrate(cube, per_photon / u.photon / solid_angle, unit)
 
 
-def radiation_temperature(cube: SpectrogramCube) -> SpectrogramCube:
+def calculate_radiation_temperature(cube: SGCube) -> SGCube:
     r"""
     Convert a radiometrically calibrated cube to radiation temperature.
 
@@ -174,13 +174,13 @@ def radiation_temperature(cube: SpectrogramCube) -> SpectrogramCube:
 
     Parameters
     ----------
-    cube : `irispy.spectrograph.SpectrogramCube`
+    cube : `irispy.spectrograph.SGCube`
         Cube in radiance per unit wavelength or frequency, such as the output of
-        `~irispy.calibration.radiometric_calibration`.
+        `~irispy.calibration.apply_radiometric_calibration`.
 
     Returns
     -------
-    `irispy.spectrograph.SpectrogramCube`
+    `irispy.spectrograph.SGCube`
         New cube in K, with a `~astropy.nddata.StdDevUncertainty` if ``cube`` has an uncertainty.
 
     Notes
@@ -195,13 +195,13 @@ def radiation_temperature(cube: SpectrogramCube) -> SpectrogramCube:
       are masked. The input mask is kept. Noise just above zero still gives several thousand kelvin.
     * The uncertainty is propagated to first order, so it is unreliable where it is comparable to the radiance.
     """
-    wavelength = cube.axis_world_coords(cube.wavelength_axis)[0]
+    wavelength = cube.axis_world_coords(cube._wavelength_axis)[0]
     try:
         to_radiance = cube.unit.to(RADIANCE_UNIT_PER_HZ, equivalencies=u.spectral_density(wavelength))
     except u.UnitConversionError:
         msg = (
             f"The cube must be in radiance per unit wavelength or frequency, not {cube.unit}; "
-            "convert it with radiometric_calibration first"
+            "convert it with apply_radiometric_calibration first"
         )
         raise ValueError(msg) from None
     frequency = wavelength.to(u.Hz, equivalencies=u.spectral())
@@ -237,7 +237,7 @@ def calculate_dn_to_radiance_factor(
     Parameters
     ----------
     iris_response: dict
-        The IRIS response data loaded from `irispy.response.get_latest_response`.
+        The IRIS response data loaded from `irispy.response.get_response`.
     wavelength: `astropy.units.Quantity`
         Wavelengths for which the factor is to be calculated.
     detector_band: `str`
@@ -277,7 +277,7 @@ def subtract_background(cube, wavelength_ranges, *, degree=1):
 
     Parameters
     ----------
-    cube : `irispy.spectrograph.SpectrogramCube`
+    cube : `irispy.spectrograph.SGCube`
         Input cube with a wavelength axis.
     wavelength_ranges : `astropy.units.Quantity`
         A ``(lower, upper)`` wavelength range without spectral lines, or an ``(n, 2)`` array of them.
@@ -287,7 +287,7 @@ def subtract_background(cube, wavelength_ranges, *, degree=1):
 
     Returns
     -------
-    `irispy.spectrograph.SpectrogramCube`
+    `irispy.spectrograph.SGCube`
         ``cube`` minus the fitted background, with the same mask, uncertainty and coordinates, in
         the floating-point type of the data: float32 for Level 2 data.
         Spectra with ``degree`` or fewer pixels to fit are NaN, except for their saturated pixels,
@@ -301,7 +301,7 @@ def subtract_background(cube, wavelength_ranges, *, degree=1):
 
     Saturated pixels (see :ref:`irispy-tutorial-saturated-data`) are left out of the fit and stay marked.
     """
-    wavelengths = cube.axis_world_coords(cube.wavelength_axis)[0]
+    wavelengths = cube.axis_world_coords(cube._wavelength_axis)[0]
     index = np.flatnonzero(_in_ranges(wavelengths, wavelength_ranges))
     cube = _in_memory(cube)
     background = _fit_background(cube, wavelengths, index, degree)
@@ -345,7 +345,7 @@ def _fit_background(cube, wavelengths, index, degree):
     result has the shape of ``cube``. Spectra with ``degree`` or fewer pixels to fit are
     NaN.
     """
-    wavelength_axis = cube.wavelength_axis
+    wavelength_axis = cube._wavelength_axis
     # Wavelengths centered on the fitted pixels keep the fit well conditioned
     vander = np.polynomial.polynomial.polyvander((wavelengths - wavelengths[index].mean()).to_value(u.AA), degree)
     values = np.moveaxis(cube.data, wavelength_axis, -1)[..., index].astype(float)

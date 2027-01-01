@@ -1,6 +1,6 @@
 """
 =============================
-Apply Radiometric Calibration
+Apply radiometric calibration
 =============================
 
 We convert IRIS Level 2 spectra from data numbers (DN) to spectral radiance
@@ -19,7 +19,7 @@ import numpy as np
 
 import astropy.units as u
 
-from irispy.calibration import radiometric_calibration
+from irispy.calibration import apply_radiometric_calibration
 from irispy.data import sample
 from irispy.io import read_raster
 
@@ -56,10 +56,10 @@ del raster
 # :math:`t_\mathrm{exp}` is the exposure time in seconds and
 # :math:`W_\mathrm{slit}` is the slit width in radians (:math:`W_\mathrm{slit} \equiv 0.33\cdot\pi/(180\cdot3600)`).
 #
-# `irispy.calibration.radiometric_calibration` does this calculation and takes care of the units.
+# `irispy.calibration.apply_radiometric_calibration` does this calculation and takes care of the units.
 
-calibrated_mg_ii_k_2796 = radiometric_calibration(mg_ii_k_2796)
-calibrated_si_iv_1394 = radiometric_calibration(si_iv_1394)
+calibrated_mg_ii_k_2796 = apply_radiometric_calibration(mg_ii_k_2796)
+calibrated_si_iv_1394 = apply_radiometric_calibration(si_iv_1394)
 
 ###############################################################################
 # We plot the spectra before and after the calibration at a single spatial pixel.
@@ -104,7 +104,7 @@ plot_before_after(mg_ii_k_2796, calibrated_mg_ii_k_2796, "Mg II k 2796 Spectrum"
 plot_before_after(si_iv_1394, calibrated_si_iv_1394, "Si IV 1394 Spectrum")
 
 ###############################################################################
-# `~irispy.calibration.radiometric_calibration` returns radiance per unit wavelength.
+# `~irispy.calibration.apply_radiometric_calibration` returns radiance per unit wavelength.
 # `ndcube.NDCube.to` converts the data and uncertainty to other units. Conversions to photons
 # or to radiance per unit frequency depend on wavelength, so they also need
 # `astropy.units.spectral_density` with the wavelengths of the cube.

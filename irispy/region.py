@@ -8,10 +8,10 @@ from astropy.time import Time
 
 from irispy._wcs import _celestial_frame_from_cube, _raster_epoch
 
-__all__ = ["mask_raster_region"]
+__all__ = ["mask_outside_region"]
 
 
-def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
+def mask_outside_region(cube, bottom_left, top_right, *, time_range=None):
     """
     Mask the spectra of a raster that are outside a region of the sky.
 
@@ -20,7 +20,7 @@ def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
 
     Parameters
     ----------
-    cube : `irispy.spectrograph.SpectrogramCube`
+    cube : `irispy.spectrograph.SGCube`
         One spectral window of a raster, not binned along the slit.
     bottom_left, top_right : `astropy.coordinates.SkyCoord`
         Two scalar coordinates at opposite corners of the sky region. Pixels that touch the boundary are included.
@@ -30,7 +30,7 @@ def mask_raster_region(cube, bottom_left, top_right, *, time_range=None):
 
     Returns
     -------
-    `irispy.spectrograph.SpectrogramCube`
+    `irispy.spectrograph.SGCube`
         A new cube that shares the data of ``cube``. Pixels outside the region or time interval are
         masked in addition to the pixels that were already masked.
 

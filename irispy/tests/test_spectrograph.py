@@ -17,9 +17,9 @@ from astropy.wcs import WCS
 from irispy.constants import SLIT_WIDTH
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
-from irispy.moments import intensity_map
+from irispy.moments import calculate_intensity
 from irispy.sji import SJICube
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 from irispy.tests.helpers import assert_frame_matches, figure_test, make_test_spectrogram_cube
 
 
@@ -31,7 +31,7 @@ def cube(raster_sg_files):
     return read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
 
 
-@pytest.mark.parametrize("cube_class", [SpectrogramCube, SJICube])
+@pytest.mark.parametrize("cube_class", [SGCube, SJICube])
 def test_cube_positional_unit(si_iv_scans, cube_class):
     # NDCube takes a third positional argument as the uncertainty
     with pytest.raises(TypeError, match="positional"):
@@ -196,7 +196,7 @@ def test_raster_crop_single_exposure():
     filename = get_test_filepath("moffat/iris_l2_20130902_182935_4000005156_raster_t000_r00000_moffat_test.fits")
     cube = read_raster(filename, spectral_windows="Si IV 1403")["Si IV 1403"][0]
     lower, upper = (cube.wcs.pixel_to_world(2, row, 0) for row in (2, 4))
-    opened = cube.meta["auxiliary times"][0]
+    opened = cube.meta["FUV start time"][0]
     for time in (opened, cube.time[0], opened + cube.exposure_time[0]):
         cut = cube.crop([*lower[:2], time], [*upper[:2], time])
         np.testing.assert_array_equal(cut.data, cube.data[0, 2:5, 2])
@@ -366,7 +366,7 @@ def test_raster_crop_missing_pointing():
 def test_raster_time_midpoints(cube):
     scan = cube[1]
     midpoints = scan.time
-    starts = scan.meta["auxiliary times"]
+    starts = scan.meta["FUV start time"]
     expected = starts + scan.exposure_time / 2
     assert_quantity_allclose((midpoints - expected).to(u.s), 0 * u.s, atol=1 * u.ns)
     scan.extra_coords.add("time", 0, starts, physical_types="time")
@@ -379,7 +379,7 @@ def test_raster_time_midpoints(cube):
     np.testing.assert_array_equal(scan.crop([None, None, midpoints[3]]).data, scan.data[3])
 
     # A single scan still has one midpoint per step.
-    cube.extra_coords.add("time", 0, cube.meta["auxiliary times"][:, 0], physical_types="time")
+    cube.extra_coords.add("time", 0, cube.meta["FUV start time"][:, 0], physical_types="time")
     np.testing.assert_array_equal(cube[1].time, midpoints)
     assert cube[1, 3].time == midpoints[3]
 
@@ -432,10 +432,8 @@ def test_time_from_extra_coordinates_after_slicing():
 def test_raster_pixel_scales(sns_sg_file):
     window = read_raster(sns_sg_file, spectral_windows="C II 1336")["C II 1336"]
     header = fits.getheader(sns_sg_file, 1)
-    assert window.wavelength_axis == 3
-    assert window[0].wavelength_axis == 2
     assert_quantity_allclose(window.spectral_dispersion, header["CDELT1"] * u.AA)
-    by_hand = SpectrogramCube(window.data, window.wcs, unit=window.unit)
+    by_hand = SGCube(window.data, window.wcs, unit=window.unit)
     assert_quantity_allclose(by_hand[0, :2].spectral_dispersion, header["CDELT1"] * u.AA)
     with pytest.raises(ValueError, match=r"Pass meta=cube\.meta"):
         _ = by_hand.solid_angle
@@ -444,7 +442,7 @@ def test_raster_pixel_scales(sns_sg_file):
 
 def test_raster_crop_without_metadata(sns_sg_file):
     cube = read_raster(sns_sg_file, spectral_windows="C II 1336")["C II 1336"]
-    by_hand = SpectrogramCube(cube.data, cube.wcs, unit=cube.unit)
+    by_hand = SGCube(cube.data, cube.wcs, unit=cube.unit)
     wave, sky, time = cube.wcs.pixel_to_world(5, 40, 2, 0)
     for point in ([wave, sky, time], [None, sky, None], [None, None, time]):
         with pytest.raises(ValueError, match=r"Pass meta=cube\.meta"):
@@ -457,7 +455,7 @@ def test_length_one_step_axis(sns_sg_file):
     cube = read_raster(sns_sg_file)["C II 1336"][0]
     cube.extra_coords.add("velocity", 0, cube.meta["observer radial velocity"])
     cube = cube[:1]
-    assert cube.wavelength_axis == 2
+    assert cube.spectral_axis.shape == cube.shape[-1:]
     assert "('em.wl',)" in str(cube)
 
 
@@ -465,8 +463,8 @@ def test_spectral_properties_without_wavelength_axis(sns_sg_file):
     cube = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"]
     step = cube.spectral_axis[1] - cube.spectral_axis[0]
     assert_quantity_allclose(cube[..., 3:4].spectral_dispersion, step)
-    for image in (cube[..., 3], intensity_map(cube, [1402, 1404] * u.AA)):
-        for name in ("wavelength_axis", "spectral_dispersion"):
+    for image in (cube[..., 3], calculate_intensity(cube, [1402, 1404] * u.AA)):
+        for name in ("spectral_axis", "spectral_dispersion"):
             with pytest.raises(ValueError, match="wavelength axis"):
                 getattr(image, name)
 
@@ -644,7 +642,7 @@ def test_spectrogram_cube_from_data_and_wcs():
     # For example, a map of fitted line parameters with the WCS of the cube they came from.
     wcs = WCS(naxis=2)
     wcs.wcs.ctype = ["HPLT-TAN", "HPLN-TAN"]
-    cube = SpectrogramCube(np.ones((4, 5)) * u.km / u.s, wcs)
+    cube = SGCube(np.ones((4, 5)) * u.km / u.s, wcs)
     assert cube.unit == u.km / u.s
     assert cube.uncertainty is None
     assert str(cube)

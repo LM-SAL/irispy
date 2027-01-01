@@ -18,7 +18,7 @@ from astropy.stats import mad_std
 
 from irispy.calibration import subtract_background
 from irispy.io import read_raster
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 
 ###############################################################################
 # We use `an observation from 4 September 2016 <https://www.lmsal.com/hek/hcr?cmd=view-event&event-id=ivo%3A%2F%2Fsot.lmsal.com%2FVOEvent%23VOEvent_IRIS_20160904_074446_3625503135_2016-09-04T07%3A44%3A462016-09-04T07%3A44%3A46.xml>`__.
@@ -57,7 +57,7 @@ def valid(cube):
 def fitted_background(spectra, like, degree):
     # Fill masked pixels so we can recover the fitted background there by subtraction.
     # The mask keeps these pixels out of the fit.
-    cube = SpectrogramCube(spectra.filled(0), like.wcs, mask=np.ma.getmaskarray(spectra), unit=like.unit)
+    cube = SGCube(spectra.filled(0), like.wcs, mask=np.ma.getmaskarray(spectra), unit=like.unit)
     return (cube.data - subtract_background(cube, wavelength_ranges, degree=degree).data) * cube.unit
 
 

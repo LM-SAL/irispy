@@ -1,7 +1,7 @@
 """
-===================================
-Compare SJI and SG slit coordinates
-===================================
+=============================================
+Compare SJI and spectrograph slit coordinates
+=============================================
 
 We compare the slit position recorded for an IRIS 2796 slit-jaw image (SJI) with the slit
 coordinates of the NUV and FUV spectrograph (SG) windows at the matching raster step.

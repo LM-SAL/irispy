@@ -15,7 +15,7 @@ from ndcube import ExtraCoords
 
 from irispy._pixels import _boolean_mask
 from irispy.lines import _BLEND_WIDTH, get_lines
-from irispy.spectrograph import SpectrogramCube, _RasterSlice
+from irispy.spectrograph import SGCube, _RasterSlice
 
 
 class _QualityFlag(IntEnum):
@@ -52,12 +52,12 @@ def _to_unit(value, unit, name):
         raise u.UnitConversionError(msg) from None
 
 
-def check_velocity_range(velocity_range):
+def check_velocity_range(velocity_range, name="velocity_range"):
     """
     Raise a `ValueError` unless ``velocity_range`` is two increasing velocities.
     """
     if velocity_range.shape != (2,) or not velocity_range[0] < velocity_range[1]:
-        msg = f"velocity_range must be two increasing velocities, (lower, upper), not {velocity_range}"
+        msg = f"{name} must be two increasing velocities, (lower, upper), not {velocity_range}"
         raise ValueError(msg)
 
 
@@ -76,7 +76,7 @@ def resolve_rest_wavelength(cube, rest_wavelength=None):
     if rest_wavelength is None:
         rest_wavelength = _default_rest_wavelength(cube)
     if rest_wavelength is None:
-        msg = "Pass rest_wavelength: the cube covers several documented lines or none, so it has no default."
+        msg = "Pass rest_wavelength: the cube covers several published lines or none, so it has no default."
         raise ValueError(msg)
     check_positive_scalar(rest_wavelength, "rest_wavelength")
     return rest_wavelength
@@ -90,19 +90,19 @@ def _default_rest_wavelength(cube):
     Return `None` if the crop contains several separate lines.
     """
     # Use the outer edges of the pixels, as the line can lie between the center and the edge of the last pixel
-    wavelengths = cube.axis_world_coords(cube.wavelength_axis)[0]
+    wavelengths = cube.axis_world_coords(cube._wavelength_axis)[0]
     half = abs(cube.spectral_dispersion) / 2
     low, high = wavelengths.min() - half, wavelengths.max() + half
     rest = getattr(cube.meta, "rest_wavelength", None)
     if rest is not None and low <= rest <= high:
         return rest
-    lines = get_lines([low, high], main_only=True)
+    lines = get_lines([low, high], published_only=True)
     if not len(lines):
         return rest  # A crop to the wing of a line keeps the rest wavelength of the window
     if np.ptp(lines["wavelength"]) > _BLEND_WIDTH:
         return None
     # All reference models of the catalog rank the lines of a blend in the same order, so any of them will do
-    return lines["wavelength"][np.argmax(lines["intensity_quiet_sun_coronal"])]
+    return lines["wavelength"][np.argmax(lines["strength_quiet_sun_coronal"])]
 
 
 def standard_deviation(cube, *, dtype=float):
@@ -175,7 +175,7 @@ def make_spatial_template(cube, wavelength_axis):
         meta = meta.copy()  # ndcube shares plain dictionaries when slicing.
     if "saturated" in meta:
         del meta["saturated"]
-    return SpectrogramCube(
+    return SGCube(
         sliced_template.data,
         template_wcs,
         uncertainty=sliced_template.uncertainty,

@@ -48,7 +48,7 @@ def test_generate_wobble_movie(sns_sjicube_2832, tmp_path, figures, trim, spatia
     times = sns_sjicube_2832.time
     time_between_frames = np.median((times[1:] - times[:-1]).to_value("s")) * u.s
     movie = generate_wobble_movie(
-        sns_sjicube_2832, outdir=tmp_path, trim=trim, wobble_cadence=frames_per_cadence * time_between_frames
+        sns_sjicube_2832, output_dir=tmp_path, trim=trim, wobble_cadence=frames_per_cadence * time_between_frames
     )
 
     assert movie.parent == tmp_path
@@ -64,12 +64,12 @@ def test_generate_wobble_movie(sns_sjicube_2832, tmp_path, figures, trim, spatia
 
 def test_generate_wobble_movie_same_observation(sns_sjicube_2832, tmp_path, figures):
     # The fourth frame was taken at 01:53:35, but the observation began at 00:18:33.
-    movie = generate_wobble_movie(sns_sjicube_2832[3:4], outdir=tmp_path)
+    movie = generate_wobble_movie(sns_sjicube_2832[3:4], output_dir=tmp_path)
     assert movie == tmp_path / "iris_l2_20210905_001833_3620258102_SJI_2832_wobble.mp4"
     assert count_frames(movie) == 1
     assert_frame_matches(figures[0].axes[0].images[0].get_array(), sns_sjicube_2832[3])
 
-    second = generate_wobble_movie(sns_sjicube_2832[:2], outdir=tmp_path, wobble_cadence=1 * u.s)
+    second = generate_wobble_movie(sns_sjicube_2832[:2], output_dir=tmp_path, wobble_cadence=1 * u.s)
     assert second == movie
     assert count_frames(movie) == 2
     # matplotlib warns when more than 20 figures are open, so each movie must close its figure.
@@ -78,7 +78,7 @@ def test_generate_wobble_movie_same_observation(sns_sjicube_2832, tmp_path, figu
 
 def test_generate_wobble_movie_without_ffmpeg(sns_sjicube_2832, tmp_path):
     with mpl.rc_context({"animation.ffmpeg_path": str(tmp_path / "ffmpeg")}), pytest.raises(FileNotFoundError):
-        generate_wobble_movie(sns_sjicube_2832[:1], outdir=tmp_path)
+        generate_wobble_movie(sns_sjicube_2832[:1], output_dir=tmp_path)
     assert not plt.get_fignums()
 
 
@@ -88,7 +88,7 @@ def test_generate_wobble_movie_trim_without_common_data(sns_sjicube_2832, tmp_pa
     sns_sjicube_2832.mask[::2, :half] = True
     sns_sjicube_2832.mask[1::2, half:] = True
     with pytest.raises(ValueError, match="The nonempty frames have no pixels in common"):
-        generate_wobble_movie(sns_sjicube_2832, outdir=tmp_path, trim=True)
+        generate_wobble_movie(sns_sjicube_2832, output_dir=tmp_path, trim=True)
 
 
 @pytest.mark.parametrize(("trim", "spatial"), [(False, np.s_[:, :]), (True, np.s_[7:60, 23:80])])
@@ -96,7 +96,7 @@ def test_generate_wobble_movie_empty_frames(tmp_path, figures, trim, spatial):
     # SolarSoft's iris_check_wobble.pro gives the same crop for the five nonempty frames.
     cube = read_sji(get_test_filepath(DATA_GAP_FILE))
 
-    movie = generate_wobble_movie(cube, outdir=tmp_path, trim=trim, wobble_cadence=1 * u.s)
+    movie = generate_wobble_movie(cube, output_dir=tmp_path, trim=trim, wobble_cadence=1 * u.s)
 
     assert count_frames(movie) == 5
     (figure,) = figures
@@ -107,7 +107,7 @@ def test_generate_wobble_movie_empty_frames(tmp_path, figures, trim, spatial):
 def test_generate_wobble_movie_cadence_across_gap(tmp_path, figures):
     cube = read_sji(get_test_filepath(DATA_GAP_FILE))[1:7]
     # The three nonempty frames are 50.32 s and 12.59 s apart, so a 50 s cadence selects every second frame.
-    movie = generate_wobble_movie(cube, outdir=tmp_path, wobble_cadence=50 * u.s)
+    movie = generate_wobble_movie(cube, output_dir=tmp_path, wobble_cadence=50 * u.s)
     assert count_frames(movie) == 2
     assert figures[0].axes[0].texts[0].get_text() == cube.time[-1].isot
 
@@ -116,6 +116,6 @@ def test_generate_wobble_movie_cadence_across_gap(tmp_path, figures):
 def test_generate_wobble_movie_without_data(tmp_path, figures, trim):
     cube = read_sji(get_test_filepath(DATA_GAP_FILE))[2:5]
     with pytest.raises(ValueError, match="No frames contain data"):
-        generate_wobble_movie(cube, outdir=tmp_path, trim=trim)
+        generate_wobble_movie(cube, output_dir=tmp_path, trim=trim)
     assert not figures
     assert not any(tmp_path.glob("*.mp4"))

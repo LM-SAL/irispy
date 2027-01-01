@@ -1,2 +1,2 @@
-``irispy.bursts.find_bright_spectral_events`` finds compact brightenings, such as UV bursts, in the spectra of a line, and ``irispy.bursts.find_bright_image_events`` finds them in slit-jaw images and AIA cutouts.
+``irispy.bright_events.find_bright_spectral_events`` finds compact brightenings, such as UV bursts, in the spectra of a line, and ``irispy.bright_events.find_bright_image_events`` finds them in slit-jaw images and AIA cutouts.
 Pass ``threshold`` for any line other than Si IV 1402.77 Å.

@@ -3,7 +3,7 @@
 Identify lines in IRIS spectra
 ==============================
 
-We find candidate transitions in an IRIS flare raster with the spectral line database.
+We find candidate transitions in an IRIS flare raster with the spectral line catalog.
 """
 
 import matplotlib.pyplot as plt
@@ -36,13 +36,13 @@ raster = read_raster(raster_filename)
 c_ii = raster["C II 1336"][0]
 (wavelength,) = c_ii.axis_world_coords("wl")
 lines = get_lines(wavelength[[0, -1]], region="flare", abundance="coronal")
-lines["intensity_flare_coronal"].info.format = ".3f"
-print(lines["ion", "wavelength", "wavelength_source", "intensity_flare_coronal"][:5])
+lines["strength_flare_coronal"].info.format = ".3f"
+print(lines["ion", "wavelength", "wavelength_source", "strength_flare_coronal"][:5])
 
 ###############################################################################
 # The 99th percentile at each wavelength highlights the ribbon and loops while
 # suppressing isolated cosmic-ray spikes. Both Level 2 data and the catalog use
-# vacuum wavelengths. Each panel marks the documented lines, and the lines from ions in
+# vacuum wavelengths. Each panel marks the published IRIS lines, and the lines from ions in
 # stage III or higher with a predicted strength of at least 1% of the strongest one.
 
 fig, axes = plt.subplots(3, 1, figsize=(10, 11), layout="constrained")
@@ -58,7 +58,7 @@ for ax, window in zip(axes, raster.keys(), strict=True):
     lines.sort("wavelength")
     for i, line in enumerate(lines):
         position = line["wavelength"].value
-        color = "tab:blue" if line["main"] else "0.5"
+        color = "tab:blue" if line["reference"] else "0.5"
         ax.axvline(position, color=color, linestyle="--", linewidth=0.8)
         y, va = (0.98, "top") if i % 2 else (0.02, "bottom")
         ax.text(
@@ -76,7 +76,7 @@ for ax, window in zip(axes, raster.keys(), strict=True):
 axes[-1].set_xlabel("Vacuum wavelength [Å]")
 fig.legend(
     handles=[
-        Line2D([], [], color="tab:blue", linestyle="--", label="Documented IRIS line"),
+        Line2D([], [], color="tab:blue", linestyle="--", label="Published IRIS line"),
         Line2D([], [], color="0.5", linestyle="--", label="Reference-model candidate"),
     ],
     loc="outside upper center",
@@ -88,7 +88,7 @@ plt.show()
 ###############################################################################
 # Fe XXI 1354.08 Å is the broad line from the hot loops. Cl I and C I have no
 # predicted strength. The flare model is a fixed reference atmosphere, so the
-# observed line ratios differ from it (see :doc:`/line_database`).
+# observed line ratios differ from it (see :doc:`/line_catalog`).
 #
 # We search around the two unlabeled peaks near 1357 Å, including unranked candidates.
 # The feature at 1386.7 Å falls below the catalog's FUV2 limit of 1389 Å.

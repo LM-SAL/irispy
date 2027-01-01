@@ -1,9 +1,9 @@
 import pytest
 
-from irispy.obsid import ObsID
+from irispy.obsid import ObservingMode
 
 
-# One OBS ID for each version of the table. The docstring of ObsID has an example of version 36.
+# One OBS ID for each version of the table. The docstring of ObservingMode has an example of version 36.
 @pytest.mark.parametrize(
     ("obsid", "expected"),
     [
@@ -41,17 +41,17 @@ from irispy.obsid import ObsID
 )
 def test_decoded_values(obsid, expected):
     keys = [
-        "raster_fulldesc",
+        "full_description",
         "raster_step",
         "sji_fov",
-        "sjis",
-        "exptime",
+        "sji_passbands",
+        "exposure_time",
         "binning",
         "fuv_binning",
         "sji_cadence",
-        "linelist",
+        "line_list",
     ]
-    decoded = ObsID(str(obsid))  # FITS headers store OBSID as a string
+    decoded = ObservingMode(str(obsid))  # FITS headers store OBSID as a string
     assert "; ".join(str(decoded[key]) for key in keys) == expected
     assert decoded["obsid"] == obsid
     # Every value ends in the same column, also when a long description wraps
@@ -68,4 +68,4 @@ def test_decoded_values(obsid, expected):
 )
 def test_obsid_without_a_table_entry(obsid, message):
     with pytest.raises(ValueError, match=message):
-        ObsID(obsid)
+        ObservingMode(obsid)

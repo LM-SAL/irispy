@@ -1,6 +1,6 @@
 """
 =============================
-Make a False-Color RGB Raster
+Make a false-color RGB raster
 =============================
 
 In this example we render each spectrum as one RGB pixel.

@@ -73,7 +73,7 @@ IRIS Technical Note 1 :cite:p:`itn1` provides more technical details on IRIS.
    Broad-band      M        1600           400        --                        --
    ============  ====  ==============  ========  =============================  ================
 
-IRIS Data Level Definitions
+IRIS data level definitions
 ===========================
 
 The convention on IRIS Data Levels is shown in :ref:`Table 3 <iris_table3>` and at length in IRIS Technical Note 11 :cite:p:`itn11`.

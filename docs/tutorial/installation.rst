@@ -195,4 +195,4 @@ The ``dev`` extra installs the test and documentation dependencies and all optio
 Run the tests with ``pytest``, the style checks with ``pre-commit run --all-files`` and the documentation build with ``tox -e build_docs``.
 If users can see your change, add a changelog entry in ``changelog/``.
 
-Now that you have a working installation of ``irispy``, the next few chapters look at some of the basic data structures ``irispy`` uses to represent IRIS SJI and SG data.
+Now that you have a working installation of ``irispy``, the next few chapters look at some of the basic data structures ``irispy`` uses to represent IRIS slit-jaw and spectrograph data.

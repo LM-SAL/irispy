@@ -1,5 +1,5 @@
 """
-Query the packaged IRIS spectral line database.
+Query the packaged IRIS spectral line catalog.
 """
 
 from functools import cache
@@ -18,8 +18,8 @@ _ABUNDANCES = ("coronal", "photospheric")
 _PASSBANDS = ("FUV1", "FUV2", "NUV")
 # Default of ``min_strength`` in `get_lines`
 _MIN_STRENGTH = 0.02
-# Documented lines closer than this count as one blended line. The blends in the catalog (C II 1335.66 and 1335.71,
-# O IV and S IV 1404.81, and the Mg II triplet lines at 2798.75 and 2798.82) are at most 0.07 Å wide. Other documented
+# Published lines closer than this count as one blended line. The blends in the catalog (C II 1335.66 and 1335.71,
+# O IV and S IV 1404.81, and the Mg II triplet lines at 2798.75 and 2798.82) are at most 0.07 Å wide. Other published
 # lines are at least 0.2 Å apart.
 _BLEND_WIDTH = 0.1 * u.AA
 
@@ -36,7 +36,7 @@ def get_lines(
     region=None,
     abundance=None,
     min_strength=None,
-    main_only=False,
+    published_only=False,
 ):
     """
     Query the packaged IRIS spectral line catalog.
@@ -55,17 +55,18 @@ def get_lines(
     abundance : `str`, optional
         ``'coronal'`` or ``'photospheric'``. Requires ``region``.
     min_strength : `float`, optional
-        Requires ``region``. Keep the documented lines, and the lines of ionization stage III
+        Requires ``region``. Keep the published lines, and the lines of ionization stage III
         and higher with at least this fraction of the strength of the strongest one in the
         passband. Defaults to 0.02. With 0, every line is kept, and lines without a predicted
         strength come last.
-    main_only : `bool`, optional
-        Return only the documented IRIS lines. Their citation keys are in the ``reference`` column.
+    published_only : `bool`, optional
+        Return only the lines that a publication identifies in IRIS spectra. Their citation keys are in the
+        ``reference`` column.
 
     Returns
     -------
     `~astropy.table.QTable`
-        A copy of the selected lines. Strengths (``intensity_<region>_<abundance>``)
+        A copy of the selected lines. Strengths (``strength_<region>_<abundance>``)
         are relative to the strongest stage III or higher line in each passband.
         ``category`` is ``'flare'``, ``'coronal'``, ``'transition_region'``,
         ``'chromospheric'``, ``'cool_metal'`` or ``''``. To select one category, use
@@ -74,7 +75,7 @@ def get_lines(
     Notes
     -----
     Strengths are optically thin estimates from fixed reference atmospheres; see
-    :doc:`/line_database` for what they assume.
+    :doc:`/line_catalog` for what they assume.
     """
     ranked = region is not None or abundance is not None
     if ranked and (region not in _REGIONS or abundance not in _ABUNDANCES):
@@ -96,17 +97,17 @@ def get_lines(
         low, high = np.sort(endpoints) * (1 + 4 * np.finfo(float).eps * np.array([-1, 1]))
         wavelength = table["wavelength"].to_value(u.angstrom)
         selected &= (wavelength >= low) & (wavelength <= high)
-    if main_only:
-        selected &= table["main"]
+    if published_only:
+        selected &= table["reference"] != ""
 
     if not ranked:
         return table[selected].copy()
-    strength = table[f"intensity_{region}_{abundance}"]
+    strength = table[f"strength_{region}_{abundance}"]
     if min_strength > 0:
         # The models do not apply to cool ions. For the quiet Sun, they make Mg II k 2e6 times stronger than the
-        # strongest NUV coronal line. So keep only the documented lines of these ions.
+        # strongest NUV coronal line. So keep only the published lines of these ions.
         hot = (table["ion_stage"] >= 3) & np.isfinite(strength) & (strength >= min_strength)
-        selected &= table["main"] | hot
+        selected &= (table["reference"] != "") | hot
 
     passband = np.array([_PASSBANDS.index(band) for band in table["passband"]])
     order = np.lexsort((table["wavelength"].value, -strength, passband))  # NaN sorts last

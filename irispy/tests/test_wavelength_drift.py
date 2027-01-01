@@ -11,7 +11,7 @@ from ndcube import NDCollection
 
 from irispy.data.test import get_test_filepath
 from irispy.io.spectrograph import read_raster
-from irispy.region import mask_raster_region
+from irispy.region import mask_outside_region
 from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
 from irispy.wavelength_drift import (
     _LINES,
@@ -88,7 +88,7 @@ def synthetic_o_i_shifts(size, sign=1, pixel=0.15, slope=0, scale=1):
 
 def test_shifts_match_idl(drift_file):
     table = calculate_wavelength_drift(read_raster(drift_file))
-    assert table.colnames == ["time", "raster", "step", *LINES, "NUV", "FUV"]
+    assert table.colnames == ["time", "scan", "step", *LINES, "NUV", "FUV"]
     assert list(table["step"]) == list(range(len(CROP_STEPS)))
     idl = idl_reference("3824262996")[CROP_STEPS]
     if drift_file == CROP:
@@ -107,7 +107,7 @@ def test_drift_v34(v34_sg_file):
     with pytest.warns(UserWarning, match=SHORT):
         flipped = calculate_wavelength_drift(read_raster(v34_sg_file))
     with pytest.warns(UserWarning, match=SHORT):
-        original = calculate_wavelength_drift(read_raster(v34_sg_file, revert_v34=True))
+        original = calculate_wavelength_drift(read_raster(v34_sg_file, keep_v34_order=True))
     np.testing.assert_array_equal(flipped["step"], np.arange(7, -1, -1))
     assert np.all(np.diff(seconds(flipped)) > 0)
     assert (flipped["time"] == original["time"]).all()
@@ -121,9 +121,9 @@ def test_drift_several_scans(raster_sg_files):
     # These subsampled spectra retain the times but have too few bins to fit Ni I.
     with pytest.warns(UserWarning, match="Too few shifts to fit the NUV drift"):
         table = calculate_wavelength_drift(raster)
-    times = raster["Mg II k 2796"].meta["auxiliary times"]
+    times = raster["Mg II k 2796"].meta["FUV start time"]
     assert len(table) == times.size
-    assert (table["time"] == times[table["raster"], table["step"]]).all()
+    assert (table["time"] == times[table["scan"], table["step"]]).all()
     assert np.all(np.diff(seconds(table)) > 0)
 
 
@@ -248,7 +248,7 @@ def test_line_shifts_masked_pixels():
 def test_drift_cropped_window():
     raster = read_raster(CROP)
     cut = raster["Mg II k 2796"][..., :5]
-    assert cut.meta.spectral_range[1] > _LINES["Ni I"][0] * u.AA  # fixture check: the header still covers Ni I
+    assert cut.meta.wavelength_range[1] > _LINES["Ni I"][0] * u.AA  # fixture check: the header still covers Ni I
     first_cut = NDCollection([("cut", cut), *raster.items()], aligned_axes=(0, 1, 2))
     np.testing.assert_array_equal(
         calculate_wavelength_drift(first_cut)["Ni I"], calculate_wavelength_drift(raster)["Ni I"]
@@ -260,7 +260,7 @@ def test_drift_masked_region(lazy):
     key = "Mg II k 2796"
     cube = read_raster(CROP, spectral_windows=key, lazy=lazy)[key]
     lower, upper = cube.wcs.pixel_to_world(0, [0, cube.shape[2] - 1], 0, 0)[1]
-    region = mask_raster_region(cube, lower, upper, time_range=[cube.time[0, 0]] * 2)
+    region = mask_outside_region(cube, lower, upper, time_range=[cube.time[0, 0]] * 2)
     with pytest.warns(UserWarning, match="Too few shifts to fit the NUV drift"):
         shifts = calculate_wavelength_drift(NDCollection([(key, region)], aligned_axes=(0, 1, 2)))["Ni I"]
     # The region covers the whole slit of the first exposure, so its shift is the same as for the whole raster.
@@ -326,7 +326,7 @@ def test_remove_drift_mask_and_uncertainty(variance):
         cube.uncertainty = cube.uncertainty.represent_as(VarianceUncertainty)
     mark_saturated(cube, np.broadcast_to(np.arange(size) == 10, cube.shape))
     # The first exposure moves redward by 0.25 pixels and the second blueward by 1.5 pixels
-    drift = QTable({"time": cube.meta["auxiliary times"], "NUV": [0.25, -1.5] * cube.spectral_dispersion})
+    drift = QTable({"time": cube.meta["FUV start time"], "NUV": [0.25, -1.5] * cube.spectral_dispersion})
     moved = remove_wavelength_drift(raster, drift)[key]
     for step, bad, saturated in ((0, [0, 5, 6, 10, 11], [10, 11]), (1, [3, 4, 8, 9, size - 2, size - 1], [8, 9])):
         assert np.flatnonzero(moved.mask[step]).tolist() == bad
@@ -357,8 +357,8 @@ def test_remove_drift_unknown_drift():
 def test_remove_drift_sliced_raster(v34_sg_file):
     # The steps of the slice are numbered from 0 and run backward in time
     key = "Mg II k 2796"
-    forward, backward = (read_raster(v34_sg_file, spectral_windows=key, revert_v34=revert) for revert in (True, False))
-    times = forward[key].meta["auxiliary times"][0]
+    forward, backward = (read_raster(v34_sg_file, spectral_windows=key, keep_v34_order=keep) for keep in (True, False))
+    times = forward[key].meta["FUV start time"][0]
     drift = QTable({"time": times, "NUV": np.arange(times.size) * 3 * u.mAA})
     whole = remove_wavelength_drift(forward, drift)[key].data
     part = remove_wavelength_drift(backward[:, 1:4, 3:5], drift)[key].data

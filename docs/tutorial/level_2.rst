@@ -1,7 +1,7 @@
 .. _irispy-tutorial-lev2:
 
 *****************
-IRIS Level 2 Data
+IRIS Level 2 data
 *****************
 
 IRIS Level 2 data can be downloaded from the `mission web page <https://iris.lmsal.com/search>`__ or through the `European Hinode/IRIS Science Data Center <https://sdc.uio.no/sdc/>`__.
@@ -86,7 +86,7 @@ The time coordinate of the cubes is the midpoint of each exposure, not its start
 For slit-jaw data, ``STARTOBS`` plus the auxiliary ``TIME`` value is the exposure start :cite:p:`is0211`, and the midpoint adds half of the exposure time.
 
 A spectrograph file has only one ``TIME`` for both detectors, which is the start of the FUV exposure.
-The cubes keep it as ``meta["auxiliary times"]``.
+The cubes keep it as ``meta["FUV start time"]``.
 For the FUV windows, the midpoint is this time plus half of the FUV exposure time.
 NUV exposures can start at a different time, so irispy reads their midpoints from the names of the Level 1 files listed in the last extension.
 To get the start of an exposure, subtract half of ``cube.exposure_time`` from ``cube.time``.
@@ -136,7 +136,7 @@ Hinode/SOT data
 The returned `~irispy.sji.SOTCube` supports the same slicing and plotting methods as `~irispy.sji.SJICube` and can be converted to SunPy maps with `~irispy.sji.SOTCube.to_maps`.
 The data retain their units, and missing pixels are masked and NaN.
 
-Reading Level 2 Data
+Reading Level 2 data
 ====================
 
 See :ref:`irispy-tutorial-acquiring-data` to find and download an observation.
@@ -177,10 +177,10 @@ The raster collection lists the spectral windows and their shared dimensions.
     Aligned dimensions: [5 16 548]
     Aligned physical types: [('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat', 'time'), ...]
 
-Selecting a raster or a fixed step
-----------------------------------
+Selecting a scan or a fixed step
+--------------------------------
 
-Each spectral window is one `~irispy.spectrograph.SpectrogramCube` with array axes (raster, step, slit row, wavelength).
+Each spectral window of the spectrograph (SG) is one `~irispy.spectrograph.SGCube` with array axes (scan, step, slit row, wavelength).
 A single file has one scan, so the first axis has length 1.
 
 .. code-block:: python
@@ -275,23 +275,23 @@ This example takes the corners of a box from two positions in the first scan, an
 
 .. code-block:: python
 
-    >>> from irispy.region import mask_raster_region
+    >>> from irispy.region import mask_outside_region
     >>> _, lower, _ = scan.wcs.pixel_to_world(0, 200, 3)  # doctest: +REMOTE_DATA
     >>> _, upper, _ = scan.wcs.pixel_to_world(0, 220, 5)  # doctest: +REMOTE_DATA
     >>> cutout = cube.crop([None, lower, None], [None, upper, None], keepdims=True)  # doctest: +REMOTE_DATA
-    >>> region = mask_raster_region(cutout, lower, upper)  # doctest: +REMOTE_DATA
+    >>> region = mask_outside_region(cutout, lower, upper)  # doctest: +REMOTE_DATA
     >>> region.shape == cutout.shape  # doctest: +REMOTE_DATA
     True
 
 The result of ``crop`` is rectangular, so it can include spectra outside the box.
-`~irispy.region.mask_raster_region` masks these spectra. Use ``region.mask`` to leave them out of a fit.
+`~irispy.region.mask_outside_region` masks these spectra. Use ``region.mask`` to leave them out of a fit.
 Pixels that touch the edge of the box are included.
 If no exposure covers the box, both functions raise a ``ValueError``.
 
 If the corners include times, ``crop`` selects the exposures whose shutters were open during any part of the interval, including its endpoints.
 Times match to within 1 ms, because printed times are rounded.
 The result can still include steps outside the sky box and exposures outside the interval.
-To mask them, use ``region = mask_raster_region(cutout, lower, upper, time_range=(start, stop))``, where ``lower`` and ``upper`` are the sky positions of the corners.
+To mask them, use ``region = mask_outside_region(cutout, lower, upper, time_range=(start, stop))``, where ``lower`` and ``upper`` are the sky positions of the corners.
 
 Pass times to ``crop`` as `astropy.time.Time`.
 To set only a lower limit, use ``Time.now()`` as the upper one. To set only an upper limit, use any time before the observation as the lower one.
@@ -341,7 +341,7 @@ To make an average image, repeat this for each position of a sky grid.
 
 .. code-block:: python
 
-    >>> rates = mask_raster_region(cutout, lower, lower).apply_exposure_time_correction()  # doctest: +REMOTE_DATA
+    >>> rates = mask_outside_region(cutout, lower, lower).apply_exposure_time_correction()  # doctest: +REMOTE_DATA
     >>> sky_mean = np.ma.array(rates.data, mask=rates.mask).mean(axis=(0, 1, 2))  # doctest: +REMOTE_DATA
     >>> detector_mean.shape, sky_mean.shape  # doctest: +REMOTE_DATA
     ((1018,), (1018,))
@@ -361,12 +361,12 @@ Select a spectral window and a scan to inspect the metadata of one cube.
     Observatory:     IRIS
     Instrument:      SPEC
     Detector:        FUV1
-    Spectral Window: C II 1336
-    Spectral Range:  [1331.70275015 1358.28579039] Angstrom
+    Spectral window: C II 1336
+    Wavelengths:     [1331.70275015 1358.28579039] Angstrom
     Dimensions:      [ 16 548 513]
     Date:            2021-10-01T06:09:25.090
     OBS ID:          3683602040
-    OBS Description: Very large sparse 16-step raster 15x175 16s   Deep x 0.5 Spatial x 2
+    OBS description: Very large sparse 16-step raster 15x175 16s   Deep x 0.5 Spatial x 2
     <BLANKLINE>
 
 Both raster and slit-jaw cubes expose the primary FITS header through ``meta.fits_header``.
@@ -388,11 +388,11 @@ Use `~irispy.io.read_sji` to read one slit-jaw file as a cube.
     -------
     Observatory:           IRIS
     Instrument:            SJI
-    Bandpass:              1330
-    Obs Date:              2021-10-01T06:09:25.270 -- 2021-10-01T06:11:37.830
-    Obs ID:                3683602040
-    Obs Description:       Very large sparse 16-step raster 15x175 16s   Deep x 0.5 Spatial x 2
-    Axis Types:            [('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat', 'time'), ('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat'), ('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat')]
+    Passband:              1330
+    OBS date:              2021-10-01T06:09:25.270 -- 2021-10-01T06:11:37.830
+    OBS ID:                3683602040
+    OBS description:       Very large sparse 16-step raster 15x175 16s   Deep x 0.5 Spatial x 2
+    Axis types:            [('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat', 'time'), ('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat'), ('custom:pos.helioprojective.lon', 'custom:pos.helioprojective.lat')]
     Roll:                  0.000464606
     Cube dimensions:       (20, 548, 555)
     <BLANKLINE>
@@ -457,7 +457,7 @@ You can also list the keys with ``iris_sji.meta.keys()`` and read a FITS value d
     'SJI'
     >>> iris_sji.meta.observing_mode_description  # doctest: +REMOTE_DATA
     'Very large sparse 16-step raster 15x175 16s   Deep x 0.5 Spatial x 2'
-    >>> iris_sji.meta.observing_campaign_start.isot  # doctest: +REMOTE_DATA
+    >>> iris_sji.meta.observation_start.isot  # doctest: +REMOTE_DATA
     '2021-10-01T06:09:24.920'
 
 The metadata of a single scan come from its own FITS file.
@@ -491,7 +491,7 @@ They include the first 22 slit rows of this C II window.
 
 Automatic exposure control can shorten exposures during a flare.
 Use ``cube.exposure_time`` for calculations, as it gives the duration of each exposure.
-``cube.meta.exposure_time`` is only the mean from the FITS header (``EXPTIME``).
+``cube.meta.exposure_time_average`` is only the mean from the FITS header (``EXPTIME``).
 These are the first two exposures:
 
 .. code-block:: python
@@ -522,18 +522,20 @@ To calculate μ at each pixel of an image, use `~sunpy.coordinates.utils.get_hel
 The metadata also has other values for each frame, such as the pointing, the slit position and the velocity of the spacecraft.
 ``meta.axes`` lists the names of these entries.
 The slit positions are pixels of the original Level 2 image, even after cropping or binning. They count from 0, but FITS pixels count from 1.
+The image shifts, in summed pixels, are the values that ``iris_prep`` recorded when it moved the slit to the same place in each image.
+They do not always include the constant shift of the passband.
 
 .. code-block:: python
 
     >>> list(iris_sji.meta.axes)  # doctest: +REMOTE_DATA
-    ['exposure time', 'observer radial velocity', 'orbital phase', 'pofffsji', 'poffxsji', 'poffysji', 'pztx', 'pzty', 'slit x position', 'slit y position', 'exposure FOV center']
+    ['exposure time', 'observer radial velocity', 'orbital phase', 'image shift flag', 'image x shift', 'image y shift', 'PZT x offset', 'PZT y offset', 'slit x position', 'slit y position', 'exposure FOV center']
     >>> iris_sji.meta["slit x position"][:2]  # doctest: +REMOTE_DATA
     <Quantity [257.75      , 269.74543085] pix>
 
 Use ``rebin`` to average spatial pixels within each frame. Keep the frame bin size at 1.
 You can apply radiometric calibration before or after binning.
 
-Visualizing Level 2 Data
+Visualizing Level 2 data
 ========================
 
 .. plot::

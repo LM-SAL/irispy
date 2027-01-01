@@ -1,2 +1,2 @@
-``irispy.fitting.maps_from_fit`` turns the result of a fit into maps of the parameters, Doppler velocities, widths and integrated intensities, and gives each spectrum a quality flag.
+``irispy.fitting.make_fit_maps`` turns the result of a fit into maps of the parameters, Doppler velocities, widths and integrated intensities, and gives each spectrum a quality flag.
 The maps have uncertainties if the fit information includes the covariance.

@@ -14,7 +14,7 @@ from ndcube import NDCollection
 from irispy.calibration import calculate_uncertainty, subtract_background
 from irispy.constants import DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
 from irispy.io import read_raster
-from irispy.moments import calculate_moments, intensity_map
+from irispy.moments import calculate_intensity, calculate_moments
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
 
 SI_IV_WAVELENGTHS = np.linspace(1401, 1405, 161) * u.AA
@@ -73,13 +73,13 @@ def test_calculate_moments_several_lines(raster_sg_file):
         (None, 2796.352 * u.AA),  # The line of the window
         ((2793, 2796.352), 2796.352 * u.AA),  # The last pixel contains the line, but its center does not reach it
         ((2802, 2805), 2803.53 * u.AA),  # Mg II h
-        ((2800, 2802), 2796.352 * u.AA),  # No documented line, so the line of the window
+        ((2800, 2802), 2796.352 * u.AA),  # No published line, so the line of the window
         ((2798.6, 2799.0), 2798.823 * u.AA),  # The Mg II triplet lines at 2798.75 and 2798.82 Å count as one
     ],
 )
 def test_calculate_moments_default_rest_wavelength(raster_sg_file, limits, rest_wavelength):
     """
-    A cube without the line of the window uses the only documented line that it covers.
+    A cube without the line of the window uses the only published line that it covers.
     """
     cube = read_raster(raster_sg_file)["Mg II k 2796"][0]
     if limits is not None:
@@ -127,9 +127,9 @@ def test_calculate_moments_known_gaussians():
     expected = {
         "intensity": cube.data.sum(axis=-1)[0] * u.DN,
         "centroid": centers,
-        "width": width,
+        "stddev": width,
         "velocity": ((centers - centers[0]) / centers[0] * constants.c).to(u.km / u.s),
-        "velocity_width": (width / centers[0] * constants.c).to(u.km / u.s),
+        "stddev_velocity": (width / centers[0] * constants.c).to(u.km / u.s),
     }
     assert isinstance(maps, NDCollection)
     assert maps.aligned_axes == dict.fromkeys((*expected, "saturated"), (0, 1))
@@ -165,7 +165,7 @@ def test_calculate_moments_known_gaussian_figure():
     moments = calculate_moments(cube, rest_wavelength=rest_wvl, velocity_range=(-107, 107) * u.km / u.s)
     intensity = moments["intensity"]
     velocity = moments["velocity"]
-    width = moments["width"]
+    width = moments["stddev"]
     centroid = moments["centroid"]
     fig, axes = plt.subplots(2, 2, figsize=(10, 8))
     # Panel 1: all three Gaussian profiles overlaid
@@ -222,7 +222,7 @@ def test_calculate_moments_min_intensity():
     moments = calculate_moments(
         cube, rest_wavelength=1402.77 * u.Angstrom, min_intensity=threshold, velocity_range=WHOLE_SPECTRUM
     )
-    for key in ("intensity", "centroid", "width", "velocity", "velocity_width"):
+    for key in ("intensity", "centroid", "stddev", "velocity", "stddev_velocity"):
         np.testing.assert_array_equal(moments[key].mask[0], [False, False, True], err_msg=key)
         for values in (moments[key].data[0], moments[key].uncertainty.array[0]):
             np.testing.assert_array_equal(np.isnan(values), [False, False, True], err_msg=key)
@@ -337,16 +337,16 @@ def test_calculate_moments_uncertainty_by_hand():
     moments = calculate_moments(cube, rest_wavelength=500.5 * u.AA, velocity_range=WHOLE_SPECTRUM)
     np.testing.assert_allclose(moments["intensity"].data[0], [4, 2, 33.9, 33.9, 31, -3])
     np.testing.assert_allclose(moments["centroid"].data[0], [501.25, 501, 500, 502, np.nan, np.nan])
-    np.testing.assert_allclose(moments["width"].data[0], [np.sqrt(1.1875), np.nan, 0, 0, np.nan, np.nan], atol=1e-12)
+    np.testing.assert_allclose(moments["stddev"].data[0], [np.sqrt(1.1875), np.nan, 0, 0, np.nan, np.nan], atol=1e-12)
     centroid_error = np.array([np.sqrt(0.06875) / 4, np.sqrt(0.02) / 2, np.sqrt(0.05) / 33.9, *[np.nan] * 3])
     width_error = np.array([np.sqrt(0.0871875 / 1.1875) / 8, *[np.nan] * 5])
     speed = constants.c.to_value(u.km / u.s) / 500.5
     expected = {
         "intensity": np.sqrt([0.14, 0.03, 0.03, 0.01, 0.03, 0.02]),
         "centroid": centroid_error,
-        "width": width_error,
+        "stddev": width_error,
         "velocity": centroid_error * speed,
-        "velocity_width": width_error * speed,
+        "stddev_velocity": width_error * speed,
     }
     for key, error in expected.items():
         assert isinstance(moments[key].uncertainty, StdDevUncertainty)
@@ -357,7 +357,7 @@ def test_calculate_moments_uncertainty_by_hand():
     ("method", "values", "errors"),
     [("mean", [3, 4, np.nan], [np.sqrt(0.13) / 2, 0.3, np.nan]), ("sum", [6, 4, np.nan], [np.sqrt(0.13), 0.3, np.nan])],
 )
-def test_intensity_map_by_hand(method, values, errors):
+def test_calculate_intensity_by_hand(method, values, errors):
     # The window holds the pixels at 501 and 502 nm; NaN and masked pixels are left out
     mask = np.zeros((1, 3, 4), dtype=bool)
     mask[0, 2, 1:3] = True
@@ -367,22 +367,22 @@ def test_intensity_map_by_hand(method, values, errors):
         uncertainty=StdDevUncertainty(np.broadcast_to([0.1, 0.2, 0.3, 0.4], (1, 3, 4))),
         mask=mask,
     )
-    window = intensity_map(cube, [5005, 5025] * u.AA, method=method)
+    window = calculate_intensity(cube, [5005, 5025] * u.AA, method=method)
     assert window.unit == cube.unit
     assert isinstance(window.uncertainty, StdDevUncertainty)
     np.testing.assert_allclose(window.data[0], values)
     np.testing.assert_allclose(window.uncertainty.array[0], errors)
     np.testing.assert_array_equal(window.mask[0], [False, False, True])
-    np.testing.assert_array_equal(intensity_map(cube, [5025, 5005] * u.AA, method=method).data, window.data)
+    np.testing.assert_array_equal(calculate_intensity(cube, [5025, 5005] * u.AA, method=method).data, window.data)
 
 
-def test_intensity_map_global_coords(raster_sg_files):
+def test_calculate_intensity_global_coords(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
     for spectra in (cube, cube[:, :, :10].rebin((1, 1, 2, 1)), cube[1, :, :10].rebin((1, 2, 1))):
-        result = intensity_map(spectra, [1402, 1404] * u.AA)
+        result = calculate_intensity(spectra, [1402, 1404] * u.AA)
         assert "wavelength" not in result.global_coords
         assert "wavelength" not in result[1].global_coords
-    result = intensity_map(cube, [1402, 1404] * u.AA)
+    result = calculate_intensity(cube, [1402, 1404] * u.AA)
     assert result.uncertainty is None  # The raster was read without an uncertainty
     assert "wavelength" not in result[1, 2].global_coords
     assert result[1, 2].time == cube.time[1, 2]
@@ -397,7 +397,7 @@ def test_intensity_map_global_coords(raster_sg_files):
         ([501] * u.nm, {}, "two wavelengths"),
     ],
 )
-def test_intensity_map_invalid_input(wavelength_range, kwargs, match):
+def test_calculate_intensity_invalid_input(wavelength_range, kwargs, match):
     cube = make_test_spectrogram_cube(np.ones((1, 1, 3)), [500.0, 501.0, 502.0] * u.nm)
     with pytest.raises(ValueError, match=match):
-        intensity_map(cube, wavelength_range, **kwargs)
+        calculate_intensity(cube, wavelength_range, **kwargs)

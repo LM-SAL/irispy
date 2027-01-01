@@ -65,7 +65,7 @@ def calculate_wavelength_drift(raster):
 
         * ``"time"``: the start of the FUV exposure if there is one. The NUV exposure can start some
           seconds earlier or later.
-        * ``"raster"`` and ``"step"``: the indices of the exposure.
+        * ``"scan"`` and ``"step"``: the indices of the exposure.
         * ``"Ni I"``, ``"Mn I"``, ``"Fe I"``, ``"O I"`` and ``"Fe II"``: the shift of each line in Å,
           before smoothing. It is NaN if the line is in no window or has too few pixels, if its fit is
           rejected, or if the mean over the slit and the fitted wavelengths is too faint: 5 DN or less in the
@@ -118,9 +118,9 @@ def calculate_wavelength_drift(raster):
     if not used:
         msg = f"The raster has no window with any of the reference lines {list(_LINES)}"
         raise ValueError(msg)
-    times = raster[used[0]].meta["auxiliary times"]
+    times = raster[used[0]].meta["FUV start time"]
     scan, step = np.indices(times.shape)
-    table = QTable({"time": times.ravel(), "raster": scan.ravel(), "step": step.ravel()})
+    table = QTable({"time": times.ravel(), "scan": scan.ravel(), "step": step.ravel()})
     shifts = {name: [] for name in windows}
     for key in used:
         names = [name for name, window in windows.items() if window == key]
@@ -194,9 +194,7 @@ def _drift_of_exposures(cube, drift):
     Exposures are matched by time, because the step numbers change when a raster is
     sliced.
     """
-    known, wanted = (
-        (times - drift["time"][0]).to_value(u.s) for times in (drift["time"], cube.meta["auxiliary times"])
-    )
+    known, wanted = ((times - drift["time"][0]).to_value(u.s) for times in (drift["time"], cube.meta["FUV start time"]))
     row = np.searchsorted(known, wanted - 1e-3).clip(max=len(known) - 1)
     if np.any(np.abs(known[row] - wanted) > 1e-3):
         msg = "The drift table does not hold every exposure of the raster"

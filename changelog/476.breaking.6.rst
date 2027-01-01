@@ -1,0 +1,2 @@
+Two classes have new names: ``irispy.spectrograph.SGCube`` in place of ``SpectrogramCube``, and ``irispy.obsid.ObservingMode`` in place of ``irispy.obsid.ObsID``.
+In ``ObservingMode``, use the keys ``exposure_time`` for ``exptime``, ``raster_cadence`` for ``spec_cadence``, ``sji_passbands`` for ``sjis``, ``line_list`` for ``linelist``, ``description`` for ``raster_desc`` and ``full_description`` for ``raster_fulldesc``.

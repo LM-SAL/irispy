@@ -1,10 +1,8 @@
 .. _irispy-tutorial-data-idiosyncrasies:
 
-*******************
-Data Idiosyncrasies
-*******************
-
-This page describes some features of IRIS data that can affect your analysis.
+**********************************************
+Features of the data that affect your analysis
+**********************************************
 
 Background in FUV data
 ======================
@@ -116,8 +114,8 @@ Use `~irispy.cosmic_rays.remove_cosmic_rays` to clean a raster or slit-jaw cube.
 The :ref:`spectrograph example <sphx_glr_generated_gallery_calibration_01_remove_spikes_sg.py>` uses sliding sigma clipping with `rsliding <https://git.ias.u-psud.fr/avoyeux/rsliding>`__.
 The :ref:`slit-jaw example <sphx_glr_generated_gallery_calibration_02_remove_spikes_sji.py>` uses `astroscrappy <https://astroscrappy.readthedocs.io/>`__.
 
-Particles on slit-jaw images
-============================
+Dust on slit-jaw images
+=======================
 
 Dust particles on the slit-jaw CCD produce dark spots up to a few arcseconds across.
 The IRIS pipeline has a list of these bad pixels, and ``iris_prep`` sets them to zero before it interpolates the images to the Level 2 grid.
@@ -158,7 +156,7 @@ After ``rebin``, a bin is flagged if any of its pixels was flagged.
 The effect of a pixel that is both masked and flagged as saturated depends on the analysis.
 
 * `~irispy.moments.calculate_moments` and `~irispy.red_blue.calculate_red_blue_asymmetry` flag the spectrum and return no measurement if the pixel falls in the range they use. `~irispy.mg_features.calculate_mg_features` does this for each line separately.
-* `~irispy.moments.intensity_map` masks the result if the pixel falls in the selected range.
+* `~irispy.moments.calculate_intensity` masks the result if the pixel falls in the selected range.
 * The burst finders use the stored value of a saturated pixel, as IDL does. In a binned cube, they skip the bins that contain one.
 
 To include these values, unmask the pixels before binning.
@@ -187,7 +185,7 @@ Cosmetic finishing in quicklook movies
 The quicklook movies on the IRIS website use a standard set of color tables and intensity scales that have been designed to give a consistent, recognizable and generally pleasing appearance to IRIS observations of a range of solar features.
 To make your own data look like these movies, use the same color tables and choose an intensity scale.
 
-Color Tables
+Color tables
 ------------
 
 The color tables are stored within `sunpy` and can be loaded with the `sunpy.visualization.colormaps` module.
@@ -208,7 +206,7 @@ The color tables can be used in plotting routines, for example:
 
 ``irispy`` uses them by default to plot slit-jaw images. You can also use them in any plotting routine that accepts a colormap.
 
-Intensity Scaling
+Intensity scaling
 -----------------
 
 Level 0 pixel values range from 0 to 16383 DN (14 bits).
@@ -217,10 +215,10 @@ Level 2 calibration can shift values outside this range.
 Use `astropy.visualization.AsymmetricPercentileInterval` to set ``vmin`` and ``vmax`` from percentiles of the pixel values.
 This limits the effect of very bright or dark pixels on the displayed contrast.
 
-Cleaning Up
+Cleaning up
 -----------
 
-To make slit-jaw images and movies look better, you can fill the dust spots described in `Particles on slit-jaw images`_ with `irispy.dust.remove_dust`.
+To make slit-jaw images and movies look better, you can fill the dust spots described in `Dust on slit-jaw images`_ with `irispy.dust.remove_dust`.
 It takes the positions of the dust from the bad-pixel table of the IRIS pipeline.
 It replaces the dust with the median of the neighboring frames or, where the dust covers those too, with a local median of the same image.
 To mask the dust and keep its values, use ``cube.mask | calculate_dust_mask(cube)`` as the cube's mask.

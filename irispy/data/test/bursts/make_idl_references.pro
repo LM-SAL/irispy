@@ -1,4 +1,4 @@
-; Creates the IDL reference tables for irispy/tests/test_bursts.py (see overview.txt).
+; Creates the IDL reference tables for irispy/tests/test_bright_events.py (see overview.txt).
 ; Needs SolarSoft with $SSW_IRIS set and this path (read_iris_l2 calls create_struct_temp from vobs/ontology):
 ;   !path = expand_path('+~/ssw/iris/idl') + ':' + expand_path('+~/ssw/gen/idl') + ':' $
 ;     + expand_path('+~/ssw/vobs/ontology/idl') + ':' + !path

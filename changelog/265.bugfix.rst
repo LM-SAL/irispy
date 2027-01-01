@@ -1,2 +1,2 @@
 The default rest wavelength of a spectral line now comes from the line catalog and no longer from ``TWAVE`` in the file header, which changes Doppler velocities.
-If you cut a spectral window down to another documented line, such as Mg II h, the default is now the wavelength of that line.
+If you cut a spectral window down to another line that is published for IRIS, such as Mg II h, the default is now the wavelength of that line.

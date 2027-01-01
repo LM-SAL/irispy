@@ -1,6 +1,6 @@
 """
 ===============================
-Open the IRIS Aligned AIA Cubes
+Open the IRIS-aligned AIA cubes
 ===============================
 
 In this example we show how ``irispy`` handles the AIA cubes provided by

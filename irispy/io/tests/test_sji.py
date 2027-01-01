@@ -15,7 +15,7 @@ from sunpy.coordinates import Helioprojective, get_body_heliographic_stonyhurst
 from sunpy.map.header_helper import make_fitswcs_header
 from sunpy.map.sources import AIAMap, SOTMap
 
-from irispy.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, SATURATION_LIMIT
+from irispy.constants import DN_UNIT, MISSING_PIXEL_VALUES, SATURATION_LIMIT
 from irispy.data.test import get_test_filepath
 from irispy.io.sji import _create_headers_wcs, _fill_dropped_pointing_rows, _t_obs, read_sji
 from irispy.sji import AIACube, SOTCube
@@ -43,19 +43,19 @@ def test_read_sji(request, file_fixture):
     assert cube.shape == (header["NAXIS3"], header["NAXIS2"], header["NAXIS1"])
     assert tuple(cube.meta.data_shape) == cube.shape
     assert cube.unit == DN_UNIT[header["TDESC1"]]
-    expected_mask = np.isin(data, BAD_PIXEL_VALUES_SCALED) | (data >= SATURATION_LIMIT.value)
+    expected_mask = np.isin(data, MISSING_PIXEL_VALUES) | (data >= SATURATION_LIMIT.value)
     np.testing.assert_array_equal(cube.mask, expected_mask)
     # The times are the exposure midpoints
     times = cube.axis_world_coords("time")[0]
     expected_times = Time(header["STARTOBS"]) + (aux[:, columns["TIME"]] + aux[:, columns["EXPTIMES"]] / 2) * u.s
     assert_quantity_allclose((times[[0, -1]] - expected_times[[0, -1]]).to(u.s), 0 * u.s, atol=1 * u.us)
-    assert [frame["date-obs"] for frame in cube.meta["frame_wcs_headers"]] == times.isot.tolist()
+    assert [frame["date-obs"] for frame in cube.meta["frame headers"]] == times.isot.tolist()
 
     meta = cube.meta
     assert len(meta.fits_header) == len(header)
-    assert_quantity_allclose(meta.spectral_range, [header["TWMIN1"], header["TWMAX1"]] * u.AA)
+    assert_quantity_allclose(meta.wavelength_range, [header["TWMIN1"], header["TWMAX1"]] * u.AA)
     assert (meta.detector, meta.detector_band) == (header["TDET1"], "SJI")
-    assert f"SJI_{meta.spectral_window}" == header["TDESC1"]
+    assert f"SJI_{meta.passband}" == header["TDESC1"]
 
 
 def test_sji_summing_and_missing_frames(dust_sji_2796_summed_file):
@@ -131,7 +131,7 @@ def test_read_sji_dropped_pointing_rows(dropped_sji_file):
         aux = hdul[1]
         for coord, key in (("CRVAL1", "XCENIX"), ("CRVAL2", "YCENIX")):
             expected = aux.data[[1, 5], aux.header[key]].mean()
-            for header in cube.meta["frame_wcs_headers"][2:5]:
+            for header in cube.meta["frame headers"][2:5]:
                 np.testing.assert_allclose(header[coord], expected)
 
 
@@ -201,11 +201,11 @@ def test_read_sji_exposure_metadata(sns_sji_1400_file):
         "exposure time": aux[:, columns["EXPTIMES"]] * u.s,
         "observer radial velocity": aux[:, columns["OBS_VRIX"]] * u.m / u.s,
         "orbital phase": aux[:, columns["OPHASEIX"]],
-        "pofffsji": aux[:, columns["POFFFSJI"]],
-        "poffxsji": aux[:, columns["POFFXSJI"]] * u.pix,
-        "poffysji": aux[:, columns["POFFYSJI"]] * u.pix,
-        "pztx": aux[:, columns["PZTX"]] * u.arcsec,
-        "pzty": aux[:, columns["PZTY"]] * u.arcsec,
+        "image shift flag": aux[:, columns["POFFFSJI"]],
+        "image x shift": aux[:, columns["POFFXSJI"]] * u.pix,
+        "image y shift": aux[:, columns["POFFYSJI"]] * u.pix,
+        "PZT x offset": aux[:, columns["PZTX"]] * u.arcsec,
+        "PZT y offset": aux[:, columns["PZTY"]] * u.arcsec,
         # FITS slit positions start at one and cube pixels start at zero.
         "slit x position": (aux[:, columns["SLTPX1IX"]] - 1) * u.pix,
         "slit y position": (aux[:, columns["SLTPX2IX"]] - 1) * u.pix,
@@ -235,9 +235,11 @@ def test_read_aia_cube(aia_1700_file):
     assert "AIACube" in str(aia)
     assert aia.unit == u.DN
     assert aia.meta.automatic_exposure_control_enabled is None
+    # These header fields are blank
+    assert aia.meta.observatory is aia.meta.data_unit is aia.meta.data_status is None
     assert aia.meta.mostly_in_saa is None
     assert aia.meta.high_latitude_zone_code is None
-    assert aia.meta.spectral_range is None
+    assert aia.meta.wavelength_range is None
     assert "3620106076" in str(aia.meta)
     assert aia.meta.cadence_executed_average is None
     # The file has zeros in place of a slit position and a velocity
@@ -358,7 +360,7 @@ def test_read_sot_cube_and_to_maps(kind, unit, date, request):
     np.testing.assert_array_equal(cube.data, raw)
     np.testing.assert_array_equal(cube.mask, np.isnan(raw))
     assert np.isnan(raw).any() == (kind != "MG")
-    assert cube.meta.date_reference.isot == date
+    assert cube.meta.date_start.isot == date
     center, first = (view.meta["exposure FOV center"] for view in (cube, cube[0]))
     assert_quantity_allclose(center.Tx, aux[:, columns["XCENIX"]] * u.arcsec)
     assert_quantity_allclose(center.Ty, aux[:, columns["YCENIX"]] * u.arcsec)

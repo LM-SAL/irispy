@@ -12,8 +12,8 @@ import sunpy.map
 from sunpy.coordinates import Helioprojective
 
 from irispy._visualization import LAT_AXIS_LABEL, LON_AXIS_LABEL
-from irispy.bursts import find_bright_image_events
-from irispy.calibration import radiometric_calibration
+from irispy.bright_events import find_bright_image_events
+from irispy.calibration import apply_radiometric_calibration
 from irispy.constants import RADIANCE_UNIT
 from irispy.io import read_raster, read_sji
 from irispy.sji import SJICube
@@ -27,14 +27,14 @@ def test_sjicube_str(sns_sjicube_1330, sot_fg_file):
     times = sns_sjicube_1330.time
     summary = str(sns_sjicube_1330[:, 5])
     sky = ("custom:pos.helioprojective.lon", "custom:pos.helioprojective.lat")
-    assert "Bandpass:              1330\n" in summary
-    assert f"Obs ID:                {sns_sjicube_1330.meta['OBSID']}\n" in summary
-    assert f"Obs Date:              {times[0]} -- {times[-1]}\n" in summary
-    assert f"Axis Types:            {[(*sky, 'time'), sky]}\n" in summary
+    assert "Passband:              1330\n" in summary
+    assert f"OBS ID:                {sns_sjicube_1330.meta['OBSID']}\n" in summary
+    assert f"OBS date:              {times[0]} -- {times[-1]}\n" in summary
+    assert f"Axis types:            {[(*sky, 'time'), sky]}\n" in summary
     # TWAVE1 is 0 in this file.
-    assert "Bandpass:              G band 4305\n" in str(read_sji(sot_fg_file))
+    assert "Passband:              G band 4305\n" in str(read_sji(sot_fg_file))
     frame = sns_sjicube_1330[0]
-    assert "Bandpass:              None\n" in str(SJICube(frame.data, frame.wcs))
+    assert "Passband:              None\n" in str(SJICube(frame.data, frame.wcs))
 
 
 def test_sji_frame_plot_clip_interval(sns_sjicube_1400):
@@ -72,7 +72,7 @@ def test_sliced_saturated_flags_deepcopy(bursts_sji_1400_file):
 
     cube.meta["saturated"] = cube.meta["saturated"].view(Flags)
     frame = cube[1]
-    assert frame.meta["frame_wcs_headers"][1] is not cube.meta["frame_wcs_headers"][1]
+    assert frame.meta["frame headers"][1] is not cube.meta["frame headers"][1]
     deepcopy(frame)
     assert copied == [frame.shape]
 
@@ -83,7 +83,7 @@ def test_to_maps_unit_mask_uncertainty(bursts_sji_1400_file):
     for cube, unit in (
         (sji, u.DN),
         (sji.apply_exposure_time_correction(), u.DN / u.s),
-        (radiometric_calibration(sji), RADIANCE_UNIT),
+        (apply_radiometric_calibration(sji), RADIANCE_UNIT),
     ):
         for sji_map in (cube.to_maps()[1], cube[1].to_maps()):
             assert sji_map.unit == unit

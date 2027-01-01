@@ -447,7 +447,7 @@ def _create_raster_gwcs(header, slit_geometry, t_obs, observer, *, filenames=Non
     across the slit must lie within the slit. Exposures without pointing still have
     wavelengths and times.
     """
-    # The lookup axes are in pixel order (step, raster), opposite to the data.
+    # The lookup axes are in pixel order (step, scan), opposite to the data.
     x, y, dx, dy = (v.T for v in slit_geometry)
     ref = header["CRPIX2"] - 1
     # Count from the date in the header, which ASDF stores exactly. Exposure midpoints can have fractions of a ns.
@@ -498,7 +498,7 @@ def _create_raster_gwcs(header, slit_geometry, t_obs, observer, *, filenames=Non
     pixels = cf.CoordinateFrame(
         naxes=4,
         axes_order=(0, 1, 2, 3),
-        axes_names=("wavelength", "slit row", "step", "raster"),
+        axes_names=("wavelength", "slit row", "step", "scan"),
         axes_type=["PIXEL"] * 4,
         unit=(u.pix,) * 4,
     )

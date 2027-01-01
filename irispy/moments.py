@@ -21,7 +21,7 @@ from irispy._spectral import (
 )
 from irispy._wcs import _wavelength_indices
 
-__all__ = ["calculate_moments", "intensity_map"]
+__all__ = ["calculate_intensity", "calculate_moments"]
 
 
 @u.quantity_input
@@ -37,7 +37,7 @@ def calculate_moments(cube, *, rest_wavelength: u.AA = None, velocity_range: u.k
 
     Parameters
     ----------
-    cube : `irispy.spectrograph.SpectrogramCube`
+    cube : `irispy.spectrograph.SGCube`
         Input cube with a wavelength axis and at least one other axis.
         For one spectrum from a single scan, use ``scan[3, 24:25]``.
     rest_wavelength : `astropy.units.Quantity`, optional
@@ -52,13 +52,13 @@ def calculate_moments(cube, *, rest_wavelength: u.AA = None, velocity_range: u.k
     Returns
     -------
     `ndcube.NDCollection`
-        `~irispy.spectrograph.SpectrogramCube` maps with the spatial WCS of ``cube``:
+        `~irispy.spectrograph.SGCube` maps with the spatial WCS of ``cube``:
 
         * ``"intensity"``: 0th moment, in ``cube.unit``
         * ``"centroid"``: 1st moment, in Å
-        * ``"width"``: 2nd moment, in Å
+        * ``"stddev"``: 2nd moment, the width of the line as a standard deviation, in Å
         * ``"velocity"``: Doppler velocity of the centroid in km/s
-        * ``"velocity_width"``: width in km/s
+        * ``"stddev_velocity"``: ``"stddev"`` in km/s
         * ``"saturated"``: `True` where a pixel within ``velocity_range`` is saturated
 
         Each moment map has a `~astropy.nddata.StdDevUncertainty` if ``cube`` has an uncertainty
@@ -97,7 +97,7 @@ def calculate_moments(cube, *, rest_wavelength: u.AA = None, velocity_range: u.k
     if min_intensity is not None:
         min_intensity = _to_unit(min_intensity, cube.unit, "min_intensity")
     rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength)
-    wavelength_axis = cube.wavelength_axis
+    wavelength_axis = cube._wavelength_axis
     wavelengths = cube.spectral_axis
     used = [slice(None)] * cube.data.ndim
     check_velocity_range(velocity_range)
@@ -155,20 +155,20 @@ def calculate_moments(cube, *, rest_wavelength: u.AA = None, velocity_range: u.k
             width_error = np.sqrt(width_terms.sum(axis=-1)) / intensity_value / (2 * stddev_value)
             # Count the pixels, because rounding can turn a width of 0 into about 1e-14
             wide = (np.count_nonzero(weights, axis=-1) > 1) & (stddev_value > 0)
-            errors["width"] = np.where(wide, width_error, np.nan)
+            errors["stddev"] = np.where(wide, width_error, np.nan)
 
     def to_velocity(delta_wavelength):
         with np.errstate(invalid="ignore"):
             return (delta_wavelength * wavelengths.unit / rest_wavelength * constants.c).to_value(u.km / u.s)
 
     if sigma is not None:
-        errors["velocity"], errors["velocity_width"] = to_velocity(errors["centroid"]), to_velocity(errors["width"])
+        errors["velocity"], errors["stddev_velocity"] = to_velocity(errors["centroid"]), to_velocity(errors["stddev"])
     maps = [
         ("intensity", intensity_value, cube.unit),
         ("centroid", centroid_value, wavelengths.unit),
-        ("width", stddev_value, wavelengths.unit),
+        ("stddev", stddev_value, wavelengths.unit),
         ("velocity", to_velocity(centroid_value - rest_wavelength.to_value(wavelengths.unit)), u.km / u.s),
-        ("velocity_width", to_velocity(stddev_value), u.km / u.s),
+        ("stddev_velocity", to_velocity(stddev_value), u.km / u.s),
     ]
 
     template = make_spatial_template(cube, wavelength_axis)
@@ -186,13 +186,13 @@ def calculate_moments(cube, *, rest_wavelength: u.AA = None, velocity_range: u.k
 
 
 @u.quantity_input
-def intensity_map(cube, wavelength_range: u.AA, *, method="mean"):
+def calculate_intensity(cube, wavelength_range: u.AA, *, method="mean"):
     r"""
     Average or sum a cube over a range of wavelengths to make an intensity map.
 
     Parameters
     ----------
-    cube : `irispy.spectrograph.SpectrogramCube`
+    cube : `irispy.spectrograph.SGCube`
         Input cube with a wavelength axis and at least one other axis.
         For one spectrum from a single scan, use ``scan[3, 24:25]``.
     wavelength_range : `astropy.units.Quantity`
@@ -202,7 +202,7 @@ def intensity_map(cube, wavelength_range: u.AA, *, method="mean"):
 
     Returns
     -------
-    `irispy.spectrograph.SpectrogramCube`
+    `irispy.spectrograph.SGCube`
         Map in ``cube.unit`` with the spatial WCS of ``cube``. It has a `~astropy.nddata.StdDevUncertainty`
         if ``cube`` has an uncertainty (for example, read with ``uncertainty=True``).
 
@@ -213,12 +213,13 @@ def intensity_map(cube, wavelength_range: u.AA, *, method="mean"):
       :ref:`irispy-tutorial-saturated-data`).
     * The uncertainties assume that pixels are independent, as in `calculate_moments`.
     * For :math:`\int I(\lambda) \, d\lambda`, multiply a sum by the wavelength step:
-      ``(intensity_map(cube, wavelength_range, method="sum") * abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``.
+      ``(calculate_intensity(cube, wavelength_range, method="sum") *
+      abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``.
     """
     if method not in {"mean", "sum"}:
         msg = f'method must be "mean" or "sum", not {method!r}'
         raise ValueError(msg)
-    wavelength_axis = cube.wavelength_axis
+    wavelength_axis = cube._wavelength_axis
     window = _wavelength_indices(cube.axis_world_coords(wavelength_axis)[0], wavelength_range)
     cube = _in_memory(cube)
     data = np.take(cube.data, window, axis=wavelength_axis).astype(float)

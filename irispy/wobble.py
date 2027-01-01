@@ -20,7 +20,7 @@ __all__ = ["generate_wobble_movie"]
 def generate_wobble_movie(
     cube,
     *,
-    outdir: str | Path = "./",
+    output_dir: str | Path = "./",
     trim: bool = False,
     timestamp: bool = True,
     wobble_cadence: u.s = 180 * u.s,
@@ -39,7 +39,7 @@ def generate_wobble_movie(
     ----------
     cube : `~irispy.sji.SJICube`
         Slit-jaw images.
-    outdir : Union[str, pathlib.Path], optional
+    output_dir : Union[str, pathlib.Path], optional
         Directory for the movie. Defaults to the current working directory.
         Saving another clip from the same observation and passband in this directory
         overwrites the previous movie.
@@ -107,7 +107,7 @@ def generate_wobble_movie(
     start = Time(cube.meta["STARTOBS"]).strftime("%Y%m%d_%H%M%S")
     name = f"iris_l2_{start}_{cube.meta['OBSID']}_{cube.meta['TDESC1']}_wobble.mp4"
     # Keep header values from introducing path separators.
-    filename = Path(outdir) / re.sub(r"[^\w\-_\. ]", "_", name)
+    filename = Path(output_dir) / re.sub(r"[^\w\-_\. ]", "_", name)
 
     fig = plt.figure()
     ax = fig.add_subplot()

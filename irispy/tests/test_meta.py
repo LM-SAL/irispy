@@ -32,8 +32,8 @@ def test_sgmeta_observer_blank_date_obs(sns_sg_file):
     header = fits.getheader(sns_sg_file)
     header["DATE_OBS"] = ""
     meta = SGMeta(header, "Si IV 1403")
-    assert meta.date_reference is None
-    assert meta.observer.obstime == Time(header["STARTOBS"])
+    assert meta.date_start is None
+    assert meta.observer_coordinate.obstime == Time(header["STARTOBS"])
 
 
 def test_sgmeta_detector_bands_and_solar_radius(sns_sg_file):
@@ -47,7 +47,7 @@ def test_sgmeta_detector_bands_and_solar_radius(sns_sg_file):
 def test_meta_fov_center_transforms(sns_sji_1400_file):
     meta = read_sji(sns_sji_1400_file).meta
     center = meta.fov_center
-    assert center.obstime == meta.date_reference
+    assert center.obstime == meta.date_start
     # XCEN, YCEN = -32.3", -400.0" on 2021-09-05
     assert u.allclose([center.Tx, center.Ty], [-32.3, -400] * u.arcsec, atol=0.1 * u.arcsec)
     assert u.isclose(get_heliocentric_angle(center), 24.94 * u.deg, atol=0.01 * u.deg)
@@ -92,21 +92,20 @@ def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
         ("DATA_LEV", 2.0, "processing_level", 2),
         ("OBSID", "3620258102", "observing_mode_id", 3620258102),
         ("OBS_DESC", "Medium raster", "observing_mode_description", "Medium raster"),
-        ("DATE_OBS", "2024-01-15T10:30:00", "date_reference", Time("2024-01-15T10:30:00", scale="utc")),
         ("DATE_OBS", "2024-01-15T10:30:00", "date_start", Time("2024-01-15T10:30:00", scale="utc")),
         ("DATE_END", "2024-01-15T10:40:00", "date_end", Time("2024-01-15T10:40:00", scale="utc")),
-        ("STARTOBS", "2024-01-15T10:20:00", "observing_campaign_start", Time("2024-01-15T10:20:00", scale="utc")),
-        ("ENDOBS", "2024-01-15T10:50:00", "observing_campaign_end", Time("2024-01-15T10:50:00", scale="utc")),
+        ("STARTOBS", "2024-01-15T10:20:00", "observation_start", Time("2024-01-15T10:20:00", scale="utc")),
+        ("ENDOBS", "2024-01-15T10:50:00", "observation_end", Time("2024-01-15T10:50:00", scale="utc")),
         ("DSUN_OBS", 1.5e11, "distance_to_sun", 1.5e11 * u.m),
-        ("SAT_ROT", 45.0, "satellite_rotation", 45 * u.deg),
+        ("SAT_ROT", 45.0, "roll_angle", 45 * u.deg),
         ("IAECFLAG", "YES", "automatic_exposure_control_enabled", True),
         ("IAECFLAG", "NO", "automatic_exposure_control_enabled", False),
         ("AECNOBS", 526, "exposure_control_triggers_in_observation", 526),
         ("AECNRAS", 5, "exposure_control_triggers_in_raster", 5),
         ("NRASTERP", 8, "number_of_unique_raster_positions", 8),
         ("RASNRPT", 180, "number_of_raster_repetitions", 180),
-        ("FOVX", 0.16635, "raster_fov_width_x", 0.16635 * u.arcsec),
-        ("FOVY", 66.54, "raster_fov_width_y", 66.54 * u.arcsec),
+        ("FOVX", 0.16635, "fov_width_x", 0.16635 * u.arcsec),
+        ("FOVY", 66.54, "fov_width_y", 66.54 * u.arcsec),
         ("SUMSPAT", 2, "spatial_summing_factor", 2),
         ("DATAVALS", 1000, "file_recorded_pixels", 1000),
         ("MISSVALS", 10, "file_missing_pixels", 10),
@@ -119,7 +118,7 @@ def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
         ("OBS_VR", 3500.0, "observer_radial_velocity", 3500.0 * u.m / u.s),
         ("NWIN", 8, "number_of_spectral_windows", 8),
         ("RASRPT", 3, "raster_repetition", 3),
-        ("EXPTIME", 12.5, "exposure_time", 12.5 * u.s),
+        ("EXPTIME", 12.5, "exposure_time_average", 12.5 * u.s),
         ("EXPMIN", 10.0, "exposure_time_min", 10.0 * u.s),
         ("EXPMAX", 15.0, "exposure_time_max", 15.0 * u.s),
         ("BTYPE", "Intensity", "data_type", "Intensity"),
@@ -130,22 +129,23 @@ def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
         ("DATE_RF2", "2024-01-15T10:30:00", "reformat_date", Time("2024-01-15T10:30:00", scale="utc")),
         ("OBSLABEL", "OBS_12345", "observing_label", "OBS_12345"),
         ("OBSTITLE", "Test Campaign", "observing_title", "Test Campaign"),
+        ("OBSTITLE", "", "observing_title", None),
         ("LUTID", 7, "lut_id", 7),
         ("NEXP", 180, "number_of_exposures", 180),
         ("NEXP_PRP", 200, "exposures_per_position", 200),
-        ("NEXPOBS", 400, "number_of_exposures_observation", 400),
-        ("NSATPIX", 42, "number_of_saturated_pixels", 42),
-        ("NSPIKES", 15, "number_of_spikes", 15),
+        ("NEXPOBS", 400, "number_of_exposures_in_observation", 400),
+        ("NSATPIX", 42, "file_saturated_pixels", 42),
+        ("NSPIKES", 15, "file_spikes", 15),
         ("PERCENTD", 98.5, "file_percent_present", 98.5),
-        ("DATAMEAN", 120.5, "data_mean", 120.5),
-        ("DATARMS", 45.2, "data_rms", 45.2),
-        ("DATAMEDN", 110.0, "data_median", 110.0),
-        ("DATAMIN", 5.0, "data_min", 5.0),
-        ("DATAMAX", 500.0, "data_max", 500.0),
-        ("STEPS_AV", 0.35, "step_size_average", 0.35),
-        ("STEPS_DV", 0.02, "step_size_stddev", 0.02),
-        ("STEPT_AV", 18.5, "step_time_average", 18.5),
-        ("STEPT_DV", 1.2, "step_time_stddev", 1.2),
+        ("DATAMEAN", 120.5, "file_mean", 120.5),
+        ("DATARMS", 45.2, "file_rms", 45.2),
+        ("DATAMEDN", 110.0, "file_median", 110.0),
+        ("DATAMIN", 5.0, "file_min", 5.0),
+        ("DATAMAX", 500.0, "file_max", 500.0),
+        ("STEPS_AV", 0.35, "step_size_average", 0.35 * u.arcsec),
+        ("STEPS_DV", 0.02, "step_size_stddev", 0.02 * u.arcsec),
+        ("STEPT_AV", 18.5, "step_time_average", 18.5 * u.s),
+        ("STEPT_DV", 1.2, "step_time_stddev", 1.2 * u.s),
         ("CADPL_AV", 15.0, "cadence_planned_average", 15.0 * u.s),
         ("CADPL_DV", 0.5, "cadence_planned_stddev", 0.5 * u.s),
         ("CADEX_DV", 0.3, "cadence_executed_stddev", 0.3 * u.s),
@@ -155,7 +155,7 @@ def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
         ("CADEX_AV", None, "cadence_executed_average", None),
         ("OBS_VR", None, "observer_radial_velocity", None),
         ("RASTYPDX", 3, "raster_type_index", 3),
-        ("RASTYPNX", 8, "raster_type_total", 8),
+        ("RASTYPNX", 8, "number_of_raster_types", 8),
         ("MISSRAS", 2, "number_of_missing_raster_files", 2),
         ("MISSOBS", 5, "number_of_missing_observation_files", 5),
         ("TDMEAN1", 150.0, "window_mean", 150.0),

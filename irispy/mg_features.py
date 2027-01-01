@@ -12,11 +12,11 @@ from ndcube import NDCollection
 
 from irispy._pixels import _boolean_mask, _in_memory, _saturated_pixels
 from irispy._spectral import check_velocity_range, make_map_cube, make_spatial_template
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 
 __all__ = ["calculate_mg_features"]
 
-_REST_WAVELENGTH = {"k": 279.63509493 * u.nm, "h": 280.35297192 * u.nm}  # vacuum
+_REST_WAVELENGTH = {"k": 2796.3509493 * u.AA, "h": 2803.5297192 * u.AA}  # vacuum
 # Numbers of (minima, maxima) for which the line center is the middle minimum, or the lowest minimum between the two
 # highest maxima.
 _MIDDLE_MINIMUM = [(1, 2), (3, 1), (3, 2), (3, 4), (5, 4), (7, 6)]
@@ -34,7 +34,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
 
     Parameters
     ----------
-    cube : `~irispy.spectrograph.SpectrogramCube`
+    cube : `~irispy.spectrograph.SGCube`
         One Mg II raster. For a 4D window, pass one scan
         (``cube[0]``) or one step across scans (``cube[:, 3]``). Select slit rows from the
         result, not from ``cube``, because the method uses neighboring rows.
@@ -49,12 +49,12 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     Returns
     -------
     `~ndcube.NDCollection`
-        (step, slit) or (raster, slit) maps keyed ``"{feature}_velocity"`` (km/s) and ``"{feature}_intensity"`` (the
+        (step, slit) or (scan, slit) maps keyed ``"{feature}_velocity"`` (km/s) and ``"{feature}_intensity"`` (the
         unit of ``cube``) for the blue peak, line center and red peak of each measured line:
         ``"k2v"``, ``"k3"``, ``"k2r"`` and ``"h2v"``, ``"h3"``, ``"h2r"``. Features that are not
         found are NaN and masked. ``"{line}_saturated"`` is `True` where a pixel in the searched range
         is saturated (see :ref:`irispy-tutorial-saturated-data`). The features of that line are then
-        NaN too.
+        NaN too. ``meta["rest wavelength"]`` of each map is the rest wavelength of its line.
 
     Notes
     -----
@@ -91,21 +91,21 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     * :cite:t:`cline1974`
     * `iris_get_mg_features.pro <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/uio/utils/iris_get_mg_features.pro>`__
     """
-    if not isinstance(cube, SpectrogramCube):
-        msg = f"cube must be a SpectrogramCube, not a {type(cube).__name__}; index it, e.g. raster['Mg II k 2796'][0]"
+    if not isinstance(cube, SGCube):
+        msg = f"cube must be an SGCube, not a {type(cube).__name__}; index it, e.g. raster['Mg II k 2796'][0]"
         raise TypeError(msg)
     if cube._raster_binning and "slit row" not in cube.wcs.low_level_wcs.pixel_axis_names:
         msg = "Mg II features require the slit axis. Select individual rows from the feature maps after fitting."
         raise ValueError(msg)
-    if cube.data.ndim != 3 or cube.wavelength_axis != 2:
-        msg = "Expected (step, slit, wavelength) or (raster, slit, wavelength). Keep the slit axis when slicing."
+    if cube.data.ndim != 3 or cube._wavelength_axis != 2:
+        msg = "Expected (step, slit, wavelength) or (scan, slit, wavelength). Keep the slit axis when slicing."
         raise ValueError(msg)
     check_velocity_range(velocity_range)
     if not lines or not set(lines) <= set(_REST_WAVELENGTH):
         msg = f"lines must be 'k', 'h' or both, not {lines!r}"
         raise ValueError(msg)
     low, high = velocity_range.to_value(u.km / u.s)
-    wavelength = cube.axis_world_coords(cube.wavelength_axis)[0]
+    wavelength = cube.axis_world_coords(cube._wavelength_axis)[0]
     if not np.all(np.diff(wavelength) > 0):
         msg = "The wavelengths must increase along the cube, as in Level 2 data"
         raise ValueError(msg)
@@ -123,10 +123,11 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
             msg = f"Too few wavelength points of Mg II {line} between {low} and {high} km/s"
             raise ValueError(msg)
     cube = _in_memory(cube)
-    template = make_spatial_template(cube, cube.wavelength_axis)
+    template = make_spatial_template(cube, cube._wavelength_axis)
     maps = []
     for line, inside in selected.items():
         velocity = covered[line]
+        template.meta["rest wavelength"] = _REST_WAVELENGTH[line]
         window = np.asarray(cube.data[..., inside])
         masked = _boolean_mask(cube)[..., inside]
         missing = ~np.isfinite(window) | masked

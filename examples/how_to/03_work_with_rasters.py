@@ -15,7 +15,7 @@ from astropy.visualization import quantity_support
 
 from irispy.data import sample
 from irispy.io import read_raster
-from irispy.moments import intensity_map
+from irispy.moments import calculate_intensity
 
 quantity_support()
 
@@ -45,8 +45,8 @@ mg_ii = raster["Mg II k 2796"]
 print(mg_ii)
 
 ###############################################################################
-# One `irispy.spectrograph.SpectrogramCube` holds all five scans.
-# The axes are raster, step, slit row and wavelength.
+# One `irispy.spectrograph.SGCube` holds all five scans.
+# The axes are scan, step, slit row and wavelength.
 # We select the fourth step of each scan.
 
 series = mg_ii[:, 3]
@@ -127,9 +127,9 @@ mg_spec_crop.plot(axes=ax, plot_axes=["x", "y"])
 
 ###############################################################################
 # We compare the line core with the mean intensity from 279.4 to 279.9 nm
-# using `~irispy.moments.intensity_map`.
+# using `~irispy.moments.calculate_intensity`.
 
-mg_ii_k_map = intensity_map(patch, [279.4, 279.9] * u.nm)
+mg_ii_k_map = calculate_intensity(patch, [279.4, 279.9] * u.nm)
 
 fig = plt.figure()
 ax = fig.add_subplot(111, projection=mg_ii_k_map.wcs)

@@ -1,0 +1,1 @@
+``cube.wavelength_axis`` is gone. The wavelength is the last axis of the cubes that irispy reads, and ``cube.spectral_axis`` gives its values.

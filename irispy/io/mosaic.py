@@ -9,7 +9,7 @@ from sunpy.coordinates.ephemeris import get_body_heliographic_stonyhurst
 from sunpy.coordinates.wcs_utils import _set_wcs_aux_obs_coord
 
 from irispy._wcs import _wavelength_indices
-from irispy.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, SATURATION_LIMIT
+from irispy.constants import DN_UNIT, MISSING_PIXEL_VALUES, SATURATION_LIMIT
 from irispy.meta import MosaicMeta
 from irispy.mosaic import MosaicCube
 
@@ -60,8 +60,8 @@ def read_mosaic(filename, *, wavelength_range: u.AA = None):
     >>> from irispy.io import read_mosaic
     >>> filename = get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits")
     >>> mosaic = read_mosaic(filename)
-    >>> mosaic.shape, mosaic.unit, mosaic.wavelength_axis
-    ((3, 20, 16), Unit("DN_IRIS_NUV"), 2)
+    >>> mosaic.shape, mosaic.unit
+    ((3, 20, 16), Unit("DN_IRIS_NUV"))
     >>> mosaic.data[:, 0, 7]  # at the Mg II k rest wavelength, 2796.352 Å
     array([ nan, 32.5, 28. ], dtype=float32)
     >>> mosaic.meta["time"].mask[:, 0]
@@ -107,7 +107,7 @@ def read_mosaic(filename, *, wavelength_range: u.AA = None):
     data += header["BZERO"]
     # The time tags are NaN where no raster covered the mosaic, and the data are 0 there.
     uncovered = np.isnan(time_offset)
-    mask = np.isin(data, BAD_PIXEL_VALUES_SCALED) | uncovered[..., np.newaxis]
+    mask = np.isin(data, MISSING_PIXEL_VALUES) | uncovered[..., np.newaxis]
     data[mask] = np.nan
     saturated = data >= SATURATION_LIMIT.value
     mask |= saturated

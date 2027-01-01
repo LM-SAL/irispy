@@ -1,2 +1,2 @@
-``irispy.calibration.radiometric_calibration`` now also calibrates slit-jaw images.
-It assumes a flat spectrum in the passband, or a single line if you pass its wavelength as ``line``.
+``irispy.calibration.apply_radiometric_calibration`` now also calibrates slit-jaw images.
+It assumes a flat spectrum in the passband, or a single line if you pass its wavelength as ``line_wavelength``.

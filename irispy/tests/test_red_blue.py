@@ -11,11 +11,11 @@ from astropy.tests.helper import assert_quantity_allclose
 
 from ndcube import NDCollection
 
-from irispy.calibration import radiometric_calibration, subtract_background
+from irispy.calibration import apply_radiometric_calibration, subtract_background
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
 from irispy.red_blue import RedBlueQualityFlag, calculate_red_blue_asymmetry
-from irispy.spectrograph import SpectrogramCube
+from irispy.spectrograph import SGCube
 from irispy.tests.helpers import figure_test, make_test_spectrogram_cube, mark_saturated
 
 REST_WAVELENGTH = 140.277 * u.nm
@@ -104,7 +104,7 @@ def test_calculate_red_blue_asymmetry_quality():
     mask[0, 2, velocity >= 100] = True
     mask[0, 4] = True
     cube = make_test_spectrogram_cube(data, _wavelengths_from_velocity(velocity * u.km / u.s), mask=mask)
-    result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH, min_intensity=7 * u.DN)
+    result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH, min_peak_intensity=7 * u.DN)
     # OK, LOW_SIGNAL, INCOMPLETE_WINGS twice and NO_FINITE_DATA. Users save these numbers, so they must not change.
     np.testing.assert_array_equal(result["quality"].data[0], [0, 7, 6, 6, 1])
     np.testing.assert_array_equal(result["quality"].mask[0], [False, False, False, False, True])
@@ -150,14 +150,15 @@ def _crop(cube, limits):
 def test_calculate_red_blue_asymmetry_cube_without_metadata(sns_sg_file):
     # glue-solar builds such cubes, with the coordinates of a raster but without the metadata of the reader
     cube = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0]
-    by_hand = SpectrogramCube(cube.data, cube.wcs, unit=cube.unit, mask=cube.mask)
+    by_hand = SGCube(cube.data, cube.wcs, unit=cube.unit, mask=cube.mask)
     expected, result = (
-        calculate_red_blue_asymmetry(each, rest_wavelength=1402.77 * u.AA, velocity_range=(25, 75) * u.km / u.s)
+        calculate_red_blue_asymmetry(each, rest_wavelength=1402.77 * u.AA, wing_range=(25, 75) * u.km / u.s)
         for each in (cube, by_hand)
     )
     assert (expected["quality"].data == RedBlueQualityFlag.OK).any()
     np.testing.assert_array_equal(result["quality"].data, expected["quality"].data)
     np.testing.assert_array_equal(result["red_blue_asymmetry"].data, expected["red_blue_asymmetry"].data)
+    assert (result["quality"].meta["wing range"] == (25, 75) * u.km / u.s).all()
 
 
 def test_calculate_red_blue_asymmetry_default_rest_wavelength(raster_sg_file):
@@ -181,7 +182,7 @@ def test_calculate_red_blue_asymmetry_rest_wavelength_outside_cube(raster_sg_fil
     cube = _crop(read_raster(raster_sg_file)["Mg II k 2796"][0], (2800, 2802))
     with pytest.raises(
         ValueError,
-        match=r"No wavelength of the cube \(2799.91 to 2801.95 Å\) lies within velocity_range\[1\]=150.0 km/s "
+        match=r"No wavelength of the cube \(2799.91 to 2801.95 Å\) lies within wing_range\[1\]=150.0 km/s "
         r"of rest_wavelength=2796.352 Å",
     ):
         calculate_red_blue_asymmetry(cube)
@@ -200,7 +201,7 @@ def test_calculate_red_blue_asymmetry_zero_peak():
 def test_calculate_red_blue_asymmetry_radiance_units(v34_sg_file):
     cube = read_raster(v34_sg_file, spectral_windows="Mg II k 2796")["Mg II k 2796"]
     # Most peaks in this observation are below 1e-8 in SI units.
-    radiance = radiometric_calibration(cube).to(
+    radiance = apply_radiometric_calibration(cube).to(
         u.W / u.m**2 / u.Hz / u.sr, equivalencies=u.spectral_density(cube.spectral_axis)
     )
     si = calculate_red_blue_asymmetry(radiance)
@@ -220,8 +221,8 @@ def test_calculate_red_blue_asymmetry_brighter_line_in_window(v34_sg_file):
     cube = read_raster(v34_sg_file)["Mg II k 2796"][0]
     kwargs = {
         "rest_wavelength": 2803.53 * u.AA,
-        "velocity_range": (25, 75) * u.km / u.s,
-        "min_intensity": 300 * u.DN,
+        "wing_range": (25, 75) * u.km / u.s,
+        "min_peak_intensity": 300 * u.DN,
     }
     result = calculate_red_blue_asymmetry(cube, **kwargs)
     expected = calculate_red_blue_asymmetry(_crop(cube, (2800, 2806)), **kwargs)
@@ -232,14 +233,14 @@ def test_calculate_red_blue_asymmetry_brighter_line_in_window(v34_sg_file):
 
 def test_calculate_red_blue_asymmetry_saturated(v34_sg_file):
     """
-    A saturated pixel counts within ``velocity_range[1]`` of the rest wavelength or of
-    the peak.
+    A saturated pixel counts within ``wing_range[1]`` of the rest wavelength or of the
+    peak.
     """
     cube = read_raster(v34_sg_file)["Mg II k 2796"][0]
     velocity = cube.axis_world_coords("em.wl")[0].to_value(
         u.km / u.s, doppler_rest=cube.meta.rest_wavelength, doppler_convention="optical"
     )
-    kwargs = {"velocity_range": (10, 30) * u.km / u.s}
+    kwargs = {"wing_range": (10, 30) * u.km / u.s}
     saturated = np.zeros(cube.shape, dtype=bool)
     saturated[0, 10, np.argmin(np.abs(velocity - 766))] = True  # Mg II h, too far from Mg II k
     saturated[0, 20, np.argmin(np.abs(velocity))] = True  # Mg II k
@@ -257,13 +258,13 @@ def test_calculate_red_blue_asymmetry_saturated(v34_sg_file):
 
 def test_calculate_red_blue_asymmetry_peak_at_edge(v34_sg_file):
     """
-    A peak in the first or last pixel within ``velocity_range[1]`` is measured if the
-    next pixel beyond it is lower, and flagged if the profile still rises.
+    A peak in the first or last pixel within ``wing_range[1]`` is measured if the next
+    pixel beyond it is lower, and flagged if the profile still rises.
 
     A cutout that ends at these pixels flags all such peaks.
     """
     cube = read_raster(v34_sg_file)["Mg II k 2796"][0]
-    kwargs = {"velocity_range": (5, 10) * u.km / u.s}
+    kwargs = {"wing_range": (5, 10) * u.km / u.s}
     velocity = cube.axis_world_coords("em.wl")[0].to_value(
         u.km / u.s, doppler_rest=cube.meta.rest_wavelength, doppler_convention="optical"
     )
@@ -286,9 +287,9 @@ def test_calculate_red_blue_asymmetry_peak_at_edge(v34_sg_file):
         ({"rest_wavelength": [140, 141] * u.nm}, "rest_wavelength must be a positive finite scalar"),
         ({"rest_wavelength": np.nan * u.nm}, "rest_wavelength must be a positive finite scalar"),
         ({"rest_wavelength": -140 * u.nm}, "rest_wavelength must be a positive finite scalar"),
-        ({"velocity_range": [50] * u.km / u.s}, "velocity_range must be two increasing velocities"),
-        ({"velocity_range": [-50, 150] * u.km / u.s}, "must not contain negative velocities"),
-        ({"velocity_range": [150, 50] * u.km / u.s}, "velocity_range must be two increasing velocities"),
+        ({"wing_range": [50] * u.km / u.s}, "wing_range must be two increasing velocities"),
+        ({"wing_range": [-50, 150] * u.km / u.s}, "must not contain negative velocities"),
+        ({"wing_range": [150, 50] * u.km / u.s}, "wing_range must be two increasing velocities"),
     ],
     ids=["rest-vector", "rest-nan", "rest-negative", "range-one", "range-negative", "range-decreasing"],
 )
@@ -332,7 +333,7 @@ def test_calculate_red_blue_asymmetry_wing_ends_inside_pixel():
     cube = make_test_spectrogram_cube(
         1000 * np.diff(total), _wavelengths_from_velocity((edges[:-1] + edges[1:]) / 2 * u.km / u.s)
     )
-    result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH, velocity_range=(30, 55) * u.km / u.s)
+    result = calculate_red_blue_asymmetry(cube, rest_wavelength=REST_WAVELENGTH, wing_range=(30, 55) * u.km / u.s)
     assert np.all(result["quality"].data == RedBlueQualityFlag.OK)
     assert np.abs(result["red_blue_asymmetry"].data).max() < 0.005
 
@@ -351,7 +352,7 @@ def test_calculate_red_blue_asymmetry_dip_next_to_peak():
     np.testing.assert_allclose(result["red_blue_asymmetry"].data, (3 - 1) / 11.25)
 
 
-def test_calculate_red_blue_asymmetry_accepts_a_peak_at_the_end_of_velocity_range():
+def test_calculate_red_blue_asymmetry_accepts_a_peak_at_the_end_of_wing_range():
     wavelengths = (1398.6055 + 0.02544 * np.arange(294)) * u.AA
     velocity = np.abs(wavelengths.to(u.km / u.s, equivalencies=u.doppler_optical(REST_WAVELENGTH)))
     for pixel in np.flatnonzero((velocity > 20 * u.km / u.s) & (velocity < 200 * u.km / u.s)):
@@ -360,7 +361,7 @@ def test_calculate_red_blue_asymmetry_accepts_a_peak_at_the_end_of_velocity_rang
         result = calculate_red_blue_asymmetry(
             make_test_spectrogram_cube(profile, wavelengths),
             rest_wavelength=REST_WAVELENGTH,
-            velocity_range=u.Quantity([velocity[pixel] / 2, velocity[pixel]]),
+            wing_range=u.Quantity([velocity[pixel] / 2, velocity[pixel]]),
         )
         assert result["quality"].data == RedBlueQualityFlag.OK
 
@@ -376,7 +377,7 @@ def test_calculate_red_blue_asymmetry_shifted_line():
         calculate_red_blue_asymmetry(
             cube,
             rest_wavelength=_wavelengths_from_velocity(shift * u.km / u.s),
-            velocity_range=(30, 50) * u.km / u.s,
+            wing_range=(30, 50) * u.km / u.s,
         )["red_blue_asymmetry"].data[0, 0]
         for shift in (0, -48, 48)
     )

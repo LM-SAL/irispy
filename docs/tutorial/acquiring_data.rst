@@ -1,7 +1,7 @@
 .. _irispy-tutorial-acquiring-data:
 
 **************
-Acquiring Data
+Acquiring data
 **************
 
 IRIS data are kept in the `IRIS archive <https://iris.lmsal.com/data.html>`__ at LMSAL.

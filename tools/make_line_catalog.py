@@ -3,9 +3,9 @@ Regenerate irispy/data/iris_lines.ecsv.gz from current NIST and CHIANTI data.
 
 Requires fiasco 0.8.2 or later and a full CHIANTI database in fiasco's configured
 location (https://fiasco.readthedocs.io/en/latest/quick_start.html).
-Model assumptions are documented in docs/line_database.rst.
+Model assumptions are documented in docs/line_catalog.rst.
 
-python tools/make_line_database.py
+python tools/make_line_catalog.py
 
 A run uses every core for an hour or two and overwrites the catalog. NIST responses are not saved, so a later run can
 give different lines. The meta of the table records the versions and the NIST queries.
@@ -37,7 +37,7 @@ from irispy.constants import PASSBAND_LIMITS
 OUTPUT = Path(__file__).resolve().parents[1] / "irispy" / "data" / "iris_lines.ecsv.gz"
 NIST_URL = "https://physics.nist.gov/cgi-bin/ASD/lines1.pl"
 NIST_VERSION_URL = "https://physics.nist.gov/PhysRefData/ASD/Html/verhist.shtml"
-USER_AGENT = {"User-Agent": "Mozilla/5.0 (irispy line database generator)"}
+USER_AGENT = {"User-Agent": "Mozilla/5.0 (irispy line catalog generator)"}
 # Vacuum limits in Å from De Pontieu et al. (2014), Table 2. They do not include the FUV2 readout below 1389 Å.
 PASSBANDS = {band: limits.to_value(u.angstrom).tolist() for band, limits in PASSBAND_LIMITS.items()}
 # Reference models: the CHIANTI DEM file and the electron pressure n_e T in K cm^-3. The flare DEM is run at the
@@ -52,7 +52,7 @@ ABUNDANCES = {"coronal": "sun_coronal_2021_chianti", "photospheric": "sun_photos
 # Lines of neutral atoms and singly charged ions are ranked like the others, but get this caveat.
 COOL_ION_CAVEAT = "optically thin estimate for a neutral or singly ionized ion"
 # Ion, vacuum wavelength (Å), and docs/references.bib key.
-DOCUMENTED = [
+PUBLISHED = [
     ("C II", 1334.5323, "depontieu2014"),
     ("C II", 1335.6628, "rathore2015"),
     ("C II", 1335.7079, "depontieu2014"),
@@ -81,7 +81,7 @@ DOCUMENTED = [
 ]
 # Equilibrium ion-fraction peak boundaries, log10 K: Tian (2017); De Pontieu et al. (2021).
 CATEGORY_BOUNDARIES = [("flare", 7.0), ("coronal", 5.9), ("transition_region", 4.3)]
-INTENSITY_COLUMNS = [f"intensity_{model}_{abundance}" for model in MODELS for abundance in ABUNDANCES]
+STRENGTH_COLUMNS = [f"strength_{model}_{abundance}" for model in MODELS for abundance in ABUNDANCES]
 LEVELS = ("lower", "upper", "lower_energy", "upper_energy", "lower_j", "upper_j")
 # Matching tolerance in cm^-1. The two catalogs differ by 2 cm^-1 for Fe XII.
 ENERGY_TOLERANCE = 5.0
@@ -138,10 +138,9 @@ DEFAULTS = {
     "log_t_max": np.nan,
     "passband": "",
     "category": "",
-    "main": False,
     "reference": "",
     "strength_caveat": "",
-    **dict.fromkeys(INTENSITY_COLUMNS, np.nan),
+    **dict.fromkeys(STRENGTH_COLUMNS, np.nan),
 }
 
 
@@ -266,7 +265,7 @@ def _predict_ion(name):
     indices = np.flatnonzero([_passband(wavelength) is not None for wavelength in wavelengths])
     if not len(indices):
         return [], formation, None
-    intensity = {column: np.full(len(indices), np.nan) for column in INTENSITY_COLUMNS}
+    intensity = {column: np.full(len(indices), np.nan) for column in STRENGTH_COLUMNS}
     unranked = None
     print(f"Computing {name}: {len(indices)} transitions, {ion.n_levels} levels", flush=True)
     try:
@@ -284,7 +283,7 @@ def _predict_ion(name):
                 for label, (dem_region, pressure) in MODELS.items():
                     if dem_region != region:
                         continue
-                    column = f"intensity_{label}_{abundance}"
+                    column = f"strength_{label}_{abundance}"
                     if not keep.any():
                         intensity[column] = np.zeros(len(indices))
                         continue
@@ -301,7 +300,7 @@ def _predict_ion(name):
                     intensity[column] = values
     except MissingDatasetException as exc:
         unranked = str(exc)
-        intensity = {column: np.full(len(indices), np.nan) for column in INTENSITY_COLUMNS}
+        intensity = {column: np.full(len(indices), np.nan) for column in STRENGTH_COLUMNS}
     caveat = COOL_ION_CAVEAT if ion.ionization_stage <= 2 and unranked is None else ""
     # CHIANTI level identifiers can be non-contiguous (for example S II).
     level_index = {int(level): index for index, level in enumerate(levels.level)}
@@ -405,14 +404,14 @@ def merge_lines(rows, predictions, formation):
     for predicted, matched in zip(predictions, matches, strict=True):
         # Reject a NIST line matched to multiple CHIANTI level pairs.
         if matched is not None and len(model_pairs[id(matched)]) == 1:
-            for column in INTENSITY_COLUMNS:
+            for column in STRENGTH_COLUMNS:
                 matched[column] = np.nan_to_num(matched[column]) + predicted[column]
             matched["strength_caveat"] = predicted["strength_caveat"]
         else:
             rows.append(predicted)
     for band in PASSBANDS:
         band_rows = [row for row in rows if row["passband"] == band]
-        for column in INTENSITY_COLUMNS:
+        for column in STRENGTH_COLUMNS:
             # Normalize to the strongest line of an ion that has lost two or more electrons. The optically thin
             # strengths of cooler ions are rough and can be larger by orders of magnitude.
             hot = [row[column] for row in band_rows if row["ion_stage"] >= 3 and np.isfinite(row[column])]
@@ -422,7 +421,7 @@ def merge_lines(rows, predictions, formation):
             if maximum > 0:
                 for row in band_rows:
                     row[column] /= maximum
-    for ion, wavelength, reference in DOCUMENTED:
+    for ion, wavelength, reference in PUBLISHED:
         candidates = [row for row in rows if row["ion"] == ion and abs(row["wavelength"] - wavelength) <= 0.01]
         if not candidates:
             print(f"{ion} {wavelength} ({reference}) is in neither NIST nor CHIANTI; added from the reference.")
@@ -447,7 +446,7 @@ def merge_lines(rows, predictions, formation):
                 -np.nan_to_num(row["nist_transition_probability"]),
             ),
         )
-        line["reference"], line["main"] = reference, True
+        line["reference"] = reference
     for row in rows:
         # Remove floating-point drift at the 0.01-dex category boundaries.
         row["log_t_max"] = round(formation.get(row["ion"], np.nan), 2)

@@ -1,4 +1,4 @@
-IDL references for the non_thermal_velocity tests in irispy/tests/test_fitting.py.
+IDL references for the calculate_non_thermal_velocity tests in irispy/tests/test_fitting.py.
 There is no observation here: the widths are synthetic.
 
 make_idl_references.pro (IDL 9.2, SolarSoft of 2026-09-28) writes the table; see its header

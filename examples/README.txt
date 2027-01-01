@@ -1,7 +1,7 @@
 .. _irispy-example-index:
 
 ***************
-Example Gallery
+Example gallery
 ***************
 
 This gallery contains short how-to examples and longer tutorials on using ``irispy``.

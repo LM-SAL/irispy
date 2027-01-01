@@ -1,6 +1,6 @@
 """
 ============================
-Calculate Red-Blue Asymmetry
+Calculate red-blue asymmetry
 ============================
 
 We calculate the Red-Blue Asymmetry (RBA) for an IRIS raster.
@@ -56,26 +56,25 @@ selected_pixel_index = (
 # SolarSoft's ``gen_rb_profile`` interpolates the profile first and gives equal
 # weight to all samples in the range, including those on the boundaries.
 
-velocity_range = (25, 75) * u.km / u.s
+wing_range = (25, 75) * u.km / u.s
 # Ignore pixels where the line peak is too weak for a useful wing comparison.
-min_intensity = 75 * u.DN
+min_peak_intensity = 75 * u.DN
 
 # rest_wavelength defaults to si_iv.meta.rest_wavelength, the catalog wavelength of the window's line.
 # We could also set it, for example with rest_wavelength=1402.77 * u.AA.
 red_blue = calculate_red_blue_asymmetry(
     si_iv,
-    velocity_range=velocity_range,
-    min_intensity=min_intensity,
+    wing_range=wing_range,
+    min_peak_intensity=min_peak_intensity,
 )
 
 asymmetry = red_blue["red_blue_asymmetry"]
 quality = red_blue["quality"]
 
 ###############################################################################
-# The ``meta`` of each result holds the rest wavelength and the velocity range that
-# were used.
+# The ``meta`` of each result holds the rest wavelength and the wing range that were used.
 
-print(asymmetry.meta.rest_wavelength, asymmetry.meta["rba_velocity_range"] * u.km / u.s)
+print(asymmetry.meta.rest_wavelength, asymmetry.meta["wing range"])
 
 ###############################################################################
 # We select a spectrum with stronger emission in the blue wing (negative RBA).
@@ -132,8 +131,8 @@ fig.colorbar(im, ax=ax, shrink=0.8, label="Red-Blue Asymmetry")
 # For the RBA calculation, ``irispy`` refines the peak position by fitting a parabola
 # through that pixel and its two neighbors when both are available.
 ax = axes[1]
-v_low = velocity_range[0].to_value(u.km / u.s)
-v_high = velocity_range[1].to_value(u.km / u.s)
+v_low = wing_range[0].to_value(u.km / u.s)
+v_high = wing_range[1].to_value(u.km / u.s)
 finite = np.isfinite(velocities.value) & np.isfinite(profile)
 ax.plot(velocities.value[finite], profile[finite], color="black", marker="o", markersize=3)
 searched = finite & (np.abs(velocities.value) <= v_high)
@@ -181,7 +180,7 @@ samples = []
 for _ in range(n_trials):
     signal = rng.poisson(mean_photons) / photons_per_dn
     trial.data[0] = signal + rng.normal(0, read_noise, spectrum.shape)
-    result = calculate_red_blue_asymmetry(trial, velocity_range=velocity_range, min_intensity=min_intensity)
+    result = calculate_red_blue_asymmetry(trial, wing_range=wing_range, min_peak_intensity=min_peak_intensity)
     if result["quality"].data[0] == RedBlueQualityFlag.OK:
         samples.append(result["red_blue_asymmetry"].data[0])
 
@@ -211,15 +210,15 @@ plt.show()
 # ---------------------------
 #
 # We measure the asymmetry in overlapping 20 km/s bands centered at 10, 20, ..., 150 km/s.
-# irispy looks for the peak within the upper velocity of the range. We keep that at
+# irispy looks for the peak within the upper velocity of the wing range. We keep that at
 # 160 km/s, so that every band is measured from the same peak. The asymmetry
-# is a mean over the velocity range, so we multiply it by the width of the range to get a
+# is a mean over the wing range, so we multiply it by the width of the range to get a
 # total. The total of a band is then the difference between the totals of two ranges.
 # We normalize by the peak as in :cite:t:`tian2011`. :cite:t:`depontieu2009` use the
 # unnormalized difference.
 
 totals = [
-    (160 - low) * calculate_red_blue_asymmetry(si_iv, velocity_range=(low, 160) * u.km / u.s)["red_blue_asymmetry"].data
+    (160 - low) * calculate_red_blue_asymmetry(si_iv, wing_range=(low, 160) * u.km / u.s)["red_blue_asymmetry"].data
     for low in range(0, 160, 10)
 ]
 totals = np.stack([*totals, np.zeros_like(totals[0])])

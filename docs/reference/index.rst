@@ -1,7 +1,7 @@
 .. _irispy_api:
 
 *************
-API Reference
+API reference
 *************
 
 .. toctree::

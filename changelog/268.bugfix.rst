@@ -1,1 +1,1 @@
-``irispy.obsid.ObsID`` now decodes OBS IDs that begin with 41, and raises a ``ValueError`` for an ID that does not exist.
+``irispy.obsid.ObservingMode`` now decodes OBS IDs that begin with 41, and raises a ``ValueError`` for an ID that does not exist.

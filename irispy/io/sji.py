@@ -10,7 +10,7 @@ from sunpy.util import MetaDict
 
 from irispy._gwcs import _create_sji_gwcs
 from irispy.calibration import calculate_uncertainty
-from irispy.constants import BAD_PIXEL_VALUES_SCALED, DN_UNIT, READOUT_NOISE, SATURATION_LIMIT
+from irispy.constants import DN_UNIT, MISSING_PIXEL_VALUES, READOUT_NOISE, SATURATION_LIMIT
 from irispy.io._archive import _download_error
 from irispy.io._lazy import _lazy_images, _stored_image
 from irispy.io._level2 import _file_path, _open_level2
@@ -205,7 +205,7 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
         # Negative SOT magnetic values are valid measurements; only NaN marks missing pixels.
         mask = np.isnan(data)
         if not is_sot:
-            mask |= np.isin(data, BAD_PIXEL_VALUES_SCALED)
+            mask |= np.isin(data, MISSING_PIXEL_VALUES)
         data[mask] = np.nan
         if is_iris:
             saturated = data >= SATURATION_LIMIT.value
@@ -225,7 +225,7 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
         # Some files write NaN as text
         meta.update({key: np.nan for key, value in meta.items() if str(value).upper() == "NAN"})
         # These headers are for the whole cube. SJICube slices them when it needs them.
-        meta["frame_wcs_headers"] = _create_headers_wcs(hdulist, t_obs)
+        meta["frame headers"] = _create_headers_wcs(hdulist, t_obs)
         auxiliary, columns = hdulist[1].data, hdulist[1].header
 
         def column(key):
@@ -238,11 +238,11 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
                 "observer radial velocity": column("OBS_VRIX") * u.m / u.s,
                 "orbital phase": column("OPHASEIX"),
                 # The shift of each image recorded by iris_prep, in summed pixels, and the flag for what it includes
-                "pofffsji": column("POFFFSJI"),
-                "poffxsji": column("POFFXSJI") * u.pix,
-                "poffysji": column("POFFYSJI") * u.pix,
-                "pztx": column("PZTX") * u.arcsec,
-                "pzty": column("PZTY") * u.arcsec,
+                "image shift flag": column("POFFFSJI"),
+                "image x shift": column("POFFXSJI") * u.pix,
+                "image y shift": column("POFFYSJI") * u.pix,
+                "PZT x offset": column("PZTX") * u.arcsec,
+                "PZT y offset": column("PZTY") * u.arcsec,
                 # SLTPX1IX and SLTPX2IX are 1-based FITS pixels (the Level 1 CRPIX). The pixels of the cube are 0-based.
                 "slit x position": (column("SLTPX1IX") - 1) * u.pix,
                 "slit y position": (column("SLTPX2IX") - 1) * u.pix,
