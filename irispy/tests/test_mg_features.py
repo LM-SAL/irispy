@@ -23,6 +23,13 @@ def raster():
     return read_raster(get_test_filepath(TEST_FILE))
 
 
+@pytest.fixture
+def idl_rest_wavelengths(monkeypatch):
+    # From iris_get_mg_features.pro. irispy uses those of its line catalog.
+    monkeypatch.setattr("irispy.mg_features._REST_WAVELENGTH", {"k": 2796.3509493 * u.AA, "h": 2803.5297192 * u.AA})
+
+
+@pytest.mark.usefixtures("idl_rest_wavelengths")
 @pytest.mark.parametrize(("index", "line"), list(enumerate(WINDOWS)))
 def test_matches_idl(raster, index, line):
     idl = readsav(get_test_filepath("mg_features/iris_get_mg_features_lev2_4000005156_r00000.sav"))
@@ -35,6 +42,7 @@ def test_matches_idl(raster, index, line):
     _assert_features(raster[WINDOWS[line]][0], line, expected)
 
 
+@pytest.mark.usefixtures("idl_rest_wavelengths")
 @pytest.mark.parametrize(("index", "line"), list(enumerate(WINDOWS)))
 @pytest.mark.timeout(180)
 def test_matches_live_idl(raster, idl_environment, index, line):
@@ -119,7 +127,7 @@ def test_both_lines(both_lines):
     for line in "kh":
         assert np.isfinite(features[f"{line}3_velocity"].data).any()
     for key, value in features.items():
-        assert u.isclose(value.meta.rest_wavelength, {"k": 2796.351, "h": 2803.530}[key[0]] * u.AA, atol=0.001 * u.AA)
+        assert value.meta.rest_wavelength == {"k": 2796.352, "h": 2803.53}[key[0]] * u.AA
     for key, value in separate.items():
         np.testing.assert_array_equal(features[key].data, value.data)
 

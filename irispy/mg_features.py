@@ -16,7 +16,7 @@ from irispy.spectrograph import SGCube
 
 __all__ = ["calculate_mg_features"]
 
-_REST_WAVELENGTH = {"k": 2796.3509493 * u.AA, "h": 2803.5297192 * u.AA}  # vacuum
+_REST_WAVELENGTH = {"k": 2796.352 * u.AA, "h": 2803.53 * u.AA}  # vacuum, as in the line catalog (NIST)
 # Numbers of (minima, maxima) for which the line center is the middle minimum, or the lowest minimum between the two
 # highest maxima.
 _MIDDLE_MINIMUM = [(1, 2), (3, 1), (3, 2), (3, 4), (5, 4), (7, 6)]
@@ -65,8 +65,13 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     As in IDL, a line is left out if the window does not cover its whole ``velocity_range``.
     A `ValueError` is raised if this leaves no line.
 
-    The line centers match IDL's for almost every spectrum. Deliberate differences from IDL:
+    With IDL's rest wavelengths, the line centers match IDL's for almost every spectrum. Deliberate differences
+    from IDL:
 
+    * The rest wavelengths are those of `~irispy.lines.get_lines`, from NIST. IDL uses values without a source,
+      which are 0.11 km/s (k) and 0.03 km/s (h) lower, so its velocities are higher by these amounts. In two
+      rasters, 1 to 4% of the k line centers also differ by more than 1 km/s, because the velocity range begins
+      or ends at another pixel.
     * The peaks are the highest maxima within 50 km/s on either side of the line center. IDL has a separate rule
       for each number of maxima. If there are more than four, it uses only the middle four, and it can choose
       both peaks on the same side of the center. Noise adds maxima, so these rules often miss the peaks in faint
