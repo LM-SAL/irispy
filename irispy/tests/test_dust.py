@@ -170,13 +170,17 @@ def test_remove_dust_wide_spots(request, fixture):
 def test_remove_dust_spatial_box(bursts_sji_1400_file):
     image = read_sji(bursts_sji_1400_file)[0]
     valid = ~(image.mask | calculate_dust_mask(image))
-    cleaned = remove_dust(image, spatial_box=3)
+    cleaned = remove_dust(image)
 
     # At these pixels in one dust spot, the first usable boxes are 3, 5 and 9 pixels wide.
     for row, radius in [(319, 1), (320, 2), (324, 4)]:
         box = np.s_[row - radius : row + radius + 1, 294 - radius : 294 + radius + 1]
         assert cleaned.data[row, 294] == np.median(image.data[box][valid[box]])
         assert not cleaned.mask[row, 294]
+
+    # A box of 5 pixels gives another value at the first of them.
+    box = np.s_[317:322, 292:297]
+    assert remove_dust(image, spatial_box=5).data[319, 294] == np.median(image.data[box][valid[box]])
 
 
 def test_remove_dust_infinite_neighbors(bursts_sji_1400_file):

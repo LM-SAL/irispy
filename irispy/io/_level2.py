@@ -1,6 +1,6 @@
 """
 Check Level 2 reader options, identify products from their FITS headers and calculate
-exposure times.
+exposure midpoints.
 """
 
 import gzip

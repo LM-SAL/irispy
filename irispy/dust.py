@@ -165,9 +165,9 @@ def remove_dust(cube, *, max_frame_distance=2, spatial_box=3):
         frames before and the two after. 0 uses the local median only.
     spatial_box : `int`, optional
         Width in pixels of the box for the local median, an odd number. If the box has no valid pixels, it is
-        enlarged up to three times, to 5, 9 and 17 pixels for the default of 3. In faint images, with less than
-        about 10 DN in the FUV passbands or 20 DN in the NUV ones, a box of 5 gives better values. The IDL
-        routine uses at least 16 pixels, which smooths out more of the solar structure.
+        enlarged up to three times, to 5, 9 and 17 pixels for the default of 3. In faint images, where a typical
+        pixel has less than about 10 DN in the FUV passbands or 20 DN in the NUV ones, a box of 5 gives better
+        values. The IDL routine uses at least 16 pixels, which smooths out more of the solar structure.
 
     Returns
     -------

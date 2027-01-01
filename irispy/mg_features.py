@@ -69,9 +69,9 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     from IDL:
 
     * The rest wavelengths are those of `~irispy.lines.get_lines`, from NIST. IDL uses values without a source,
-      which are 0.11 km/s (k) and 0.03 km/s (h) lower, so its velocities are higher by these amounts. In two
-      rasters, 1 to 4% of the k line centers also differ by more than 1 km/s, because the velocity range begins
-      or ends at another pixel.
+      which are 0.11 km/s (k) and 0.03 km/s (h) lower, so its velocities are higher by these amounts. In seven
+      observations, up to 15% of the k line centers and 2% of the h line centers also differ by more than 1 km/s.
+      For k, this is because the velocity range begins or ends at another pixel.
     * The peaks are the highest maxima within 50 km/s on either side of the line center. IDL has a separate rule
       for each number of maxima. If there are more than four, it uses only the middle four, and it can choose
       both peaks on the same side of the center. Noise adds maxima, so these rules often miss the peaks in faint
