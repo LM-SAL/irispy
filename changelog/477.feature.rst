@@ -1,0 +1,1 @@
+Tables with the IRIS DN units, such as those from ``irispy.bright_events.find_bright_spectral_events``, now keep their units when you save them as ECSV and read them again after ``import irispy.io``.
