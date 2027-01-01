@@ -750,8 +750,9 @@ class SGMeta(_SpectralMeta):
       `window_missing_pixels`, `window_percent_present`, `window_mean`, `window_rms`, `window_median`, `window_min`,
       `window_max`, `window_saturated_pixels`, `window_spikes`.
 
-    All windows and slices of a raster share the original FITS headers. Slices also share the saturation flags.
-    To edit these for one cube only, make a copy first with ``copy.deepcopy(cube)``.
+    All windows and slices of a raster, and the maps made from them, share the original FITS headers.
+    Slices also share the saturation flags. To edit these for one cube or map only, make a copy first
+    with ``copy.deepcopy(cube)``.
 
     Parameters
     ----------
