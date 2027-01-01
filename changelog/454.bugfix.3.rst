@@ -1,2 +1,2 @@
-The intensity labels on the colorbar of ``irispy.rgb.plot_rgb`` are now right if you pass ``vmin``.
-They were too low by ``vmin`` in 0.9.1.
+The intensity labels on the colorbar of ``irispy.rgb.plot_rgb`` are now right if you pass ``vmin``, which needs ``colorsynth`` 1.1.3 or later.
+They were too low by ``vmin`` in 0.9.1, so run ``pip install -U "irispy-lmsal[rgb]"`` to update ``colorsynth`` too.

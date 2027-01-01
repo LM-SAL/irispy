@@ -1,2 +1,2 @@
-The ``slit x position`` and ``slit y position`` coordinates of slit-jaw cubes now count pixels from zero.
+``cube.meta["slit x position"]`` and ``cube.meta["slit y position"]`` of slit-jaw cubes, which 0.9.1 had in ``cube.extra_coords``, now count pixels from zero.
 Pass them directly to ``pixel_to_world``, without subtracting one.

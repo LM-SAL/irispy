@@ -1,2 +1,2 @@
 ``irispy.moments.calculate_moments`` now needs ``velocity_range`` in place of ``wings``, for example ``velocity_range=(-50, 50) * u.km / u.s``, and no longer uses the whole spectral window by default.
-Remove ``integrated`` and calculate the integrated intensity with ``(moments["intensity"] * abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``.
+Remove ``integrated`` and calculate the integrated intensity with ``(moments["intensity"] * abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``, which gives DN Å in place of DN nm.

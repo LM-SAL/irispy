@@ -1,2 +1,2 @@
 ``irispy`` now needs Python 3.13, Astropy 8.0.3 and sunpy 8.0.0 or later, and it works with Python 3.15.
-It no longer installs ``dkist``, ``pandas`` and ``sunraster``, so install them yourself if your own code uses them.
+It no longer installs ``dkist``, ``pandas`` and ``sunraster``, and the ``density`` extra with ``fiasco`` is gone, so install them yourself if your own code uses them.
