@@ -11,7 +11,7 @@ import astropy.units as u
 from ndcube import NDCollection
 
 from irispy._pixels import _boolean_mask, _in_memory, _saturated_pixels
-from irispy._spectral import check_velocity_range, make_map_cube, make_spatial_template
+from irispy._spectral import _to_unit, check_positive_scalar, check_velocity_range, make_map_cube, make_spatial_template
 from irispy.spectrograph import SGCube
 
 __all__ = ["calculate_mg_features"]
@@ -117,10 +117,14 @@ def calculate_mg_features(
     if not lines or not set(lines) <= set(_REST_WAVELENGTH):
         msg = f"lines must be 'k', 'h' or both, not {lines!r}"
         raise ValueError(msg)
-    rest = {**_REST_WAVELENGTH, **({} if rest_wavelength is None else rest_wavelength)}
-    if len(rest) > len(_REST_WAVELENGTH):
-        msg = f"rest_wavelength can only have the keys 'k' and 'h', not {list(rest_wavelength)}"
-        raise ValueError(msg)
+    rest = dict(_REST_WAVELENGTH)
+    if rest_wavelength is not None:
+        if not isinstance(rest_wavelength, dict) or not set(rest_wavelength) <= set(rest):
+            msg = f"rest_wavelength must be a dictionary with the keys 'k' and/or 'h', not {rest_wavelength!r}"
+            raise ValueError(msg)
+        for line, value in rest_wavelength.items():
+            rest[line] = _to_unit(value, u.AA, "rest_wavelength")
+            check_positive_scalar(rest[line], "rest_wavelength")
     low, high = velocity_range.to_value(u.km / u.s)
     wavelength = cube.axis_world_coords(cube._wavelength_axis)[0]
     if not np.all(np.diff(wavelength) > 0):

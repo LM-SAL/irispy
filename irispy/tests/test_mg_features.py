@@ -6,6 +6,7 @@ from scipy.interpolate import CubicSpline
 from scipy.io import readsav
 
 import astropy.units as u
+from astropy.tests.helper import assert_quantity_allclose
 
 from irispy.constants import SATURATION_LIMIT
 from irispy.data.test import get_test_filepath
@@ -124,11 +125,13 @@ def test_both_lines(both_lines):
         assert value.meta.rest_wavelength == {"k": 2796.352, "h": 2803.53}[key[0]] * u.AA
     for key, value in separate.items():
         np.testing.assert_array_equal(features[key].data, value.data)
-    features = calculate_mg_features(both_lines, rest_wavelength={"k": 2796.354 * u.AA})
-    assert features["k3_velocity"].meta.rest_wavelength == 2796.354 * u.AA
+    features = calculate_mg_features(both_lines, rest_wavelength={"k": 279.6354 * u.nm})
+    assert features["k3_velocity"].meta.rest_wavelength.unit == u.AA
+    assert_quantity_allclose(features["k3_velocity"].meta.rest_wavelength, 2796.354 * u.AA)
     assert features["h3_velocity"].meta.rest_wavelength == 2803.53 * u.AA
-    with pytest.raises(ValueError, match="can only have the keys 'k' and 'h'"):
-        calculate_mg_features(both_lines, rest_wavelength={"Mg II k": 2796.354 * u.AA})
+    for wrong in ({"Mg II k": 2796.354 * u.AA}, 2796.354 * u.AA):
+        with pytest.raises(ValueError, match="must be a dictionary with the keys 'k' and/or 'h'"):
+            calculate_mg_features(both_lines, rest_wavelength=wrong)
 
 
 def test_saturated(both_lines):
