@@ -1,1 +1,0 @@
-``RBAQualityFlag`` is now called ``irispy.red_blue.RedBlueQualityFlag``.

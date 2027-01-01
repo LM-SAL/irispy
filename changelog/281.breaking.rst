@@ -1,2 +1,4 @@
-The constants of the slit-jaw images are now given for each of the four main passbands, so replace the key ``"SJI"`` of the dictionaries in ``irispy.constants`` with ``"SJI_1330"``, ``"SJI_1400"``, ``"SJI_2796"`` or ``"SJI_2832"``.
-Slit-jaw images are now in ``DN_IRIS_SJI_FUV`` (1330 and 1400) or ``DN_IRIS_SJI_NUV`` (2796 and 2832), and AIA cutouts are in DN.
+The constants and units of slit-jaw images now differ between the passbands:
+
+* Replace the key ``"SJI"`` of the dictionaries in ``irispy.constants`` with ``"SJI_1330"``, ``"SJI_1400"``, ``"SJI_2796"`` or ``"SJI_2832"``. The dictionary ``SPECTRAL_BAND`` is removed, so use ``cube.meta.detector_band`` for a raster.
+* Slit-jaw images are in ``DN_IRIS_SJI_FUV`` (1330 and 1400) or ``DN_IRIS_SJI_NUV`` (2796 and 2832). Those of other passbands and AIA cutouts are in DN.

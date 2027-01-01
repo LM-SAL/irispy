@@ -1,2 +1,0 @@
-``crop`` on a raster now raises a ``ValueError`` if no exposure covers the sky position or box that you give, for example a point between two steps of a sparse raster.
-0.9.1 returned the nearest spectrum there, so give a box that contains a slit position.

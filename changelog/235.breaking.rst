@@ -1,2 +1,8 @@
-``irispy.moments.calculate_moments`` now needs ``velocity_range`` in place of ``wings``, for example ``velocity_range=(-50, 50) * u.km / u.s``, and no longer uses the whole spectral window by default.
-Remove ``integrated`` and calculate the integrated intensity with ``(moments["intensity"] * abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``, which gives DN Å in place of DN nm.
+``irispy.moments.calculate_moments`` has new arguments and results:
+
+* ``velocity_range`` is now required and replaces ``wings``, for example ``velocity_range=(-50, 50) * u.km / u.s``. 0.9.1 used the whole spectral window by default.
+* Give ``min_intensity`` a unit, such as ``75 * u.DN``, or ``75 * u.DN / u.s`` after the exposure time correction, and remove ``saturation_limit``.
+* Remove ``integrated`` and calculate the integrated intensity with ``(moments["intensity"] * abs(cube.spectral_dispersion)).to(cube.unit * u.AA)``, which gives DN Å in place of DN nm.
+* The line width is in ``"stddev"`` and ``"stddev_velocity"``, in place of ``"width"`` and ``"velocity_width"``, as it is a standard deviation and not a full width at half maximum. ``"stddev"`` and ``"centroid"`` are in Å in place of nm.
+* There is a new map ``"saturated"``, and ``meta.rest_wavelength`` of the maps is the rest wavelength that was used, even if you passed your own.
+* Negative pixels are kept, because setting them to zero made faint lines too bright and too wide. If a faint spectrum no longer has a velocity or a width, fit a Gaussian to it instead.

@@ -1,2 +1,0 @@
-``meta.rest_wavelength`` of the maps from ``irispy.moments.calculate_moments`` and ``irispy.red_blue.calculate_red_blue_asymmetry`` is now the rest wavelength that was used, even if you passed your own.
-For red-blue maps, it replaces ``meta["rba_rest_wavelength"]`` and ``meta["rba_rest_wavelength_unit"]``.

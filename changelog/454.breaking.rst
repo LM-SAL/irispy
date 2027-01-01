@@ -1,4 +1,6 @@
-By default, ``irispy.cosmic_rays.remove_cosmic_rays`` now compares the pixels of a raster only within one exposure, because 0.9.1 removed real brightenings that lasted one raster step:
+``irispy.cosmic_rays.remove_cosmic_rays(cube)`` replaces the method ``cube.remove_cosmic_rays()``, and has a new default:
 
+* It compares the pixels of a raster only within one exposure, because 0.9.1 removed real brightenings that lasted one raster step.
 * Check narrow lines that are bright on only one or two slit rows, because it can now remove most of their light.
 * With the default kernel, call it before you select one slit row or one wavelength.
+* Move ``sigma`` and ``max_iters`` into ``method_kwargs``, for example ``method_kwargs={"sigma": 5, "max_iters": 2}``. For ``method="astroscrappy"``, they are called ``sigclip`` and ``niter``.

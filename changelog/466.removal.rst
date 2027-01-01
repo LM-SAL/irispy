@@ -1,0 +1,10 @@
+These functions of ``irispy.utils`` and its modules are removed:
+
+* ``gaussian1d_on_linear_bg``: use the sum of ``Linear1D`` and ``Gaussian1D`` from ``astropy.modeling.models``. Divide the old ``standard_deviation`` by √2 to get ``Gaussian1D.stddev``.
+* ``get_detector_type(meta)``: use ``cube.meta.detector_band``.
+* ``image_clipping(image)``: use ``astropy.visualization.AsymmetricPercentileInterval(0.15, 99.85).get_limits(image)``.
+* ``record_to_dict(arr)``: use ``{name: arr[name] for name in arr.dtype.names}``.
+* ``map_ratio_to_quantity(ratio, density, curve)``: use ``np.interp(ratio, curve, density, left=np.nan, right=np.nan)``. It needs a curve that increases at every point, so remove repeated ratios and points that are not finite from both arrays, and reverse both arrays if the curve decreases.
+* ``convert_photons_per_sec_to_radiance``: use ``(photon_rate * factor).to(irispy.constants.RADIANCE_UNIT)`` for each of your quantities, where ``factor`` comes from ``irispy.calibration.calculate_dn_to_radiance_factor``.
+* ``reshape_1d_wavelength_dimensions_for_broadcast``: NumPy already applies such a factor along the last axis.
+* ``get_interpolated_effective_area``: take ``response["AREA_SG"][0]`` (FUV) or ``response["AREA_SG"][1]`` (NUV) from ``irispy.response.get_response``, set its zeros to NaN, and interpolate it from ``response["LAMBDA"]`` to your wavelengths with ``np.interp``.

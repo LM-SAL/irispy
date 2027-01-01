@@ -1,1 +1,0 @@
-``cube.wavelength_axis`` is gone. In rasters and mosaics, the wavelength is the last axis, and ``cube.spectral_axis`` gives its values.

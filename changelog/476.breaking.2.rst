@@ -1,2 +1,0 @@
-``cube.meta.step_size_average`` and ``cube.meta.step_size_stddev`` are now in arcsec, and ``cube.meta.step_time_average`` and ``cube.meta.step_time_stddev`` in seconds, instead of plain numbers.
-Properties of ``cube.meta`` such as ``observing_title`` are now ``None`` instead of an empty string if the header field is blank.

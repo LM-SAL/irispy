@@ -1,1 +1,0 @@
-In ``irispy.rgb.calculate_rgb`` and ``irispy.rgb.plot_rgb``, replace ``velocity_norm=linear_velocity`` with ``velocity_norm=None``, and ``asinh_velocity`` with ``lambda v: np.arcsinh(v.to_value(u.km / u.s) / 25)``.

@@ -1,2 +1,0 @@
-Replace ``irispy.io.sji.read_sji_lvl2`` with ``irispy.io.read_sji``, and ``irispy.io.spectrograph.read_spectrograph_lvl2`` with ``irispy.io.read_raster``.
-You can pass a raster tarball directly to ``read_raster``.

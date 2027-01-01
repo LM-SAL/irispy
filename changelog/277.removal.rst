@@ -1,1 +1,0 @@
-Replace ``irispy.utils.image_clipping(image)`` with ``astropy.visualization.AsymmetricPercentileInterval(0.15, 99.85).get_limits(image)`` to get display limits.

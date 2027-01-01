@@ -1,2 +1,7 @@
-``irispy.spectrograph.SGCube``, the new name of ``SpectrogramCube``, now only takes ``data`` and ``wcs`` by position, so write ``SGCube(data, wcs, unit=unit)`` in place of ``SpectrogramCube(data, wcs, None, unit)``.
-``irispy.meta.SGMeta`` now needs the full name of the spectral window, such as ``"Si IV 1403"``.
+``irispy.spectrograph.SGCube`` is the new name of ``SpectrogramCube``, and raster, slit-jaw and AIA cubes are no longer sunraster objects:
+
+* Only ``data`` and ``wcs`` can be given by position, so write ``SGCube(data, wcs, unit=unit)`` in place of ``SpectrogramCube(data, wcs, None, unit)``.
+* Use ``cube.axis_world_coords("custom:pos.helioprojective.lon")[0]`` in place of ``cube.celestial``.
+* ``cube.instrument_axes`` and ``cube.wavelength_axis`` are gone. In rasters and mosaics, the wavelength is the last axis, and ``cube.spectral_axis`` gives its values.
+* ``cube.spectral_dispersion`` raises a ``ValueError`` for a cube without a wavelength axis, so read it before you select one wavelength or average over wavelengths.
+* ``irispy.meta.SGMeta`` needs the full name of the spectral window, such as ``"Si IV 1403"``.

@@ -1,0 +1,17 @@
+These properties and keys of ``cube.meta`` change:
+
+* ``file_mean``, ``file_rms``, ``file_median``, ``file_min`` and ``file_max`` replace ``data_mean``, ``data_rms``, ``data_median``, ``data_min`` and ``data_max``, as they cover the whole file.
+* ``file_saturated_pixels`` replaces ``number_of_saturated_pixels``, ``file_spikes`` replaces ``number_of_spikes``, and ``file_percent_present`` replaces ``percent_data``.
+* ``exposure_time_average`` replaces ``exposure_time``. ``cube.exposure_time`` still gives the duration of each exposure.
+* ``date_start`` replaces ``date_reference``, and ``observation_start`` and ``observation_end`` replace ``observing_campaign_start`` and ``observing_campaign_end``.
+* ``cadence_executed_average`` replaces ``temporal_cadence``.
+* ``number_of_raster_repetitions`` replaces ``number_of_raster_positions``, ``exposures_per_position`` replaces ``number_of_exposures_planned``, and ``number_of_exposures_in_observation`` replaces ``number_of_exposures_observation``.
+* ``fov_width_x`` and ``fov_width_y`` replace ``raster_fov_width_x`` and ``raster_fov_width_y``, ``roll_angle`` replaces ``satellite_rotation``, and ``wavelength_range`` replaces ``spectral_range``.
+* ``mostly_in_saa`` replaces ``observation_includes_saa``, which was ``True`` even if the header said the opposite.
+* ``high_latitude_zone_code`` replaces ``observatory_at_high_latitude`` and returns the value in the header in place of ``True`` or ``False``.
+* For spectra, ``number_of_raster_types`` replaces ``raster_type_total``, ``observer_coordinate`` replaces ``observer``, and ``detector_band`` replaces ``spectral_band``. The key ``"FUV start time"`` replaces ``"auxiliary times"``.
+* For slit-jaw and AIA images, ``passband`` replaces ``spectral_window``, ``y_summing_factor`` replaces ``spatial_summing_factor``, and the key ``"frame headers"`` replaces ``"frame_wcs_headers"``. Spectra keep ``spectral_window`` and ``spatial_summing_factor``.
+* For slit-jaw and AIA images, ``spectral_band`` is gone. The slit-jaw passbands ``"1330"`` and ``"1400"`` are FUV, and ``"2796"`` and ``"2832"`` are NUV.
+* ``step_size_average`` and ``step_size_stddev`` are in arcsec, and ``step_time_average`` and ``step_time_stddev`` in seconds, instead of plain numbers.
+* Properties such as ``observing_title`` are ``None`` instead of an empty string if the header field is blank.
+* ``tracking_mode_enabled`` is removed, because Level 2 files leave its keyword ``TR_MODE`` blank.

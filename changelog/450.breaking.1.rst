@@ -1,0 +1,6 @@
+``irispy.rgb.calculate_rgb`` and ``irispy.rgb.plot_rgb`` have new arguments, and ``plot_rgb(cube)`` replaces ``cube.plotter.plot_rgb()``:
+
+* Use ``velocity_range`` in place of ``wavelength_min`` and ``wavelength_max``. The default is ±100 km/s around the rest wavelength, and ``velocity_range=None`` uses the whole spectral window.
+* Give ``vmin`` and ``vmax`` a unit, such as ``75 * u.DN``, or ``75 * u.DN / u.s`` after the exposure time correction.
+* Use ``velocity_norm=None`` in place of ``velocity_norm=linear_velocity``, and ``lambda v: np.arcsinh(v.to_value(u.km / u.s) / 25)`` in place of ``asinh_velocity``.
+* ``plot_rgb`` plots sit-and-stare observations against time and scanning rasters against helioprojective longitude, and no longer takes ``cax``, ``coordinates``, ``cbar_fraction``, ``cbar_pad`` and the ``pcolormesh`` keywords. For another layout, plot the colors from ``calculate_rgb`` yourself.

@@ -1,2 +1,4 @@
-``apply_exposure_time_correction()`` no longer takes ``undo`` and ``force``, so keep the original cube if you need the counts again.
-It raises a ``ValueError`` if the unit already includes a time, such as counts per second.
+``apply_exposure_time_correction()`` no longer changes the original cube of a raster, and it has fewer arguments:
+
+* Write ``cube = cube.apply_exposure_time_correction()``, and remove ``copy``, ``undo`` and ``force`` from your calls. Keep the original cube if you need the counts again.
+* It raises a ``ValueError`` if the unit already includes a time, such as counts per second.

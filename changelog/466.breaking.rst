@@ -1,0 +1,5 @@
+The modules of ``irispy.utils`` are now directly in ``irispy``, so remove ``.utils`` from your imports, for example ``from irispy.moments import calculate_moments``:
+
+* Import ``calculate_uncertainty`` and ``calculate_dn_to_radiance_factor`` from ``irispy.calibration``, and ``calculate_dust_mask`` from ``irispy.dust``.
+* Use ``irispy.calibration.apply_radiometric_calibration`` in place of ``radiometric_calibration``, ``irispy.density.calculate_density`` in place of ``density_diagnostic``, and ``irispy.response.get_response`` in place of ``get_latest_response``.
+* ``import irispy`` no longer loads the cube classes, so import each class from its own module, for example ``from irispy.sji import SJICube``.

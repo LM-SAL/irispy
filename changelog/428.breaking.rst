@@ -1,0 +1,7 @@
+The functions in ``irispy.io`` that read Level 2 files have new names and options:
+
+* Use ``read_observation`` in place of ``read_files``, call it once for each observation, and remove ``allow_errors``. It always returns a collection, even for one file, so use ``obs["raster"]["Si IV 1403"]`` for a spectral window and ``obs["SJI_1400"]`` for a slit-jaw cube.
+* Use ``read_sji`` in place of ``irispy.io.sji.read_sji_lvl2``, and ``read_raster`` in place of ``irispy.io.spectrograph.read_spectrograph_lvl2``. You can pass a raster tarball directly to ``read_raster``.
+* For V34 rasters, use ``keep_v34_order`` in place of ``revert_v34``, with the same value.
+* Use ``lazy`` in place of ``memmap``. ``lazy=True`` gives Dask arrays with the same unit and mask as a normal read, so remove your own scaling with ``BSCALE`` and ``BZERO`` and any use of ``cube.meta["scaled"]`` and ``DN_UNIT["SJI_UNSCALED"]``. Use ``cube.data.compute()`` where you need a NumPy array.
+* ``read_raster`` raises a ``ValueError`` if the scans have different numbers of steps, slit rows or wavelengths, so read such files separately.

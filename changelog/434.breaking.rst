@@ -1,2 +1,6 @@
-``cube.rebin`` now only averages pixels within one exposure, so use a bin size of 1 for the scan, step and frame axes, and remove ``operation``, ``operation_ignores_mask``, ``handle_mask`` and ``new_unit`` from your calls.
-A bin with a masked pixel is now NaN and masked.
+``cube.rebin`` now only averages pixels within one exposure, and always keeps the uncertainties, as standard deviations:
+
+* Use a bin size of 1 for the scan, step and frame axes, and remove ``operation``, ``operation_ignores_mask``, ``handle_mask``, ``propagate_uncertainties`` and ``new_unit`` from your calls.
+* A bin with a masked pixel is NaN and masked.
+* If you pass a binned cube to Astropy's ``parallel_fit_dask`` without weights, the fit now uses the uncertainties of the cube.
+* Call ``irispy.calibration.apply_radiometric_calibration`` before you average over wavelengths. The opposite order raises a ``ValueError``.

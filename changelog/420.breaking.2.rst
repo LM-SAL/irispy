@@ -1,2 +1,8 @@
-``irispy.io.read_raster`` raises a ``ValueError`` if the scans have different numbers of steps, slit rows or wavelengths.
-Read such files separately.
+The WCS of a raster is no longer an ``astropy.wcs.WCS``, and it now includes the time of each exposure:
+
+* Give ``crop`` a wavelength, a sky position and a time for each corner, with ``None`` for what you do not want to limit. Use it also in place of ``crop_by_values``.
+* ``crop`` raises a ``ValueError`` if no exposure covers the sky position or box that you give, for example a point between two steps of a sparse raster. 0.9.1 returned the nearest spectrum there, so give a box that contains a slit position.
+* Use ``scan.time`` in place of the time in ``extra_coords``.
+* ``scan.wcs.celestial`` and ``scan.wcs.to_header()`` are gone. Use ``scan.wcs.pixel_to_world(0, 0, 0)[1].frame`` in place of ``wcs_to_celestial_frame(scan.wcs.celestial)``.
+* ``scan.wcs.world_to_pixel`` needs the time of the exposure as its third coordinate, such as ``scan.time[3]``.
+* Use ``scan.wcs.low_level_wcs.pixel_to_world_values`` in place of ``scan.wcs.pixel_to_world_values``. It gives the wavelength in nm, the longitude and latitude in arcsec, and the time in seconds, while 0.9.1 gave the wavelength in m, and the latitude before the longitude, both in degrees.

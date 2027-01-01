@@ -1,2 +1,9 @@
-``irispy.red_blue.calculate_red_blue_asymmetry`` now averages the measured pixels in each wing and no longer interpolates the profile, so remove ``dv`` and ``degree``.
-Give ``wing_range``, the new name of ``velocity_range``, as one quantity, such as ``(25, 75) * u.km / u.s``, and in place of ``continuum_windows``, first subtract the continuum with ``cube = irispy.calibration.subtract_background(cube, continuum_windows, degree=0)``.
+``irispy.red_blue.calculate_red_blue_asymmetry`` has new arguments and results:
+
+* Use ``wing_range`` in place of ``velocity_range``, as one quantity, such as ``(25, 75) * u.km / u.s``.
+* Use ``min_peak_intensity`` in place of ``min_intensity``, with a unit, such as ``75 * u.DN``, or ``75 * u.DN / u.s`` after the exposure time correction.
+* In place of ``continuum_windows``, first subtract the continuum with ``cube = irispy.calibration.subtract_background(cube, continuum_windows, degree=0)``.
+* Remove ``dv`` and ``degree``, because the function now averages the measured pixels in each wing and no longer interpolates the profile. Also remove ``saturation_limit`` and ``return_profiles``.
+* It returns only the asymmetry and quality maps, without the profiles and the error map.
+* In the maps, ``meta["wing range"]``, with a unit, replaces ``meta["rba_velocity_range"]``, which was in km/s without a unit. ``meta.rest_wavelength`` replaces ``meta["rba_rest_wavelength"]`` and ``meta["rba_rest_wavelength_unit"]``, and is the rest wavelength that was used, even if you passed your own.
+* ``RedBlueQualityFlag`` is the new name of ``RBAQualityFlag``. ``NO_POSITIVE_PEAK`` replaces ``PEAK_IS_ZERO``, and ``TOO_FEW_POINTS`` and ``INTERP_FAILED`` are removed.

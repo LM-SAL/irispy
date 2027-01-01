@@ -1,2 +1,0 @@
-Replace the methods ``cube.remove_dust()``, ``cube.remove_cosmic_rays()`` and ``cube.plotter.plot_rgb()`` with the functions ``irispy.dust.remove_dust(cube)``, ``irispy.cosmic_rays.remove_cosmic_rays(cube)`` and ``irispy.rgb.plot_rgb(cube)``.
-In place of ``SJICube.apply_dust_mask()``, use ``cube.mask = cube.mask | irispy.dust.calculate_dust_mask(cube)``.

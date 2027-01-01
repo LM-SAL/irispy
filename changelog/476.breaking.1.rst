@@ -1,1 +1,0 @@
-In the maps from ``irispy.red_blue.calculate_red_blue_asymmetry``, read the wing range from ``meta["wing range"]``, which has a unit, in place of ``meta["rba_velocity_range"]``, which was in km/s without a unit.

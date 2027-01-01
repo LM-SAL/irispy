@@ -1,0 +1,5 @@
+Missing and saturated pixels are now marked in a new way:
+
+* Missing pixels are NaN in all cubes, and no longer -200 DN in rasters and AIA cutouts. Find them with ``np.isnan(cube.data)``, as the constants ``BAD_PIXEL_VALUE_SCALED`` and ``BAD_PIXEL_VALUE_UNSCALED`` are removed.
+* IRIS pixels at or above 16182 DN, which may be saturated, are masked when you read a file, and ``cube.meta.get("saturated")`` marks them.
+* Before you fit, replace the NaN with a number, and give these and all masked pixels a weight of zero.
