@@ -298,7 +298,9 @@ def test_sji_errors(bursts_sjicube_1400):
 
 
 def test_bright_image_events_independent_copy(sns_sjicube_1330):
+    sns_sjicube_1330.global_coords.add("target", "custom:target", "AR 12345")
     labels, _ = find_bright_image_events(sns_sjicube_1330)
+    assert labels.global_coords["target"] == "AR 12345"
     labels.meta["note"] = "changed"
     labels.extra_coords.add("sequence", 0, np.arange(len(labels.data)) * u.one)
     assert "note" not in sns_sjicube_1330.meta

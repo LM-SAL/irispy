@@ -275,8 +275,8 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
             "intensity": data[frame, y, x] * cube.unit,
         }
     )
-    extra_coords = deepcopy(cube.extra_coords)
-    return type(cube)(labels, cube.wcs, unit=u.one, meta=deepcopy(cube.meta), extra_coords=extra_coords), events
+    coords = {"extra_coords": deepcopy(cube.extra_coords), "global_coords": deepcopy(cube.global_coords)}
+    return type(cube)(labels, cube.wcs, unit=u.one, meta=deepcopy(cube.meta), **coords), events
 
 
 def _events(values, labels, count):
