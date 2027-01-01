@@ -87,7 +87,7 @@ class BaseMeta(NDMeta):
       `cadence_planned_stddev`, `cadence_executed_average`, `cadence_executed_stddev`.
     * The observing mode: `observing_mode_id`, `observing_mode_description`, `observing_label`,
       `observing_title`, `observation_start`, `observation_end`, `lut_id`,
-      `automatic_exposure_control_enabled`, `tracking_mode`, `exposure_time_average`,
+      `automatic_exposure_control_enabled`, `exposure_time_average`,
       `exposure_time_min`, `exposure_time_max`.
     * The pointing and the Sun: `fov_center`, `fov_width_x`, `fov_width_y`,
       `sun_angular_radius`, `distance_to_sun`, `observer_radial_velocity`, `mu`,
@@ -427,16 +427,6 @@ class BaseMeta(NDMeta):
         """
         flag = self._nonblank("IAECFLAG")
         return None if flag is None else flag == "YES"
-
-    @property
-    def tracking_mode(self):
-        """
-        Tracking mode (``TR_MODE``), ``"ON"`` or ``"OFF"``.
-
-        It is `None` for current Level 2 files, which leave this keyword blank.
-        """
-        # IRIS Technical Note 12: "keyword no longer in l1p5 -> not populated in l2"
-        return self._nonblank("TR_MODE")
 
     @property
     def high_latitude_zone_code(self):

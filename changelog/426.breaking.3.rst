@@ -1,2 +1,3 @@
 In ``cube.meta``, ``mostly_in_saa`` replaces ``observation_includes_saa``, which was ``True`` even if the header said the opposite.
-``tracking_mode`` and ``high_latitude_zone_code`` replace ``tracking_mode_enabled`` and ``observatory_at_high_latitude``, and return the value in the header in place of ``True`` or ``False``.
+``high_latitude_zone_code`` replaces ``observatory_at_high_latitude`` and returns the value in the header in place of ``True`` or ``False``.
+``tracking_mode_enabled`` is removed, because Level 2 files leave its keyword ``TR_MODE`` blank.

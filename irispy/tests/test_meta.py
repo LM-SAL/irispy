@@ -109,7 +109,6 @@ def test_sgmeta_observer_radial_velocity_per_exposure(sns_sg_file):
         ("SUMSPAT", 2, "spatial_summing_factor", 2),
         ("DATAVALS", 1000, "file_recorded_pixels", 1000),
         ("MISSVALS", 10, "file_missing_pixels", 10),
-        ("TR_MODE", "", "tracking_mode", None),
         ("HLZ", 2, "high_latitude_zone_code", 2),
         ("SAA", "           1", "mostly_in_saa", True),
         ("SAA", "           0", "mostly_in_saa", False),
