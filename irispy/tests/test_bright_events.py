@@ -108,11 +108,13 @@ def test_bursts_several_scans(raster_sg_files):
     np.testing.assert_array_equal(np.bincount(labels.data.ravel())[1:], events["n_pixels"])
 
 
-def test_bursts_table_round_trip(raster_sg_files, tmp_path):
+def test_event_tables_round_trip(raster_sg_files, bursts_sjicube_1400, tmp_path):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    _, events = find_bright_spectral_events(cube, threshold=80 * u.DN / u.s)
-    events.write(tmp_path / "events.ecsv")
-    assert (QTable.read(tmp_path / "events.ecsv")["intensity"] == events["intensity"]).all()
+    _, spectral_events = find_bright_spectral_events(cube, threshold=80 * u.DN / u.s)
+    _, image_events = find_bright_image_events(bursts_sjicube_1400.apply_exposure_time_correction())
+    for name, events in {"spectra": spectral_events, "images": image_events}.items():
+        events.write(tmp_path / f"{name}.ecsv")
+        assert (QTable.read(tmp_path / f"{name}.ecsv")["intensity"] == events["intensity"]).all()
 
 
 def test_bursts_sliced_scans(raster_sg_files):

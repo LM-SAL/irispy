@@ -240,7 +240,7 @@ def _make_map(data, header, unit, mask):
     """
     from sunpy.map import Map  # NOQA: PLC0415
 
-    # The IRIS DN units, such as DN_IRIS_SJI_1330, are not FITS units, but sunpy can read DN
+    # The IRIS DN units, such as DN_IRIS_SJI_FUV, are not FITS units, but sunpy can read DN
     bases = [u.DN if base.name.startswith("DN_IRIS") else base for base in unit.bases]
     header = header.copy()
     header["bunit"] = u.CompositeUnit(unit.scale, bases, unit.powers).to_string()

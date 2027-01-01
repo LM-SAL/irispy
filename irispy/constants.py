@@ -22,10 +22,14 @@ MISSING_PIXEL_VALUES = (-200, -199)
 # Table 1 and with the response files (DN2PHOT_SG and DN2PHOT_SJI).
 DETECTOR_GAIN = {"NUV": 18.0, "FUV": 6.0, "SJI_1330": 18.0, "SJI_1400": 18.0, "SJI_2796": 18.0, "SJI_2832": 18.0}
 DETECTOR_YIELD = {"NUV": 1.0, "FUV": 1.5, "SJI_1330": 1.5, "SJI_1400": 1.5, "SJI_2796": 1.0, "SJI_2832": 1.0}
+# The unit names have no digits, because Astropy cannot read a combined unit such as "DN_IRIS_SJI_1400 / s"
 #: The DN unit of each spectrograph detector and slit-jaw passband. It can be converted to photons.
+#: The passbands 1330 and 1400 share a unit, as do 2796 and 2832.
 DN_UNIT = {
-    band: u.def_unit(f"DN_IRIS_{band}", DETECTOR_GAIN[band] / DETECTOR_YIELD[band] * u.photon) for band in DETECTOR_GAIN
+    band: u.def_unit(f"DN_IRIS_{name}", DETECTOR_GAIN[band] / DETECTOR_YIELD[band] * u.photon)
+    for band, name in {"NUV": "NUV", "FUV": "FUV", "SJI_1330": "SJI_FUV", "SJI_2796": "SJI_NUV"}.items()
 }
+DN_UNIT |= {"SJI_1400": DN_UNIT["SJI_1330"], "SJI_2832": DN_UNIT["SJI_2796"]}
 # Without this, a table saved as ECSV comes back with units that cannot be converted
 u.add_enabled_units(DN_UNIT.values())
 #: The readout noise of each spectrograph detector and slit-jaw passband, in its DN unit.

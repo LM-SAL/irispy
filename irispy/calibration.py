@@ -152,7 +152,7 @@ def _calibrate_sji(cube, line_wavelength):
         per_photon = constants.h * constants.c / line_wavelength / line_area
         unit = RADIANCE_UNIT * u.AA
     solid_angle = cube.meta["CDELT1"] * cube.meta["CDELT2"] * u.arcsec**2
-    # The unit of the cube, DN_IRIS_SJI_<passband>, converts to photons with the same factor as DN2PHOT_SJI
+    # The unit of the cube, such as DN_IRIS_SJI_FUV, converts to photons with the same factor as DN2PHOT_SJI
     return _calibrate(cube, per_photon / u.photon / solid_angle, unit)
 
 

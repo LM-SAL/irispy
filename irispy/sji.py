@@ -85,7 +85,7 @@ class SJICube(_IRISCube):
     ...     )
     ... )
     >>> cube.shape, cube.unit
-    ((52, 40, 37), Unit("DN_IRIS_SJI_1330"))
+    ((52, 40, 37), Unit("DN_IRIS_SJI_FUV"))
     >>> cube.meta.passband, cube.meta.observing_mode_id
     ('1330', 3620258102)
     >>> cube[0, 10:20, 10:20].shape
