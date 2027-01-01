@@ -242,9 +242,9 @@ def read_raster(
         same number of steps and the same detector grid, and each exposure must have a unique time.
         The scans are sorted by time.
         The reader warns if the headers report different processing versions (``IPRPVER``).
-    spectral_windows : `str` or iterable of `str`, optional
-        One or more window names, which set the order of the result. Repeated names are
-        ignored. The default (``None``) reads all windows in file order.
+    spectral_windows : `str`, `int` or iterable of them, optional
+        One or more window names, such as ``"Si IV 1403"`` or ``2832``, which set the order of
+        the result. Repeated names are ignored. The default (``None``) reads all windows in file order.
     uncertainty : `bool`, optional
         Compute uncertainties for each pixel. Defaults to `False`.
     lazy : `bool`, optional

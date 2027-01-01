@@ -93,6 +93,7 @@ iris_model_fit = parallel_fit_dask(
     world=(wavelength,),
     fitting_axes=2,
     fit_info=True,
+    fitter_kwargs={"acc": 1e-9},
     scheduler="single-threaded",
 )
 

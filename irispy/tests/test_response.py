@@ -120,6 +120,8 @@ def test_interpolated_effective_area_uncovered_wavelengths():
     assert np.isnan(fuv_area[0])
     assert fuv_area[1] > 0 * u.cm**2
     assert _interpolated_effective_area(iris_response, "NUV", [2796] * u.AA)[0] > 0 * u.cm**2
+    iris_response["LAMBDA"] = iris_response["LAMBDA"].to(u.nm)  # the unit in irispy 0.9.1
+    np.testing.assert_allclose(_interpolated_effective_area(iris_response, "FUV", [1385, 1394] * u.AA), fuv_area)
 
 
 def test_interpolated_effective_area_other_detector():

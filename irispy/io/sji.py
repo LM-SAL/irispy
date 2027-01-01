@@ -150,7 +150,8 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
     filename : `str` or `pathlib.Path`
         Path to the FITS file.
     uncertainty : `bool`, optional
-        Compute uncertainties for IRIS slit-jaw pixels. Defaults to `False`.
+        Compute uncertainties for IRIS slit-jaw pixels. AIA and Hinode/SOT cubes get
+        none. Defaults to `False`.
     lazy : `bool`, optional
         If `True`, pixels are read from the file only when they are used, in blocks of
         about 4 MB. The data, mask, uncertainties and saturation flags are then Dask
@@ -177,7 +178,7 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
     ... )
     >>> cube = read_sji(filename)
     >>> cube.shape, cube.unit
-    ((62, 40, 37), Unit("DN_IRIS_SJI_1400"))
+    ((62, 40, 37), Unit("DN_IRIS_SJI_FUV"))
     >>> cube.axis_world_coords("time")[0][[0, -1]].isot
     array(['2021-09-05T00:18:47.390', '2021-09-05T05:07:22.210'], dtype='<U23')
     """

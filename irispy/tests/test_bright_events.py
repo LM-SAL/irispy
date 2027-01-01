@@ -6,7 +6,7 @@ import pytest
 
 import astropy.units as u
 from astropy.coordinates import SkyCoord, SpectralCoord
-from astropy.table import Table
+from astropy.table import QTable, Table
 from astropy.time import Time
 
 from irispy.bright_events import find_bright_image_events, find_bright_spectral_events
@@ -99,12 +99,22 @@ def test_bursts_one_step_of_several_scans(raster_sg_files):
 
 def test_bursts_several_scans(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
-    labels, events = find_bright_spectral_events(cube, threshold=80 * u.DN / u.s)
-    np.testing.assert_array_equal(np.bincount(events["scan"]), [2, 5, 2])
-    np.testing.assert_array_equal(events["label"], np.arange(1, 10))
+    labels, events = find_bright_spectral_events(cube, threshold=60 * u.DN / u.s)
+    # Joining only pixels that share a side would give 6, 8 and 3 events
+    np.testing.assert_array_equal(np.bincount(events["scan"]), [4, 5, 3])
+    np.testing.assert_array_equal(events["label"], np.arange(1, 13))
     peaks = labels.data[events["scan"], events["step"], events["slit_row"]]
     np.testing.assert_array_equal(peaks, events["label"])
     np.testing.assert_array_equal(np.bincount(labels.data.ravel())[1:], events["n_pixels"])
+
+
+def test_event_tables_round_trip(raster_sg_files, bursts_sjicube_1400, tmp_path):
+    cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403")["Si IV 1403"]
+    _, spectral_events = find_bright_spectral_events(cube, threshold=80 * u.DN / u.s)
+    _, image_events = find_bright_image_events(bursts_sjicube_1400.apply_exposure_time_correction())
+    for name, events in {"spectra": spectral_events, "images": image_events}.items():
+        events.write(tmp_path / f"{name}.ecsv")
+        assert (QTable.read(tmp_path / f"{name}.ecsv")["intensity"] == events["intensity"]).all()
 
 
 def test_bursts_sliced_scans(raster_sg_files):
@@ -265,11 +275,12 @@ def test_sji_masked_bins(bursts_sjicube_1400):
 
 def test_sji_edge_and_small_events(bursts_sjicube_1400):
     sji = copy.deepcopy(bursts_sjicube_1400)
-    sji.data[0, :2, :2] = 10_000  # IDL's REGION_GROW leaves edge pixels out of every region
-    sji.mask[0, :2, :2] = False  # these pixels are fill values in this file
+    diagonal = 0, [0, 1], [0, 1]  # two diagonal neighbors form one event
+    sji.data[diagonal] = 10_000  # IDL's REGION_GROW leaves edge pixels out of every region
+    sji.mask[diagonal] = False  # these pixels are fill values in this file
     sji.data[0, 200, 200] = 10_000
     labels, _ = find_bright_image_events(sji)
-    assert labels.data[0, :2, :2].all()
+    assert labels.data[diagonal].all()
     assert labels.data[0, 200, 200] == 0
     labels, _ = find_bright_image_events(sji, min_pixels=1)
     assert labels.data[0, 200, 200] > 0
@@ -296,7 +307,9 @@ def test_sji_errors(bursts_sjicube_1400):
 
 
 def test_bright_image_events_independent_copy(sns_sjicube_1330):
+    sns_sjicube_1330.global_coords.add("target", "custom:target", "AR 12345")
     labels, _ = find_bright_image_events(sns_sjicube_1330)
+    assert labels.global_coords["target"] == "AR 12345"
     labels.meta["note"] = "changed"
     labels.extra_coords.add("sequence", 0, np.arange(len(labels.data)) * u.one)
     assert "note" not in sns_sjicube_1330.meta

@@ -199,6 +199,7 @@ def test_estimate_starting_values_line_without_peak():
             r"'\|'; pass a sum",
         ),
         (models.Const1D(5) + models.Exponential1D(150, 0.1), TypeError, "Exponential1D is not supported"),
+        (models.PowerLaw1D(5, 1402, 1), TypeError, "PowerLaw1D is not supported"),
         (models.Const1D(5) + models.Moffat1D(150, 1402.77, 0, 1), ValueError, "Moffat1D has no peak"),
         (models.Const1D(5) + models.Moffat1D(150, 1402.77, 0.08, 0), ValueError, "Moffat1D has no peak"),
         (models.Const1D(5) + models.Moffat1D(150, 1402.77, 0.08, -2), ValueError, "Moffat1D has no peak"),
@@ -589,13 +590,15 @@ def test_make_fit_maps_moffat_without_width():
     assert maps["x_0"].meta["rest wavelength"] == 1402.77 * u.AA
 
 
-def test_make_fit_maps_exponential_background():
+@pytest.mark.parametrize(
+    "background",
+    [models.Exponential1D(5 * u.DN, 1e4 * u.AA), models.PowerLaw1D(5 * u.DN, 1402 * u.AA, 1, fixed={"x_0": True})],
+)
+def test_make_fit_maps_other_backgrounds(background):
     _, cube = _line_cube(np.random.default_rng(7))
     cube = cube[:2, :3]
     line = models.Gaussian1D(150 * u.DN, 1402.77 * u.AA, 0.06 * u.AA, name="Si IV 1403")
-    fitted, fitter = _fit(
-        models.Exponential1D(5 * u.DN, 1e4 * u.AA) + line, cube.data, np.ones_like(cube.data), unit=u.DN
-    )
+    fitted, fitter = _fit(background + line, cube.data, np.ones_like(cube.data), unit=u.DN)
     maps = make_fit_maps(fitted, cube, fitter=fitter)
     assert "velocity_1" in maps
     assert "velocity_0" not in maps

@@ -141,6 +141,7 @@ def make_map_cube(template, values, unit, *, mask=None, mask_invalid=False, unce
 
 def spectral_extra_coords(extra_coords, axis):
     new_extra_coords = ExtraCoords()
+    new_extra_coords._dropped_tables = deepcopy(extra_coords._dropped_tables)
     for array_dimension, coord in extra_coords._lookup_tables:
         dimensions = (array_dimension,) if isinstance(array_dimension, Integral) else tuple(array_dimension)
         if axis in dimensions:
@@ -152,6 +153,9 @@ def spectral_extra_coords(extra_coords, axis):
 
 
 def make_spatial_template(cube, wavelength_axis):
+    if cube.data.ndim == 1:
+        msg = "The cube is a single spectrum. Slice with a range to keep a spatial axis, as in scan[3, 24:25]."
+        raise ValueError(msg)
     if cube.mask is not None:
         # Broadcast before slicing without changing the input cube's mask.
         cube = copy(cube)
@@ -183,4 +187,5 @@ def make_spatial_template(cube, wavelength_axis):
         meta=meta,
         mask=template_mask,
         extra_coords=spectral_extra_coords(cube.extra_coords, wavelength_axis),
+        global_coords=deepcopy(cube.global_coords),
     )

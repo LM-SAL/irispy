@@ -1,1 +1,2 @@
 ``irispy.utils.constants.BAD_PIXEL_VALUE_SCALED`` and ``BAD_PIXEL_VALUE_UNSCALED`` are removed, because missing pixels are now NaN.
+The unit ``DN_UNIT["SJI_UNSCALED"]`` is removed, because ``lazy=True``, which replaces ``memmap=True``, gives slit-jaw images in DN.

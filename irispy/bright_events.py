@@ -249,17 +249,17 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
     data = cube.data
     if cube.mask is not None:
         data = np.where(_missing_pixels(cube), np.nan, data)
-    frames = data.reshape(len(data), -1)
     with warnings.catch_warnings():
         # Expected for frames with no valid pixel or only one
         warnings.filterwarnings("ignore", "All-NaN slice encountered", RuntimeWarning)
         warnings.filterwarnings("ignore", "Degrees of freedom <= 0", RuntimeWarning)
-        threshold = np.nanmedian(frames, axis=1) + sigma_factor * np.nanstd(frames, axis=1, ddof=1, dtype=float)
+        # One frame at a time, as NumPy makes several copies of its input
+        threshold = np.array([np.nanmedian(f) + sigma_factor * np.nanstd(f, ddof=1, dtype=float) for f in data])
     within_frame = np.stack([np.zeros_like(_EIGHT_CONNECTED), _EIGHT_CONNECTED, np.zeros_like(_EIGHT_CONNECTED)])
     burst = data >= threshold[:, np.newaxis, np.newaxis]
     labels, _ = ndimage.label(burst, structure=within_frame)
-    burst &= (np.bincount(labels.ravel()) >= min_pixels)[labels]
-    labels, count = ndimage.label(burst, structure=within_frame)
+    burst[burst] = np.bincount(labels[burst])[labels[burst]] >= min_pixels
+    count = ndimage.label(burst, structure=within_frame, output=labels)
     label, n_pixels, (frame, y, x) = _events(data, labels, count)
     coordinate, time = cube.wcs.array_index_to_world(frame, y, x)
     events = QTable(
@@ -275,8 +275,8 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
             "intensity": data[frame, y, x] * cube.unit,
         }
     )
-    extra_coords = deepcopy(cube.extra_coords)
-    return type(cube)(labels, cube.wcs, unit=u.one, meta=deepcopy(cube.meta), extra_coords=extra_coords), events
+    coords = {"extra_coords": deepcopy(cube.extra_coords), "global_coords": deepcopy(cube.global_coords)}
+    return type(cube)(labels, cube.wcs, unit=u.one, meta=deepcopy(cube.meta), **coords), events
 
 
 def _events(values, labels, count):

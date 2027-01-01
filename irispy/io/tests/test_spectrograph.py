@@ -243,6 +243,7 @@ def test_read_raster_reordered_and_repeated_windows(sns_sg_file, container):
     assert all(type(key) is str for key in subset)
     for key in subset:
         np.testing.assert_array_equal(subset[key].data, all_windows[key].data)
+    assert list(read_raster(sns_sg_file, spectral_windows=2832)) == ["2832"]
 
 
 def test_window_spectral_axis(sns_sg_file):
@@ -330,9 +331,10 @@ def test_read_raster_empty_window_selection(sns_sg_file, windows):
         read_raster(sns_sg_file, spectral_windows=windows)
 
 
-def test_read_raster_missing_spectral_window(sns_sg_file):
-    with pytest.raises(ValueError, match=r"Spectral windows \['NOPE'\] not in .*, which has \['C II 1336', "):
-        read_raster(sns_sg_file, spectral_windows=["C II 1336", "NOPE"])
+@pytest.mark.parametrize("windows", [["C II 1336", "2796"], 2796])
+def test_read_raster_missing_spectral_window(sns_sg_file, windows):
+    with pytest.raises(ValueError, match=r"Spectral windows \['2796'\] not in .*, which has \['C II 1336', "):
+        read_raster(sns_sg_file, spectral_windows=windows)
 
 
 def test_nuv_times_invalid_source_filename():

@@ -60,6 +60,13 @@ def test_calculate_moments_required_arguments(sns_sg_file):
         calculate_moments(cube, rest_wavelength=0 * u.nm, velocity_range=WHOLE_SPECTRUM)
 
 
+def test_calculate_moments_invalid_cube(sns_sg_file, sns_sjicube_1400):
+    cube = read_raster(sns_sg_file, spectral_windows="Si IV 1403")["Si IV 1403"][0]
+    for wrong, message in ((cube[3, 24], "single spectrum"), (sns_sjicube_1400, "no wavelength axis")):
+        with pytest.raises(ValueError, match=message):
+            calculate_moments(wrong, velocity_range=WHOLE_SPECTRUM)
+
+
 def test_calculate_moments_several_lines(raster_sg_file):
     mg = read_raster(raster_sg_file, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
     crop = mg.crop(*([SpectralCoord(w * u.AA), None, None] for w in (2798.6, 2805)))
@@ -387,6 +394,11 @@ def test_calculate_intensity_global_coords(raster_sg_files):
     assert "wavelength" not in result[1, 2].global_coords
     assert result[1, 2].time == cube.time[1, 2]
     assert_quantity_allclose(cube[..., 1].global_coords["wavelength"], cube.spectral_axis[1])
+    cube.global_coords.add("target", "custom:target", "AR 12345")
+    cube.extra_coords.add("exposure number", 1, np.arange(cube.shape[1]) * u.one, physical_types="custom:number")
+    result = calculate_intensity(cube[0, 2], [1402, 1404] * u.AA)
+    assert result.global_coords["target"] == "AR 12345"
+    assert result.global_coords["exposure number"] == 2
 
 
 @pytest.mark.parametrize(

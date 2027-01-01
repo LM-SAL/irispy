@@ -364,18 +364,3 @@ class SGCube(_IRISCube):
         Wavelengths of the spectrum, in Å.
         """
         return self.axis_world_coords(self._wavelength_axis)[0].to(u.AA)
-
-    @property
-    def _wavelength_axis(self):
-        """
-        Index of the wavelength axis.
-        """
-        try:
-            return next(
-                axis
-                for axis, physical_types in enumerate(_wcs_array_axis_physical_types(self))
-                if physical_types and "em.wl" in physical_types
-            )
-        except StopIteration:
-            msg = "This cube has no wavelength axis."
-            raise ValueError(msg) from None

@@ -11,6 +11,8 @@ from astropy.nddata import InverseVariance, StdDevUncertainty, VarianceUncertain
 
 from ndcube import ExtraCoords, GlobalCoords, NDCube
 
+from irispy._wcs import _wcs_array_axis_physical_types
+
 
 class _IRISCube(NDCube):
     # These methods can be removed once ndcube provides them: https://github.com/sunpy/ndcube/issues/811
@@ -51,6 +53,21 @@ class _IRISCube(NDCube):
             msg = "This cube has no exposure time."
             raise ValueError(msg)
         return exposure_time
+
+    @property
+    def _wavelength_axis(self):
+        """
+        Index of the wavelength axis.
+        """
+        try:
+            return next(
+                axis
+                for axis, physical_types in enumerate(_wcs_array_axis_physical_types(self))
+                if physical_types and "em.wl" in physical_types
+            )
+        except StopIteration:
+            msg = "This cube has no wavelength axis."
+            raise ValueError(msg) from None
 
     def apply_exposure_time_correction(self):
         """

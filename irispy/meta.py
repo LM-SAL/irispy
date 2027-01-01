@@ -87,7 +87,7 @@ class BaseMeta(NDMeta):
       `cadence_planned_stddev`, `cadence_executed_average`, `cadence_executed_stddev`.
     * The observing mode: `observing_mode_id`, `observing_mode_description`, `observing_label`,
       `observing_title`, `observation_start`, `observation_end`, `lut_id`,
-      `automatic_exposure_control_enabled`, `tracking_mode`, `exposure_time_average`,
+      `automatic_exposure_control_enabled`, `exposure_time_average`,
       `exposure_time_min`, `exposure_time_max`.
     * The pointing and the Sun: `fov_center`, `fov_width_x`, `fov_width_y`,
       `sun_angular_radius`, `distance_to_sun`, `observer_radial_velocity`, `mu`,
@@ -267,8 +267,10 @@ class BaseMeta(NDMeta):
     @property
     def observation_start(self):
         """
-        Start of the whole observation, from the times of its exposures and not from the
-        plan.
+        Start of the whole observation, estimated from the time of its first recorded
+        exposure.
+
+        It is not the planned start.
         """
         # irisl12_getkeywords.pro: DATE_OBS of the first exposure it has, minus the planned offset of that exposure
         return self._construct_time("STARTOBS")
@@ -276,8 +278,10 @@ class BaseMeta(NDMeta):
     @property
     def observation_end(self):
         """
-        End of the whole observation, from the times of its exposures and not from the
-        plan.
+        End of the whole observation, estimated from the time of its last recorded
+        exposure.
+
+        It is not the planned end.
         """
         # irisl12_getkeywords.pro: DATE_OBS of the last exposure it has, plus the planned time from there to the end
         return self._construct_time("ENDOBS")
@@ -429,17 +433,15 @@ class BaseMeta(NDMeta):
         return None if flag is None else flag == "YES"
 
     @property
-    def tracking_mode(self):
-        """
-        Tracking mode (``TR_MODE``), or `None` if blank or missing.
-        """
-        return self._nonblank("TR_MODE")
-
-    @property
     def high_latitude_zone_code(self):
         """
-        High-latitude zone code (``HLZ``), or `None` if blank or missing.
+        High-latitude zone of the Earth in which IRIS spent most of the observation
+        (``HLZ``).
+
+        It is 1 for the northern zone, 2 for the southern zone and 0 for neither. A
+        blank or missing keyword gives `None`.
         """
+        # build_lev1_iris.c of the JSOC sets the code, and irisl12_getkeywords.pro takes its most common value
         return self._nonblank("HLZ")
 
     @property
@@ -614,6 +616,9 @@ class BaseMeta(NDMeta):
     def file_min(self):
         """
         Minimum value of all pixels in the file.
+
+        For IRIS data, it is calculated before the pipeline sets all values below -199
+        DN to -199 DN.
         """
         return self._nonblank("DATAMIN")
 
@@ -1004,9 +1009,10 @@ class MosaicMeta(_SpectralMeta):
     """
     Metadata of an IRIS full-disk mosaic.
 
-    Mosaics have the properties of `~irispy.meta.BaseMeta` plus `spatial_summing_factor`
-    and `spectral_summing_factor`. `rest_wavelength` and `detector` come from the wavelength
-    of the mosaic (``LAMREF``).
+    A mosaic file has only a few of the Level 2 keywords. Only `fits_header`, `detector`,
+    `detector_band`, `rest_wavelength`, `date_start`, `date_end`, `observing_mode_id`,
+    `exposure_time_average`, `spatial_summing_factor` and `spectral_summing_factor` have a
+    value. The other properties of `~irispy.meta.BaseMeta` are `None`.
 
     Parameters
     ----------

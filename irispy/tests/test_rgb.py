@@ -34,7 +34,8 @@ def test_calculate_rgb_spectra_without_data(si_iv_cube):
     si_iv_cube.mask[100, 20, (wavelength >= lower) & (wavelength <= upper)] = True
     assert not no_data[100, 20]
     no_data[100, 20] = True
-    rgb, _ = calculate_rgb(si_iv_cube)
+    rgb, (intensity, _, _) = calculate_rgb(si_iv_cube)
+    np.testing.assert_allclose(intensity.max(), np.percentile(si_iv_cube.data[~si_iv_cube.mask], 99.9))
     np.testing.assert_array_equal(np.isnan(rgb), np.repeat(no_data[..., np.newaxis], 3, axis=-1))
     assert np.all(np.isfinite(calculate_rgb(si_iv_cube, velocity_range=None)[0][100, 20]))
 

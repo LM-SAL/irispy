@@ -31,6 +31,9 @@ def remove_cosmic_rays(cube, *, method="rsliding", method_kwargs=None):
     """
     Remove cosmic rays from a cube and return a cleaned cube.
 
+    A narrow line that is bright on only one or two slit rows can look like a cosmic ray. The default
+    settings can remove most of its light, so compare the cleaned spectra with the original ones.
+
     Parameters
     ----------
     cube : `~irispy.sji.SJICube` or `~irispy.spectrograph.SGCube`
