@@ -267,7 +267,8 @@ class BaseMeta(NDMeta):
     @property
     def observation_start(self):
         """
-        Start of the whole observation, calculated from the time of its first exposure.
+        Start of the whole observation, estimated from the time of its first recorded
+        exposure.
 
         It is not the planned start.
         """
@@ -277,7 +278,8 @@ class BaseMeta(NDMeta):
     @property
     def observation_end(self):
         """
-        End of the whole observation, calculated from the time of its last exposure.
+        End of the whole observation, estimated from the time of its last recorded
+        exposure.
 
         It is not the planned end.
         """
@@ -613,8 +615,10 @@ class BaseMeta(NDMeta):
     @property
     def file_min(self):
         """
-        Minimum value of all pixels in the file, calculated before the pipeline set all
-        values below -199 DN to -199 DN.
+        Minimum value of all pixels in the file.
+
+        For IRIS data, it is calculated before the pipeline sets all values below -199
+        DN to -199 DN.
         """
         return self._nonblank("DATAMIN")
 

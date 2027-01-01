@@ -50,7 +50,7 @@ Here ``AREA_SG`` and ``AREA_SJI`` are the effective areas (in cm\ :sup:`2`) as a
 The ``DN2PHOT_*`` tags give the conversion from DN to photons.
 
 The effective areas change with time, so calibrate observations from different years before you compare them.
-On 1 January 2014, the effective area at Si IV 1402.77 Å was almost six times that on 1 January 2022.
+On 1 January 2014, the effective area of the spectrograph at Si IV 1402.77 Å was almost six times that on 1 January 2022.
 
 .. code-block:: python
 

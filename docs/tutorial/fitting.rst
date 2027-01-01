@@ -179,7 +179,7 @@ Its uncertainty is :math:`\sqrt{\sum \sigma^2} / n`.
     >>> spectrum = spectra.mean(axis=(0, 1))  # doctest: +REMOTE_DATA
     >>> spectrum_error = np.sqrt(np.sum(sigma**2, axis=(0, 1))) / spectra.count(axis=(0, 1))  # doctest: +REMOTE_DATA
 
-Fit the same model to it, starting from the peak of the mean spectrum:
+Fit the same model to it, with the peak of the mean spectrum as the starting amplitude:
 
 .. code-block:: python
 
@@ -279,14 +279,14 @@ Things to know
   If you averaged n pixels with ``rebin``, divide the result by √n.
 * **Bounds**
   `~astropy.modeling.fitting.TRFLSQFitter` keeps the parameters within their bounds.
-  `~astropy.modeling.fitting.LMLSQFitter` is faster, but it can return parameters outside their bounds, such as a negative width, that do not describe the spectrum.
+  `~astropy.modeling.fitting.LMLSQFitter` is faster, but it can return parameters outside their bounds, such as a negative width.
   Astropy has deprecated it for models with bounds, which includes every model with a Gaussian.
 * **A fit can stop too early**
   The tolerance of `~astropy.modeling.fitting.TRFLSQFitter` is relative to the largest parameter, usually the wavelength.
   Its default of 1e-7 is too coarse for the width and the amplitude, so the fitter can report success before it reaches the best fit.
   In five observations, this happened in 1 to 4% of the spectra, depending on the line, and almost never with ``fitter_kwargs={"acc": 1e-9}``.
   With this tolerance, more fits reach the limit of 100 steps and get the flag `~irispy.fitting.FitQualityFlag.NOT_CONVERGED`.
-  To continue them, call `~astropy.modeling.fitting.parallel_fit_dask` again with ``model=fitted``. Almost half of them then converge.
+  To continue them, call `~astropy.modeling.fitting.parallel_fit_dask` again with ``model=fitted``. In the same observations, almost half of them then converged.
 * **Faint lines**
   If a line is not much brighter than the noise, its fitted parameters are uncertain even with good starting values.
   Average pairs of slit rows in each exposure with ``cube.rebin((1, 2, 1))``.
