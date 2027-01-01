@@ -13,7 +13,7 @@ from irispy.calibration import calculate_uncertainty
 from irispy.constants import DN_UNIT, MISSING_PIXEL_VALUES, READOUT_NOISE, SATURATION_LIMIT
 from irispy.io._archive import _download_error
 from irispy.io._lazy import _lazy_images, _stored_image
-from irispy.io._level2 import _file_path, _open_level2
+from irispy.io._level2 import _exposure_midpoints, _file_path, _open_level2
 from irispy.meta import SJIMeta
 from irispy.sji import AIACube, SJICube, SOTCube
 
@@ -29,7 +29,7 @@ _SOT_BUNIT = {
 
 def _t_obs(hdulist):
     """
-    Return the SJI exposure midpoints (T_OBS): ``STARTOBS + AUX TIME + EXPTIMES / 2``.
+    Return the SJI exposure midpoints (T_OBS).
     """
     frame_count = hdulist[0].shape[0]
     auxiliary_count = len(hdulist[1].data)
@@ -37,9 +37,7 @@ def _t_obs(hdulist):
         msg = f"{hdulist.filename()}: Expected {frame_count} SJI auxiliary rows, found {auxiliary_count}"
         raise ValueError(msg)
 
-    return Time(hdulist[0].header["STARTOBS"], format="isot", scale="utc") + (
-        (hdulist[1].data[:, hdulist[1].header["TIME"]] + hdulist[1].data[:, hdulist[1].header["EXPTIMES"]] / 2) * u.s
-    )
+    return _exposure_midpoints(hdulist[0].header, hdulist[1], "EXPTIMES")
 
 
 def _fill_dropped_pointing_rows(hdulist) -> None:

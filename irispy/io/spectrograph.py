@@ -6,7 +6,7 @@ import astropy.units as u
 from astropy.coordinates import SkyCoord
 from astropy.io import fits
 from astropy.nddata import StdDevUncertainty
-from astropy.time import Time, TimeDelta
+from astropy.time import Time
 
 from ndcube import NDCollection
 from sunpy import log as logger
@@ -18,7 +18,7 @@ from irispy.calibration import calculate_uncertainty
 from irispy.constants import DN_UNIT, MISSING_PIXEL_VALUES, READOUT_NOISE, SATURATION_LIMIT
 from irispy.io._archive import _download_error, _extract_tarfile
 from irispy.io._lazy import _lazy_images, _stored_image
-from irispy.io._level2 import _file_paths, _fits_errors, _open_level2, _window_names
+from irispy.io._level2 import _exposure_midpoints, _file_paths, _fits_errors, _open_level2, _window_names
 from irispy.meta import SGMeta
 from irispy.spectrograph import SGCube
 
@@ -57,14 +57,16 @@ def _nuv_t_obs_from_source_filenames(source_data, exposure_times, auxiliary_time
 
 def _auxiliary_times(hdulist):
     """
-    Return the time of each exposure of a raster file: ``STARTOBS`` plus the auxiliary ``TIME``.
+    Return the start of each exposure of a raster file: ``STARTOBS`` plus the auxiliary ``TIME``.
     """
     # A raster needs one extension per window followed by two auxiliary tables.
     if len(hdulist) < hdulist[0].header["NWIN"] + 3:
         msg = _download_error(hdulist.filename(), "is missing spectral windows or auxiliary tables")
         raise ValueError(msg)
     auxiliary = hdulist[-2]
-    return Time(hdulist[0].header["STARTOBS"]) + TimeDelta(auxiliary.data[:, auxiliary.header["TIME"]], format="sec")
+    durations = auxiliary.data[:, auxiliary.header["EXPTIMEF"]] * u.s
+    # If an exposure began during a leap second, STARTOBS + TIME is 1 s early, but its midpoint is right
+    return _exposure_midpoints(hdulist[0].header, auxiliary, "EXPTIMEF") - durations / 2
 
 
 def _exposure_times(hdulist, band, auxiliary_times, *, no_data, filename):
