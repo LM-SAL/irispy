@@ -139,6 +139,7 @@ def test_raster_window_cube(raster_sg_files):
             assert cube[i].meta.observer_coordinate.obstime.isscalar
             assert cube.meta.observer_coordinate.obstime[i] == scan.meta.date_start
             assert cube[i].meta.fits_header["RASRPT"] == scan.meta.raster_repetition
+            assert cube[i].meta["file name"] == Path(filename).name
             assert cube[i].meta.original_meta["DATE_OBS"] == scan.meta["DATE_OBS"]
             assert cube.meta.original_meta["DATE_OBS"][i] == scan.meta["DATE_OBS"]
             assert cube.meta.exposure_time_average[i] == scan.meta.exposure_time_average

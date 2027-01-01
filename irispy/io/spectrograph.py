@@ -180,6 +180,7 @@ class _RasterWindow:
         originals = np.empty(len(headers), dtype=object)
         originals[:] = headers
         meta.add("scan headers", originals, axes=0)
+        meta.add("file name", np.array([filename.name for filename in filenames]), axes=0)
         for key in headers[0]:
             values = [primary.get(key) for primary in primaries]
             if any(v != values[0] for v in values[1:]):
@@ -275,6 +276,7 @@ def read_raster(
         ``-200`` DN fill value and the ``-199`` DN lower clipping limit) are masked and NaN.
         Pixels at or above `irispy.constants.SATURATION_LIMIT` are masked and keep their
         value. If there are any, ``meta["saturated"]`` flags them (see :ref:`irispy-tutorial-saturated-data`).
+        ``meta["file name"]`` has the name of the file of each scan.
 
     Examples
     --------

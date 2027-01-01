@@ -1,0 +1,1 @@
+``cube.meta["file name"]`` of a raster gives the name of the file that each scan comes from.
