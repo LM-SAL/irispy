@@ -250,19 +250,16 @@ class IRISClient(BaseClient):
             description = " ".join(event.get(key) or "" for key in ("obsTitle", "goal", "sciObjectives"))
             if text and text not in description.lower():
                 continue
-            files = [
-                (
-                    "raster"
-                    if group["group_name"] == "Raster"
-                    else "deconvolved"
-                    if group["group_name"].endswith("_deconvolved")
-                    else "sji",
-                    group,
-                    group.get("comp_data_url"),
-                    group.get("comp_data_size_mb"),
-                )
-                for group in event["groups"]
-            ]
+            files = []
+            for group in event["groups"]:
+                name = group["group_name"]
+                if name == "Raster":
+                    product = "raster"
+                elif name.endswith("_deconvolved"):
+                    product = "deconvolved"
+                else:
+                    product = "sji"
+                files.append((product, group, group.get("comp_data_url"), group.get("comp_data_size_mb")))
             files += [
                 ("sdo", {}, event.get("martinaia_compurl"), event.get("martinaia_compsize_mb")),
                 ("sot", {}, event.get("martinsot_compurl"), event.get("martinsot_compsize_mb")),
