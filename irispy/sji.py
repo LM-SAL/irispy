@@ -169,6 +169,7 @@ class SJICube(_IRISCube):
         Convert a frame to a SunPy map or a cube to a sequence of maps.
 
         Slice the cube first to select frames or crop the image.
+        With SunPy 8, a map loses its uncertainty if you crop it with ``submap``.
         For many nonconsecutive frames, convert the cube once with ``maps = cube.to_maps()``.
         Use ``sunpy.map.MapSequence([maps[i] for i in indices], sortby=None)``
         to keep the requested order.
