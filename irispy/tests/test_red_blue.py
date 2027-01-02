@@ -198,6 +198,14 @@ def test_calculate_red_blue_asymmetry_zero_peak():
     assert np.isnan(result["red_blue_asymmetry"].data[0])
 
 
+def test_calculate_red_blue_asymmetry_peak_at_limit(clipped_raster):
+    # A peak at the limit itself is not low signal.
+    cube = clipped_raster["Si IV 1403"][0, :1, :1]
+    peak = np.nanmax(cube.data) * cube.unit
+    for limit, flag in ((peak, RedBlueQualityFlag.OK), (np.nextafter(peak, np.inf), RedBlueQualityFlag.LOW_SIGNAL)):
+        assert calculate_red_blue_asymmetry(cube, min_peak_intensity=limit)["quality"].data.item() == flag
+
+
 def test_calculate_red_blue_asymmetry_radiance_units(v34_sg_file):
     cube = read_raster(v34_sg_file, spectral_windows="Mg II k 2796")["Mg II k 2796"]
     # Most peaks in this observation are below 1e-8 in SI units.
@@ -248,8 +256,10 @@ def test_calculate_red_blue_asymmetry_saturated(v34_sg_file):
     saturated[0, 30, np.flatnonzero(velocity <= 30)[-1]] = True
     # Profile 40 also peaks at -15.8 km/s. The pixel at -32 km/s is within 30 km/s of the peak, but not of rest
     saturated[0, 40, np.flatnonzero(velocity >= -30)[0] - 1] = True
+    # Profile 50 peaks near rest. The pixel at 55 km/s is read with the wings, but is over 30 km/s from both
+    saturated[0, 50, np.flatnonzero(velocity <= 60)[-1]] = True
     expected = calculate_red_blue_asymmetry(cube, **kwargs)["quality"].data
-    assert np.all(expected[0, [10, 20, 30, 40]] == RedBlueQualityFlag.OK)
+    assert np.all(expected[0, [10, 20, 30, 40, 50]] == RedBlueQualityFlag.OK)
     expected[0, [20, 30, 40]] = RedBlueQualityFlag.SATURATED
     mark_saturated(cube, saturated)
     quality = calculate_red_blue_asymmetry(cube, **kwargs)["quality"].data
