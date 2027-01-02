@@ -19,11 +19,13 @@ Kept:   steps 0, 57, ..., 399 (every 57th, 8 of 400), all 1095 slit rows and thr
         these steps span 34 mA.
 Header: NWIN = 3 and the kept windows' keywords are numbered 1-3 in file order. NAXIS1/3,
         CRPIX1 and TWMINn/TWMAXn describe the cut, and CDELT3/CRPIX3 the stride of 57 steps,
-        as tools/compress.py decimates. NEXP = NRASTERP = 8 and STEPS_AV/STEPT_AV are 57 times
-        the whole file's; DATE_OBS and DATE_END still hold, as the first and last steps are
-        kept. The filename table declares TFIELDS = 9 for its 9 columns (the whole file says 7,
-        see tools/compress.py). TSR/TER/TSC/TEC, STEPS_DV/STEPT_DV and the statistics keywords
-        (DATA*, TD*n) still describe the whole windows or file.
+        with PC3_2 divided by 57 and PC2_3 multiplied by 57 in the window headers and
+        auxiliary table to preserve the slit positions. NEXP = NRASTERP = 8. STEPS_AV
+        and STEPT_AV are 57 times the originals. Keeping the first and last steps
+        preserves DATE_OBS and DATE_END. The filename table declares TFIELDS = 9
+        for its 9 columns. The original declares 7 (see tools/compress.py).
+        TSR/TER/TSC/TEC, STEPS_DV/STEPT_DV and the statistics keywords (DATA*, TD*n)
+        still describe the whole windows or file.
 
 Remote files
 ------------

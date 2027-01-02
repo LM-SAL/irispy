@@ -7,8 +7,8 @@ kept values and their neighbors are exactly those of the whole file:
 - The data values are unchanged, raw integers with their BSCALE/BZERO.
 - The auxiliary table and the Level 1 filename table keep the rows of the kept
     exposures, and NEXP (and NRASTERP for a raster) counts them.
-- CRPIXn follow each cut. Evenly spaced exposures also update CDELT3 (and STEPS_AV/STEPT_AV
-    for a raster) as ``compress.py`` does; otherwise CDELT3/CRPIX3 describe the whole file.
+- CRPIXn follow each cut. Evenly spaced exposures also update CDELT3 and, for a raster,
+    the rotation matrix, STEPS_AV and STEPT_AV. Otherwise CDELT3/CRPIX3 describe the whole file.
 - The slit position in each frame of a slit-jaw file (the SLTPX1IX and SLTPX2IX columns of
     the auxiliary table) is updated for a cut in rows or columns.
 - Spectrograph windows are renumbered 1 to NWIN in the order given, with TWMINn/TWMAXn
@@ -18,8 +18,8 @@ kept values and their neighbors are exactly those of the whole file:
 - The TFIELDS of the filename table, which is too low, is corrected as in ``compress.py``.
 - The primary header cards are written as in the source, even one that breaks the FITS
     standard, such as ``STEPT_DV = NAN``.
-- The filename table of an AIA cube is dropped, because it has A0 columns, which astropy
-    cannot read. The SOT fixtures do not have it either, and irispy does not read it.
+- Image cutouts omit filename tables with empty (A0) columns. Raster cutouts keep
+    these tables and must retain all exposures because Astropy cannot slice them.
 
 Examples, run from the repository root with the whole files in it:
 
@@ -36,11 +36,17 @@ Examples, run from the repository root with the whole files in it:
 
 import re
 import argparse
+from pathlib import Path
 from contextlib import ExitStack
 
 import numpy as np
 
 from astropy.io import fits
+
+if __package__:
+    from .compress import _scale_raster_rotation
+else:
+    from compress import _scale_raster_rotation
 
 
 def _range(text):
@@ -69,16 +75,22 @@ def _window_cards(header):
 
 
 def cut(source, output, *, exposures=None, rows=None, columns=None, windows=None):
+    if Path(output).exists() and Path(source).samefile(output):
+        msg = "Source and output cannot be the same file."
+        raise ValueError(msg)
     with ExitStack() as files:
         hdus = files.enter_context(fits.open(source, memmap=True, do_not_scale_image_data=True))
-        # Correct TFIELDS before the table is first read, as astropy caches the columns
+        primary = hdus[0].header
+        spectrograph = "SPEC" in primary["INSTRUME"]
+        # Correct TFIELDS before Astropy caches the columns.
         table_header = hdus[-1].header
         table_header["TFIELDS"] = sum(1 for key in table_header if key.startswith("TTYPE"))
         if any(table_header[f"TFORM{i}"] == "A0" for i in range(1, table_header["TFIELDS"] + 1)):
-            # An AIA cube's filename table declares A0 columns, which astropy cannot read
-            del hdus[-1]
-        primary = hdus[0].header
-        spectrograph = "SPEC" in primary["INSTRUME"]
+            if not spectrograph:
+                del hdus[-1]
+            elif exposures is not None:
+                msg = "Cannot select exposures from a raster with A0 filename columns."
+                raise ValueError(msg)
         images = list(hdus[1:-2]) if spectrograph else [hdus[0]]
         # The per-exposure tables: the auxiliary table and, when astropy can read it, the filename table
         tables = list(hdus[-2:]) if spectrograph else list(hdus[1:])
@@ -131,11 +143,11 @@ def cut(source, output, *, exposures=None, rows=None, columns=None, windows=None
                     image.header["CRPIX3"] = (image.header["CRPIX3"] - 1 - exposures[0]) / stride + 1
             for table in tables:
                 table.data = table.data[exposures]
-            primary = hdus[0].header
             primary["NEXP"] = len(exposures)
             if spectrograph and primary["NRASTERP"] > 1:
                 primary["NRASTERP"] = len(exposures)
-                if even:
+                if even and stride > 1:
+                    _scale_raster_rotation(images, tables[0], steps=stride)
                     primary["STEPS_AV"] *= stride
                     primary["STEPT_AV"] *= stride
         for axis, pixels in ((2, rows), (1, columns)):

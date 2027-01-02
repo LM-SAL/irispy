@@ -9,8 +9,7 @@ these invariants:
     describe the same selected exposures.
 - Spatial and wavelength axes are decimated with a stride, keeping real pixel
     values only (bad-pixel and saturation values do not change), and
-    CDELT/CRPIX are updated so world coordinates still span the original
-    observation.
+    CDELT, CRPIX and the raster rotation matrix follow the retained pixels.
 - The auxiliary table stays second-to-last and the Level 1 source-filename
     table last, as in real files.
 - In real spectrograph files, TFIELDS in the source-filename table header is
@@ -39,6 +38,14 @@ def _decimate_wcs(header, axis, stride):
         header[f"CDELT{axis}"] = header[f"CDELT{axis}"] * stride
     if f"CRPIX{axis}" in header:
         header[f"CRPIX{axis}"] = (header[f"CRPIX{axis}"] - 1) / stride + 1
+
+
+def _scale_raster_rotation(images, auxiliary, *, rows=1, steps=1):
+    # The displacement per row is CDELT3 * PC3_2, so the step stride must cancel out.
+    for term, factor in (("PC3_2", rows / steps), ("PC2_3", steps / rows)):
+        for image in images:
+            image.header[term] *= factor
+        auxiliary.data[:, auxiliary.header[f"{term}IX"]] *= factor
 
 
 def _time_indices(hdus, sg, sns):
@@ -110,6 +117,8 @@ def compress(files: list) -> None:
                     msg = "HDU with more than 3 dimensions not supported"
                     raise ValueError(msg)
 
+            if sg and not sns:
+                _scale_raster_rotation(hdus[1:-2], hdus[-2], rows=STRIDE)
             if time_indices is not None:
                 header["NEXP"] = len(time_indices)
             hdus.writeto(_output_path(file), overwrite=True)
