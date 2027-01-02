@@ -6,7 +6,6 @@ from astropy.time import Time
 from astropy.wcs import WCS
 
 from sunpy.coordinates.ephemeris import get_body_heliographic_stonyhurst
-from sunpy.coordinates.wcs_utils import _set_wcs_aux_obs_coord
 
 from irispy._wcs import _wavelength_indices
 from irispy.constants import DN_UNIT, MISSING_PIXEL_VALUES, SATURATION_LIMIT
@@ -76,6 +75,7 @@ def read_mosaic(filename, *, wavelength_range: u.AA = None):
             msg = f"{filename} is not an IRIS mosaic: it needs 'Solar X', 'Solar Y' and 'Wavelength' axes and LAMREF"
             raise ValueError(msg)
         date_obs = Time(header["DATE_OBS"], format="isot", scale="utc")
+        earth = get_body_heliographic_stonyhurst("Earth", date_obs)
         wcs_header = header.copy()
         # The headers describe a linear grid. On the disk it is within 0.01 arcsec of a TAN projection.
         wcs_header.update(
@@ -85,6 +85,9 @@ def read_mosaic(filename, *, wavelength_range: u.AA = None):
                 "CTYPE3": "WAVE",
                 "DATE-OBS": date_obs.isot,
                 "MJD-OBS": date_obs.mjd,
+                "HGLN_OBS": earth.lon.to_value(u.deg),
+                "HGLT_OBS": earth.lat.to_value(u.deg),
+                "DSUN_OBS": earth.radius.to_value(u.m),
             }
         )
         wcs = WCS(wcs_header)
@@ -95,7 +98,6 @@ def read_mosaic(filename, *, wavelength_range: u.AA = None):
             wcs = wcs[indices[0] : indices[-1] + 1]
         # The file is (wavelength, solar Y, solar X); rasters are the reverse.
         wcs = wcs.sub([3, 2, 1])
-        _set_wcs_aux_obs_coord(wcs, get_body_heliographic_stonyhurst("Earth", date_obs))
         # Read the stored integers all at once. Astropy seeks back after each read, and then a gzip file has to be
         # decompressed from the start again.
         stored = hdulist[0].section[indices[0] : indices[-1] + 1]

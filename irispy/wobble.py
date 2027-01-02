@@ -107,7 +107,7 @@ def generate_wobble_movie(
     start = Time(cube.meta["STARTOBS"]).strftime("%Y%m%d_%H%M%S")
     name = f"iris_l2_{start}_{cube.meta['OBSID']}_{cube.meta['TDESC1']}_wobble.mp4"
     # Keep header values from introducing path separators.
-    filename = Path(output_dir) / re.sub(r"[^\w\-_\. ]", "_", name)
+    filename = Path(output_dir).expanduser() / re.sub(r"[^\w\-_\. ]", "_", name)
 
     fig = plt.figure()
     ax = fig.add_subplot()

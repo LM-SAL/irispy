@@ -65,8 +65,8 @@ def fits_info(filename: str) -> None:
         names=("No.", "Name", "Ver", "Type", "Cards", "Dimensions", "Format", "Description"),
     )
     sys.stdout.write(
-        f"Filename: {Path(filename).absolute()}\nObservation: {header.get('OBS_DESC', 'Full-disk mosaic')}\n"
-        f"OBS ID: {header['OBSID']}\n"
+        f"Filename: {Path(filename).expanduser().absolute()}\n"
+        f"Observation: {header.get('OBS_DESC', 'Full-disk mosaic')}\nOBS ID: {header['OBSID']}\n"
     )
     table.pprint_all()
 

@@ -81,10 +81,14 @@ def test_fits_info_narrow_terminal(capsys, monkeypatch, request, file_fixture, d
 
 
 def test_fits_info_short_terminal(capsys, monkeypatch, raster_sg_files):
-    monkeypatch.setenv("LINES", "10")
-    fits_info(raster_sg_files[0])
-    with fits.open(raster_sg_files[0]) as hdulist:
-        assert len(capsys.readouterr().out.splitlines()) == 5 + len(hdulist)
+    file = Path(raster_sg_files[0])
+    for variable, value in {"LINES": "10", "HOME": file.parent, "USERPROFILE": file.parent}.items():
+        monkeypatch.setenv(variable, str(value))
+    fits_info(f"~/{file.name}")
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == f"Filename: {file}"
+    with fits.open(file) as hdulist:
+        assert len(out) == 5 + len(hdulist)
 
 
 def test_read_observation_keep_v34_order(tmp_path, raster_sg_files):
@@ -204,6 +208,14 @@ def test_read_observation_truncated_archive(tmp_path, raster_archive):
     raster_archive.write_bytes(gzip.compress(gzip.decompress(raster_archive.read_bytes())[:end]))
     with pytest.raises(tarfile.ReadError, match=rf"{re.escape(raster_archive.name)}.*Download"):
         read_observation(raster_archive, extract_dir=tmp_path)
+
+
+def test_read_raster_extract_in_home_folder(tmp_path, raster_archive, monkeypatch):
+    for variable in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(variable, str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    assert read_raster(raster_archive, extract_dir="~/cache")["Si IV 1403"].shape[0] == 3
+    assert (tmp_path / "cache").is_dir()
 
 
 def test_read_raster_version_of_incomplete_scan(tmp_path, raster_sg_files, caplog):

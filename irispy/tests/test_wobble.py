@@ -62,14 +62,16 @@ def test_generate_wobble_movie(sns_sjicube_2832, tmp_path, figures, trim, spatia
     assert (ax.get_xlabel(), ax.get_ylabel()) == ("X (pixels)", "Y (pixels)")
 
 
-def test_generate_wobble_movie_same_observation(sns_sjicube_2832, tmp_path, figures):
+def test_generate_wobble_movie_same_observation(sns_sjicube_2832, tmp_path, figures, monkeypatch):
     # The fourth frame was taken at 01:53:35, but the observation began at 00:18:33.
     movie = generate_wobble_movie(sns_sjicube_2832[3:4], output_dir=tmp_path)
     assert movie == tmp_path / "iris_l2_20210905_001833_3620258102_SJI_2832_wobble.mp4"
     assert count_frames(movie) == 1
     assert_frame_matches(figures[0].axes[0].images[0].get_array(), sns_sjicube_2832[3])
 
-    second = generate_wobble_movie(sns_sjicube_2832[:2], output_dir=tmp_path, wobble_cadence=1 * u.s)
+    for variable in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(variable, str(tmp_path))
+    second = generate_wobble_movie(sns_sjicube_2832[:2], output_dir="~", wobble_cadence=1 * u.s)
     assert second == movie
     assert count_frames(movie) == 2
     # matplotlib warns when more than 20 figures are open, so each movie must close its figure.

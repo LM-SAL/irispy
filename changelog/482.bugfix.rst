@@ -1,0 +1,2 @@
+``irispy.wobble.generate_wobble_movie`` now accepts ``~`` for the home folder in ``output_dir``, for example ``output_dir="~/movies"``.
+If you pass a file name with ``~`` to ``irispy.io.fits_info``, it now prints the right path.

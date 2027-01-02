@@ -69,7 +69,7 @@ def _extract_tarfile(filename, extract_dir=None, *, present=()):
             pass
 
     filename = Path(filename)
-    root = Path(get_cache_dir("irispy") if extract_dir is None else extract_dir)
+    root = Path(get_cache_dir("irispy") if extract_dir is None else extract_dir).expanduser()
     stem = filename.name.removesuffix(".tar.gz")
     digest = hashlib.sha1(os.fsencode(filename.resolve()), usedforsecurity=False).hexdigest()[:8]
     target = root / f"{stem}-{digest}"

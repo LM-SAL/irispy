@@ -83,7 +83,7 @@ optional-dependencies.tests = [
   "pytest-mpl>=0.18.0",
   "pytest-timeout>=2.4.0",
 ]
-urls.Changelog = "https://irispy.readthedocs.io/en/stable/changelog"
+urls.Changelog = "https://irispy.readthedocs.io/en/stable/changelog.html"
 urls.Documentation = "https://irispy.readthedocs.io/en/stable/"
 urls.Homepage = "https://iris.lmsal.com/"
 urls."Issue Tracker" = "https://github.com/LM-SAL/irispy/issues"
