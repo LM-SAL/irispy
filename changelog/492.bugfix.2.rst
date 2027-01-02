@@ -1,0 +1,1 @@
+``irispy.wavelength_drift.remove_wavelength_drift`` copies the spectra of an exposure whose drift is a whole number of pixels, such as 0. It lost the last pixel of each spectrum and the pixels next to a masked one.
