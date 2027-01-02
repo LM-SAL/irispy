@@ -40,3 +40,15 @@ Made:   python cut_mosaic.py IRISMosaic_20150222_MgIIk.fits.gz IRISMosaic_201502
                 hdus.writeto(sys.argv[2])
 
         sha256 c04547fbda6321930e914f205bfbf46d92c1e8032494d318a949ad4d6343d0d6
+
+IRISMosaic_20150222_Si1403_test.fits.gz
+-----------------------------------------
+
+Source: https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2015/02/22/20150222Mosaic/IRISMosaic_20150222_Si1403.fits.gz
+        sha256 aec04d526cc570ee2bc77cef17d21f74b7bdea0bca56db89295e09f3b2416ec0
+
+The same observation in Si IV 1403 has spectral summing 4. The pixel at
+column 407, row 57, wavelength index 20 records 0 DN at a measured position.
+Use the script above with the Si1403 filenames and these zero-based slices.
+
+    wavelengths, rows, columns = slice(17, 24), slice(56, 60), slice(406, 410)

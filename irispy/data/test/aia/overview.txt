@@ -23,3 +23,19 @@ Dropped: the Level 1 filename table, whose A0 columns astropy cannot read (see t
         irispy does not read it.
 Made:   python tools/cut.py aia_l2_20170305_164021_3620106076_1700.fits \
             aia_l2_20170305_164021_3620106076_1700_test.fits --exposures 263:266 --columns 119:439
+
+aia_l2_20140917_050324_3860356063_1600_test.fits
+------------------------------------------------
+
+Source: https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2014/09/17/20140917_050324_3860356063/iris_l2_20140917_050324_3860356063_SDO.tar.gz
+        aia_l2_20140917_050324_3860356063_1600.fits
+        sha256 cfd489ad0ea78331f2a8a03c0883c91acaa861e7306ac9aca0470227b04bc76f
+
+In the 1600 Å channel, frame 158 has one -199 pixel at row 365, column 348.
+Frame 166 is complete. Frame 174 is filled with -200. The cutout retains
+all three auxiliary rows and moves the missing pixel to row 8, column 8.
+All indices start at zero.
+
+Made:   python tools/cut.py aia_l2_20140917_050324_3860356063_1600.fits \
+            aia_l2_20140917_050324_3860356063_1600_test.fits \
+            --exposures 158,166,174 --rows 357:373 --columns 340:356

@@ -275,23 +275,27 @@ def test_read_aia_cube(aia_1700_file):
     np.testing.assert_array_equal(aia_map.data, data[1])
 
 
+@pytest.fixture
+def aia_gap_file():
+    return get_test_filepath("aia/aia_l2_20140917_050324_3860356063_1600_test.fits")
+
+
 @pytest.mark.parametrize("lazy", [False, True])
-def test_read_aia_missing_pixels(tmp_path, aia_1700_file, lazy):
-    filename = tmp_path / "aia.fits"
-    with fits.open(aia_1700_file) as hdulist:
-        hdulist[0].data[0, 0, :2] = -200, -199
-        hdulist.writeto(filename)
-    aia = read_sji(filename, lazy=lazy)
+def test_read_aia_missing_pixels(aia_gap_file, lazy):
+    raw = fits.getdata(aia_gap_file)
+    # A single -199 pixel, a complete frame, and a dropped frame filled with -200.
+    np.testing.assert_array_equal(raw[:, 8, 8], [-199, 2, -200])
+    aia = read_sji(aia_gap_file, lazy=lazy)
     data, mask = np.asarray(aia.data), np.asarray(aia.mask)
     assert data.dtype == np.float32
-    assert np.isnan(data[0, 0, :2]).all()
-    assert np.count_nonzero(mask) == 2
-    np.testing.assert_array_equal(mask, np.isnan(data))
+    np.testing.assert_array_equal(mask, np.isin(raw, (-200, -199)))
+    np.testing.assert_array_equal(np.isnan(data), mask)
+    np.testing.assert_array_equal(data[~mask], raw[~mask])
 
 
-def test_plot_map_of_dropped_aia_frame(aia_1700_file):
-    aia = read_sji(aia_1700_file)[:2]
-    aia.data[0] = np.nan
+def test_plot_map_of_dropped_aia_frame(aia_gap_file):
+    aia = read_sji(aia_gap_file)[1:]
+    assert aia.mask[1].all()
     for aia_map in aia.to_maps():
         aia_map.plot()
         plt.gcf().canvas.draw()
@@ -408,16 +412,14 @@ def test_read_sot_cube_and_to_maps(kind, unit, date, request):
     assert sot_map.wavelength is None
 
 
-def test_read_sot_magnetic_values(tmp_path, sot_sp_file):
-    filename = tmp_path / "magnetic.fits"
-    with fits.open(sot_sp_file) as hdulist:
-        hdulist[0].data.flat[:3] = [-200, -199, np.nan]
-        expected = hdulist[0].data.copy()
-        hdulist.writeto(filename)
-    cube = read_sji(filename)
-
-    np.testing.assert_array_equal(cube.data, expected)
-    np.testing.assert_array_equal(cube.mask, np.isnan(expected))
+def test_read_sot_magnetic_values(sot_sp_file):
+    # The field extends below the IRIS fill values. Only NaNs are missing.
+    raw = fits.getdata(sot_sp_file)
+    cube = read_sji(sot_sp_file, lazy=True)
+    negative = raw < min(MISSING_PIXEL_VALUES)
+    assert negative.any()
+    np.testing.assert_array_equal(np.asarray(cube.data)[negative], raw[negative])
+    np.testing.assert_array_equal(np.asarray(cube.mask), np.isnan(raw))
 
 
 def test_crop_time_outside_cube(sns_sjicube_1400):
