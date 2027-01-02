@@ -177,53 +177,59 @@ def estimate_starting_values(model, cube):
     Parameters
     ----------
     model : `~astropy.modeling.Model`
-        A single line or a sum of lines and constant, linear or polynomial backgrounds.
-        Each parameter must have one value, as in `make_line_model` or a fit to one
-        spectrum. Each line must peak at ``mean`` or ``x_0`` and have one height parameter
-        such as ``amplitude`` or ``amplitude_L``. Use Å and the unit of ``cube`` for bounds
-        and parameters without units.
+        A line, or a sum of lines and constant, linear or polynomial backgrounds, with one
+        value per parameter. Use `make_line_model` or a model fitted to one spectrum.
+        A line can be any profile that peaks at a parameter called ``mean`` or ``x_0`` and has one
+        height parameter, called ``amplitude`` or, as in
+        `~astropy.modeling.functional_models.Voigt1D`, ``amplitude_L``.
+        Bounds, and parameters without units, must be in Å and the unit of ``cube``.
     cube : `~irispy.spectrograph.SGCube`
-        Spectra cropped to the wavelength range to fit.
+        The cube to fit, cropped to the wavelengths to fit.
 
     Returns
     -------
     `~astropy.modeling.Model`
-        A copy of ``model`` for `astropy.modeling.fitting.parallel_fit_dask`, with one
-        value per spectrum for each parameter. The copy preserves fixed parameters,
-        ties and bounds. Models with units use Å and the unit of ``cube``.
+        A copy of ``model`` for `astropy.modeling.fitting.parallel_fit_dask`.
+        Each parameter has the spatial shape of ``cube``, in Å and the unit of ``cube``
+        if ``model`` has units. The copy keeps the fixed parameters, ties and bounds of ``model``.
 
     Raises
     ------
     TypeError
-        If a component is an unsupported line or background.
+        If a component is neither a line nor a constant, linear or polynomial background.
     ValueError
-        If a line center falls outside the spectrum or the profile has no peak there.
-        Also raised for incorrect units on bounded parameters, arrays of parameter
-        values or components joined by operators other than addition.
+        If a line is centered outside the wavelength range of ``cube`` or has no peak at its center,
+        such as one with a width of zero, if a parameter with bounds has units other than Å and the
+        unit of ``cube``, or if ``model`` is not a sum with one value per parameter.
 
     Notes
     -----
-    The background starts at the 10th percentile of each spectrum, or the 90th
-    if all lines are in absorption. For linear and polynomial backgrounds, the
-    estimate of the constant term excludes the slope and higher-order terms.
+    A constant background starts at the 10th percentile of each spectrum, or at the 90th if every
+    line of the model is in absorption. For a linear
+    or polynomial background, the slope and higher-order terms are subtracted before
+    estimating the constant term. Line heights are measured relative to the
+    background after applying the model's constraints.
 
-    Each line starts at the strongest peak or deepest dip within two widths of its
-    model center. A width is one standard deviation for a Gaussian and the full width
-    at half maximum for other profiles. The peak height is measured relative to the
-    constrained background. A negative amplitude selects absorption when the bounds
-    allow either sign. The other parameters, such as the widths, keep their model values.
+    Each line starts at the strongest peak within two widths of its model center. The
+    width is the standard deviation for a Gaussian and the full width at half maximum for
+    any other profile. The amplitude is set so that the height of the line is the peak intensity
+    minus the background at that wavelength. The other parameters, such as the widths, keep their
+    model values. An absorption line starts at the lowest pixel. If the bounds allow both emission
+    and absorption, a negative amplitude selects absorption.
 
-    In blends, each line searches the pixels nearest its center. Two emission lines
-    or two absorption lines less than a pixel apart share the search range and peak.
-    After subtracting fixed contributions, the lines share any remaining height in
-    proportion to their model amplitudes. Otherwise the amplitudes stay unchanged.
+    In a blend, each line searches the pixels closest to its own center. Lines on
+    the same side of the background with centers less than a pixel apart share a
+    peak. Their search covers the pixels within two widths of any of those centers.
+    After subtracting fixed amplitudes, the remaining peak height is divided in
+    proportion to the model amplitudes. If nothing remains, the amplitudes are unchanged.
 
-    Free parameters start within bounds. The estimates use the bounded slopes and
-    widths. Fixed and tied parameters keep their model values.
+    All free starting values are clipped to their bounds. The background estimate
+    and peak search use the clipped slopes and widths. Fixed and tied parameters
+    keep their model values.
 
-    Masked and non-finite pixels are excluded. Without a peak or dip, a line keeps
-    its model center and amplitude within bounds. With no usable pixels, the
-    background estimate is NaN.
+    The search excludes masked and non-finite pixels. If no peak or dip is found,
+    the line keeps its model center and amplitude within their bounds. A spectrum
+    with no usable pixels gets a NaN background estimate.
     """
     if any(np.ndim(getattr(model, name).value) for name in model.param_names):
         msg = "Each parameter of the model must have one value, not an array, as in a model fitted to one spectrum."
@@ -303,12 +309,13 @@ def estimate_starting_values(model, cube):
     # Absorption lines lie below the background, so the low percentile would be inside them
     percentile = 90 if max(signs, default=1) < 0 else 10
     starts = {}
-    if len(lines) == len(components):
+    if not any(type(leaf) in _BACKGROUNDS for leaf, _ in components):
         level = _background_level(spectra, percentile)[..., np.newaxis]
     elif constant is not None:
         starts[constant] = np.clip(_background_level(spectra - level, percentile), *seeded.bounds[constant])
         level = level + starts[constant][..., np.newaxis]
-    # Unresolved components of the same sign share one peak.
+    # Lines on the same side of the background with centers less than a pixel apart share one peak, such as the
+    # narrow and broad components of one line.
     spacing = np.min(np.abs(np.diff(wavelength)), initial=np.inf)
     groups = []
     for index in sorted(range(len(centers)), key=lambda index: (signs[index], centers[index])):
@@ -351,10 +358,10 @@ class FitQualityFlag(_QualityFlag):
     """
     Quality flags for the fit of each spectrum in `make_fit_maps`.
 
-    If several flags apply, the lowest nonzero code takes precedence. `OK` means no
-    problem was detected. A fitter can omit convergence information, and even a fit to
-    noise can converge. Check the signal-to-noise ratio and reduced chi-square as in
-    :ref:`irispy-tutorial-fitting`.
+    If several flags apply, a spectrum gets the most severe one, which has the lowest
+    number. `OK` only means that no problem was found. A fit to noise can also be `OK`,
+    so check the signal-to-noise ratio and the reduced chi-square as in :ref:`irispy-
+    tutorial-fitting`.
     """
 
     OK = (0, "ok")
@@ -394,19 +401,19 @@ def _fit_rest_wavelengths(components, rest_wavelength):
     if unknown := [name for name in rest_wavelength if name not in lines.values()]:
         msg = f"The model has no line named {', '.join(map(repr, unknown))}, only {list(lines.values())}."
         raise ValueError(msg)
-    rests = {}
-    for index, name in lines.items():
-        if name in rest_wavelength:
-            rest = _to_unit(rest_wavelength[name], u.AA, "rest_wavelength")
-        else:
-            rest = _rest_wavelength(_NAMED_LINES.get(name, name)) * u.AA
+    rests = {
+        index: _to_unit(rest_wavelength[name], u.AA, "rest_wavelength")
+        if name in rest_wavelength
+        else _rest_wavelength(_NAMED_LINES.get(name, name)) * u.AA
+        for index, name in lines.items()
+    }
+    for rest in rests.values():
         check_positive_scalar(rest, "rest_wavelength")
-        rests[index] = rest
     return rests
 
 
-def _fit_quality(cube, bounds, fit_info, free, values, failed):
-    quality = np.full(failed.shape, FitQualityFlag.OK, dtype=np.uint8)
+def _fit_quality(cube, shape, bounds, fit_info, free, values, failed):
+    quality = np.full(shape, FitQualityFlag.OK, dtype=np.uint8)
     quality[np.any(_boolean_mask(cube), axis=cube._wavelength_axis)] = FitQualityFlag.MASKED_INPUT
     for name in free:
         value = values[name].value
@@ -429,65 +436,69 @@ def _fit_quality(cube, bounds, fit_info, free, values, failed):
 
 def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=True):
     r"""
-    Map fitted parameters and line properties across a cube.
+    Make maps from a model that was fitted to every spectrum of a cube.
 
     Parameters
     ----------
     fitted_model : `~astropy.modeling.Model`
-        The result of `astropy.modeling.fitting.parallel_fit_dask`, with one parameter
-        set per spectrum. Pass ``data_unit`` when fitting so that all parameters except
-        dimensionless ones, such as the Moffat exponent ``alpha``, have units.
+        The model returned by `astropy.modeling.fitting.parallel_fit_dask`, with parameters shaped
+        like the spatial axes of ``cube``. All parameters must have units, except
+        dimensionless ones such as the Moffat exponent ``alpha``, so pass ``data_unit`` when fitting.
     cube : `~irispy.spectrograph.SGCube`
-        The cube used for the fit.
+        The cube that was fitted.
     fitter : `~astropy.modeling.fitting.Fitter`
-        The fitter used with ``fit_info=True`` or a list of keys. Include ``"param_cov"``
-        for uncertainties, ``"success"`` for `FitQualityFlag.NOT_CONVERGED` and
-        ``"active_mask"`` for `FitQualityFlag.AT_BOUND`. Fitters based on
-        `scipy.optimize.least_squares`, including `~astropy.modeling.fitting.TRFLSQFitter`,
-        report the last two. Without ``"success"``, a failed convergence check can go
-        undetected. Use a fresh fitter for each cube because a new fit overwrites this information.
+        The fitter passed to `~astropy.modeling.fitting.parallel_fit_dask`, with ``fit_info=True``
+        or a list of the keys used here. These are ``"param_cov"`` for the uncertainties, ``"success"``
+        for `FitQualityFlag.NOT_CONVERGED` and ``"active_mask"`` for `FitQualityFlag.AT_BOUND`.
+        `~astropy.modeling.fitting.TRFLSQFitter` and the other fitters built on
+        `scipy.optimize.least_squares` report the last two. Without ``"success"``, a fit that did
+        not converge can be `FitQualityFlag.OK`. `~astropy.modeling.fitting.LevMarLSQFitter`
+        raises a `TypeError`, because it keeps only the information of the last fit.
+        Use a new fitter for each cube, because a second fit replaces the information of the first.
     rest_wavelength : `~astropy.units.Quantity` or `dict`, optional
-        One wavelength for all lines or a mapping from component names to wavelengths,
-        such as ``{"broad": 1402.77 * u.AA}``. Names such as ``"Si IV 1403"`` and ``"k2v"``
-        from `make_line_model` default to the published wavelengths.
+        One wavelength for all lines, or a `dict` with one for each named component, such as
+        ``{"broad": 1402.77 * u.AA}``. Components named after a published line, such as the
+        ``"Si IV 1403"`` or ``"k2v"`` of `make_line_model`, use the wavelength of that line by default.
     residual : `bool`, optional
-        Return the ``"residual"`` cube by default. Set to `False` to save memory and time.
+        Whether to return the ``"residual"`` cube. `False` saves memory and time. Defaults to `True`.
 
     Returns
     -------
     `~ndcube.NDCollection`
-        Maps with the spatial WCS of ``cube``. Each line map stores its rest wavelength
-        in Å in ``meta["rest wavelength"]``.
+        Maps with the spatial WCS of ``cube``:
 
-        * Each parameter has a map under its own name, such as ``"mean_1"``.
-        * ``"velocity_i"`` gives the Doppler velocity of line ``i`` in km/s.
-        * Gaussian, Lorentzian and Moffat lines also have ``"fwhm_i"`` in Å,
-          ``"fwhm_velocity_i"`` in km/s and ``"integrated_intensity_i"`` in the unit
-          of ``cube`` times Å.
-        * ``"quality"`` gives the `FitQualityFlag` of each spectrum.
-        * The optional ``"residual"`` cube contains the data minus the model and
-          preserves the WCS, coordinates, mask and uncertainty of ``cube``.
+        * One map per model parameter, with the name of the parameter, such as ``"mean_1"``.
+        * ``"velocity_i"`` for each line ``i``: the Doppler velocity of its center in km/s.
+        * For each Gaussian, Lorentzian or Moffat line ``i``, also ``"fwhm_i"``, the full width at
+          half maximum in Å, ``"fwhm_velocity_i"``, the same width in km/s, and
+          ``"integrated_intensity_i"``, the integral of the line in the unit of ``cube`` times Å.
+        * ``"quality"``: the `FitQualityFlag` of each spectrum.
+        * ``"residual"``, unless ``residual`` is `False`: ``cube`` minus the fitted model, with the
+          WCS, uncertainty, mask and coordinates of ``cube``.
+
+        Each map of a line stores the rest wavelength of that line, in Å, in ``meta["rest wavelength"]``.
 
     Raises
     ------
     TypeError
-        If the fitter lacks per-spectrum fit information. For example,
-        `~astropy.modeling.fitting.LevMarLSQFitter` keeps only the last fit.
+        If ``fitter`` does not hold the fit information of each spectrum.
     ValueError
-        If all fits with usable pixels fail (see :ref:`irispy-tutorial-fitting`),
-        a rest wavelength is missing or a key in ``rest_wavelength`` names no line.
+        If every fit of a spectrum with usable pixels failed, for example because a model with bounds
+        was fitted with wavelengths that are not in Å (see :ref:`irispy-tutorial-fitting`).
+        Also if a key of ``rest_wavelength`` is not the name of a line of the model, or if a line has no
+        ``rest_wavelength`` and is not named after a published line.
 
     Notes
     -----
-    When the fitter reports covariance, parameter and derived maps include a
-    `~astropy.nddata.StdDevUncertainty`. Parameter uncertainties are the square roots
-    of the diagonal entries. Missing fits, fixed or tied parameters and zero variances
-    give NaN. A line far outside the window can have zero reported variance.
+    When the fit provides covariance, parameter and derived maps include a
+    `~astropy.nddata.StdDevUncertainty`. Parameter uncertainties are the square roots of the
+    covariance diagonal. They are NaN where there is no fit, for fixed or tied parameters, and
+    where the fitter reports a variance of 0, as it does for a line far outside the window.
 
-    Derived uncertainties use first-order covariance propagation. A NaN uncertainty
-    in any required parameter gives NaN. Velocity depends on the center. Both width
-    maps depend on the width parameter and, for Moffat profiles, ``alpha``.
-    Integrated intensity also depends on amplitude :math:`A`.
+    Derived uncertainties use first-order covariance propagation. They are NaN if
+    the uncertainty of any required parameter is NaN. Doppler velocity uses the line center.
+    Both width maps use the width parameter and, for a Moffat profile, ``alpha``.
+    Integrated intensity also depends on the amplitude :math:`A`.
 
     For a Gaussian, the full width at half maximum (FWHM) is
     :math:`2\sqrt{2\ln 2}\,|\sigma|` and the integral is :math:`\sqrt{2\pi}\,A|\sigma|`.
@@ -512,8 +523,7 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     for _, parameters in components:
         if any(values[name] is not None for name in parameters):
             for name in parameters:
-                if values[name] is None:
-                    values[name] = u.Quantity(getattr(fitted_model, name).value)
+                values[name] = u.Quantity(getattr(fitted_model, name).value) if values[name] is None else values[name]
     if unitless := [name for name, value in values.items() if value is None]:
         msg = (
             f"These parameters have no unit: {', '.join(unitless)}. Pass data_unit=cube.unit and "
@@ -521,7 +531,7 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         )
         raise ValueError(msg)
     fit_info = getattr(fitter, "fit_info", None)
-    # LevMarLSQFitter reuses one dictionary, so every spectrum would get the last fit's covariance.
+    # LevMarLSQFitter reuses one dictionary for all spectra, so all of them would get the covariance of the last fit
     if isinstance(fitter, LevMarLSQFitter) or not isinstance(fit_info, FitInfoArrayContainer):
         msg = "fitter has no per-spectrum fit information; pass fit_info=True and a fitter other than LevMarLSQFitter."
         raise TypeError(msg)
@@ -601,7 +611,8 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         elif isinstance(leaf, models.Lorentz1D):
             to_fwhm, to_area = 1, np.pi / 2
         else:
-            # The width overflows near alpha = 0 and the integral diverges for alpha <= 1/2.
+            # A fit can end with an alpha of 0 or less, which has no half maximum, or below about 1e-3, where the width
+            # overflows. The integral is finite only for alpha above 1/2.
             alpha = np.where(values[exponent[0]].value > 1e-3, values[exponent[0]].value, np.nan)
             to_fwhm, to_area = _moffat_fwhm(alpha), beta(np.where(alpha > 0.5, alpha, np.nan) - 0.5, 0.5)
         fwhm, area = to_fwhm * scale, to_area * height * scale
@@ -618,7 +629,7 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         add_map(f"fwhm_velocity_{index}", fwhm, u.km / u.s, fwhm_gradient, to_angstrom * speed, rest=rest)
         add_map(f"integrated_intensity_{index}", area, area_unit, area_gradient, to_area_unit, rest=rest)
 
-    quality = _fit_quality(cube, fitted_model.bounds, fit_info, free, values, failed)
+    quality = _fit_quality(cube, shape, fitted_model.bounds, fit_info, free, values, failed)
     cubes.append(("quality", make_map_cube(template, quality, u.dimensionless_unscaled)))
     aligned_axes = [tuple(range(len(shape)))] * len(cubes)
     if residual:
