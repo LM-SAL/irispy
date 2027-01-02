@@ -1,2 +1,2 @@
 ``cube.meta`` now has ``file_missing_pixels`` and, for a spectral window, ``window_missing_pixels`` and ``window_percent_present``, which tell you how much of the data is missing.
-For slit-jaw cubes, ``number_of_missing_frames`` and the planned and measured cadence are also new.
+For slit-jaw cubes, ``number_of_missing_frames``, ``cadence_planned_average``, ``cadence_planned_stddev`` and ``cadence_executed_stddev`` are also new.

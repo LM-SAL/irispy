@@ -1,2 +1,6 @@
-``irispy.obsid.ObservingMode``, the new name of ``irispy.obsid.ObsID``, now gives ``raster_step`` in arcsec and ``raster_cadence`` in seconds as quantities.
-Use ``ObservingMode(...)["obsid"]`` in place of ``ObsID(...).obsid``, as the attributes ``obsid`` and ``options`` are gone.
+``irispy.obsid.ObservingMode`` is the new name of ``irispy.obsid.ObsID``, and its keys and attributes change:
+
+* Use ``exposure_time`` in place of ``exptime``, ``sji_passbands`` in place of ``sjis``, and ``line_list`` in place of ``linelist``.
+* Use ``description`` in place of ``raster_desc``, and ``full_description`` in place of ``raster_fulldesc``.
+* Use ``raster_cadence``, a quantity in seconds, in place of ``spec_cadence``. ``raster_step`` is now a quantity in arcsec.
+* Use ``ObservingMode(...)["obsid"]`` in place of ``ObsID(...).obsid``, as the attributes ``obsid`` and ``options`` are gone.

@@ -1,0 +1,2 @@
+If an observation runs over a leap second, ``irispy.io.read_raster`` and ``irispy.io.read_sji`` no longer give times that are 1 s early after it.
+Only observation 20150630_235415_3630104144 is known to be affected, from 2015-07-01T00:00:00 onward.

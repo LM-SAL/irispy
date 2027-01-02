@@ -141,6 +141,7 @@ def read_observation(
     lazy=False,
     keep_v34_order=False,
     extract_dir=None,
+    progress=None,
 ):
     """
     Read the Level 2 files of one IRIS observation.
@@ -168,6 +169,9 @@ def read_observation(
     extract_dir : `str` or `pathlib.Path`, optional
         Folder for extracted archives. Defaults to the irispy cache. See
         :ref:`irispy-known-issues-extracted-archives`.
+    progress : `callable`, optional
+        Pass ``tqdm.tqdm`` to show one progress bar for the raster files and one for the image files,
+        as in `irispy.io.read_raster`.
 
     Returns
     -------
@@ -237,8 +241,9 @@ def read_observation(
             lazy=lazy,
             uncertainty=uncertainty,
             keep_v34_order=keep_v34_order,
+            progress=progress,
         )
-    for file in images:
+    for file in progress(images) if progress and images else images:
         cube = read_sji(file, lazy=lazy, uncertainty=uncertainty)
         products[_image_key(cube.meta, file, products)] = cube
     if not products:

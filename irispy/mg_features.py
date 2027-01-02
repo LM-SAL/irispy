@@ -11,12 +11,12 @@ import astropy.units as u
 from ndcube import NDCollection
 
 from irispy._pixels import _boolean_mask, _in_memory, _saturated_pixels
-from irispy._spectral import check_velocity_range, make_map_cube, make_spatial_template
+from irispy._spectral import _to_unit, check_positive_scalar, check_velocity_range, make_map_cube, make_spatial_template
 from irispy.spectrograph import SGCube
 
 __all__ = ["calculate_mg_features"]
 
-_REST_WAVELENGTH = {"k": 2796.3509493 * u.AA, "h": 2803.5297192 * u.AA}  # vacuum
+_REST_WAVELENGTH = {"k": 2796.352 * u.AA, "h": 2803.53 * u.AA}  # vacuum, as in the line catalog (NIST)
 # Numbers of (minima, maxima) for which the line center is the middle minimum, or the lowest minimum between the two
 # highest maxima.
 _MIDDLE_MINIMUM = [(1, 2), (3, 1), (3, 2), (3, 4), (5, 4), (7, 6)]
@@ -24,7 +24,9 @@ _BETWEEN_MAXIMA = [(2, 2), (2, 3), (3, 3), (4, 2), (4, 3), (4, 4)]
 
 
 @u.quantity_input
-def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km / u.s, lines=("k", "h")):
+def calculate_mg_features(
+    cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km / u.s, lines=("k", "h"), rest_wavelength=None
+):
     """
     Find the line centers and emission peaks of the Mg II h and k lines.
 
@@ -49,6 +51,9 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
         ``(-50, 50) * u.km / u.s``. In faint spectra, this wider range finds more noise.
     lines : `tuple` of `str`, optional
         The lines to measure, ``"k"`` (2796.35 Å) and/or ``"h"`` (2803.53 Å, both in vacuum).
+    rest_wavelength : `dict`, optional
+        Rest wavelengths to use in place of those of `~irispy.lines.get_lines`, such as
+        ``{"k": 2796.354 * u.AA, "h": 2803.531 * u.AA}``.
 
     Returns
     -------
@@ -65,8 +70,13 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     As in IDL, a line is left out if the window does not cover its whole ``velocity_range``.
     A `ValueError` is raised if this leaves no line.
 
-    The line centers match IDL's for almost every spectrum. Deliberate differences from IDL:
+    With the rest wavelengths of IDL, 2796.3509493 and 2803.5297192 Å, the line centers match IDL's for almost every
+    spectrum. Deliberate differences from IDL:
 
+    * The default rest wavelengths are from NIST. IDL uses values without a source, with which the velocities
+      are 0.11 km/s (k) and 0.03 km/s (h) higher. In seven observations, up to 15% of the k line centers and 2% of
+      the h line centers also differ by more than 1 km/s. For k, this is because the velocity range begins or ends
+      at another pixel.
     * The peaks are the highest maxima within 50 km/s on either side of the line center. IDL has a separate rule
       for each number of maxima. If there are more than four, it uses only the middle four, and it can choose
       both peaks on the same side of the center. Noise adds maxima, so these rules often miss the peaks in faint
@@ -86,8 +96,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
       are scaled to DN twice. The search for jumps along the slit takes the last line center as 0 km/s when
       none is missing. The minimum near a guessed line center is misplaced when the guess is less than
       15 grid points (7 in some cases) from the blue end of the grid.
-    * There is no keyword for IDL's ``wave_comp`` wavelength offset. Shift the wavelength axis of the
-      cube instead.
+    * There is no keyword for IDL's ``wave_comp`` wavelength offset. Subtract it from ``rest_wavelength`` instead.
 
     References
     ----------
@@ -108,14 +117,21 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     if not lines or not set(lines) <= set(_REST_WAVELENGTH):
         msg = f"lines must be 'k', 'h' or both, not {lines!r}"
         raise ValueError(msg)
+    rest = dict(_REST_WAVELENGTH)
+    if rest_wavelength is not None:
+        if not isinstance(rest_wavelength, dict) or not set(rest_wavelength) <= set(rest):
+            msg = f"rest_wavelength must be a dictionary with the keys 'k' and/or 'h', not {rest_wavelength!r}"
+            raise ValueError(msg)
+        for line, value in rest_wavelength.items():
+            rest[line] = _to_unit(value, u.AA, "rest_wavelength")
+            check_positive_scalar(rest[line], "rest_wavelength")
     low, high = velocity_range.to_value(u.km / u.s)
     wavelength = cube.axis_world_coords(cube._wavelength_axis)[0]
     if not np.all(np.diff(wavelength) > 0):
         msg = "The wavelengths must increase along the cube, as in Level 2 data"
         raise ValueError(msg)
     velocities = {
-        line: u.Quantity(wavelength).to_value(u.km / u.s, equivalencies=u.doppler_optical(_REST_WAVELENGTH[line]))
-        for line in lines
+        line: u.Quantity(wavelength).to_value(u.km / u.s, equivalencies=u.doppler_optical(rest[line])) for line in lines
     }
     covered = {line: velocity for line, velocity in velocities.items() if velocity[0] <= low < high <= velocity[-1]}
     if not covered:
@@ -131,7 +147,7 @@ def calculate_mg_features(cube, *, velocity_range: u.km / u.s = (-40, 40) * u.km
     maps = []
     for line, inside in selected.items():
         velocity = covered[line]
-        template.meta["rest wavelength"] = _REST_WAVELENGTH[line]
+        template.meta["rest wavelength"] = rest[line]
         window = np.asarray(cube.data[..., inside])
         masked = _boolean_mask(cube)[..., inside]
         missing = ~np.isfinite(window) | masked

@@ -124,11 +124,12 @@ def _local_median(frame, invalid, rows, cols, spatial_box):
     """
     Return the median around each pixel, from the smallest box with valid pixels.
 
-    Three box sizes are tried, and the result is NaN if none has valid pixels.
+    Four box sizes are tried, and the result is NaN if none has valid pixels.
     """
     masked_frame = np.where(invalid | ~np.isfinite(frame), np.nan, frame)
     medians = np.full(rows.size, np.nan)
-    for box in (spatial_box, 2 * spatial_box - 1, 4 * spatial_box - 3):
+    for factor in (1, 2, 4, 8):
+        box = factor * (spatial_box - 1) + 1
         left = np.isnan(medians)
         if not left.any():
             break
@@ -141,7 +142,7 @@ def _local_median(frame, invalid, rows, cols, spatial_box):
     return medians
 
 
-def remove_dust(cube, *, max_frame_distance=2, spatial_box=5):
+def remove_dust(cube, *, max_frame_distance=2, spatial_box=3):
     """
     Replace dust-darkened pixels in an IRIS image cube.
 
@@ -163,8 +164,10 @@ def remove_dust(cube, *, max_frame_distance=2, spatial_box=5):
         How far away a neighboring frame can be. Defaults to 2, as in the IDL routine, which uses the two
         frames before and the two after. 0 uses the local median only.
     spatial_box : `int`, optional
-        Width in pixels of the box for the local median, an odd number. If the box has no valid pixels,
-        ``2 * spatial_box - 1`` and then ``4 * spatial_box - 3`` pixels are used. Defaults to 5.
+        Width in pixels of the box for the local median, an odd number. If the box has no valid pixels, it is
+        enlarged up to three times, to 5, 9 and 17 pixels for the default of 3. In faint images, where a typical
+        pixel has less than about 10 DN in the FUV passbands or 20 DN in the NUV ones, a box of 5 gives better
+        values. The IDL routine uses at least 16 pixels, which smooths out more of the solar structure.
 
     Returns
     -------

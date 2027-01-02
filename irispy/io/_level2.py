@@ -1,5 +1,6 @@
 """
-Check Level 2 reader options and identify products from their FITS headers.
+Check Level 2 reader options, identify products from their FITS headers and calculate
+exposure midpoints.
 """
 
 import gzip
@@ -9,7 +10,9 @@ from os import SEEK_END, PathLike
 from pathlib import Path
 from contextlib import ExitStack, contextmanager
 
+import astropy.units as u
 from astropy.io import fits
+from astropy.time import Time
 from astropy.utils.exceptions import AstropyUserWarning
 
 from irispy.io._archive import _download_error
@@ -73,6 +76,18 @@ def _open_level2(filename, product):
         # Older Level 2 files contain unquoted NAN values. Read them as the string "NAN", as IDL does.
         hdulist[0].verify("silentfix")
         yield hdulist
+
+
+def _exposure_midpoints(header, auxiliary, exposure_key):
+    """
+    Return the midpoint of each exposure: ``STARTOBS`` plus the auxiliary ``TIME`` and
+    half of the exposure time.
+    """
+    data, columns = auxiliary.data, auxiliary.header
+    seconds = data[:, columns["TIME"]] + data[:, columns[exposure_key]] / 2
+    # TIME does not count leap seconds (irisl12_savespectraldata.pro), so add it on the TAI scale, which has none
+    midpoints = Time(header["STARTOBS"], scale="tai", precision=9) + seconds * u.s
+    return Time(midpoints.isot)
 
 
 def _window_names(spectral_windows):

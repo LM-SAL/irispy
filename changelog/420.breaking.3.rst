@@ -1,2 +1,5 @@
-``scan.wcs.low_level_wcs.pixel_to_world_values`` of a raster now gives the wavelength in nm, the longitude and latitude in arcsec, and the time in seconds.
-In 0.9.1, it gave the wavelength in m, and the latitude before the longitude, both in degrees.
+The WCS of a raster is no longer an ``astropy.wcs.WCS``:
+
+* ``scan.wcs.celestial`` and ``scan.wcs.to_header()`` are gone. Use ``scan.wcs.pixel_to_world(0, 0, 0)[1].frame`` in place of ``wcs_to_celestial_frame(scan.wcs.celestial)``.
+* ``scan.wcs.world_to_pixel`` needs the time of the exposure as its third coordinate, such as ``scan.time[3]``.
+* Use ``scan.wcs.low_level_wcs.pixel_to_world_values`` in place of ``scan.wcs.pixel_to_world_values``. It gives the wavelength in nm, the longitude and latitude in arcsec, and the time in seconds, while 0.9.1 gave the wavelength in m, and the latitude before the longitude, both in degrees.

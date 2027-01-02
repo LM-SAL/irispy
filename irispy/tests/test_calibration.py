@@ -29,7 +29,7 @@ from irispy.tests.helpers import make_test_spectrogram_cube
 def test_radiance_factor_invalid_pixel_size(si_iv_scans, name):
     cube = si_iv_scans[0]
     inputs = {
-        "iris_response": get_response(cube.meta.date_start),
+        "response": get_response(cube.meta.date_start),
         "wavelength": cube.spectral_axis,
         "detector_band": cube.meta.detector_band,
         "spectral_dispersion": cube.spectral_dispersion,
@@ -49,7 +49,7 @@ def test_radiance_factor_against_solarsoft():
 
     # get_cali_test_data.pro ran on 2025-08-25 with the unbinned FUV1 defaults in iris_calib_spectrum.pro.
     factor = calculate_dn_to_radiance_factor(
-        iris_response=get_response("2025-08-25"),
+        response=get_response("2025-08-25"),
         wavelength=wavelength,
         detector_band="FUV1",
         spectral_dispersion=0.0129 * u.AA,
@@ -133,7 +133,7 @@ def test_calculate_dn_to_radiance_factor_iris_calib():
     # Intensity:          43.6270027 erg cm^-2 s^-1 sr^-1
     dispersion = 0.0254 * u.AA  # does not change the result, as it cancels below
     factor = calculate_dn_to_radiance_factor(
-        iris_response=get_response("2014-09-10"),
+        response=get_response("2014-09-10"),
         wavelength=1402.77 * u.AA,
         detector_band="FUV2",
         spectral_dispersion=dispersion,

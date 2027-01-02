@@ -50,6 +50,7 @@ Columns
 
 * ``wavelength`` is NIST's observed or Ritz wavelength, whichever has the smaller uncertainty, as recorded in ``wavelength_source``.
   Both are kept in ``observed_wavelength`` and ``ritz_wavelength``.
+  To choose between them, an observed wavelength without an uncertainty counts as uncertain by 0.1 Å.
   NIST notes that `Ritz wavelengths are usually more accurate in the vacuum ultraviolet <https://physics.nist.gov/PhysRefData/ASD/Html/lineshelp.html>`__.
 * Lines that are only in CHIANTI have ``wavelength_source="chianti"``.
   ``wavelength_is_theoretical`` marks the ones computed from theoretical energy levels, which can be less accurate: see `CHIANTI's wavelength conventions <https://db.chiantidatabase.org/o/o_4.html>`__.

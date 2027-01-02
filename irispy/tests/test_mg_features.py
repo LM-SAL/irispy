@@ -6,6 +6,7 @@ from scipy.interpolate import CubicSpline
 from scipy.io import readsav
 
 import astropy.units as u
+from astropy.tests.helper import assert_quantity_allclose
 
 from irispy.constants import SATURATION_LIMIT
 from irispy.data.test import get_test_filepath
@@ -15,6 +16,8 @@ from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
 
 TEST_FILE = "mg_features/iris_l2_20130902_182935_4000005156_raster_t000_r00000_mg_features_test.fits"
 WINDOWS = {"k": "Mg II k 2796", "h": "Mg II h 2803"}
+# The values in iris_get_mg_features.pro
+IDL_REST_WAVELENGTH = {"k": 2796.3509493 * u.AA, "h": 2803.5297192 * u.AA}
 
 
 @pytest.fixture(scope="module")
@@ -74,7 +77,7 @@ def test_matches_live_idl(raster, idl_environment, index, line):
 
 
 def _assert_features(cube, line, expected):
-    features = calculate_mg_features(cube, lines=(line,))
+    features = calculate_mg_features(cube, lines=(line,), rest_wavelength=IDL_REST_WAVELENGTH)
     missing = np.isnan(cube.data).any(axis=-1)  # IDL interpolates through fill values
     # Tolerances of the velocity in km/s and of the relative intensity. The line centers agree within 1.1e-4 km/s
     # and 1.0e-6. The peaks differ by up to 0.682 km/s and 0.049, because IDL extrapolates its spline at the peaks.
@@ -119,9 +122,16 @@ def test_both_lines(both_lines):
     for line in "kh":
         assert np.isfinite(features[f"{line}3_velocity"].data).any()
     for key, value in features.items():
-        assert u.isclose(value.meta.rest_wavelength, {"k": 2796.351, "h": 2803.530}[key[0]] * u.AA, atol=0.001 * u.AA)
+        assert value.meta.rest_wavelength == {"k": 2796.352, "h": 2803.53}[key[0]] * u.AA
     for key, value in separate.items():
         np.testing.assert_array_equal(features[key].data, value.data)
+    features = calculate_mg_features(both_lines, rest_wavelength={"k": 279.6354 * u.nm})
+    assert features["k3_velocity"].meta.rest_wavelength.unit == u.AA
+    assert_quantity_allclose(features["k3_velocity"].meta.rest_wavelength, 2796.354 * u.AA)
+    assert features["h3_velocity"].meta.rest_wavelength == 2803.53 * u.AA
+    for wrong in ({"Mg II k": 2796.354 * u.AA}, 2796.354 * u.AA):
+        with pytest.raises(ValueError, match="must be a dictionary with the keys 'k' and/or 'h'"):
+            calculate_mg_features(both_lines, rest_wavelength=wrong)
 
 
 def test_saturated(both_lines):

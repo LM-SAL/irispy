@@ -1,1 +1,1 @@
-In ``irispy.calibration.calculate_dn_to_radiance_factor``, use ``detector_band`` and ``spectral_dispersion`` in place of ``detector_type`` and ``spectral_dispersion_per_pixel``.
+In ``irispy.calibration.calculate_dn_to_radiance_factor``, use ``response``, ``detector_band`` and ``spectral_dispersion`` in place of ``iris_response``, ``detector_type`` and ``spectral_dispersion_per_pixel``.

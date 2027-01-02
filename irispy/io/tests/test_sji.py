@@ -222,6 +222,21 @@ def test_read_sji_exposure_metadata(sns_sji_1400_file):
     assert sky.separation(cube.meta["exposure FOV center"]).max() < 1e-6 * u.arcsec
 
 
+def test_read_sji_leap_second(tmp_path, dust_sji_2796_file):
+    # The times of three 2796 Å images of 20150630_235415_3630104144, which ran over the leap second at the end of
+    # June 2015, with the exposure time rounded to 2 s. The expected midpoints are from the names of the Level 1 files.
+    with fits.open(dust_sji_2796_file) as hdulist:
+        hdulist[0].header["STARTOBS"] = "2015-06-30T23:54:15.450"
+        aux, columns = hdulist[1].data, hdulist[1].header
+        aux[:, columns["TIME"]] = [332.22, 343.57, 356.32]
+        aux[:, columns["EXPTIMES"]] = 2
+        hdulist.writeto(tmp_path / "leap_second.fits")
+    cube = read_sji(tmp_path / "leap_second.fits")
+    midpoints = ["2015-06-30T23:59:48.670", "2015-07-01T00:00:00.020", "2015-07-01T00:00:12.770"]
+    assert cube.time.isot.tolist() == midpoints
+    assert [header["date-obs"] for header in cube.meta["frame headers"]] == midpoints
+
+
 def test_read_aia_cube(aia_1700_file):
     # Three frames of the AIA 1700 Å cube that the IRIS team co-aligned with OBS 3620106076
     with fits.open(aia_1700_file) as hdulist:

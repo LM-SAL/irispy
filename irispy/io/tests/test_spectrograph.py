@@ -139,6 +139,7 @@ def test_raster_window_cube(raster_sg_files):
             assert cube[i].meta.observer_coordinate.obstime.isscalar
             assert cube.meta.observer_coordinate.obstime[i] == scan.meta.date_start
             assert cube[i].meta.fits_header["RASRPT"] == scan.meta.raster_repetition
+            assert cube[i].meta["file name"] == Path(filename).name
             assert cube[i].meta.original_meta["DATE_OBS"] == scan.meta["DATE_OBS"]
             assert cube.meta.original_meta["DATE_OBS"][i] == scan.meta["DATE_OBS"]
             assert cube.meta.exposure_time_average[i] == scan.meta.exposure_time_average
@@ -392,6 +393,28 @@ def test_read_raster_data_gap(caplog):
         assert np.isnan(empty.meta.fov_center.Tx)
         assert np.isnan(empty.meta.roll_angle)
         assert np.all(after.mask) != has_data
+
+
+def test_read_raster_leap_second(tmp_path, raster_sg_file):
+    # The times of eight steps of 20150630_235415_3630104144, which ran over the leap second at the end of June 2015,
+    # with the exposure time rounded to 2 s. The expected midpoints are from the names of the Level 1 files.
+    fuv = ["0630_23595181", "0630_23595506", "0630_23595800", "0701_00000009"]
+    fuv += ["0701_00000325", "0701_00000662", "0701_00000962", "0701_00001284"]
+    nuv = ["0630_23595174", "0630_23595499", "0630_23595793", "0701_00000002"]
+    nuv += ["0701_00000318", "0701_00000655", "0701_00000955", "0701_00001277"]
+    with fits.open(raster_sg_file) as hdulist:
+        hdulist[0].header["STARTOBS"] = "2015-06-30T23:54:15.450"
+        aux, columns = hdulist[-2].data, hdulist[-2].header
+        aux[:, columns["TIME"]] = [335.36, 338.61, 341.55, 343.64, 346.8, 350.17, 353.17, 356.39]
+        aux[:, columns["EXPTIMEF"]] = aux[:, columns["EXPTIMEN"]] = 2
+        hdulist[-1] = fits.table_to_hdu(Table({"NUVfilename": [f"iris2015{name}_nuv.fits" for name in nuv]}))
+        hdulist.writeto(tmp_path / "leap_second.fits")
+    raster = read_raster(tmp_path / "leap_second.fits", spectral_windows=["C II 1336", "Mg II k 2796"])
+    for window, names in [("C II 1336", fuv), ("Mg II k 2796", nuv)]:
+        midpoints = Time.strptime([f"2015{name}" for name in names], "%Y%m%d_%H%M%S%f")
+        assert_quantity_allclose((raster[window][0].time - midpoints).to(u.s), 0 * u.s, atol=1 * u.us)
+    # The fourth exposure began during the leap second
+    assert raster["C II 1336"][0].meta["FUV start time"][3].isot == "2015-06-30T23:59:60.090"
 
 
 def test_read_raster_unquoted_nan():

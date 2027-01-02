@@ -41,7 +41,8 @@ def remove_cosmic_rays(cube, *, method="rsliding", method_kwargs=None):
     method : ``{"rsliding", "astroscrappy"}``, optional
         The package that finds the cosmic rays. The default, ``rsliding``, compares each pixel of a raster
         with the pixels up to two slit rows and two wavelengths away in the same exposure. It compares each
-        slit-jaw pixel with its neighbors in the same, the previous and the next image.
+        slit-jaw pixel with its neighbors in the same, the previous and the next image. In a full-disk
+        mosaic, it compares each pixel with its neighbors in both sky directions and in wavelength.
     method_kwargs : `dict`, optional
         Options for the selected method, such as ``sigma`` for ``rsliding`` or ``sigclip`` for ``astroscrappy``.
         A single number as the ``rsliding`` kernel applies to every axis, including the scans, which are not

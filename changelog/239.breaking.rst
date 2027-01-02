@@ -1,2 +1,2 @@
 IRIS pixels at or above 16182 DN, which may be saturated, are now masked when you read a file, and ``cube.meta.get("saturated")`` marks them.
-Remove ``saturation_limit`` from your calls of ``irispy.moments.calculate_moments`` and ``irispy.red_blue.calculate_red_blue_asymmetry``.
+Remove ``saturation_limit`` from your calls of ``irispy.red_blue.calculate_red_blue_asymmetry`` and ``irispy.moments.calculate_moments``, which now also returns a ``"saturated"`` map.

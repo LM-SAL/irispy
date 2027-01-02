@@ -48,6 +48,15 @@ def test_published_only():
     assert np.all(published["reference"] != "")
 
 
+def test_observed_wavelength_without_uncertainty():
+    # NIST gives no uncertainty for the observed wavelength of Ni XXI. The calculated one, 2819 Å, is uncertain
+    # by 6 Å.
+    lines = get_lines()
+    (line,) = lines[lines["ion"] == "Ni XXI"]
+    assert line["wavelength"] == 2819.35 * u.angstrom
+    assert line["wavelength_source"] == "observed"
+
+
 def test_uncategorized_lines():
     # Uncategorized lines hold empty strings, not masked values.
     assert set(get_lines()["category"]) == {"", "flare", "coronal", "transition_region", "chromospheric", "cool_metal"}

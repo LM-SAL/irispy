@@ -32,8 +32,8 @@ clean_2832 = remove_dust(sji_2832)
 ###############################################################################
 # ``max_frame_distance`` sets how many images before and after to use, and ``spatial_box`` sets the width of the
 # local median in pixels. In a sit-and-stare, the dust covers the same spot in every image, so the local median
-# fills nearly all of it. A smaller box, such as ``remove_dust(cube, spatial_box=3)``, then follows small features
-# better.
+# fills nearly all of it. The default box of 3 pixels follows small features better than a larger one. In faint
+# images, a larger box, such as ``remove_dust(cube, spatial_box=5)``, is less affected by the noise.
 
 ###############################################################################
 # To only mask the dust pixels and keep their values, use

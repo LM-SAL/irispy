@@ -99,7 +99,10 @@ def test_read_observation_keep_v34_order(tmp_path, raster_sg_files):
 def test_read_observation_options(sns_sg_file, sns_sji_1400_file):
     # An iterator of window names can be read only once.
     options = {"spectral_windows": iter(["Si IV 1403"]), "lazy": True, "uncertainty": True}
+    file_counts = []
+    options["progress"] = lambda files: file_counts.append(len(files)) or files
     obs = read_observation([sns_sg_file, sns_sji_1400_file], **options)
+    assert file_counts == [1, 1]
     assert isinstance(obs, NDCollection)
     assert list(obs["raster"]) == ["Si IV 1403"]
     for cube in (obs["raster"]["Si IV 1403"], obs["SJI_1400"]):
