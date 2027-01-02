@@ -23,7 +23,7 @@ def _import_optional(module_name, extra):
 
 def _in_memory(cube):
     """
-    Return ``cube`` with its data, mask and uncertainty in memory.
+    Return ``cube`` with its data, mask, uncertainty and saturation flags in memory.
 
     They are loaded together, so that each exposure of a lazy cube is read only once.
     The coordinates are shared with ``cube``, so do not change them.

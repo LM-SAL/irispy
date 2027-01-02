@@ -62,6 +62,14 @@ def test_generate_wobble_movie(sns_sjicube_2832, tmp_path, figures, trim, spatia
     assert (ax.get_xlabel(), ax.get_ylabel()) == ("X (pixels)", "Y (pixels)")
 
 
+def test_generate_wobble_movie_trim_limit(bursts_sjicube_1400, raster_sji_1400_file, tmp_path, figures):
+    # A row or column stays if it has more than 80% of the pixels of the fullest one.
+    # A limit of 60% keeps more of the first cube, and one of 99% less of the second.
+    for cube, shape in ((bursts_sjicube_1400, (358, 351)), (read_sji(raster_sji_1400_file), (105, 29))):
+        generate_wobble_movie(cube, output_dir=tmp_path, trim=True)
+        assert figures[-1].axes[0].images[0].get_array().shape == shape
+
+
 def test_generate_wobble_movie_same_observation(sns_sjicube_2832, tmp_path, figures, monkeypatch):
     # The fourth frame was taken at 01:53:35, but the observation began at 00:18:33.
     movie = generate_wobble_movie(sns_sjicube_2832[3:4], output_dir=tmp_path)
