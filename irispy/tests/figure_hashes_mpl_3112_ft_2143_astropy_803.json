@@ -5,5 +5,5 @@
   "irispy.tests.test_moments.test_calculate_moments_known_gaussian_figure": "913cd7daafb61ace03688736c7876618465e74e59f72fc5fb73cb6ef87a954dd",
   "irispy.tests.test_red_blue.test_calculate_red_blue_asymmetry_continuum_figure": "e09531eaec9fdf36139d4da33eab7c57f8842d13d413f45f8fbbcc76523bced3",
   "irispy.tests.test_response.test_plot_interpolated_effective_area": "a5e6305f8301fecd656e52de6676fb8981812f1c449be71179c0cc1cc4047e95",
-  "irispy.tests.test_rgb.test_plot_rgb_figure": "da48f9935c06c171115e47e42111d90a74697b12461c3c9727f7042227d7e50c"
+  "irispy.tests.test_rgb.test_plot_rgb_figure": "84bc03889e24891e9b0c9d10fe8a289a3002c2a38a6018a3fd675d3f009aed7f"
 }
