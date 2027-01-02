@@ -281,7 +281,7 @@ def subtract_background(cube, wavelength_ranges, *, degree=1):
     wavelength_ranges : `astropy.units.Quantity`
         A ``(lower, upper)`` wavelength range without spectral lines, or an ``(n, 2)`` array of them.
     degree : `int`, optional
-        Degree of the polynomial in wavelength, fitted by unweighted least squares.
+        Nonnegative degree of the polynomial in wavelength, fitted by unweighted least squares.
         Defaults to 1, a straight line.
 
     Returns
@@ -302,8 +302,11 @@ def subtract_background(cube, wavelength_ranges, *, degree=1):
     """
     wavelengths = cube.axis_world_coords(cube._wavelength_axis)[0]
     index = np.flatnonzero(_in_ranges(wavelengths, wavelength_ranges))
+    # Wavelengths centered on the fitted pixels keep the fit well conditioned. NumPy checks the degree here,
+    # before the pixels are read.
+    vander = np.polynomial.polynomial.polyvander((wavelengths - wavelengths[index].mean()).to_value(u.AA), degree)
     cube = _in_memory(cube)
-    background = _fit_background(cube, wavelengths, index, degree)
+    background = _fit_background(cube, vander, index)
     # Saturated pixels keep their value where there is no fit
     background[np.isnan(background) & _saturated_pixels(cube)] = 0
     values = np.subtract(cube.data, background, out=background)
@@ -336,17 +339,16 @@ def _in_ranges(wavelengths, wavelength_ranges):
     return inside
 
 
-def _fit_background(cube, wavelengths, index, degree):
+def _fit_background(cube, vander, index):
     """
     Fit the background that `~irispy.calibration.subtract_background` removes.
 
-    The polynomial is fitted to the pixels ``index`` along the wavelength axis. The
-    result has the shape of ``cube``. Spectra with ``degree`` or fewer pixels to fit are
-    NaN.
+    The polynomial is fitted to the pixels ``index`` along the wavelength axis, and
+    ``vander`` holds the powers of the wavelengths. The result has the shape of
+    ``cube``. Spectra with no more pixels to fit than the degree are NaN.
     """
     wavelength_axis = cube._wavelength_axis
-    # Wavelengths centered on the fitted pixels keep the fit well conditioned
-    vander = np.polynomial.polynomial.polyvander((wavelengths - wavelengths[index].mean()).to_value(u.AA), degree)
+    degree = vander.shape[1] - 1
     values = np.moveaxis(cube.data, wavelength_axis, -1)[..., index].astype(float)
     kept = np.isfinite(values)
     kept &= ~np.moveaxis(_boolean_mask(cube), wavelength_axis, -1)[..., index]

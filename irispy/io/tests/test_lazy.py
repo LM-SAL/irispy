@@ -229,6 +229,14 @@ def test_analysis_lazy_invalid_arguments(raster_sg_files, reads, analyze):
     assert reads == []
 
 
+@pytest.mark.parametrize(("degree", "error"), [(-1, ValueError), (1.5, TypeError)])
+def test_invalid_background_degree_reads_no_pixels(raster_sg_file, reads, degree, error):
+    cube = read_raster(raster_sg_file, lazy=True)["Si IV 1403"]
+    with pytest.raises(error, match="deg"):
+        subtract_background(cube, cube.spectral_axis[[0, -1]], degree=degree)
+    assert reads == []
+
+
 # The three scans are too short for the drift itself
 @pytest.mark.filterwarnings("ignore:Too few shifts to fit:UserWarning")
 def test_wavelength_drift_lazy(raster_sg_files, reads):
