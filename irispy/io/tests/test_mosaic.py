@@ -70,6 +70,17 @@ def test_read_mosaic():
     assert "2796.352 Angstrom" in str(cube.meta)
 
 
+def test_mosaic_saturated_pixel():
+    cube = read_mosaic(get_test_filepath("mosaic/IRISMosaic_20131027_Si1393_test.fits.gz"))
+    assert cube.data[2, 1, 3] == 16182
+    np.testing.assert_array_equal(np.argwhere(cube.meta["saturated"]), [[2, 1, 3]])
+    np.testing.assert_array_equal(cube.mask, cube.meta["saturated"])
+
+    # Only a wavelength range that includes the clipped pixel should mask this position.
+    assert np.isnan(cube.to_map(cube.spectral_axis[[0, -1]]).data[1, 2])
+    assert cube.to_map(cube.spectral_axis[2]).data[1, 2] == 8270.75
+
+
 def test_time_from_extra_coordinates_after_slicing():
     # A mosaic has no time axis in its WCS. Use a row with four measured times.
     mosaic = read_mosaic(SI_IV_CUT)

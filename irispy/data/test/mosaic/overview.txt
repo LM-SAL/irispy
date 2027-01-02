@@ -52,3 +52,15 @@ column 407, row 57, wavelength index 20 records 0 DN at a measured position.
 Use the script above with the Si1403 filenames and these zero-based slices.
 
     wavelengths, rows, columns = slice(17, 24), slice(56, 60), slice(406, 410)
+
+IRISMosaic_20131027_Si1393_test.fits.gz
+---------------------------------------
+
+Source: https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2013/10/27/20131027Mosaic/IRISMosaic_20131027_Si1393.fits.gz
+        sha256 120cc3260cc39d4083b86cad8a53fcf4efe88fc486c43b8f32cc8b6fbde1580d
+
+In the Si IV 1394 mosaic from OBS ID 3821106095, column 943, row 3398 and
+wavelength index 23 record 16182 DN. The previous wavelength records 8270.75 DN.
+Use the script above with the Si1393 filenames and these zero-based slices.
+
+    wavelengths, rows, columns = slice(20, 27), slice(3397, 3400), slice(941, 945)
