@@ -304,14 +304,10 @@ def test_read_raster_auxiliary_pointing_and_times(raster_sg_file):
     assert fuv.meta["FUV start time"][0].isot == "2014-03-29T14:09:39.000"
 
 
-def test_slit_direction(sns_sg_file, tmp_path):
-    # The raster with a roll of 70° has different step and slit scales. The sit-and-stare has no step scale,
-    # and in a focus scan CDELT3 is a drift.
+def test_slit_direction(sns_sg_file):
     rolled = get_test_filepath("unparsable_card/iris_l2_20140917_050324_3860356063_raster_t000_r00000_test.fits")
-    focus = tmp_path / "focus.fits"
-    with fits.open(sns_sg_file) as hdulist:
-        hdulist[1].header["CDELT3"] = 0.013
-        hdulist.writeto(focus)
+    focus = get_test_filepath("commissioning/iris_l2_20130728_025821_4202400002_raster_t000_r00000_test.fits")
+    # In the focus scan CDELT3 measures drift. The slit scale is still CDELT2.
     for filename, x_scale in [(rolled, "CDELT3"), (sns_sg_file, "CDELT2"), (focus, "CDELT2")]:
         with fits.open(filename) as hdulist:
             cube = read_raster(filename, spectral_windows="C II 1336")["C II 1336"][0]
@@ -394,24 +390,15 @@ def test_read_raster_data_gap(caplog):
         assert np.all(after.mask) != has_data
 
 
-def test_read_raster_leap_second(tmp_path, raster_sg_file):
-    # The times of eight steps of 20150630_235415_3630104144, which ran over the leap second at the end of June 2015,
-    # with the exposure time rounded to 2 s. The expected midpoints are from the names of the Level 1 files.
-    fuv = ["0630_23595181", "0630_23595506", "0630_23595800", "0701_00000009"]
-    fuv += ["0701_00000325", "0701_00000662", "0701_00000962", "0701_00001284"]
-    nuv = ["0630_23595174", "0630_23595499", "0630_23595793", "0701_00000002"]
-    nuv += ["0701_00000318", "0701_00000655", "0701_00000955", "0701_00001277"]
-    with fits.open(raster_sg_file) as hdulist:
-        hdulist[0].header["STARTOBS"] = "2015-06-30T23:54:15.450"
-        aux, columns = hdulist[-2].data, hdulist[-2].header
-        aux[:, columns["TIME"]] = [335.36, 338.61, 341.55, 343.64, 346.8, 350.17, 353.17, 356.39]
-        aux[:, columns["EXPTIMEF"]] = aux[:, columns["EXPTIMEN"]] = 2
-        hdulist[-1] = fits.table_to_hdu(Table({"NUVfilename": [f"iris2015{name}_nuv.fits" for name in nuv]}))
-        hdulist.writeto(tmp_path / "leap_second.fits")
-    raster = read_raster(tmp_path / "leap_second.fits", spectral_windows=["C II 1336", "Mg II k 2796"])
-    for window, names in [("C II 1336", fuv), ("Mg II k 2796", nuv)]:
-        midpoints = Time.strptime([f"2015{name}" for name in names], "%Y%m%d_%H%M%S%f")
-        assert_quantity_allclose((raster[window][0].time - midpoints).to(u.s), 0 * u.s, atol=1 * u.us)
+def test_read_raster_leap_second():
+    filename = get_test_filepath("leap_second/iris_l2_20150630_235415_3630104144_raster_t000_r00003_test.fits")
+    raster = read_raster(filename)
+    # The Level 1 filenames give the midpoints to 0.01 s.
+    source = fits.getdata(filename, -1)
+    for window, detector in [("C II 1336", "FUV"), ("Mg II k 2796", "NUV")]:
+        names = [Path(name).name for name in source[f"{detector}filename"]]
+        midpoints = Time.strptime(names, f"iris%Y%m%d_%H%M%S%f_{detector.lower()}.fits")
+        assert_quantity_allclose((raster[window][0].time - midpoints).to(u.s), 0 * u.s, atol=0.5 * u.ms)
     # The fourth exposure began during the leap second
     assert raster["C II 1336"][0].meta["FUV start time"][3].isot == "2015-06-30T23:59:60.090"
 

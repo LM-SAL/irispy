@@ -9,7 +9,6 @@ from astropy.io import fits
 from astropy.nddata import StdDevUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 from astropy.time import Time
-from astropy.wcs import WCS
 
 from sunpy.coordinates import Helioprojective, get_body_heliographic_stonyhurst
 from sunpy.map.header_helper import make_fitswcs_header
@@ -45,10 +44,9 @@ def test_read_sji(request, file_fixture):
     assert cube.unit == DN_UNIT[header["TDESC1"]]
     expected_mask = np.isin(data, MISSING_PIXEL_VALUES) | (data >= SATURATION_LIMIT.value)
     np.testing.assert_array_equal(cube.mask, expected_mask)
-    # The times are the exposure midpoints
     times = cube.axis_world_coords("time")[0]
     expected_times = Time(header["STARTOBS"]) + (aux[:, columns["TIME"]] + aux[:, columns["EXPTIMES"]] / 2) * u.s
-    assert_quantity_allclose((times[[0, -1]] - expected_times[[0, -1]]).to(u.s), 0 * u.s, atol=1 * u.us)
+    assert_quantity_allclose((times - expected_times).to(u.s), 0 * u.s, atol=1 * u.us)
     assert [frame["date-obs"] for frame in cube.meta["frame headers"]] == times.isot.tolist()
 
     meta = cube.meta
@@ -108,15 +106,15 @@ def test_read_sji_uncertainty(request, file_fixture, photons_per_dn):
     assert cube.uncertainty.array[brightest] == pytest.approx(expected, rel=1e-6)
 
 
-def test_read_sji_passband_without_photons_per_dn(tmp_path, sns_sji_1400_file):
-    # SJI_5000W and SJI_1600W have no published photons per DN
-    filename = tmp_path / "sji_5000w.fits"
-    with fits.open(sns_sji_1400_file, memmap=False) as hdulist:
-        hdulist[0].header["TDESC1"] = "SJI_5000W"
-        hdulist.writeto(filename)
-    assert read_sji(filename).unit == u.DN
-    with pytest.raises(ValueError, match="SJI_5000W"):
-        read_sji(filename, uncertainty=True)
+@pytest.fixture
+def sji_1600_file():
+    return get_test_filepath("commissioning/iris_l2_20130730_115133_4201900006_SJI_1600_t000_test.fits")
+
+
+def test_read_sji_passband_without_photons_per_dn(sji_1600_file):
+    assert read_sji(sji_1600_file).unit == u.DN
+    with pytest.raises(ValueError, match="SJI_1600W"):
+        read_sji(sji_1600_file, uncertainty=True)
 
 
 @pytest.fixture
@@ -172,9 +170,8 @@ def test_rebin_dropped_frame(dropped_sji_file):
 
 
 # The pixels of the SOT SP map are not square, so its PC matrix must be scaled by rows
-@pytest.mark.parametrize("file", ["sns_sji_1400_file", "aia_1700_file", "sot_fg_file", "sot_sp_file"])
+@pytest.mark.parametrize("file", ["sns_sji_1400_file", "sji_1600_file", "aia_1700_file", "sot_fg_file", "sot_sp_file"])
 def test_sji_gwcs_pointing(request, file):
-    # CRVAL is at the 1-based FITS CRPIX, that is, the 0-based pixel CRPIX - 1
     file = request.getfixturevalue(file)
     cube = read_sji(file)
     with fits.open(file) as hdulist:
@@ -182,26 +179,21 @@ def test_sji_gwcs_pointing(request, file):
         header, aux, columns = hdulist[0].header, np.atleast_2d(hdulist[1].data), hdulist[1].header
     n_frames, ny, nx = cube.data.shape
     assert cube.wcs.array_shape == cube.data.shape
-    # Rasters and mosaics use the same names. Each lookup table of the direction has a name too.
     assert cube.wcs.world_axis_names[:2] == ("Longitude", "Latitude")
     assert cube.wcs.low_level_wcs.forward_transform["per_x_0"].lookup_table.shape == (n_frames + 2,)
     x = np.array([0, nx - 1, 0, nx - 1, (nx - 1) / 2])
     y = np.array([0, 0, ny - 1, ny - 1, (ny - 1) / 2])
-    for frame in (0, n_frames - 1):
-        fits_wcs = WCS(naxis=2)
-        fits_wcs.wcs.ctype = ["HPLN-TAN", "HPLT-TAN"]
-        fits_wcs.wcs.cunit = ["arcsec", "arcsec"]
-        fits_wcs.wcs.crpix = [header["CRPIX1"], header["CRPIX2"]]
-        fits_wcs.wcs.cdelt = [header["CDELT1"], header["CDELT2"]]
-        fits_wcs.wcs.crval = [aux[frame, columns["XCENIX"]], aux[frame, columns["YCENIX"]]]
-        fits_wcs.wcs.pc = [
-            [aux[frame, columns["PC1_1IX"]], aux[frame, columns["PC1_2IX"]]],
-            [aux[frame, columns["PC2_1IX"]], aux[frame, columns["PC2_2IX"]]],
-        ]
-        expected = fits_wcs.pixel_to_world(x, y)
+    # FITS reference pixels count from one.
+    pixels = np.array([x + 1 - header["CRPIX1"], y + 1 - header["CRPIX2"]])
+    for frame in np.unique([0, n_frames - 1]):
         sky = cube.wcs.pixel_to_world(x, y, np.full_like(x, frame))[0]
-        assert_quantity_allclose(sky.Tx, expected.Tx, atol=1e-6 * u.arcsec)
-        assert_quantity_allclose(sky.Ty, expected.Ty, atol=1e-6 * u.arcsec)
+        center = SkyCoord(aux[frame, columns["XCENIX"]], aux[frame, columns["YCENIX"]], unit=u.arcsec, frame=sky.frame)
+        # Project the corners and center back onto the detector tangent plane.
+        offset = sky.transform_to(center.skyoffset_frame()).cartesian
+        for axis, component in enumerate((offset.y, offset.z), start=1):
+            row = aux[frame, [columns[f"PC{axis}_1IX"], columns[f"PC{axis}_2IX"]]]
+            expected = header[f"CDELT{axis}"] * (row @ pixels)
+            np.testing.assert_allclose(component / offset.x * u.rad.to(u.arcsec), expected, atol=1e-6)
 
 
 def test_read_sji_exposure_metadata(sns_sji_1400_file):
@@ -233,16 +225,9 @@ def test_read_sji_exposure_metadata(sns_sji_1400_file):
     assert sky.separation(cube.meta["exposure FOV center"]).max() < 1e-6 * u.arcsec
 
 
-def test_read_sji_leap_second(tmp_path, dust_sji_2796_file):
-    # The times of three 2796 Å images of 20150630_235415_3630104144, which ran over the leap second at the end of
-    # June 2015, with the exposure time rounded to 2 s. The expected midpoints are from the names of the Level 1 files.
-    with fits.open(dust_sji_2796_file) as hdulist:
-        hdulist[0].header["STARTOBS"] = "2015-06-30T23:54:15.450"
-        aux, columns = hdulist[1].data, hdulist[1].header
-        aux[:, columns["TIME"]] = [332.22, 343.57, 356.32]
-        aux[:, columns["EXPTIMES"]] = 2
-        hdulist.writeto(tmp_path / "leap_second.fits")
-    cube = read_sji(tmp_path / "leap_second.fits")
+def test_read_sji_leap_second():
+    cube = read_sji(get_test_filepath("leap_second/iris_l2_20150630_235415_3630104144_SJI_2796_t000_test.fits"))
+    # The Level 1 filenames give the midpoints on either side of the leap second.
     midpoints = ["2015-06-30T23:59:48.670", "2015-07-01T00:00:00.020", "2015-07-01T00:00:12.770"]
     assert cube.time.isot.tolist() == midpoints
     assert [header["date-obs"] for header in cube.meta["frame headers"]] == midpoints
