@@ -322,15 +322,15 @@ def test_sji_errors(bursts_sjicube_1400):
 
 
 def test_bright_image_events_masked_pixels(bursts_sjicube_1400):
-    sji = copy.deepcopy(bursts_sjicube_1400)
-    sji.data[0, 200, 200:202] = 10_000
-    expected, _ = find_bright_image_events(sji)
-    assert expected.data[0, 200, 200] > 0
-    # Masked pixels that have a value change neither the threshold nor the events
-    sji.data[0, [0, 1], [0, 1]] = 1e6
-    assert sji.mask[0, [0, 1], [0, 1]].all()
-    labels, _ = find_bright_image_events(sji)
-    np.testing.assert_array_equal(labels.data, expected.data)
+    sji = bursts_sjicube_1400[:1]
+    # The 10684.5 DN peak in the first frame is bright enough to affect the threshold.
+    sji.mask = sji.mask.copy()
+    sji.mask[0, 162, 145] = True
+    labels, events = find_bright_image_events(sji)
+    assert labels.data[0, 162, 145] == 0
+    valid = sji.data[~sji.mask]
+    threshold = np.median(valid) + 10 * np.std(valid, dtype=float, ddof=1)
+    assert events["threshold"][0].to_value(sji.unit) == pytest.approx(threshold)
 
 
 def test_bright_image_events_independent_copy(sns_sjicube_1330):
