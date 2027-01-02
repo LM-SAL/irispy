@@ -1,0 +1,1 @@
+``irispy.moments.calculate_moments`` and ``irispy.red_blue.calculate_red_blue_asymmetry`` no longer raise ``IndexError`` for a cube whose uncertainty is a single NumPy number, such as ``StdDevUncertainty(np.float32(3))``.

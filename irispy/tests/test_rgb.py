@@ -11,7 +11,7 @@ from irispy._visualization import LON_AXIS_LABEL
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
 from irispy.rgb import calculate_rgb, plot_rgb
-from irispy.tests.helpers import figure_test, make_test_spectrogram_cube
+from irispy.tests.helpers import figure_test
 
 colorsynth = pytest.importorskip("colorsynth")
 
@@ -63,16 +63,12 @@ def test_calculate_rgb_decreasing_velocity_range(si_iv_cube):
         calculate_rgb(si_iv_cube, velocity_range=[100, -100] * u.km / u.s)
 
 
-def test_calculate_rgb_colorbar_vmin(si_iv_cube):
-    # A spectrum at vmin with one pixel at vmax has the color of vmax at that wavelength in the colorbar
-    spectrum = si_iv_cube[:1, :1]
-    middle = spectrum.shape[-1] // 2
-    spectrum.mask[:] = False
-    spectrum.data[:] = 20
-    spectrum.data[..., middle] = 100
-    rgb, (intensity, _, colors) = calculate_rgb(spectrum, vmin=20 * u.DN, vmax=100 * u.DN, velocity_range=None)
-    np.testing.assert_allclose(intensity[[0, -1], middle], (20, 100))
-    np.testing.assert_allclose(colors[-1, middle], rgb[0, 0], atol=1e-7)
+def test_calculate_rgb_colorbar_vmin(clipped_raster):
+    # These three bins measure 5.5, 13.5 and 5.5 DN. Only the middle one contributes color.
+    spectrum = clipped_raster["Si IV 1403"][0, 1:2, 2:3, 239:242]
+    rgb, (intensity, _, colors) = calculate_rgb(spectrum, vmin=5.5 * u.DN, vmax=13.5 * u.DN, velocity_range=None)
+    np.testing.assert_allclose(intensity[[0, -1], 1], (5.5, 13.5))
+    np.testing.assert_allclose(colors[-1, 1], rgb[0, 0], atol=1e-7)
 
 
 def test_plot_rgb_zero_rest_wavelength(si_iv_cube):
@@ -88,14 +84,12 @@ def test_calculate_rgb_stretch_below_vmin(si_iv_cube):
     np.testing.assert_array_equal(np.isnan(rgb), np.isnan(calculate_rgb(si_iv_cube)[0]))
 
 
-def test_calculate_rgb_shifted_lines():
-    data = np.zeros((2, 1, 81))
-    data[0, 0, 32] = data[1, 0, 48] = 100  # 0.4 Å blueward and redward of Si IV 1402.77 Å
-    cube = make_test_spectrogram_cube(data, 1402.77 * u.AA + np.linspace(-2, 2, 81) * u.AA)
-    rgb, _ = calculate_rgb(cube, rest_wavelength=1402.77 * u.AA)
-    blue_shifted, red_shifted = rgb[:, 0]
-    assert blue_shifted[2] > blue_shifted[0]
-    assert red_shifted[0] > red_shifted[2]
+def test_calculate_rgb_colors_the_short_wavelength_line_blue(si_iv_cube):
+    # The Si IV peaks in rows 1 and 12 lie at 1402.68 and 1402.93 Å.
+    rgb, _ = calculate_rgb(si_iv_cube)
+    blue, red = rgb[0, 1], rgb[0, 12]
+    assert blue[2] > blue[0]
+    assert red[0] > red[2]
 
 
 def test_calculate_rgb_sliced(raster_sg_files):
@@ -108,12 +102,10 @@ def test_calculate_rgb_sliced(raster_sg_files):
     np.testing.assert_array_equal(calculate_rgb(scans[1, 3], vmax=300 * u.DN)[0], rgb[1, 3])
 
 
-def test_calculate_rgb_entirely_masked_cube():
-    """
-    The default ``vmax`` is a percentile, which needs a finite pixel.
-    """
-    wavelengths = 1402.77 * u.AA + np.linspace(-2, 2, 41) * u.AA
-    cube = make_test_spectrogram_cube(np.full((4, 4, wavelengths.size), np.nan), wavelengths)
+def test_calculate_rgb_entirely_masked_cube(si_iv_cube):
+    # The first slit row has no valid pixels in any exposure.
+    cube = si_iv_cube[:, :1]
+    assert cube.mask.all()
     with pytest.raises(ValueError, match="no intensity range to map"):
         calculate_rgb(cube)
     rgb, _ = calculate_rgb(cube, vmax=1 * u.DN)
@@ -256,26 +248,30 @@ def test_plot_rgb_colorbar_height(si_iv_cube):
     plt.close(fig)
 
 
-@figure_test
-def test_plot_rgb_figure():
-    wavelengths = 1402.77 * u.AA + np.linspace(-1, 1, 81) * u.AA
-    centers = 1402.77 + np.linspace(-0.5, 0.5, 21)
-    intensity = np.linspace(5, 100, 16)
-    profiles = np.exp(-(((wavelengths.to_value(u.AA)[None, :] - centers[:, None]) / 0.15) ** 2))
-    cube = make_test_spectrogram_cube(intensity[None, :, None] * profiles[:, None, :], wavelengths)
-    cube.meta["TWAVE1"] = 1402.77
+def test_calculate_rgb_burst_contrast(bursts_si_iv_raster):
+    cube = bursts_si_iv_raster[0]
+    linear, _ = calculate_rgb(cube, vmax=100 * u.DN)
+    stretched, _ = calculate_rgb(cube, vmax=100 * u.DN, stretch=np.sqrt, velocity_range=(-50, 50) * u.km / u.s)
+    # The burst is bright in both panels. The stretch brings out the faint corner.
+    for rgb in (linear, stretched):
+        assert rgb[24, 26].mean() > rgb[0, 0].mean()
+    assert stretched[0, 0].mean() > linear[0, 0].mean()
 
-    fig, axes = plt.subplots(ncols=2, figsize=(14, 5), layout="constrained")
+
+@figure_test
+def test_plot_rgb_figure(bursts_si_iv_raster):
+    cube = bursts_si_iv_raster[0]
+    fig, axes = plt.subplots(nrows=2, figsize=(9, 6), layout="constrained")
     plot_rgb(cube, ax=axes[0], vmax=100 * u.DN)
-    axes[0].set_title("Default: +/-100 km/s, linear velocity")
+    axes[0].set_title("±100 km/s, linear scale")
     plot_rgb(cube, ax=axes[1], vmax=100 * u.DN, stretch=np.sqrt, velocity_range=[-50, 50] * u.km / u.s)
-    axes[1].set_title("+/-50 km/s, sqrt stretch")
+    axes[1].set_title("±50 km/s, square-root stretch")
     return fig
 
 
 def test_calculate_rgb_saturated(clipped_raster):
-    cube = clipped_raster["C II 1336"][0]
-    # The selected range includes only the wavelength of the clipped pixel.
-    rgb, _ = calculate_rgb(cube, rest_wavelength=1335.71 * u.AA, velocity_range=(-25, 25) * u.km / u.s)
-    assert np.isnan(rgb[0, 20]).all()
-    assert np.isfinite(rgb[0, 21]).all()
+    cube = clipped_raster["Si IV 1403"][0]
+    # Only the two clipped pixels fall in this band at step 1, row 2.
+    rgb, _ = calculate_rgb(cube, velocity_range=(38, 47) * u.km / u.s)
+    assert np.isnan(rgb[1, 2]).all()
+    assert np.isfinite(rgb[1, 3]).all()

@@ -3,7 +3,6 @@ import pytest
 
 import astropy.units as u
 from astropy.nddata import InverseVariance, StdDevUncertainty, VarianceUncertainty
-from astropy.time import Time
 
 from irispy._pixels import _boolean_mask
 from irispy._spectral import _to_unit, make_map_cube, standard_deviation
@@ -11,7 +10,6 @@ from irispy.calibration import apply_radiometric_calibration, subtract_backgroun
 from irispy.constants import DN_UNIT
 from irispy.moments import calculate_intensity, calculate_moments
 from irispy.red_blue import RedBlueQualityFlag, calculate_red_blue_asymmetry
-from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
 
 # Each takes the Si IV 1403 window and returns its cubes by name
 ANALYSES = {
@@ -72,24 +70,20 @@ def test_analyses_variance(si_iv_scans, analyze):
 
 
 @pytest.mark.parametrize("name", ["moments", "average", "red_blue"])
-def test_analyses_saturated(si_iv_scans, name):
-    saturated = np.zeros(si_iv_scans.shape, dtype=bool)
-    saturated[1, 0, 1, np.argmin(np.abs(si_iv_scans.spectral_axis - 1402.77 * u.AA))] = True
-    others = ~saturated.any(axis=-1)
-    expected = ANALYSES[name](si_iv_scans)
-    mark_saturated(si_iv_scans, saturated)
-    results = ANALYSES[name](si_iv_scans)
-    assert si_iv_scans.meta["saturated"].sum() == 1
+def test_analyses_saturated(clipped_raster, name):
+    cube = clipped_raster["Si IV 1403"]
+    results = ANALYSES[name](cube)
+    expected = ANALYSES[name](cube[:, :1])
     for key, result in results.items():
         assert "saturated" not in result.meta
         assert result.meta.spectral_window == "Si IV 1403"
-        np.testing.assert_array_equal(result.data[others], expected[key].data[others], err_msg=key)
+        np.testing.assert_array_equal(result.data[:, :1], expected[key].data, err_msg=key)
         if key in {"saturated", "quality"}:
-            assert result.data[1, 0, 1] == {"saturated": True, "quality": RedBlueQualityFlag.SATURATED}[key]
+            assert result.data[0, 1, 2] == {"saturated": True, "quality": RedBlueQualityFlag.SATURATED}[key]
         else:
-            assert np.isfinite(result.data[others]).any(), key
-            assert np.isnan(result.data[1, 0, 1]), key
-            assert result.mask[1, 0, 1], key
+            assert np.isfinite(result.data[0, 1, 3]), key
+            assert np.isnan(result.data[0, 1, 2]), key
+            assert result.mask[0, 1, 2], key
 
 
 @pytest.mark.parametrize(
@@ -113,11 +107,12 @@ def test_to_unit_invalid():
         None,
         StdDevUncertainty(2.0),
         InverseVariance(np.full((1, 1, 3), 0.25)),
-        StdDevUncertainty(np.full((1, 1, 3), 2000.0), unit=u.DN / 1000),
+        StdDevUncertainty(np.full((1, 1, 3), 2000.0), unit=DN_UNIT["FUV"] / 1000),
     ],
 )
-def test_standard_deviation(uncertainty):
-    cube = make_test_spectrogram_cube(np.ones((1, 1, 3)), np.arange(3) * u.nm, uncertainty=uncertainty)
+def test_standard_deviation(si_iv_scans, uncertainty):
+    cube = si_iv_scans[0, :1, :1, :3]
+    cube.uncertainty = uncertainty
     sigma = standard_deviation(cube)
     if uncertainty is None:
         assert sigma is None
@@ -125,21 +120,22 @@ def test_standard_deviation(uncertainty):
         np.testing.assert_allclose(sigma, np.full((1, 1, 3), 2.0), strict=True)
 
 
-def test_standard_deviation_of_a_plain_array():
-    # NDCube keeps an array without a type as an UnknownUncertainty, which could be a variance.
-    cube = make_test_spectrogram_cube(np.ones((1, 1, 3)), np.arange(3) * u.nm, uncertainty=np.ones((1, 1, 3)))
+def test_standard_deviation_of_a_plain_array(si_iv_scans):
+    # An array without a type could be a variance.
+    cube = si_iv_scans[0]
+    cube.uncertainty = cube.uncertainty.array
     with pytest.raises(TypeError, match="UnknownUncertainty"):
         standard_deviation(cube)
 
 
-def test_make_map_cube_coordinates():
-    cube = make_test_spectrogram_cube(np.ones((3, 4, 2)), [1402.77, 1402.80] * u.AA)
-    times = Time("2026-10-07") + np.arange(3) * u.s
-    cube.extra_coords.add("time", 0, times, physical_types="time")
-    template = cube[..., 0]
+def test_make_map_cube_coordinates(clipped_raster):
+    cube = clipped_raster["Si IV 1403"][0]
+    times = cube.time
+    template = cube[..., 160]
+    template.extra_coords.add("time", 0, times, physical_types="time")
     template.global_coords.add("reference_time", "time", times[0])
-    maps = [make_map_cube(template, np.ones(template.shape), u.km / u.s) for _ in range(2)]
-    maps[0].extra_coords.add("exposure", 0, np.ones(3) * u.s, physical_types="time.duration")
+    maps = [make_map_cube(template, template.data, template.unit) for _ in range(2)]
+    maps[0].extra_coords.add("exposure", 0, cube.exposure_time, physical_types="time.duration")
     maps[0].global_coords.remove("reference_time")
     assert all(output.wcs is template.wcs for output in maps)
     for unchanged in (template, maps[1]):

@@ -4,7 +4,6 @@ import pytest
 from irispy.data.test import get_test_filepath
 from irispy.io import read_raster
 from irispy.region import mask_outside_region
-from irispy.tests.helpers import mark_saturated
 
 
 def test_mask_outside_region_nan_corner():
@@ -45,15 +44,22 @@ def test_mask_outside_region_with_shared_wavelength_mask(raster_sg_files):
     np.testing.assert_array_equal(region.data[~region.mask], cube.data[1, 3, 23])
 
 
+def test_mask_outside_region_keeps_only_selected_clips(clipped_raster):
+    cube = clipped_raster["Si IV 1403"][0]
+    clipped, clear = cube.wcs.pixel_to_world(0, [2, 3], 1)[1]
+    inside = mask_outside_region(cube, clipped, clipped)
+    outside = mask_outside_region(cube, clear, clear)
+    np.testing.assert_array_equal(np.argwhere(inside.meta["saturated"]), [[1, 2, 171], [1, 2, 172]])
+    assert not outside.meta["saturated"].any()
+    np.testing.assert_array_equal(cube.meta["saturated"], inside.meta["saturated"])
+
+
 def test_mask_outside_region(raster_sg_files):
     cube = read_raster(raster_sg_files, spectral_windows="Si IV 1403", uncertainty=True)["Si IV 1403"]
     lower = cube.wcs.pixel_to_world(0, 23, 2.45, 1)[1]
     upper = cube.wcs.pixel_to_world(0, 26, 3.55, 1)[1]
     time_range = cube.time[1, [2, 4]]
     cube.mask[1, 3, 24, 6] = True
-    saturated = np.zeros(cube.shape, dtype=bool)
-    saturated[1, 2:4, 25, 7] = True
-    mark_saturated(cube, saturated)
     before = cube.mask.copy()
     result = mask_outside_region(cube, lower, upper, time_range=time_range)
     expected = np.ones(cube.shape, dtype=bool)
@@ -63,8 +69,6 @@ def test_mask_outside_region(raster_sg_files):
     row = mask_outside_region(cube[:, :, 24], lower, upper, time_range=time_range.isot[::-1])
     np.testing.assert_array_equal(row.mask, expected[:, :, 24])
     np.testing.assert_array_equal(cube.mask, before)
-    np.testing.assert_array_equal(np.argwhere(result.meta["saturated"]), [[1, 3, 25, 7]])
-    np.testing.assert_array_equal(cube.meta["saturated"], saturated)
     np.testing.assert_array_equal(result.uncertainty.array, cube.uncertainty.array)
     assert (result.time == cube.time).all()
     cutout = cube.crop([None, lower, time_range[0]], [None, upper, time_range[1]], keepdims=True)

@@ -9,9 +9,7 @@ import pytest
 from scipy.io import readsav
 
 from astropy.config.paths import temporary_cache_dir_path
-from astropy.io import fits
 
-from irispy.constants import SATURATION_LIMIT
 from irispy.data.test import get_test_filepath
 from irispy.io.sji import read_sji
 from irispy.io.spectrograph import read_raster
@@ -97,12 +95,18 @@ def sns_sg_file():
 
 
 @pytest.fixture
-def clipped_raster(tmp_path, sns_sg_file):
-    filename = tmp_path / "clipped.fits"
-    with fits.open(sns_sg_file, memmap=False) as hdul:
-        hdul[1].data[0, 20, 12] = SATURATION_LIMIT.value  # A measured pixel near C II 1335.71 Å.
-        hdul.writeto(filename)
+def clipped_raster():
+    filename = get_test_filepath("clipped/iris_l2_20140917_050324_3860356063_raster_t000_r00008_test.fits")
     return read_raster(filename, uncertainty=True)
+
+
+@pytest.fixture
+def mg_scan_files():
+    # Missing NUV exposure in scan 0 and two clipped pixels in scan 163.
+    return [
+        get_test_filepath(f"clipped/iris_l2_20150311_151947_3860107071_raster_t000_r{scan:05}_test.fits")
+        for scan in (0, 163, 164)
+    ]
 
 
 @pytest.fixture
@@ -176,6 +180,11 @@ def raster_sji_2796_file():
 @pytest.fixture
 def raster_sji_2832_file():
     return get_test_filepath("raster/iris_l2_20230408_110821_3880012095_SJI_2832_t000_test.fits")
+
+
+@pytest.fixture
+def clipped_sji_file():
+    return get_test_filepath("dust/iris_l2_20140917_050324_3860356063_SJI_1400_t000_test.fits")
 
 
 @pytest.fixture
