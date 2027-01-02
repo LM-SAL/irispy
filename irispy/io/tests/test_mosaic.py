@@ -1,9 +1,11 @@
+import shutil
+from pathlib import Path
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
 import astropy.units as u
-from astropy.io import fits
 from astropy.tests.helper import assert_quantity_allclose
 from astropy.time import Time
 
@@ -17,105 +19,29 @@ from irispy.mg_features import calculate_mg_features
 from irispy.moments import calculate_intensity, calculate_moments
 from irispy.mosaic import MosaicCube
 
-# The primary header of IRISMosaic_20150222_MgIIk.fits.gz, with the axes shrunk to 5 x 4 x 3.
-HEADER = {
-    "DATE": "2025-08-24",
-    "DATE_OBS": "2015-02-22T20:47:42.140",
-    "DATE_END": "2015-02-23T14:11:37.220",
-    "CDELT1": 1.99523,
-    "CDELT2": 0.332719,
-    "CDELT3": 0.035,
-    "CRPIX1": 2,
-    "CRPIX2": 3,
-    "CRPIX3": 3,
-    "CRVAL1": -0.389693,
-    "CRVAL2": -0.236448,
-    "CRVAL3": 2796.352,
-    "CTYPE1": "Solar X",
-    "CTYPE2": "Solar Y",
-    "CTYPE3": "Wavelength",
-    "CUNIT1": "arcsec",
-    "CUNIT2": "arcsec",
-    "CUNIT3": "Angstrom",
-    "OBSID": "3801604195",
-    "SUMSPAT": 2,
-    "EXPTIME": 1.99956,
-    "SUMSPTRN": 2,
-    "SUMSPTRF": 4,
-    "LAMREF": 2796.352,
-}
-FUV_KEYWORDS = {"CRVAL3": 1402.77, "CDELT3": 0.025, "LAMREF": 1402.77}
-
-
-def _write_mosaic(filename, **keywords):
-    """
-    Write a mosaic laid out like the archive files: int16 data scaled like SJI files,
-    then the integrated spectrum, the time tags and the Level 2 slit rows.
-    """
-    data = np.arange(60, dtype=np.float32).reshape(5, 4, 3) + 0.25
-    data[:, 0, 0] = 0  # no raster covered this position
-    data[1, 2, 1] = -199  # Level 2 fill value
-    data[:, 3, 2] = 0  # covered, with zero DN
-    data[4, 1, 2] = 16182  # clipped at the Level 2 ceiling
-    primary = fits.PrimaryHDU(data, fits.Header({**HEADER, **keywords}))
-    primary.scale("int16", bscale=0.25, bzero=7992)
-    time_offsets = np.arange(12, dtype=np.float32).reshape(4, 3) * 100
-    time_offsets[0, 0] = np.nan
-    slit_rows = np.arange(12, dtype=np.int16).reshape(4, 3)
-    slit_rows[0, 0] = -1
-    fits.HDUList(
-        [
-            primary,
-            fits.ImageHDU(data.mean(axis=(1, 2)), fits.Header({"REF_PROF": 0})),
-            fits.ImageHDU(time_offsets, fits.Header({"T_MASK": 0})),
-            fits.ImageHDU(slit_rows, fits.Header({"Y_MASK": 0})),
-        ]
-    ).writeto(filename)
-    return filename
-
-
-@pytest.fixture
-def mosaic_file(tmp_path):
-    return _write_mosaic(tmp_path / "IRISMosaic_20150222_MgIIk.fits.gz")
+MG_II_CUT = get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits")
+SI_IV_CUT = get_test_filepath("mosaic/IRISMosaic_20150222_Si1403_test.fits.gz")
 
 
 def test_fits_info_mosaic(capsys):
-    fits_info(get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits"))
+    fits_info(MG_II_CUT)
     out = capsys.readouterr().out
     assert "Observation: Full-disk mosaic\n" in out
     assert out.splitlines()[5].endswith(" Mosaic")
     assert out.splitlines()[-1].endswith(" Y coordinate in the Level 2 frame")
 
 
-def test_read_mosaic(mosaic_file):
-    cube = read_mosaic(mosaic_file)
+def test_read_mosaic():
+    cube = read_mosaic(MG_II_CUT)
     assert isinstance(cube, MosaicCube)
     assert str(cube)
-    # Solar X, solar Y and wavelength, as in Level 2 rasters
-    assert cube.data.shape == (3, 4, 5)
-    assert cube.spectral_axis.shape == (5,)
+    assert cube.shape == (3, 20, 16)
+    assert cube.spectral_axis.shape == (16,)
     assert cube.data.dtype == np.float32
-    assert cube.data[1, 1, 2] == 28.25
+    assert cube.data[1, 0, 7] == 32.5
     with pytest.raises(ValueError, match="no exposure time"):
         cube.exposure_time  # NOQA: B018
-    # The uncovered position, the fill value and the clipped pixel are masked, the covered zeros are not.
-    assert cube.mask.sum() == 7
-    assert cube.mask[0, 0].all()
-    assert cube.time.mask.sum() == 1
-    assert cube.mask[1, 2, 1]
-    np.testing.assert_array_equal(cube.data[2, 3], 0)
-    # The clipped pixel keeps its value, as in Level 2 cubes, and is marked saturated; the others are NaN
-    saturated = np.zeros(cube.shape, dtype=bool)
-    saturated[2, 1, 4] = True
-    np.testing.assert_array_equal(cube.meta["saturated"], saturated)
-    assert cube.data[2, 1, 4] == 16182
-    assert cube.mask[2, 1, 4]
-    assert np.isnan(cube.data[cube.mask & ~saturated]).all()
-
-
-def test_read_mosaic_archive_cut():
-    # A cut of the archive file, see data/test/mosaic/overview.txt
-    cube = read_mosaic(get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits"))
+    assert np.isnan(cube.data[cube.mask]).all()
     assert cube.meta.file_recorded_pixels is None
     assert cube.meta.file_missing_pixels is None
     assert cube.meta.file_percent_present is None
@@ -144,8 +70,29 @@ def test_read_mosaic_archive_cut():
     assert "2796.352 Angstrom" in str(cube.meta)
 
 
+def test_mosaic_saturated_pixel():
+    cube = read_mosaic(get_test_filepath("mosaic/IRISMosaic_20131027_Si1393_test.fits.gz"))
+    assert cube.data[2, 1, 3] == 16182
+    np.testing.assert_array_equal(np.argwhere(cube.meta["saturated"]), [[2, 1, 3]])
+    np.testing.assert_array_equal(cube.mask, cube.meta["saturated"])
+
+    # Only a wavelength range that includes the clipped pixel should mask this position.
+    assert np.isnan(cube.to_map(cube.spectral_axis[[0, -1]]).data[1, 2])
+    assert cube.to_map(cube.spectral_axis[2]).data[1, 2] == 8270.75
+
+
+def test_time_from_extra_coordinates_after_slicing():
+    # A mosaic has no time axis in its WCS. Use a row with four measured times.
+    mosaic = read_mosaic(SI_IV_CUT)
+    cube = mosaic[:, 1]
+    times = cube.meta.pop("time").unmasked
+    cube.extra_coords.add("time", 0, times, physical_types="time")
+    assert_quantity_allclose((cube.time - times).to(u.s), 0 * u.s, atol=1 * u.ns)
+    assert cube[1].time == times[1]
+
+
 def test_mosaic_to_map_after_slicing():
-    cube = read_mosaic(get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits"))
+    cube = read_mosaic(MG_II_CUT)
     wavelength, coord = cube.wcs.pixel_to_world(7, 5, 1)
     pixel = cube[1:2, 5:6, 7:8].to_map(wavelength)
     assert pixel.data.shape == (1, 1)
@@ -156,40 +103,41 @@ def test_mosaic_to_map_after_slicing():
             cut.to_map(wavelength)
 
 
-def test_read_mosaic_wavelength_range(mosaic_file):
-    full = read_mosaic(mosaic_file)
-    cube = read_mosaic(mosaic_file, wavelength_range=[2796.35, 2796.40] * u.AA)
-    assert cube.data.shape == (3, 4, 2)
-    np.testing.assert_array_equal(cube.data, full.data[..., 2:4])
-    np.testing.assert_array_equal(cube.mask, full.mask[..., 2:4])
-    assert_quantity_allclose(cube.axis_world_coords("em.wl")[0], full.axis_world_coords("em.wl")[0][2:4])
-    assert cube.meta.data_shape.tolist() == [3, 4, 2]
-    # The range includes both of its limits, although the unit conversion rounds them.
-    assert read_mosaic(mosaic_file, wavelength_range=[2796.317, 2796.387] * u.AA).data.shape == (3, 4, 3)
+def test_read_mosaic_wavelength_range():
+    full = read_mosaic(MG_II_CUT)
+    cube = read_mosaic(MG_II_CUT, wavelength_range=[2796.35, 2796.40] * u.AA)
+    assert cube.data.shape == (3, 20, 2)
+    np.testing.assert_array_equal(cube.data, full.data[..., 7:9])
+    np.testing.assert_array_equal(cube.mask, full.mask[..., 7:9])
+    assert_quantity_allclose(cube.axis_world_coords("em.wl")[0], full.axis_world_coords("em.wl")[0][7:9])
+    assert cube.meta.data_shape.tolist() == [3, 20, 2]
+    # Bounds typed from the grid are kept despite the rounding of the unit conversion.
+    assert read_mosaic(MG_II_CUT, wavelength_range=[2796.317, 2796.387] * u.AA).data.shape == (3, 20, 3)
     with pytest.raises(ValueError, match="No wavelengths between"):
-        read_mosaic(mosaic_file, wavelength_range=[2700, 2701] * u.AA)
+        read_mosaic(MG_II_CUT, wavelength_range=[2700, 2701] * u.AA)
     with pytest.raises(ValueError, match="two wavelengths"):
-        read_mosaic(mosaic_file, wavelength_range=2796.35 * u.AA)
-    np.testing.assert_array_equal(read_mosaic(mosaic_file, wavelength_range=[2796.40, 2796.35] * u.AA).data, cube.data)
+        read_mosaic(MG_II_CUT, wavelength_range=2796.35 * u.AA)
+    np.testing.assert_array_equal(read_mosaic(MG_II_CUT, wavelength_range=[2796.40, 2796.35] * u.AA).data, cube.data)
     with pytest.raises(TypeError, match="wavelength_range"):
-        read_mosaic(mosaic_file, wavelength_range=[2796.35, 2796.40])
+        read_mosaic(MG_II_CUT, wavelength_range=[2796.35, 2796.40])
 
 
-def test_read_mosaic_other_files(sns_sji_2832_file, mosaic_file):
+def test_read_mosaic_rejects_other_files(sns_sji_2832_file, tmp_path):
     with pytest.raises(ValueError, match="is not an IRIS mosaic"):
         read_mosaic(sns_sji_2832_file)
     with pytest.raises(ValueError, match="full-disk mosaic"):
-        read_observation(mosaic_file)
-    # pooch puts a hash before the file name in its cache.
-    cached = mosaic_file.rename(mosaic_file.with_name(f"d41d8cd98f00b204e9800998ecf8427e-{mosaic_file.name}"))
+        read_observation(SI_IV_CUT)
+    # Pooch prefixes the filename with a hash.
+    cached = tmp_path / f"d41d8cd98f00b204e9800998ecf8427e-{Path(SI_IV_CUT).name}"
+    shutil.copyfile(SI_IV_CUT, cached)
     with pytest.raises(ValueError, match="full-disk mosaic"):
         read_observation(cached)
 
 
-def test_mosaic_to_map(mosaic_file):
-    cube = read_mosaic(mosaic_file)
+def test_mosaic_to_map():
+    cube = read_mosaic(MG_II_CUT)
     core = cube.to_map(2796.36 * u.AA)
-    np.testing.assert_array_equal(core.data, cube.data[..., 2].T)
+    np.testing.assert_array_equal(core.data, cube.data[..., 7].T)
     assert_quantity_allclose(core.wavelength, 2796.352 * u.AA)
     assert core.observatory == "IRIS"
     assert core.exposure_time == 1.99956 * u.s
@@ -200,28 +148,34 @@ def test_mosaic_to_map(mosaic_file):
     with pytest.raises(ValueError, match="outside the mosaic wavelengths"):
         cube.to_map(3000 * u.AA)
 
-    # The mean leaves out masked values; the uncovered position stays NaN.
-    band = cube.to_map([2796.30, 2796.40] * u.AA)
-    assert_quantity_allclose(band.wavelength, 2796.352 * u.AA)
-    assert band.data[1, 1] == pytest.approx(cube.data[1, 1, 1:4].mean())
-    assert band.data[2, 1] == pytest.approx(cube.data[1, 2, 2:4].mean())
-    assert np.isnan(band.data[0, 0])
+    # The band includes the fill pixel at (2, 19, 14) and an uncovered column.
+    band = cube.to_map([2796.55, 2796.64] * u.AA)
+    assert_quantity_allclose(band.wavelength, 2796.597 * u.AA)
+    assert band.data[1, 1] == pytest.approx(cube.data[1, 1, 13:16].mean())
+    assert band.data[19, 2] == pytest.approx(cube.data[2, 19, [13, 15]].mean())
+    assert np.isnan(band.data[:, 0]).all()
     assert (cube / (2 * u.s)).to_map([2796.30, 2796.40] * u.AA).unit == u.DN / u.s
     np.testing.assert_array_equal(band.mask, np.isnan(band.data))
-    # A position with a saturated pixel is NaN, as in calculate_intensity.
-    assert np.isnan(cube.to_map([2796.38, 2796.43] * u.AA).data[1, 2])
     with pytest.raises(ValueError, match="No wavelengths between"):
         cube.to_map([2700, 2701] * u.AA)
     with pytest.raises(TypeError, match="wavelength"):
         cube.to_map(2796.36)
 
+    # Slicing keeps the cube type, the time tags and the map coordinates.
+    sub = cube[1:, 1:]
+    assert isinstance(sub, MosaicCube)
+    assert sub.meta["time"].shape == (2, 19)
+    sub_map = sub.to_map(2796.36 * u.AA)
+    sub_coord, core_coord = sub_map.wcs.pixel_to_world(0, 0), core.wcs.pixel_to_world(1, 1)
+    assert_quantity_allclose([sub_coord.Tx, sub_coord.Ty], [core_coord.Tx, core_coord.Ty])
+
 
 @pytest.mark.parametrize(
-    ("keywords", "detector", "spectral_summing", "cmap"),
-    [({}, "NUV", 2, "irissji2796"), (FUV_KEYWORDS, "FUV", 4, "irissji1400")],
+    ("file", "detector", "spectral_summing", "cmap"),
+    [(MG_II_CUT, "NUV", 2, "irissji2796"), (SI_IV_CUT, "FUV", 4, "irissji1400")],
 )
-def test_mosaic_detector(tmp_path, keywords, detector, spectral_summing, cmap):
-    cube = read_mosaic(_write_mosaic(tmp_path / "mosaic.fits.gz", **keywords))
+def test_mosaic_detector(file, detector, spectral_summing, cmap):
+    cube = read_mosaic(file)
     assert cube.meta.detector == detector
     assert cube.meta.spatial_summing_factor == 2
     assert cube.meta.spectral_summing_factor == spectral_summing
@@ -229,8 +183,15 @@ def test_mosaic_detector(tmp_path, keywords, detector, spectral_summing, cmap):
     assert cube.to_map(cube.meta.rest_wavelength).plot_settings["cmap"] == cmap
 
 
+def test_mosaic_keeps_observed_zeros():
+    cube = read_mosaic(SI_IV_CUT)
+    assert cube.time[1, 1].isot == "2015-02-23T13:51:58.960"
+    assert cube.data[1, 1, 3] == 0
+    assert not cube.mask[1, 1, 3]
+
+
 def test_mosaic_rebin():
-    cube = read_mosaic(get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits"))
+    cube = read_mosaic(MG_II_CUT)
     assert cube.rebin((1, 1, 2))[1, 0].time == cube.time[1, 0]
     spectrum = cube[1, 0]
     binned_spectrum = spectrum.rebin((2,))
@@ -243,7 +204,7 @@ def test_mosaic_rebin():
 
 
 def test_mosaic_mg_features():
-    cube = read_mosaic(get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits"))
+    cube = read_mosaic(MG_II_CUT)
     velocity = calculate_mg_features(cube, velocity_range=(-5, 5) * u.km / u.s, lines=("k",))["k3_velocity"]
     assert velocity.unit == u.km / u.s
     assert velocity.mask[0].all()  # No scan covers this column.
@@ -251,34 +212,34 @@ def test_mosaic_mg_features():
     assert velocity.time[2, 19] == cube.time[2, 19]
 
 
-def test_mosaic_moments_give_the_rest_wavelength_used(mosaic_file):
-    cube = read_mosaic(mosaic_file)
+def test_mosaic_moments_give_the_rest_wavelength_used():
+    cube = read_mosaic(MG_II_CUT)
     moments = calculate_moments(cube, rest_wavelength=2796.2 * u.AA, velocity_range=(-100, 100) * u.km / u.s)
     assert moments["velocity"].meta.rest_wavelength == 2796.2 * u.AA
     assert cube.meta.rest_wavelength == 2796.352 * u.AA
 
 
-def test_calculate_intensity_sliced_mosaic(mosaic_file):
-    cube = read_mosaic(mosaic_file)[1:3]
+def test_calculate_intensity_sliced_mosaic():
+    cube = read_mosaic(MG_II_CUT)[1:3]
     window = calculate_intensity(cube, cube.spectral_axis[[0, -1]])
     # The map averages all wavelengths, so it has no wavelength of its own.
     assert not window.global_coords
     assert not window[0].global_coords
 
 
-def test_find_bright_spectral_events_mosaic(mosaic_file):
+def test_find_bright_spectral_events_mosaic():
     with pytest.raises(TypeError, match="exposure time"):
-        find_bright_spectral_events(read_mosaic(mosaic_file))
+        find_bright_spectral_events(read_mosaic(MG_II_CUT))
 
 
-def test_mosaic_plot_slider_label(mosaic_file):
-    animator = read_mosaic(mosaic_file).plot()
+def test_mosaic_plot_slider_label():
+    animator = read_mosaic(MG_II_CUT).plot()
     assert animator.slider_labels == ["Solar X"]
     plt.close(animator.fig)
 
 
-def test_mosaic_plot_writes_wavelengths_without_extra_decimals(mosaic_file):
-    ax = read_mosaic(mosaic_file)[0, 0].plot()
+def test_mosaic_plot_writes_wavelengths_without_extra_decimals():
+    ax = read_mosaic(MG_II_CUT)[1, 0].plot()
     ax.figure.canvas.draw()
     wavelength = 2796.352 * u.AA
     assert ax.coords[0].format_coord(wavelength.to(u.m)) == "2796.352"

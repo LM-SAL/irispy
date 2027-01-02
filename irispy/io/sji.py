@@ -148,13 +148,13 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
     filename : `str` or `pathlib.Path`
         Path to the FITS file.
     uncertainty : `bool`, optional
-        Compute uncertainties for IRIS slit-jaw pixels. AIA and Hinode/SOT cubes get
-        none. Defaults to `False`.
+        Compute uncertainties for IRIS slit-jaw pixels only. Defaults to `False`.
+        Uncertainties are unavailable for AIA and Hinode/SOT.
     lazy : `bool`, optional
-        If `True`, pixels are read from the file only when they are used, in blocks of
-        about 4 MB. The data, mask, uncertainties and saturation flags are then Dask
-        arrays. Do not move or change the files while the cube is in use. Gzip files are
-        loaded into memory. Defaults to `False`. See :ref:`irispy-known-issues-memory`.
+        Set to `True` to load pixels on demand in blocks of about 4 MB. Data, masks,
+        uncertainties and saturation flags then use Dask arrays. Keep the files in place
+        and unchanged while using the cube. Gzip files always load into memory.
+        Defaults to `False`. See :ref:`irispy-known-issues-memory`.
 
     Returns
     -------

@@ -9,7 +9,6 @@ from astropy.io import fits
 from astropy.nddata import StdDevUncertainty
 from astropy.tests.helper import assert_quantity_allclose
 from astropy.time import Time
-from astropy.wcs import WCS
 
 from sunpy.coordinates import Helioprojective, get_body_heliographic_stonyhurst
 from sunpy.map.header_helper import make_fitswcs_header
@@ -45,10 +44,9 @@ def test_read_sji(request, file_fixture):
     assert cube.unit == DN_UNIT[header["TDESC1"]]
     expected_mask = np.isin(data, MISSING_PIXEL_VALUES) | (data >= SATURATION_LIMIT.value)
     np.testing.assert_array_equal(cube.mask, expected_mask)
-    # The times are the exposure midpoints
     times = cube.axis_world_coords("time")[0]
     expected_times = Time(header["STARTOBS"]) + (aux[:, columns["TIME"]] + aux[:, columns["EXPTIMES"]] / 2) * u.s
-    assert_quantity_allclose((times[[0, -1]] - expected_times[[0, -1]]).to(u.s), 0 * u.s, atol=1 * u.us)
+    assert_quantity_allclose((times - expected_times).to(u.s), 0 * u.s, atol=1 * u.us)
     assert [frame["date-obs"] for frame in cube.meta["frame headers"]] == times.isot.tolist()
 
     meta = cube.meta
@@ -108,15 +106,15 @@ def test_read_sji_uncertainty(request, file_fixture, photons_per_dn):
     assert cube.uncertainty.array[brightest] == pytest.approx(expected, rel=1e-6)
 
 
-def test_read_sji_passband_without_photons_per_dn(tmp_path, sns_sji_1400_file):
-    # SJI_5000W and SJI_1600W have no published photons per DN
-    filename = tmp_path / "sji_5000w.fits"
-    with fits.open(sns_sji_1400_file, memmap=False) as hdulist:
-        hdulist[0].header["TDESC1"] = "SJI_5000W"
-        hdulist.writeto(filename)
-    assert read_sji(filename).unit == u.DN
-    with pytest.raises(ValueError, match="SJI_5000W"):
-        read_sji(filename, uncertainty=True)
+@pytest.fixture
+def sji_1600_file():
+    return get_test_filepath("commissioning/iris_l2_20130730_115133_4201900006_SJI_1600_t000_test.fits")
+
+
+def test_read_sji_passband_without_photons_per_dn(sji_1600_file):
+    assert read_sji(sji_1600_file).unit == u.DN
+    with pytest.raises(ValueError, match="SJI_1600W"):
+        read_sji(sji_1600_file, uncertainty=True)
 
 
 @pytest.fixture
@@ -133,6 +131,17 @@ def test_read_sji_dropped_pointing_rows(dropped_sji_file):
             expected = aux.data[[1, 5], aux.header[key]].mean()
             for header in cube.meta["frame headers"][2:5]:
                 np.testing.assert_allclose(header[coord], expected)
+
+
+def test_read_sji_trailing_pointing_gap():
+    filename = get_test_filepath("data_gap/iris_l2_20260607_044440_3893010094_SJI_1330_t000_test.fits")
+    cube = read_sji(filename)
+    assert cube.mask[-4:].all()
+    assert np.isnan(cube.data[-4:]).all()
+    # The last four frames have no later pointing to interpolate from.
+    center = cube.meta["exposure FOV center"]
+    for angle in (center.Tx, center.Ty):
+        assert_quantity_allclose(angle[-4:], angle[-6:-4].mean(), atol=1e-6 * u.arcsec)
 
 
 def test_apply_exposure_time_correction_dropped_frames(dropped_sji_file):
@@ -161,9 +170,8 @@ def test_rebin_dropped_frame(dropped_sji_file):
 
 
 # The pixels of the SOT SP map are not square, so its PC matrix must be scaled by rows
-@pytest.mark.parametrize("file", ["sns_sji_1400_file", "aia_1700_file", "sot_fg_file", "sot_sp_file"])
+@pytest.mark.parametrize("file", ["sns_sji_1400_file", "sji_1600_file", "aia_1700_file", "sot_fg_file", "sot_sp_file"])
 def test_sji_gwcs_pointing(request, file):
-    # CRVAL is at the 1-based FITS CRPIX, that is, the 0-based pixel CRPIX - 1
     file = request.getfixturevalue(file)
     cube = read_sji(file)
     with fits.open(file) as hdulist:
@@ -171,26 +179,21 @@ def test_sji_gwcs_pointing(request, file):
         header, aux, columns = hdulist[0].header, np.atleast_2d(hdulist[1].data), hdulist[1].header
     n_frames, ny, nx = cube.data.shape
     assert cube.wcs.array_shape == cube.data.shape
-    # Rasters and mosaics use the same names. Each lookup table of the direction has a name too.
     assert cube.wcs.world_axis_names[:2] == ("Longitude", "Latitude")
     assert cube.wcs.low_level_wcs.forward_transform["per_x_0"].lookup_table.shape == (n_frames + 2,)
     x = np.array([0, nx - 1, 0, nx - 1, (nx - 1) / 2])
     y = np.array([0, 0, ny - 1, ny - 1, (ny - 1) / 2])
-    for frame in (0, n_frames - 1):
-        fits_wcs = WCS(naxis=2)
-        fits_wcs.wcs.ctype = ["HPLN-TAN", "HPLT-TAN"]
-        fits_wcs.wcs.cunit = ["arcsec", "arcsec"]
-        fits_wcs.wcs.crpix = [header["CRPIX1"], header["CRPIX2"]]
-        fits_wcs.wcs.cdelt = [header["CDELT1"], header["CDELT2"]]
-        fits_wcs.wcs.crval = [aux[frame, columns["XCENIX"]], aux[frame, columns["YCENIX"]]]
-        fits_wcs.wcs.pc = [
-            [aux[frame, columns["PC1_1IX"]], aux[frame, columns["PC1_2IX"]]],
-            [aux[frame, columns["PC2_1IX"]], aux[frame, columns["PC2_2IX"]]],
-        ]
-        expected = fits_wcs.pixel_to_world(x, y)
+    # FITS reference pixels count from one.
+    pixels = np.array([x + 1 - header["CRPIX1"], y + 1 - header["CRPIX2"]])
+    for frame in np.unique([0, n_frames - 1]):
         sky = cube.wcs.pixel_to_world(x, y, np.full_like(x, frame))[0]
-        assert_quantity_allclose(sky.Tx, expected.Tx, atol=1e-6 * u.arcsec)
-        assert_quantity_allclose(sky.Ty, expected.Ty, atol=1e-6 * u.arcsec)
+        center = SkyCoord(aux[frame, columns["XCENIX"]], aux[frame, columns["YCENIX"]], unit=u.arcsec, frame=sky.frame)
+        # Project the corners and center back onto the detector tangent plane.
+        offset = sky.transform_to(center.skyoffset_frame()).cartesian
+        for axis, component in enumerate((offset.y, offset.z), start=1):
+            row = aux[frame, [columns[f"PC{axis}_1IX"], columns[f"PC{axis}_2IX"]]]
+            expected = header[f"CDELT{axis}"] * (row @ pixels)
+            np.testing.assert_allclose(component / offset.x * u.rad.to(u.arcsec), expected, atol=1e-6)
 
 
 def test_read_sji_exposure_metadata(sns_sji_1400_file):
@@ -222,16 +225,9 @@ def test_read_sji_exposure_metadata(sns_sji_1400_file):
     assert sky.separation(cube.meta["exposure FOV center"]).max() < 1e-6 * u.arcsec
 
 
-def test_read_sji_leap_second(tmp_path, dust_sji_2796_file):
-    # The times of three 2796 Å images of 20150630_235415_3630104144, which ran over the leap second at the end of
-    # June 2015, with the exposure time rounded to 2 s. The expected midpoints are from the names of the Level 1 files.
-    with fits.open(dust_sji_2796_file) as hdulist:
-        hdulist[0].header["STARTOBS"] = "2015-06-30T23:54:15.450"
-        aux, columns = hdulist[1].data, hdulist[1].header
-        aux[:, columns["TIME"]] = [332.22, 343.57, 356.32]
-        aux[:, columns["EXPTIMES"]] = 2
-        hdulist.writeto(tmp_path / "leap_second.fits")
-    cube = read_sji(tmp_path / "leap_second.fits")
+def test_read_sji_leap_second():
+    cube = read_sji(get_test_filepath("leap_second/iris_l2_20150630_235415_3630104144_SJI_2796_t000_test.fits"))
+    # The Level 1 filenames give the midpoints on either side of the leap second.
     midpoints = ["2015-06-30T23:59:48.670", "2015-07-01T00:00:00.020", "2015-07-01T00:00:12.770"]
     assert cube.time.isot.tolist() == midpoints
     assert [header["date-obs"] for header in cube.meta["frame headers"]] == midpoints
@@ -275,23 +271,27 @@ def test_read_aia_cube(aia_1700_file):
     np.testing.assert_array_equal(aia_map.data, data[1])
 
 
+@pytest.fixture
+def aia_gap_file():
+    return get_test_filepath("aia/aia_l2_20140917_050324_3860356063_1600_test.fits")
+
+
 @pytest.mark.parametrize("lazy", [False, True])
-def test_read_aia_missing_pixels(tmp_path, aia_1700_file, lazy):
-    filename = tmp_path / "aia.fits"
-    with fits.open(aia_1700_file) as hdulist:
-        hdulist[0].data[0, 0, :2] = -200, -199
-        hdulist.writeto(filename)
-    aia = read_sji(filename, lazy=lazy)
+def test_read_aia_missing_pixels(aia_gap_file, lazy):
+    raw = fits.getdata(aia_gap_file)
+    # A single -199 pixel, a complete frame, and a dropped frame filled with -200.
+    np.testing.assert_array_equal(raw[:, 8, 8], [-199, 2, -200])
+    aia = read_sji(aia_gap_file, lazy=lazy)
     data, mask = np.asarray(aia.data), np.asarray(aia.mask)
     assert data.dtype == np.float32
-    assert np.isnan(data[0, 0, :2]).all()
-    assert np.count_nonzero(mask) == 2
-    np.testing.assert_array_equal(mask, np.isnan(data))
+    np.testing.assert_array_equal(mask, np.isin(raw, (-200, -199)))
+    np.testing.assert_array_equal(np.isnan(data), mask)
+    np.testing.assert_array_equal(data[~mask], raw[~mask])
 
 
-def test_plot_map_of_dropped_aia_frame(aia_1700_file):
-    aia = read_sji(aia_1700_file)[:2]
-    aia.data[0] = np.nan
+def test_plot_map_of_dropped_aia_frame(aia_gap_file):
+    aia = read_sji(aia_gap_file)[1:]
+    assert aia.mask[1].all()
     for aia_map in aia.to_maps():
         aia_map.plot()
         plt.gcf().canvas.draw()
@@ -408,16 +408,14 @@ def test_read_sot_cube_and_to_maps(kind, unit, date, request):
     assert sot_map.wavelength is None
 
 
-def test_read_sot_magnetic_values(tmp_path, sot_sp_file):
-    filename = tmp_path / "magnetic.fits"
-    with fits.open(sot_sp_file) as hdulist:
-        hdulist[0].data.flat[:3] = [-200, -199, np.nan]
-        expected = hdulist[0].data.copy()
-        hdulist.writeto(filename)
-    cube = read_sji(filename)
-
-    np.testing.assert_array_equal(cube.data, expected)
-    np.testing.assert_array_equal(cube.mask, np.isnan(expected))
+def test_read_sot_magnetic_values(sot_sp_file):
+    # The field extends below the IRIS fill values. Only NaNs are missing.
+    raw = fits.getdata(sot_sp_file)
+    cube = read_sji(sot_sp_file, lazy=True)
+    negative = raw < min(MISSING_PIXEL_VALUES)
+    assert negative.any()
+    np.testing.assert_array_equal(np.asarray(cube.data)[negative], raw[negative])
+    np.testing.assert_array_equal(np.asarray(cube.mask), np.isnan(raw))
 
 
 def test_crop_time_outside_cube(sns_sjicube_1400):

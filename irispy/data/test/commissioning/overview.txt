@@ -1,0 +1,32 @@
+IRIS commissioning observations, July 2013
+
+The fine focus scan has NRASTERP = 1 and CDELT3 = 0.01145 arcsec of drift.
+The rotation matrix uses the slit scale of 0.16635 arcsec. Exposures 9 to 11
+contain C II spectra. The 1600 Å slit-jaw images come from a dither flat
+at a roll of −90°. The filename says 1600 and TDESC1 says SJI_1600W.
+The passband has no published conversion from DN to photons.
+
+The ranges below are zero-based and exclude the stop index. The cutouts
+keep the raw pixels, scaling, exposure times, pointing and Level 1 filenames.
+The cutout tool adjusts the reference pixels, exposure counts, slit positions,
+window headers and filename table column counts for each selection.
+
+iris_l2_20130728_025821_4202400002_raster_t000_r00000_test.fits
+---------------------------------------------------------------
+https://iris.aws.lmsal.com/data/level2_compressed/2013/07/28/20130728_025821_4202400002/iris_l2_20130728_025821_4202400002_raster.tar.gz
+SHA-256 of iris_l2_20130728_025821_4202400002_raster_t000_r00000.fits
+6d515021f97d4bfc4277e7e8e751a57bec0e1ab41a28f2d8ae90ea7ca0f926d1
+
+python tools/cut.py iris_l2_20130728_025821_4202400002_raster_t000_r00000.fits \
+    iris_l2_20130728_025821_4202400002_raster_t000_r00000_test.fits \
+    --exposures 9:12 --rows 544:552 --window "C II 1336" 306:315
+
+iris_l2_20130730_115133_4201900006_SJI_1600_t000_test.fits
+----------------------------------------------------------
+https://iris.aws.lmsal.com/data/level2_compressed/2013/07/30/20130730_115133_4201900006/iris_l2_20130730_115133_4201900006_SJI_1600_t000.fits.gz
+SHA-256 of iris_l2_20130730_115133_4201900006_SJI_1600_t000.fits.gz
+4998debc21d500ec2c2b199a0ff7ec067170e8e783407a48b2aec9d3108e7e81
+
+python tools/cut.py iris_l2_20130730_115133_4201900006_SJI_1600_t000.fits.gz \
+    iris_l2_20130730_115133_4201900006_SJI_1600_t000_test.fits \
+    --exposures 1:3 --rows 544:552 --columns 639:647

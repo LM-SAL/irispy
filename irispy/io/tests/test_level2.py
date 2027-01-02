@@ -8,10 +8,10 @@ import pytest
 
 from astropy.io import fits
 
+from irispy.data.test import get_test_filepath
 from irispy.io import read_observation, read_sji
 from irispy.io._level2 import _classify
 from irispy.io.spectrograph import read_raster
-from irispy.io.tests.test_mosaic import HEADER as MOSAIC_HEADER
 
 # The cards of a Level 3 file made by iris_make_fits_level3: INSTRUME stays "IRIS", the level is 3.
 LEVEL3_CARDS = {"INSTRUME": "IRIS", "DATA_LEV": 3.0, "LVL_NUM": 3.0, "OBSID": "3630104144"}
@@ -25,21 +25,24 @@ def level3_file(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("cards", "expected"),
+    ("fixture", "expected"),
     [
-        ({"INSTRUME": "SJI", "DATA_LEV": 2.0, "LVL_NUM": 2.0}, ("SJI", 2.0)),
-        ({"INSTRUME": "AIA_3", "DATA_LEV": 2.0, "LVL_NUM": 2.0}, ("SJI", 2.0)),
-        ({"INSTRUME": "SOT-SP", "LVL_NUM": 2.0}, ("SJI", 2.0)),
-        ({"INSTRUME": "SPEC", "DATA_LEV": 2.0, "LVL_NUM": 2.0}, ("raster", 2.0)),
-        (LEVEL3_CARDS, ("SJI", 3.0)),
-        (MOSAIC_HEADER, (None, None)),
-        ({"TELESCOP": "SDO/AIA", "INSTRUME": "AIA_3", "LVL_NUM": 1.0}, ("SJI", 1.0)),
-        ({}, (None, None)),
+        ("sns_sji_1330_file", ("SJI", 2.0)),
+        ("aia_1700_file", ("SJI", 2.0)),
+        ("sot_sp_file", ("SJI", 2.0)),
+        ("raster_sg_file", ("raster", 2.0)),
+        ("level3_file", ("SJI", 3.0)),
     ],
-    ids=["sji", "aia", "sot", "raster", "level3", "mosaic", "aia-level1", "empty"],
 )
-def test_classify(cards, expected):
-    assert _classify(fits.Header(cards)) == expected
+def test_classify(request, fixture, expected):
+    assert _classify(fits.getheader(request.getfixturevalue(fixture))) == expected
+
+
+def test_classify_other_files():
+    mosaic = get_test_filepath("mosaic/IRISMosaic_20150222_MgIIk_test.fits")
+    assert _classify(fits.getheader(mosaic)) == (None, None)
+    assert _classify(fits.Header()) == (None, None)
+    assert _classify(fits.Header({"TELESCOP": "SDO/AIA", "INSTRUME": "AIA_3", "LVL_NUM": 1.0})) == ("SJI", 1.0)
 
 
 @pytest.mark.parametrize("kind", ["text file", "level 3 file"])

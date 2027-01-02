@@ -18,6 +18,7 @@ from astropy.io import fits
 
 from ndcube import NDCollection
 
+from irispy.data.test import ROOTDIR, get_test_filepath
 from irispy.io._archive import _extract_tarfile
 from irispy.io.observation import fits_info, read_observation
 from irispy.io.sji import read_sji
@@ -91,11 +92,10 @@ def test_fits_info_short_terminal(capsys, monkeypatch, raster_sg_files):
         assert len(out) == 5 + len(hdulist)
 
 
-def test_read_observation_keep_v34_order(tmp_path, raster_sg_files):
-    files = [shutil.copy(file, tmp_path) for file in raster_sg_files]
-    for file in files:
-        fits.setval(file, "STEPS_AV", value=-2)  # as in a V34 observation
-    flipped, observed = (read_observation(files, keep_v34_order=keep)["raster"]["C II 1336"] for keep in (False, True))
+def test_read_observation_keep_v34_order(v34_sg_file):
+    flipped, observed = (
+        read_observation(v34_sg_file, keep_v34_order=keep)["raster"]["C II 1336"] for keep in (False, True)
+    )
     assert (observed.time[:, 0] < observed.time[:, -1]).all()
     np.testing.assert_array_equal(flipped.data, observed.data[:, ::-1])
 
@@ -218,30 +218,33 @@ def test_read_raster_extract_in_home_folder(tmp_path, raster_archive, monkeypatc
     assert (tmp_path / "cache").is_dir()
 
 
-def test_read_raster_version_of_incomplete_scan(tmp_path, raster_sg_files, caplog):
-    incomplete = shutil.copy(raster_sg_files[0], tmp_path)
-    fits.setval(incomplete, "IPRPVER", value=0.0)
+def test_read_raster_version_of_incomplete_scan(caplog):
+    files = [
+        get_test_filepath(f"data_gap/iris_l2_20150622_212524_3620104038_raster_t000_r000{n}_test.fits")
+        for n in (48, 49)
+    ]
+    # A missing version in the incomplete scan should not trigger a version mismatch.
+    assert fits.getval(files[0], "IPRPVER") > 0
+    assert fits.getval(files[1], "IPRPVER") == 0
     with caplog.at_level("WARNING", logger="sunpy"):
-        read_raster([incomplete, *raster_sg_files[1:]], spectral_windows="Si IV 1403")
+        read_raster(files)
     assert "processing versions" not in caplog.text
 
 
-def test_read_observation_loose_and_archived_scans(tmp_path, raster_sg_files, raster_archive, caplog):
-    (tmp_path / "raster").mkdir()
-    first = Path(shutil.copy(raster_sg_files[0], tmp_path / "raster"))
-    # As in the sample data, the loose scan is from a newer pipeline version than the archive.
-    fits.setval(first, "IPRPVER", value=2.67000007629)
-
+def test_read_observation_loose_and_archived_scans(tmp_path, caplog):
+    # The standalone sample and the archive contain the same scan processed with different versions.
+    folder = ROOTDIR / "processing_versions"
+    first = folder / "iris_l2_20211001_060925_3683602040_raster_t000_r00000.fits"
+    archive = folder / "iris_l2_20211001_060925_3683602040_raster.tar.gz"
     with caplog.at_level("WARNING", logger="sunpy"):
-        obs = read_observation(tmp_path, extract_dir=tmp_path / "cache")
+        cube = read_observation(folder, extract_dir=tmp_path)["raster"]["Mg II k 2796"]
 
-    cube = obs["raster"]["Si IV 1403"]
-    assert cube.shape[0] == 3
-    assert cube[0].meta.fits_header["IPRPVER"] == 2.67000007629
-    assert caplog.text.count("IPRPVER = 2.65, 2.67") == 1
-    assert not list((tmp_path / "cache").rglob(first.name))
+    assert cube.shape[0] == 2
+    assert cube[0].meta.fits_header["IPRPVER"] == fits.getval(first, "IPRPVER")
+    assert caplog.text.count("IPRPVER = 2.55, 2.67") == 1
+    assert not list(tmp_path.rglob(first.name))
 
-    archived = read_raster(raster_archive, extract_dir=tmp_path / "cache")["Si IV 1403"]
+    archived = read_raster(archive, extract_dir=tmp_path)["Mg II k 2796"]
     assert archived.shape == cube.shape
     assert archived[0].meta.fits_header["IPRPVER"] == cube[1].meta.fits_header["IPRPVER"]
 

@@ -252,10 +252,10 @@ def read_raster(
     uncertainty : `bool`, optional
         Compute uncertainties for each pixel. Defaults to `False`.
     lazy : `bool`, optional
-        If `True`, pixels are read from the file only when they are used, in blocks of
-        about 4 MB. The data, mask, uncertainties and saturation flags are then Dask
-        arrays. Do not move or change the files while the cube is in use. Gzip files are
-        loaded into memory. Defaults to `False`. See :ref:`irispy-known-issues-memory`.
+        Set to `True` to load pixels on demand in blocks of about 4 MB. Data, masks,
+        uncertainties and saturation flags then use Dask arrays. Keep the files in place
+        and unchanged while using the cube. Gzip files always load into memory.
+        Defaults to `False`. See :ref:`irispy-known-issues-memory`.
     keep_v34_order : `bool`, optional
         If `True`, keep the steps of each V34 scan in acquisition order.
         By default, the reader reverses the steps, including the exposure
@@ -264,9 +264,9 @@ def read_raster(
         Folder for the files extracted from a raster tarball. Defaults to the irispy
         cache. See :ref:`irispy-known-issues-extracted-archives`.
     progress : `callable`, optional
-        Pass ``tqdm.tqdm`` to show a progress bar. Any function works that takes the list of
-        files and returns an iterable of the same files in the same order. If the iterable
-        raises an exception, the reading stops. A tarball is extracted before the bar starts.
+        Pass ``tqdm.tqdm`` for a progress bar or a function that takes the file list
+        and yields the same files in order. Exceptions stop the reader. Progress
+        starts after archive extraction.
 
     Returns
     -------
@@ -276,7 +276,7 @@ def read_raster(
         ``-200`` DN fill value and the ``-199`` DN lower clipping limit) are masked and NaN.
         Pixels at or above `irispy.constants.SATURATION_LIMIT` are masked and keep their
         value. If there are any, ``meta["saturated"]`` flags them (see :ref:`irispy-tutorial-saturated-data`).
-        ``meta["file name"]`` has the name of the file of each scan.
+        ``meta["file name"]`` lists the filename for each scan.
 
     Examples
     --------
@@ -345,20 +345,21 @@ def read_raster(
                         msg = f"{filename}: spectral window {idx} is {actual!r}, expected {name!r}."
                         raise ValueError(msg)
             auxiliary = hdulist[-2]
+            # All windows share the same pointing and slit scale.
+            geometry = _slit_geometry(hdulist[next(iter(windows.values()))].header, auxiliary, steps)
             columns = {
                 "FUV start time": aux_times[steps],
                 "exposure FOV center": SkyCoord(
-                    *_exposure_pointing(auxiliary.data, auxiliary.header),
+                    *geometry[:2],
                     unit=u.arcsec,
                     frame=Helioprojective,
                     observer=observer,
                     obstime=base_time,
-                )[steps],
+                ),
                 "observer radial velocity": auxiliary.data[steps, auxiliary.header["OBS_VRIX"]] * u.m / u.s,
                 "orbital phase": auxiliary.data[steps, auxiliary.header["OPHASEIX"]],
             }
-            # All windows share the slit pointing and pixel scale. Windows of one detector share the exposure times.
-            geometry = _slit_geometry(hdulist[next(iter(windows.values()))].header, auxiliary, steps)
+            # Windows of one detector share the exposure times.
             exposures = {}
             for name, idx in windows.items():
                 hdu = hdulist[idx]

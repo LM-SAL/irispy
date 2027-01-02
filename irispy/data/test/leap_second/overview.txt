@@ -1,0 +1,31 @@
+IRIS OBS ID 3630104144, 2015-06-30
+
+Scan 3 and the 2796 Å slit-jaw sequence span the leap second. The Level 1
+filenames give the exposure midpoints to 0.01 s. The fourth retained FUV
+exposure starts at 23:59:60.090 UTC. Its midpoint is 00:00:00.090 UTC on
+July 1. The exposure durations are the measured values, close to 2 s.
+
+The ranges below are zero-based and exclude the stop index. The cutouts
+keep the raw pixels, scaling, exposure times, pointing and Level 1 filenames.
+The cutout tool adjusts the reference pixels, exposure counts, slit positions,
+window headers and filename table column counts for each selection.
+
+iris_l2_20150630_235415_3630104144_raster_t000_r00003_test.fits
+---------------------------------------------------------------
+https://iris.aws.lmsal.com/data/level2_compressed/2015/06/30/20150630_235415_3630104144/iris_l2_20150630_235415_3630104144_raster.tar.gz
+SHA-256 of iris_l2_20150630_235415_3630104144_raster_t000_r00003.fits
+c5054793c4a1005e8c5b035cb57d8c7b8aee981be2af1ceda110aed9149f8a03
+
+python tools/cut.py iris_l2_20150630_235415_3630104144_raster_t000_r00003.fits \
+    iris_l2_20150630_235415_3630104144_raster_t000_r00003_test.fits \
+    --exposures 12:20 --rows 101:105 --window "C II 1336" 113:121 --window "Mg II k 2796" 51:59
+
+iris_l2_20150630_235415_3630104144_SJI_2796_t000_test.fits
+----------------------------------------------------------
+https://iris.aws.lmsal.com/data/level2_compressed/2015/06/30/20150630_235415_3630104144/iris_l2_20150630_235415_3630104144_SJI_2796_t000.fits.gz
+SHA-256 of iris_l2_20150630_235415_3630104144_SJI_2796_t000.fits.gz
+a869f253748830e56c5efb1f18060c1a42705fa2454b2fa6f3d2f0a43f458567
+
+python tools/cut.py iris_l2_20150630_235415_3630104144_SJI_2796_t000.fits.gz \
+    iris_l2_20150630_235415_3630104144_SJI_2796_t000_test.fits \
+    --exposures 26:29 --rows 101:105 --columns 107:111
