@@ -1,7 +1,7 @@
 {
   "irispy.tests.test_sji.test_sji_frame_figure": "6b15e4cdce3e91171dfe96d09bea032da47bf04b88c685bd9050458de967e4ec",
   "irispy.tests.test_spectrograph.test_spectrogram_figure": "3896a93579168bc792399e1eed4ba681342f2bde64a4966957c9e0b70ecfec49",
-  "irispy.tests.test_dust.test_remove_dust_before_after_figure": "841307f3780865b4f58125b46af9295f7a0c51e250f5b0546a45fe71878f3052",
+  "irispy.tests.test_dust.test_remove_dust_before_after_figure": "add07eebe8660af6dbf41f9b311e43d09d2f20231aff9b99690a2d1015c09f2f",
   "irispy.tests.test_moments.test_calculate_moments_known_gaussian_figure": "913cd7daafb61ace03688736c7876618465e74e59f72fc5fb73cb6ef87a954dd",
   "irispy.tests.test_red_blue.test_calculate_red_blue_asymmetry_continuum_figure": "e09531eaec9fdf36139d4da33eab7c57f8842d13d413f45f8fbbcc76523bced3",
   "irispy.tests.test_response.test_plot_interpolated_effective_area": "a5e6305f8301fecd656e52de6676fb8981812f1c449be71179c0cc1cc4047e95",
