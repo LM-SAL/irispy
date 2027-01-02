@@ -48,25 +48,18 @@ With the ``tox-uv`` plugin installed, ``tox -e py313-oldestdeps`` tests the mini
 Figure tests
 ------------
 
-The tests decorated with ``figure_test`` (in ``irispy.tests.helpers``) render a Matplotlib figure and compare its hash with the library in ``irispy/tests/``.
-``pytest.ini`` deselects them by default with ``-m "not mpl_image_compare"``.
-The Linux ``py313-figure`` tox environment generates ``figure_hashes_mpl_3112_ft_2143_astropy_803.json``.
-It pins Matplotlib 3.11.2 (which bundles FreeType 2.14.3) and astropy 8.0.3 because the hashes depend on these versions and the platform.
-The same versions on macOS or Windows render slightly differently and fail the hash comparison, so compare figures on Linux or read the image comparison page that CircleCI makes.
+Run the figure tests on Linux with ``tox -e py313-figure``.
+On a pull request, open the Giles check to compare each failed figure with its baseline and see the difference.
+The local comparison page is ``.tmp/py313-figure/figure_test_images/fig_comparison.html``.
 
-CircleCI runs ``py313-figure`` on pull requests.
-A status check from the Giles bot links to the comparison page, which shows the baseline, the new figure and their difference for every failure.
-On ``main`` CircleCI also uploads the new figures and the hash library to the public repository `LM-SAL/figure-test-images <https://github.com/LM-SAL/figure-test-images>`__.
-The tox environment downloads the baseline images from there, so you can run it without any secret.
+Tests decorated with ``figure_test`` in ``irispy.tests.helpers`` compare each figure’s hash with the library in ``irispy/tests/``.
+The default pytest run skips them.
+The tox environment pins Matplotlib 3.11.2, its bundled FreeType 2.14.3 and Astropy 8.0.3.
+Even with these versions, macOS and Windows render figures slightly differently.
 
-To run the figure tests on Linux:
-
-.. code-block:: bash
-
-    $ tox -e py313-figure
-
-The run downloads the remote data the figure tests use and writes the comparison page to ``.tmp/py313-figure/figure_test_images/fig_comparison.html``.
-After an intended change to a figure, regenerate the library in that environment and commit it:
+On ``main``, CircleCI publishes the figures and their hashes to `LM-SAL/figure-test-images <https://github.com/LM-SAL/figure-test-images>`__.
+The tox environment downloads the baselines and test data automatically.
+After an intentional change, regenerate the hash library on Linux and commit it.
 
 .. code-block:: bash
 

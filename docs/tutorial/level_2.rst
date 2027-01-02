@@ -76,20 +76,23 @@ For example, ``TIME`` has the value 0, meaning that ``data[:, 0]`` gives an arra
     Exceptions are ``TIME``, which is set to the planned time of the respective exposure, and ``PZTX`` and ``PZTY``, which are set to the minimum value of all ``PZTX`` and ``PZTY`` values, respectively, within the particular FITS file.
     The following parameters are not separate for FUV and NUV: ``TIME``, ``PZTX``, ``PZTY``, ``XCENIX``, ``YCENIX``, ``OBS_VRIX``, ``OPHASEIX``, ``PC1_1IX``, ``PC1_2IX``, ``PC2_1IX``, ``PC2_2IX``, ``PC3_1IX``, ``PC3_2IX``, ``PC3_3IX``, ``PC2_3IX``.
 
-You usually do not need the technical metadata in the last extension.
-They contain details such as the FRM, FDB, and CRS IDs and the names of the Level 1 files, which are mostly useful to reproduce the exact steps of the data calibration.
+The last extension lists the Level 1 source files.
+The raster reader uses the NUV filenames to recover exposure midpoints.
 
 Exposure timestamps
 -------------------
 
-The time coordinate of the cubes is the midpoint of each exposure, not its start.
-For slit-jaw data, ``STARTOBS`` plus the auxiliary ``TIME`` value is the exposure start :cite:p:`is0211`, and the midpoint adds half of the exposure time.
+``cube.time`` gives the midpoint of each exposure.
+Subtract half of ``cube.exposure_time`` to get the start time.
 
-A spectrograph file has only one ``TIME`` for both detectors, which is the start of the FUV exposure.
-The cubes keep it as ``meta["FUV start time"]``.
-For the FUV windows, the midpoint is this time plus half of the FUV exposure time.
-NUV exposures can start at a different time, so irispy reads their midpoints from the names of the Level 1 files listed in the last extension.
-To get the start of an exposure, subtract half of ``cube.exposure_time`` from ``cube.time``.
+For slit-jaw images, the exposure starts at ``STARTOBS`` plus the auxiliary ``TIME`` value :cite:p:`is0211`.
+The midpoint is half an exposure later.
+
+A raster file has one ``TIME`` value per step for both detectors.
+It gives the offset of the FUV exposure start from ``STARTOBS``.
+You can read the start time from ``cube.meta["FUV start time"]``.
+NUV exposures can start at a different time.
+For a missing NUV exposure with zero duration, the reader keeps the auxiliary time.
 
 Full-disk mosaics
 -----------------
