@@ -1,2 +1,0 @@
-``apply_exposure_time_correction()`` on a raster now returns a new cube and leaves the original unchanged, so write ``cube = cube.apply_exposure_time_correction()``.
-Remove the ``copy`` argument if you use it.

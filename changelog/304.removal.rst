@@ -1,1 +1,0 @@
-Replace ``irispy.utils.record_to_dict(arr)`` with ``{name: arr[name] for name in arr.dtype.names}``.

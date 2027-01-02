@@ -1,2 +1,7 @@
-Per-exposure values of slit-jaw cubes moved from ``cube.extra_coords`` to ``cube.meta``, for example ``cube.meta["slit x position"]``.
-Use ``"observer radial velocity"`` for ``obs_vrix``, ``"orbital phase"`` for ``ophaseix``, ``"PZT x offset"`` and ``"PZT y offset"`` for ``pztx`` and ``pzty``, and the ``SkyCoord`` in ``"exposure FOV center"`` for ``xcenix`` and ``ycenix``.
+The coordinates and maps of slit-jaw and AIA cubes change:
+
+* In slit-jaw cubes, the values of each exposure moved from ``cube.extra_coords`` to ``cube.meta``. Use ``"observer radial velocity"`` for ``obs_vrix``, ``"orbital phase"`` for ``ophaseix``, ``"PZT x offset"`` and ``"PZT y offset"`` for ``pztx`` and ``pzty``, and the ``SkyCoord`` in ``"exposure FOV center"`` for ``xcenix`` and ``ycenix``.
+* ``cube.meta["slit x position"]`` and ``cube.meta["slit y position"]`` of slit-jaw cubes also moved, and now count pixels from zero. Pass them directly to ``pixel_to_world``, without subtracting one.
+* Use ``cube.exposure_time`` in place of ``cube.extra_coords["exposure time"]``.
+* The longitudes from ``cube.wcs.pixel_to_world_values`` are negative east of disk center, so a position 60 arcsec east is -60 and no longer 1295940. Use ``(lon + 648000) % 1296000 - 648000`` to convert longitudes that you saved with 0.9.1.
+* For one frame, use ``cube[i].to_maps()`` in place of ``cube.to_maps(i)``, and ``cube[i].to_maps().wcs`` in place of ``cube.fits_wcs[i]``. For several frames, use ``sunpy.map.MapSequence([cube[i].to_maps() for i in indices], sortby=None)``.

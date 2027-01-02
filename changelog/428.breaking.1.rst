@@ -1,2 +1,0 @@
-Replace ``irispy.io.read_files`` with ``irispy.io.read_observation``, call it once for each observation, and remove ``allow_errors``.
-It always returns a collection, even for one file, so use ``obs["raster"]["Si IV 1403"]`` for a spectral window and ``obs["SJI_1400"]`` for a slit-jaw cube.

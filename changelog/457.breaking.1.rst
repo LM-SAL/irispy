@@ -1,2 +1,0 @@
-The cubes are no longer sunraster objects, so they no longer have ``celestial`` and ``instrument_axes``.
-Use ``cube.axis_world_coords("custom:pos.helioprojective.lon")[0]`` in place of ``cube.celestial``.

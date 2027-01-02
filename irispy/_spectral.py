@@ -127,12 +127,15 @@ def make_map_cube(template, values, unit, *, mask=None, mask_invalid=False, unce
             continue
         mask_array = np.asarray(next_mask, dtype=bool)
         combined_mask = mask_array.copy() if combined_mask is None else np.logical_or(combined_mask, mask_array)
+    # Maps share the FITS headers, as slices do, because a copy takes about 0.2 MB for each scan
+    is_map = "em.wl" not in template.wcs.world_axis_physical_types
+    headers = template.meta.get("scan headers") if is_map else None
     return type(template)(
         values,
         wcs=template.wcs,
         uncertainty=uncertainty,
         unit=unit,
-        meta=deepcopy(template.meta),
+        meta=deepcopy(template.meta, {id(headers): headers}),
         mask=combined_mask,
         extra_coords=deepcopy(template.extra_coords),
         global_coords=deepcopy(template.global_coords),

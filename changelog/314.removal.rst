@@ -1,2 +1,0 @@
-Replace ``irispy.utils.density.map_ratio_to_quantity(ratio, density, curve)`` with ``np.interp(ratio, curve, density, left=np.nan, right=np.nan)``.
-``np.interp`` needs a curve that increases at every point, so remove repeated ratios and points that are not finite from both arrays, and reverse both arrays if the curve decreases.

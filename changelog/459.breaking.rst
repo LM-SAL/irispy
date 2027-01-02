@@ -1,5 +1,5 @@
 These quantities have new units, so if your code uses the bare numbers, ask for the unit you need, for example ``cube.spectral_axis.to_value(u.nm)``:
 
 * ``cube.spectral_axis`` and ``cube.spectral_dispersion`` are in Å in place of m.
-* ``cube.meta.rest_wavelength`` and the centroid and width from ``irispy.moments.calculate_moments`` are in Å in place of nm.
+* ``cube.meta.rest_wavelength`` is in Å in place of nm.
 * ``cube.solid_angle`` of a raster is in arcsec² in place of arcsec deg.

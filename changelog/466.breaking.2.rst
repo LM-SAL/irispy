@@ -1,2 +1,0 @@
-``import irispy`` no longer loads the cube classes, so import each class from its own module.
-For example, replace ``from irispy import SJICube`` with ``from irispy.sji import SJICube``.

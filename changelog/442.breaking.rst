@@ -1,2 +1,0 @@
-For one slit-jaw or AIA frame, replace ``cube.to_maps(i)`` with ``cube[i].to_maps()``, and ``cube.fits_wcs[i]`` with ``cube[i].to_maps().wcs``.
-For several frames, use ``sunpy.map.MapSequence([cube[i].to_maps() for i in indices], sortby=None)``.

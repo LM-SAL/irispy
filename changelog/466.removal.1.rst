@@ -1,2 +1,0 @@
-Replace ``irispy.spectrograph.RasterCollection``, which is removed, with ``ndcube.NDCollection``.
-``irispy.io.read_raster`` and the analysis functions that returned a ``RasterCollection``, such as ``irispy.moments.calculate_moments``, now return an ``NDCollection``.

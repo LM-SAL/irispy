@@ -1,2 +1,0 @@
-``irispy.io.read_raster`` now returns each spectral window as one 4D ``SGCube`` with the axes scan, step, slit row and wavelength, in place of a ``SpectrogramCubeSequence``.
-``window[0]`` still selects the first scan, and the Level 2 tutorial has a table with the replacements for other uses of the sequence.

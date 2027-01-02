@@ -148,3 +148,12 @@ def test_make_map_cube_coordinates():
         sliced = unchanged[1:]
         sliced_times = sliced.axis_world_coords("time", wcs=sliced.extra_coords)[0]
         np.testing.assert_allclose(sliced_times.unix, times[1:].unix, rtol=0, atol=1e-6)
+
+
+def test_maps_share_scan_headers(si_iv_scans):
+    maps = calculate_moments(si_iv_scans, velocity_range=(-100, 100) * u.km / u.s)
+    for result in maps.values():
+        for header, expected in zip(result.meta["scan headers"], si_iv_scans.meta["scan headers"], strict=True):
+            assert header is expected
+    calibrated = apply_radiometric_calibration(si_iv_scans)
+    assert calibrated.meta["scan headers"][0] is not si_iv_scans.meta["scan headers"][0]

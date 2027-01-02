@@ -1,2 +1,0 @@
-``cube.spectral_dispersion`` now raises a ``ValueError`` for a cube without a wavelength axis.
-Read it before you select one wavelength or average over wavelengths.

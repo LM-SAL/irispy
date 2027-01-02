@@ -1,0 +1,4 @@
+``irispy.calibration.calculate_dn_to_radiance_factor`` now gives the factor for DN per second, while 0.9.1 gave it for photons per second:
+
+* If you use ``factor.value``, multiply it by the rate in DN per second. If your rate has a unit, convert ``rate * factor`` to ``irispy.constants.RADIANCE_UNIT`` as before.
+* Use ``response``, ``detector_band`` and ``spectral_dispersion`` in place of ``iris_response``, ``detector_type`` and ``spectral_dispersion_per_pixel``.

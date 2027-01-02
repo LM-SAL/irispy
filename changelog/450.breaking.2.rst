@@ -1,2 +1,7 @@
-Remove ``dust_mask``, ``exposure_normalize`` and ``fallback`` from your calls of ``irispy.dust.remove_dust``, which now finds the dust with ``irispy.dust.calculate_dust_mask``.
-Use ``spatial_box=1`` in place of ``fallback=None``.
+``irispy.dust.remove_dust(cube)`` replaces the method ``cube.remove_dust()``, and finds and repairs the dust in another way:
+
+* It uses ``irispy.dust.calculate_dust_mask(cube)``, which now takes a cube in place of an array. This function marks the bad pixels that the IRIS calibration pipeline lists for each slit-jaw passband, in place of all faint pixels.
+* Remove ``dust_mask``, ``exposure_normalize`` and ``fallback``, and use ``spatial_box=1`` in place of ``fallback=None``.
+* Use ``max_frame_distance`` in place of ``temporal_window``, with the same value.
+* Where the neighboring frames cannot repair a dust pixel, it takes the median of the first box around it that has good pixels, with a width of 3, 5, 9 and then 17 pixels. In most sit-and-stares, this is closer to the true value than the fixed box of 5 pixels in 0.9.1, but for faint images, pass ``spatial_box=5``.
+* In place of ``SJICube.apply_dust_mask()``, use ``cube.mask = cube.mask | irispy.dust.calculate_dust_mask(cube)``.

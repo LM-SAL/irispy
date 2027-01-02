@@ -1,2 +1,0 @@
-``irispy.moments.calculate_moments`` now keeps negative pixels, because setting them to zero made faint lines too bright and too wide.
-If a faint spectrum no longer has a velocity or a width, fit a Gaussian to it instead.

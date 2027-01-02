@@ -1,2 +1,0 @@
-``cube.meta.spectral_band`` and ``irispy.utils.constants.SPECTRAL_BAND`` are removed, so use ``cube.meta.detector_band`` for a raster.
-For a slit-jaw image, use the passband in ``cube.meta.passband``: ``"1330"`` and ``"1400"`` are FUV, and ``"2796"`` and ``"2832"`` are NUV.

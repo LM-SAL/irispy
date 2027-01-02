@@ -1,1 +1,0 @@
-Replace ``irispy.utils.get_detector_type(meta)`` with ``cube.meta.detector_band``.
