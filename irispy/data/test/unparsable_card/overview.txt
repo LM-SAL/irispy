@@ -33,7 +33,7 @@ of the one time step, NaN in IDL. The card, "CADPL_DV=                  NAN /", 
 sunkit-instruments' sunkit_instruments/data/test/iris_l2_20130801_074720_4040000014_SJI_1400_t000.fits
 (L12-2013-11-15, NEXP = 2).
 Source: sns/iris_l2_20210905_001833_3620258102_SJI_1400_t000_test.fits,
-        sha256 9cbe4037b77c7bb60c916eb518185c849cffdf8a69d170f80fe007b6c72b3c3c
+        sha256 85ca5916d51463fc8b1fb90eea0e1e8976d1c13d96721b585ebd9afd51b0bd14
 
 Kept:   frames 0 and 1, whole images, with the same rows of the auxiliary and filename
         tables; NEXP = NAXIS3 = 2. CADPL_AV and the other statistics still describe the
