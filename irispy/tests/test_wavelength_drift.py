@@ -339,30 +339,32 @@ def test_remove_drift_mask_and_uncertainty(clipped_raster, variance):
 @pytest.mark.parametrize(
     ("pixels", "unit", "original", "target"),
     [
-        (-3, u.nm, np.s_[3:], np.s_[:-3]),
+        (-7, u.nm, np.s_[7:], np.s_[:-7]),
         (-1, u.AA, np.s_[1:], np.s_[:-1]),
         (0, u.AA, np.s_[:], np.s_[:]),
         (1, u.AA, np.s_[:-1], np.s_[1:]),
-        (3, u.nm, np.s_[:-3], np.s_[3:]),
+        (7, u.nm, np.s_[:-7], np.s_[7:]),
     ],
 )
 def test_integer_drift_keeps_measured_samples(clipped_raster, pixels, unit, original, target):
     key = "Si IV 1403"
     cube = clipped_raster[key][0]
-    shift = (pixels * cube.spectral_dispersion).to(unit)
-    drift = QTable({"time": cube.meta["FUV start time"], "FUV": [shift, shift]})
-    moved = remove_wavelength_drift(clipped_raster[0], drift)[key]
-    for before, after in (
-        (cube.data, moved.data),
-        (cube.mask, moved.mask),
-        (cube.uncertainty.array, moved.uncertainty.array),
-        (cube.meta["saturated"], moved.meta["saturated"]),
-    ):
-        np.testing.assert_array_equal(after[..., target], before[..., original])
-    if pixels:
-        edge = np.s_[:pixels] if pixels > 0 else np.s_[pixels:]
-        assert moved.mask[..., edge].all()
-        assert np.isnan(moved.data[..., edge]).all()
+    dispersion = cube.spectral_dispersion
+    # The conversion to another unit rounds, and differently for each order of the two operations.
+    for shift in ((pixels * dispersion).to(unit), pixels * dispersion.to(unit)):
+        drift = QTable({"time": cube.meta["FUV start time"], "FUV": [shift, shift]})
+        moved = remove_wavelength_drift(clipped_raster[0], drift)[key]
+        for before, after in (
+            (cube.data, moved.data),
+            (cube.mask, moved.mask),
+            (cube.uncertainty.array, moved.uncertainty.array),
+            (cube.meta["saturated"], moved.meta["saturated"]),
+        ):
+            np.testing.assert_array_equal(after[..., target], before[..., original])
+        if pixels:
+            edge = np.s_[:pixels] if pixels > 0 else np.s_[pixels:]
+            assert moved.mask[..., edge].all()
+            assert np.isnan(moved.data[..., edge]).all()
 
 
 def test_remove_drift_larger_than_window():

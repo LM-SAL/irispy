@@ -117,8 +117,8 @@ def get_response(observation_time):
             iris_response["LAMBDA"].value >= lambda_range_fuv[j, 0],
             iris_response["LAMBDA"].value <= lambda_range_fuv[j, 1],
         )
+        # The mask misses the last Si IV point, because 140.8 in the float32 grid is slightly above 140.8 in float64
         if j == 1:
-            # The last Si IV sample rounds above 140.8 nm in the float32 grid.
             idx = np.argwhere(w_fuv)[-1] + 1
             w_fuv[idx] = True
         iris_response["AREA_SG"][0, w_fuv] = make_interp_spline(
@@ -127,7 +127,7 @@ def get_response(observation_time):
             k=1,
         )(iris_response["LAMBDA"][w_fuv])
         if j == 1:
-            # SolarSoft uses a single effective area across Si IV from version 9 onward.
+            # As IDL does for version 9 and later, remove the wavelength dependence in the Si IV part of the window.
             iris_response["AREA_SG"][0, w_fuv] = np.mean(iris_response["AREA_SG"][0, w_fuv])
 
     # NUV SG effective areas

@@ -46,7 +46,7 @@ def find_bright_spectral_events(
     """
     Find compact bright events, such as UV bursts, in the spectra of one line.
 
-    A spectrum belongs to an event if its mean intensity within ``velocity_range`` is
+    A step and slit row is part of an event if the mean intensity within ``velocity_range`` is
     at least ``threshold`` and less than ``max_mean_to_median`` times the median of the same pixels.
     The second condition rejects particle hits.
 
@@ -58,27 +58,25 @@ def find_bright_spectral_events(
     Parameters
     ----------
     cube : `~irispy.spectrograph.SGCube`
-        Level 2 spectra of one window in detector DN or a convertible unit such as photons.
-        The axes are (step, slit row, wavelength) or (scan, step, slit row, wavelength).
-        To select one step across all scans, keep the step axis with a slice such as ``cube[:, 5:6]``.
+        Level 2 spectra of one window, in DN or in photons, with axes (step, slit, wavelength)
+        or (scan, step, slit, wavelength). To select one step across all scans,
+        keep the step axis with a slice such as ``cube[:, 5:6]``.
     threshold : `~astropy.units.Quantity`, optional
-        Minimum mean intensity per wavelength pixel, for example ``80 * u.DN / u.s``.
-        Here ``u.DN`` means detector DN. Other units must convert to ``DN_UNIT[band] / u.s``
-        (see `irispy.constants`).
-
-        Only Si IV 1402.77 Å has a default. It uses the ``iris_burst_check.pro`` threshold
-        of 500 DN/s on 2013-10-22 at 21:00, with two pixels summed in wavelength and
-        one along the slit. Only this default scales with the summing and the effective
-        area at the start of the first selected scan.
+        Threshold for the mean intensity per wavelength pixel, such as ``80 * u.DN / u.s``. Only the
+        default is scaled for summing. ``u.DN`` means the DN of the data. Any other unit must be convertible to
+        ``DN_UNIT[band] / u.s``, with ``DN_UNIT`` from `irispy.constants`.
+        Only Si IV 1402.77 Å has a default, which comes from ``iris_burst_check.pro``: 500 DN/s for data
+        of 2013-10-22 21:00 that are summed by 2 in wavelength and not along the slit. The default is
+        scaled to the summing of the data and to the effective area on the date of the first selected scan.
     rest_wavelength : `~astropy.units.Quantity`, optional
         Rest wavelength of the line. Pass it if the :ref:`default rest wavelength <irispy-default-rest-wavelength>`
         is ambiguous or unavailable.
     velocity_range : `~astropy.units.Quantity`, optional
-        Inclusive Doppler velocity limits relative to ``rest_wavelength``. The average
-        excludes pixels below -10 DN, converted to the unit of ``cube``.
+        ``(lower, upper)`` Doppler velocities relative to ``rest_wavelength``. The pixels between them,
+        ends included, are averaged, except those below -10 DN, as in IDL.
     max_mean_to_median : `float` or `None`, optional
-        Reject particle hits when the mean reaches or exceeds this multiple of the
-        median. Set to `None` to disable the check.
+        Largest ratio of the mean to the median of these pixels. A larger ratio counts as a particle hit.
+        `None` turns the test off.
 
     Returns
     -------
@@ -87,9 +85,8 @@ def find_bright_spectral_events(
         four-dimensional window. Events are numbered from 1 across all scans.
         Pixels outside events have label 0.
     events : `~astropy.table.QTable`
-        Each row gives the event ``label``, ``scan`` index and pixel count (``n_pixels``),
-        plus the ``step``, ``slit_row``, ``time``, ``coordinate`` and mean ``intensity``
-        of the brightest pixel.
+        One row per event: ``label``, ``scan`` index, number of pixels ``n_pixels``, and the
+        ``step``, ``slit_row``, ``time``, ``coordinate`` and mean ``intensity`` of its brightest pixel.
         Indices are relative to the input. Coordinates use the cube's reference frame.
         ``events.meta["threshold"]`` gives the detection threshold and
         ``events.meta["rest wavelength"]`` gives the rest wavelength in Å.
@@ -98,7 +95,7 @@ def find_bright_spectral_events(
     -----
     For Si IV 1402.77 Å, this is a port of
     `iris_burst_check.pro <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/nrl/iris_burst_check.pro>`__.
-    Burst pixels and events match IDL on the reference data. Other results can differ for several reasons.
+    It finds the same burst pixels and events as IDL on the reference data, with these deliberate differences:
 
     * IDL multiplies every threshold by the summing along the slit. Here only the default is scaled,
       by the summing along the slit and in wavelength.
@@ -119,7 +116,7 @@ def find_bright_spectral_events(
     if isinstance(cube, MosaicCube):
         msg = "find_bright_spectral_events needs the exposure time of each raster step, which a mosaic does not have"
         raise TypeError(msg)
-    # A step selected across scans is also 3D. Adjacent scans must stay separate.
+    # One step selected across scans also gives three dimensions, but neighboring scans are not neighboring steps
     if cube._raster_binning and not {"step", "slit row"}.issubset(cube.wcs.low_level_wcs.pixel_axis_names):
         msg = "Burst detection needs both step and slit axes. To keep either axis, slice with a range such as 5:6."
         raise ValueError(msg)
@@ -142,7 +139,7 @@ def find_bright_spectral_events(
     threshold = _to_unit(threshold, unit, "threshold")
     check_velocity_range(velocity_range)
     if not dn.is_equivalent(cube.unit):
-        msg = f"The spectra must be in DN or a convertible unit. Got {cube.unit}."
+        msg = f"The spectra must be in DN, not {cube.unit}; do not correct or calibrate them first"
         raise ValueError(msg)
     cutoff = (-10 * dn).to_value(cube.unit)
     limits = velocity_range.to(u.AA, equivalencies=u.doppler_optical(rest_wavelength))
