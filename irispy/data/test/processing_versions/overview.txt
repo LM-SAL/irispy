@@ -1,0 +1,31 @@
+IRIS OBS ID 3683602040, 2021-10-01
+
+The two sample products at https://github.com/sunpy/data/tree/main/irispy-lmsal
+include the same scan processed with two pipeline versions. The standalone
+scan has IPRPVER 2.67. The archive has 2.55. These cutouts keep their original
+filenames so read_observation can recognize the duplicate.
+
+SHA-256 of the originals
+iris_l2_20211001_060925_3683602040_raster_t000_r00000.fits
+e48175bca7f5f417b376833adf9f4f51999fa639892bdc6d345d86fc7f917303
+iris_l2_20211001_060925_3683602040_raster.tar.gz
+2fa99e33684f617571943c9169db4715ed6ec6133a5e54f61f14abf661f3b35b
+
+Keep steps 0–3, slit rows 272–275 and wavelength pixels 250–257 of Mg II k
+in the standalone file and the first two scans of the archive. Indices start
+at zero. Pixel values, timing, pointing and processing versions are unchanged.
+Window numbers, pixel references, table lengths and exposure counts follow
+the selection.
+
+Run this separately for the standalone and extracted files, with each output
+in its own directory. Replace NNNNN with the five-digit scan number.
+
+    python tools/cut.py iris_l2_20211001_060925_3683602040_raster_t000_rNNNNN.fits \
+        cut/iris_l2_20211001_060925_3683602040_raster_t000_rNNNNN.fits \
+        --rows 272:276 --window "Mg II k 2796" 250:258 --exposures 0:4
+
+Pack the two archive cutouts with the filenames at the root of the archive.
+
+    tar -czf iris_l2_20211001_060925_3683602040_raster.tar.gz -C cut \
+        iris_l2_20211001_060925_3683602040_raster_t000_r00000.fits \
+        iris_l2_20211001_060925_3683602040_raster_t000_r00001.fits

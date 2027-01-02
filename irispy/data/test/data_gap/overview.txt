@@ -54,6 +54,19 @@ Made:   python tools/cut.py iris_l2_20150622_212524_3620104038_SJI_2832_t000.fit
             iris_l2_20150622_212524_3620104038_SJI_2832_t000_test.fits \
             --exposures 196:204 --rows 0:60 --columns 20:100
 
+iris_l2_20150622_212524_3620104038_raster_t000_r00048_test.fits
+--------------------------------------------------------------
+
+This is the complete scan before the data gap in scan 49. It has the same
+selection as scan 49. The processing version (IPRPVER) is 2.38 here and
+zero in scan 49, whose final exposures are missing.
+
+Source: iris_l2_20150622_212524_3620104038_raster_t000_r00048.fits
+        sha256 c7b15d2d6107e39201a7c5fcac8eb4b62643481743b19072e5a1f8cac848d97c
+Made:   python tools/cut.py iris_l2_20150622_212524_3620104038_raster_t000_r00048.fits \
+            iris_l2_20150622_212524_3620104038_raster_t000_r00048_test.fits \
+            --rows 96:111 --window "C II 1336" 112:120
+
 iris_l2_20150622_212524_3620104038_raster_t000_r00049_test.fits
 --------------------------------------------------------------
 
