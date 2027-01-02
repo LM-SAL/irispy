@@ -12,7 +12,7 @@ from irispy._gwcs import _create_sji_gwcs
 from irispy.calibration import calculate_uncertainty
 from irispy.constants import DN_UNIT, MISSING_PIXEL_VALUES, READOUT_NOISE, SATURATION_LIMIT
 from irispy.io._archive import _download_error
-from irispy.io._lazy import _lazy_images, _stored_image
+from irispy.io._lazy import _lazy_images, _StoredImage
 from irispy.io._level2 import _exposure_midpoints, _file_path, _open_level2
 from irispy.meta import SJIMeta
 from irispy.sji import AIACube, SJICube, SOTCube
@@ -192,7 +192,7 @@ def read_sji(filename, *, uncertainty=False, lazy=False):
             hdulist[1].data = hdulist[1].data[np.newaxis]
         t_obs = _t_obs(hdulist)
         _fill_dropped_pointing_rows(hdulist)
-        data = _lazy_images([_stored_image(filename, hdulist[0])])[0] if lazy else hdulist[0].data
+        data = _lazy_images([_StoredImage(filename, hdulist[0])])[0] if lazy else hdulist[0].data
         if data.dtype.kind == "i":  # AIA files hold integers, which have no NaN
             data = data.astype(np.float32)
         out_uncertainty = None

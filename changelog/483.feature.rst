@@ -1,0 +1,1 @@
+Raster and mosaic cubes now have ``celestial_frame``, the coordinate frame of their sky positions, as slit-jaw cubes do.

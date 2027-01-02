@@ -45,7 +45,7 @@ mg_ii_k = raster["Mg II k 2796"][0]
 # We select a small region and fit only the line core, as the model does not describe
 # the extended wings or the nearby Mg II triplet.
 
-iris_frame = mg_ii_k.wcs.pixel_to_world(0, 0, 0)[1].frame
+iris_frame = mg_ii_k.celestial_frame
 top_left = [None, SkyCoord(-350 * u.arcsec, 310 * u.arcsec, frame=iris_frame), None]
 bottom_right = [None, SkyCoord(-290 * u.arcsec, 260 * u.arcsec, frame=iris_frame), None]
 mg_ii_k = mg_ii_k.crop(top_left, bottom_right)

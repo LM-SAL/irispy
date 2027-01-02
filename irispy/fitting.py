@@ -622,7 +622,9 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     cubes.append(("quality", make_map_cube(template, quality, u.dimensionless_unscaled)))
     aligned_axes = [tuple(range(len(shape)))] * len(cubes)
     if residual:
-        model_values = fitted_model(cube.spectral_axis.reshape((-1,) + (1,) * len(shape)))
+        # A Voigt profile warns about the NaN parameters of a spectrum without a fit
+        with np.errstate(invalid="ignore"):
+            model_values = fitted_model(cube.spectral_axis.reshape((-1,) + (1,) * len(shape)))
         cubes.append(("residual", cube - np.moveaxis(model_values, 0, cube._wavelength_axis)))
         # A cube built by hand can have its wavelengths on another axis than the last
         aligned_axes.append(tuple(axis for axis in range(cube.data.ndim) if axis != cube._wavelength_axis))

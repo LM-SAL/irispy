@@ -7,7 +7,6 @@ Helpers that read the WCS of a cube, or find the wavelengths in a range.
 import numpy as np
 
 import astropy.units as u
-from astropy.coordinates import SkyCoord
 from astropy.wcs.wcsapi import SlicedLowLevelWCS
 
 from ndcube.utils.wcs import pixel_axis_to_physical_types
@@ -53,19 +52,6 @@ def _wcs_array_axis_physical_types(cube):
     """
     wcs = cube.wcs.low_level_wcs
     return [tuple(pixel_axis_to_physical_types(axis, wcs).tolist()) for axis in reversed(range(wcs.pixel_n_dim))]
-
-
-def _celestial_frame_from_cube(cube):
-    """
-    The `~sunpy.coordinates.frames.Helioprojective` frame of the cube's sky coordinates.
-
-    Every slice of the cube has the same frame.
-    """
-    for cls, _, kwargs, *_ in _root_wcs(cube).world_axis_object_classes.values():
-        if cls is SkyCoord:
-            return kwargs["frame"]
-    msg = "The WCS of this cube has no sky coordinates, so there is no celestial frame."
-    raise ValueError(msg)
 
 
 def _wavelength_indices(wavelengths, wavelength_range, *, allow_empty=False):

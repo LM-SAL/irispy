@@ -17,7 +17,7 @@ from irispy._gwcs import _create_raster_gwcs
 from irispy.calibration import calculate_uncertainty
 from irispy.constants import DN_UNIT, MISSING_PIXEL_VALUES, READOUT_NOISE, SATURATION_LIMIT
 from irispy.io._archive import _download_error, _extract_tarfile
-from irispy.io._lazy import _lazy_images, _stored_image
+from irispy.io._lazy import _lazy_images, _StoredImage
 from irispy.io._level2 import _exposure_midpoints, _file_paths, _fits_errors, _open_level2, _window_names
 from irispy.meta import SGMeta
 from irispy.spectrograph import SGCube
@@ -369,7 +369,7 @@ def read_raster(
                     exposures[band] = _exposure_times(hdulist, band, aux_times, no_data=no_data, filename=filename)
                 exposure, times = (values[steps] for values in exposures[band])
                 if lazy:
-                    window.images.append(_stored_image(filename, hdu, steps))
+                    window.images.append(_StoredImage(filename, hdu, steps))
                 else:
                     arrays = _pixel_arrays(hdu.data[steps], band, uncertainty=uncertainty)
                     for key, array in arrays.items():

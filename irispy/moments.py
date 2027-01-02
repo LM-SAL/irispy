@@ -23,6 +23,9 @@ from irispy._wcs import _wavelength_indices
 
 __all__ = ["calculate_intensity", "calculate_moments"]
 
+# The number of spectra used at a time, to limit the memory for the several copies made of them
+_CHUNK_ROWS = 10000
+
 
 @u.quantity_input
 def calculate_moments(cube, *, rest_wavelength: u.AA = None, velocity_range: u.km / u.s, min_intensity=None):
@@ -99,37 +102,24 @@ def calculate_moments(cube, *, rest_wavelength: u.AA = None, velocity_range: u.k
     rest_wavelength = resolve_rest_wavelength(cube, rest_wavelength)
     wavelength_axis = cube._wavelength_axis
     wavelengths = cube.spectral_axis
-    used = [slice(None)] * cube.data.ndim
     check_velocity_range(velocity_range)
     limits = rest_wavelength * (1 + (velocity_range / constants.c).to_value(u.one))
-    used[wavelength_axis] = _wavelength_indices(wavelengths, limits)
-    wavelengths = wavelengths[used[wavelength_axis]]
-    used = tuple(used)
+    used = _wavelength_indices(wavelengths, limits)
+    used = slice(used[0], used[-1] + 1)
+    wavelengths = wavelengths[used]
     cube = _in_memory(cube)
-    data = np.array(cube.data[used], dtype=float)
-    mask = _boolean_mask(cube)[used]
-    clipped = _saturated_pixels(cube)[used]
-    sigma = standard_deviation(cube)
-    if sigma is not None:
-        sigma = sigma[used]
-    saturated = np.any(clipped, axis=wavelength_axis)
-    dropped = ~np.isfinite(data) | mask
-    # Mask the maps where the range used has no valid and no saturated pixel
-    used_mask = np.all(dropped, axis=wavelength_axis) & ~saturated
-    data[dropped] = 0
-
-    weights = np.moveaxis(data, wavelength_axis, -1)
-    wvls = wavelengths.value
-    intensity_value = np.sum(weights, axis=-1)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        centroid_value = np.sum(weights * wvls, axis=-1) / intensity_value
-        # Noise can give a faint line a negative intensity, or a centroid outside the wavelengths used. Compare the
-        # sums, because rounding can move the centroid of a single pixel at the edge out of the range.
-        above, below = (np.sum(weights * offset, axis=-1) >= 0 for offset in (wvls - wvls.min(), wvls.max() - wvls))
-        centroid_value = np.where((intensity_value > 0) & above & below, centroid_value, np.nan)
-        offset_squared = (wvls - centroid_value[..., np.newaxis]) ** 2
-        variance_value = np.sum(offset_squared * weights, axis=-1) / intensity_value
-        stddev_value = np.sqrt(variance_value)
+    sigma = standard_deviation(cube, dtype=None)
+    arrays = [cube.data, _boolean_mask(cube), _saturated_pixels(cube), *([] if sigma is None else [sigma])]
+    arrays = [np.moveaxis(values, wavelength_axis, -1)[..., used] for values in arrays]
+    shape = arrays[0].shape[:-1]
+    arrays = [values.reshape(-1, len(wavelengths)) for values in arrays]
+    chunks = [
+        _moments(wavelengths.value, *(values[start : start + _CHUNK_ROWS] for values in arrays))
+        for start in range(0, len(arrays[0]), _CHUNK_ROWS)
+    ]
+    saturated, used_mask, intensity_value, centroid_value, stddev_value, *pixel_errors = (
+        np.concatenate(values).reshape(shape) for values in zip(*chunks, strict=True)
+    )
 
     if min_intensity is not None:
         low_intensity = intensity_value < min_intensity.value
@@ -141,21 +131,7 @@ def calculate_moments(cube, *, rest_wavelength: u.AA = None, velocity_range: u.k
     centroid_value = np.where(saturated, np.nan, centroid_value)
     stddev_value = np.where(saturated, np.nan, stddev_value)
 
-    errors = {}
-    if sigma is not None:
-        # First-order propagation of independent pixel uncertainties.
-        weight_sigma = np.moveaxis(np.where(dropped, 0, sigma), wavelength_axis, -1)
-        weight_variance = weight_sigma**2
-        kept = (~dropped).sum(axis=wavelength_axis)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            errors["intensity"] = np.where(kept > 0, np.sqrt(weight_variance.sum(axis=-1)), np.nan)
-            centroid_error = np.sqrt((offset_squared * weight_variance).sum(axis=-1)) / intensity_value
-            errors["centroid"] = np.where(kept > 1, centroid_error, np.nan)
-            width_terms = (offset_squared - variance_value[..., np.newaxis]) ** 2 * weight_variance
-            width_error = np.sqrt(width_terms.sum(axis=-1)) / intensity_value / (2 * stddev_value)
-            # Count the pixels, because rounding can turn a width of 0 into about 1e-14
-            wide = (np.count_nonzero(weights, axis=-1) > 1) & (stddev_value > 0)
-            errors["stddev"] = np.where(wide, width_error, np.nan)
+    errors = dict(zip(("intensity", "centroid", "stddev"), pixel_errors, strict=False))
 
     def to_velocity(delta_wavelength):
         with np.errstate(invalid="ignore"):
@@ -183,6 +159,48 @@ def calculate_moments(cube, *, rest_wavelength: u.AA = None, velocity_range: u.k
     cubes = [(name, _make_cube(name, values, unit)) for name, values, unit in maps]
     cubes.append(("saturated", make_map_cube(template, saturated, u.dimensionless_unscaled, mask=used_mask)))
     return NDCollection(cubes, aligned_axes=tuple(range(len(template.shape))))
+
+
+def _moments(wvls, data, mask, clipped, sigma=None):
+    """
+    Return where spectra are saturated, where they have no valid and no saturated pixel,
+    their intensity, centroid and width, and the uncertainties of these three if
+    ``sigma`` is given.
+
+    The last axis is the wavelength.
+    """
+    weights = data.astype(float)
+    saturated = np.any(clipped, axis=-1)
+    dropped = ~np.isfinite(weights) | mask
+    # Mask the maps where the range used has no valid and no saturated pixel
+    used_mask = np.all(dropped, axis=-1) & ~saturated
+    weights[dropped] = 0
+
+    intensity = np.sum(weights, axis=-1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        centroid = np.sum(weights * wvls, axis=-1) / intensity
+        # Noise can give a faint line a negative intensity, or a centroid outside the wavelengths used. Compare the
+        # sums, because rounding can move the centroid of a single pixel at the edge out of the range.
+        above, below = (np.sum(weights * offset, axis=-1) >= 0 for offset in (wvls - wvls.min(), wvls.max() - wvls))
+        centroid = np.where((intensity > 0) & above & below, centroid, np.nan)
+        offset_squared = (wvls - centroid[..., np.newaxis]) ** 2
+        variance = np.sum(offset_squared * weights, axis=-1) / intensity
+        stddev = np.sqrt(variance)
+        if sigma is None:
+            return saturated, used_mask, intensity, centroid, stddev
+
+        # First-order propagation of independent pixel uncertainties.
+        weight_variance = np.where(dropped, 0, sigma.astype(float)) ** 2
+        kept = (~dropped).sum(axis=-1)
+        intensity_error = np.where(kept > 0, np.sqrt(weight_variance.sum(axis=-1)), np.nan)
+        centroid_error = np.sqrt((offset_squared * weight_variance).sum(axis=-1)) / intensity
+        centroid_error = np.where(kept > 1, centroid_error, np.nan)
+        width_terms = (offset_squared - variance[..., np.newaxis]) ** 2 * weight_variance
+        width_error = np.sqrt(width_terms.sum(axis=-1)) / intensity / (2 * stddev)
+        # Count the pixels, because rounding can turn a width of 0 into about 1e-14
+        wide = (np.count_nonzero(weights, axis=-1) > 1) & (stddev > 0)
+        width_error = np.where(wide, width_error, np.nan)
+    return saturated, used_mask, intensity, centroid, stddev, intensity_error, centroid_error, width_error
 
 
 @u.quantity_input

@@ -16,15 +16,18 @@ _CHUNK_BYTES = 2**22
 
 class _StoredImage:
     """
-    Read a slice of the exposures of an uncompressed FITS image in DN, opening the file
-    each time.
+    Read a slice of the exposures of a FITS image in DN.
+
+    An uncompressed file is opened for each read. The stored values of a compressed file
+    are kept in memory.
     """
 
-    def __init__(self, filename, hdu, steps):
+    def __init__(self, filename, hdu, steps=slice(None)):
         header = hdu.header
         self.filename = filename.resolve()
         self.version = self._version()
-        self.offset = hdu.fileinfo()["datLoc"]
+        info = hdu.fileinfo()
+        self.offset = info["datLoc"]
         self.steps = range(hdu.shape[0])[steps]
         self.shape, self.dtype = hdu.shape, hdu.section.dtype
         self.stored = np.dtype(fits.BITPIX2DTYPE[header["BITPIX"]]).newbyteorder(">")
@@ -33,6 +36,11 @@ class _StoredImage:
             # Make the header describe data in DN, as Astropy does when it scales the data
             del header["BSCALE"], header["BZERO"]
             header["BITPIX"] = fits.DTYPE2BITPIX[self.dtype.name]
+        self.pixels = None
+        if info["file"].compression:
+            # To read a compressed file again, it has to be decompressed from the start
+            info["file"].seek(self.offset)
+            self.pixels = np.frombuffer(info["file"].read(info["datSpan"]), self.stored)
 
     def _version(self):
         stat = self.filename.stat()
@@ -41,26 +49,18 @@ class _StoredImage:
     def __getitem__(self, steps):
         steps = self.steps[steps]
         size = self.shape[1] * self.shape[2]
-        offset = self.offset + min(steps) * size * self.stored.itemsize
-        pixels = np.fromfile(self.filename, self.stored, len(steps) * size, offset=offset)
-        # Check after reading, as the file could also change during the read
-        if self._version() != self.version:
-            msg = f"{self.filename} has changed since it was read with lazy=True. Read it again."
-            raise OSError(msg)
+        start, count = min(steps) * size, len(steps) * size
+        if self.pixels is not None:
+            pixels = self.pixels[start : start + count]
+        else:
+            pixels = np.fromfile(self.filename, self.stored, count, offset=self.offset + start * self.stored.itemsize)
+            # Check after reading, as the file could also change during the read
+            if self._version() != self.version:
+                msg = f"{self.filename} has changed since it was read with lazy=True. Read it again."
+                raise OSError(msg)
         scale, zero = self.scaling
         # The steps of a V34 scan can run backward
         return pixels.reshape(-1, *self.shape[1:])[:: steps.step].astype(self.dtype) * scale + zero
-
-
-def _stored_image(filename, hdu, steps=slice(None)):
-    """
-    Return an object that reads the exposures of ``hdu`` when they are used.
-
-    If the file is compressed, return the exposures themselves, in memory.
-    """
-    if hdu.fileinfo()["file"].compression:
-        return hdu.data[steps]
-    return _StoredImage(filename, hdu, steps)
 
 
 def _lazy_images(images):

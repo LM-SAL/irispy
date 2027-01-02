@@ -328,7 +328,9 @@ def test_calculate_moments_uncertainty_monte_carlo(background, peak):
         assert 0.95 < ratio < 1.05, key
 
 
-def test_calculate_moments_uncertainty_by_hand():
+def test_calculate_moments_uncertainty_by_hand(monkeypatch):
+    # Split the six spectra between two chunks
+    monkeypatch.setattr("irispy.moments._CHUNK_ROWS", 4)
     data = [
         [
             [2.0, -1.0, 3.0],  # offsets of -1.25, -0.25 and 0.75 Å from the centroid, and a variance of 1.1875 Å^2

@@ -139,7 +139,7 @@ mg_ii_k_map.plot(axes=ax, plot_axes=["x", "y"])
 # We leave time unconstrained to select the spectrum at a sky position.
 # If the position falls between slits, ``crop`` raises ``ValueError``.
 
-target = SkyCoord(-320 * u.arcsec, 400 * u.arcsec, frame=position.frame)
+target = SkyCoord(-320 * u.arcsec, 400 * u.arcsec, frame=mg_ii.celestial_frame)
 mg_ii_cut = mg_ii.crop([None, target, None])
 
 fig = plt.figure()

@@ -41,7 +41,7 @@ raster = read_raster(raster_filename, spectral_windows="Si IV 1403")
 si_iv_1403 = raster["Si IV 1403"][0]
 
 # We first crop the field of view to keep the example light.
-iris_frame = si_iv_1403.wcs.pixel_to_world(0, 0, 0)[1].frame
+iris_frame = si_iv_1403.celestial_frame
 top_left = [None, SkyCoord(-360 * u.arcsec, 310 * u.arcsec, frame=iris_frame), None]
 bottom_right = [None, SkyCoord(-290 * u.arcsec, 260 * u.arcsec, frame=iris_frame), None]
 si_iv_1403 = si_iv_1403.crop(top_left, bottom_right)

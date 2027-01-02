@@ -137,6 +137,7 @@ def test_read_mosaic_archive_cut():
         atol=0.01 * u.arcsec,
     )
     assert coord.obstime == Time("2015-02-22T20:47:42.140")
+    assert cube.celestial_frame.is_equivalent_frame(coord.frame)
     assert_quantity_allclose(coord.observer.radius, get_earth("2015-02-22T20:47:42.140").radius)
     assert_quantity_allclose(cube.meta.rest_wavelength, 2796.352 * u.AA)
     assert cube.meta.fov_center is None

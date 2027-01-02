@@ -109,6 +109,8 @@ def test_lazy_raster(tmp_path, monkeypatch, v34_sg_file, reads, compressed, chun
     for window, cube in loaded.items():
         assert_same_cube(lazy[window], cube)
         assert "saturated" in lazy[window].meta
+    # Exposures are scaled to 32-bit floats only when they are used, also from a gzip file
+    assert {step for *_, step in reads} == set(range(8))
 
 
 def test_lazy_selected_step(raster_sg_files, reads, monkeypatch):

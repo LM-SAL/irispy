@@ -17,7 +17,7 @@ from ndcube.wcs.tools import unwrap_wcs_to_fitswcs
 from irispy._cube import _IRISCube
 from irispy._gwcs import _PIXEL_TOLERANCE, _TIME_TOLERANCE, _slit_coverage
 from irispy._visualization import IRISPlotter
-from irispy._wcs import _celestial_frame_from_cube, _raster_epoch, _root_wcs, _wcs_array_axis_physical_types
+from irispy._wcs import _raster_epoch, _root_wcs, _wcs_array_axis_physical_types
 from irispy.constants import SLIT_WIDTH
 from irispy.meta import SGMeta
 
@@ -203,7 +203,7 @@ class SGCube(_IRISCube):
                 if corner[sky] is None:
                     corner[sky : sky + 1] = None, None
                 else:
-                    position = corner[sky].transform_to(_celestial_frame_from_cube(self))
+                    position = corner[sky].transform_to(self.celestial_frame)
                     corner[sky : sky + 1] = position.Tx.arcsec, position.Ty.arcsec
             item = self._raster_crop(corners, keepdims)
         return super()._get_crop_item(*points, wcs=wcs, keepdims=keepdims) if item is None else item
@@ -294,7 +294,7 @@ class SGCube(_IRISCube):
 
     def _slit_coverage(self, lower, upper, steps):
         (x0, y0), (x1, y1) = lower, upper
-        corners = SkyCoord([x0, x1, x1, x0], [y0, y0, y1, y1], unit=u.arcsec, frame=_celestial_frame_from_cube(self))
+        corners = SkyCoord([x0, x1, x1, x0], [y0, y0, y1, y1], unit=u.arcsec, frame=self.celestial_frame)
         rows = np.atleast_1d(self.meta["slit row"])
         header = {"NAXIS2": len(rows), "CRPIX2": self.meta["slit reference pixel"] - rows[0]}
         geometry = self.meta["slit geometry"][steps]

@@ -306,9 +306,22 @@ def test_sji_errors(bursts_sjicube_1400):
         find_bright_image_events(bursts_sjicube_1400[0])
 
 
+def test_bright_image_events_masked_pixels(bursts_sjicube_1400):
+    sji = copy.deepcopy(bursts_sjicube_1400)
+    sji.data[0, 200, 200:202] = 10_000
+    expected, _ = find_bright_image_events(sji)
+    assert expected.data[0, 200, 200] > 0
+    # Masked pixels that have a value change neither the threshold nor the events
+    sji.data[0, [0, 1], [0, 1]] = 1e6
+    assert sji.mask[0, [0, 1], [0, 1]].all()
+    labels, _ = find_bright_image_events(sji)
+    np.testing.assert_array_equal(labels.data, expected.data)
+
+
 def test_bright_image_events_independent_copy(sns_sjicube_1330):
     sns_sjicube_1330.global_coords.add("target", "custom:target", "AR 12345")
-    labels, _ = find_bright_image_events(sns_sjicube_1330)
+    labels, events = find_bright_image_events(sns_sjicube_1330)
+    assert events["intensity"].dtype.isnative
     assert labels.global_coords["target"] == "AR 12345"
     labels.meta["note"] = "changed"
     labels.extra_coords.add("sequence", 0, np.arange(len(labels.data)) * u.one)

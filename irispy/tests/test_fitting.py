@@ -570,6 +570,9 @@ def test_estimate_starting_values_and_make_fit_maps_voigt(amplitude):
     velocity = center.to_value(u.km / u.s, equivalencies=u.doppler_optical(cube.meta.rest_wavelength))
     np.testing.assert_allclose(maps["velocity_1"].data[0], velocity, atol=0.5)
     assert "fwhm_1" not in maps
+    # A spectrum without a fit has NaN parameters, which must not cause a warning
+    fitted.fwhm_G_1.value[0, 0] = np.nan
+    make_fit_maps(fitted, cube, fitter=fitter, rest_wavelength=1402.77 * u.AA)
 
 
 def test_estimate_starting_values_fixed_voigt():
