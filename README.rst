@@ -15,16 +15,20 @@ Read the `instrument paper <https://www.lmsal.com/iris_science/doc?cmd=dcur&proj
 Install ``irispy-lmsal`` with ``pip install irispy-lmsal`` or ``conda install -c conda-forge irispy-lmsal``.
 Import it as ``irispy``.
 
-This example reads one observation from a folder and plots its 1330 Å slit-jaw images.
+Plot the first frame of a sample slit-jaw observation.
+The sample downloads on first use.
 
 .. code-block:: python
 
     import astropy.units as u
-    from irispy.io import read_observation
+    import matplotlib.pyplot as plt
 
-    obs = read_observation("20211001_060925_3683602040")
-    sji = obs["SJI_1330"]
-    sji.plot(clip_interval=(1, 99.5) * u.percent)
+    from irispy.data import sample
+    from irispy.io import read_sji
+
+    sji = read_sji(sample.SJI_1330)
+    sji[0].plot(clip_interval=(1, 99.5) * u.percent)
+    plt.show()
 
 See the `irispy documentation <https://irispy.readthedocs.io/en/stable/>`__ for more examples.
 

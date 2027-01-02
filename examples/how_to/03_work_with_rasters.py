@@ -3,7 +3,7 @@
 Manipulate spectrograph data
 ============================
 
-In this example we open, crop and plot IRIS spectrograph data.
+We open, crop and plot an IRIS raster.
 """
 
 import matplotlib.pyplot as plt
@@ -20,26 +20,15 @@ from irispy.moments import calculate_intensity
 quantity_support()
 
 ###############################################################################
-# We start with the raster sample file, which ``irispy.data.sample`` downloads on first use.
-# To use your own data, pass the path of a Level 2 raster tarball from the
-# `IRIS data archive <https://www.lmsal.com/hek/hcr>`__ to ``read_raster`` instead.
+# We open the sample raster and list its spectral windows.
+# For another observation, we can pass the path to a Level 2 raster tarball from the
+# `IRIS data archive <https://www.lmsal.com/hek/hcr>`__ to ``read_raster``.
 
-raster_filename = sample.RASTER_TAR
-
-raster = read_raster(raster_filename)
-
-###############################################################################
-# Printing gives an overview of the raster collection.
-
-print(raster)
-
-###############################################################################
-# The keys are the spectral windows.
-
+raster = read_raster(sample.RASTER_TAR)
 print(raster.keys())
 
 ###############################################################################
-# We select the Mg II k window by name.
+# Each key names a spectral window. We use the Mg II k key to select that line.
 
 mg_ii = raster["Mg II k 2796"]
 print(mg_ii)

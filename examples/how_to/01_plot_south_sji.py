@@ -15,17 +15,11 @@ from irispy.io import read_sji
 from irispy.wobble import generate_wobble_movie
 
 ###############################################################################
-# We start with the SJI 2832 sample file, which ``irispy.data.sample`` downloads on first use.
-# To use your own data, pass the path of a Level 2 SJI file from the
-# `IRIS data archive <https://www.lmsal.com/hek/hcr>`__ to ``read_sji`` instead.
+# We open the sample 2832 Å slit-jaw sequence and check its time range.
+# For another observation, we can pass the path to a Level 2 slit-jaw file from the
+# `IRIS data archive <https://www.lmsal.com/hek/hcr>`__ to ``read_sji``.
 
-sji_filename = sample.SJI_2832
-
-sji_2832 = read_sji(sji_filename)
-
-###############################################################################
-# Printing gives an overview of the SJI dataset.
-
+sji_2832 = read_sji(sample.SJI_2832)
 print(sji_2832)
 
 ###############################################################################
