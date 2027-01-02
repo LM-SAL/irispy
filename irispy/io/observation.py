@@ -158,11 +158,10 @@ def read_observation(
         One or more raster window names, such as ``"Si IV 1403"`` or ``2832``. The default (``None``) reads all windows.
         This does not affect images.
     uncertainty : `bool`, optional
-        Compute uncertainties for IRIS pixels. AIA and Hinode/SOT cubes get none.
-        Defaults to `False`.
+        Compute uncertainties for IRIS pixels only. Defaults to `False`.
+        Uncertainties are unavailable for AIA and Hinode/SOT.
     lazy : `bool`, optional
-        If `True`, pixels are read from the files only when they are used, as in
-        `irispy.io.read_raster`. Defaults to `False`.
+        Load pixels on demand as in `irispy.io.read_raster`. Defaults to `False`.
     keep_v34_order : `bool`, optional
         Keep V34 raster steps in acquisition order. By default, `irispy.io.read_raster`
         reverses them.
