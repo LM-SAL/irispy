@@ -359,9 +359,9 @@ class FitQualityFlag(_QualityFlag):
     Quality flags for the fit of each spectrum in `make_fit_maps`.
 
     If several flags apply, a spectrum gets the most severe one, which has the lowest
-    number. `OK` only means that the fitter converged within the bounds. A fit to noise
-    can also be `OK`, so check the signal-to-noise ratio and the reduced chi-square as
-    in :ref:`irispy-tutorial-fitting`.
+    number. `OK` only means that no problem was detected. A fit to noise can also be
+    `OK`, so check the signal-to-noise ratio and the reduced chi-square as in
+    :ref:`irispy-tutorial-fitting`.
     """
 
     OK = (0, "ok")
@@ -386,6 +386,52 @@ def _fit_property(fit_info, name, fill):
         return None
     values = [np.full(template.shape, fill) if value is None else value for value in found]
     return np.reshape(np.asarray(values, dtype=float), fit_info.shape + template.shape)
+
+
+def _fit_rest_wavelengths(components, rest_wavelength):
+    lines = {
+        i: leaf.name
+        for i, (leaf, _) in enumerate(components)
+        if {"mean", "x_0"} & set(leaf.param_names) and not isinstance(leaf, _POWER_LAWS)
+    }
+    if rest_wavelength is None:
+        rest_wavelength = {}
+    elif not isinstance(rest_wavelength, dict):
+        rest_wavelength = dict.fromkeys(lines.values(), rest_wavelength)
+    if unknown := [name for name in rest_wavelength if name not in lines.values()]:
+        msg = f"The model has no line named {', '.join(map(repr, unknown))}, only {list(lines.values())}."
+        raise ValueError(msg)
+    rests = {
+        index: _to_unit(rest_wavelength[name], u.AA, "rest_wavelength")
+        if name in rest_wavelength
+        else _rest_wavelength(_NAMED_LINES.get(name, name)) * u.AA
+        for index, name in lines.items()
+    }
+    for rest in rests.values():
+        check_positive_scalar(rest, "rest_wavelength")
+    return rests
+
+
+def _fit_quality(cube, shape, bounds, fit_info, free, values, failed):
+    quality = np.full(shape, FitQualityFlag.OK, dtype=np.uint8)
+    quality[np.any(_boolean_mask(cube), axis=cube._wavelength_axis)] = FitQualityFlag.MASKED_INPUT
+    for name in free:
+        value = values[name].value
+        # side is +1 for the lower bound and -1 for the upper. LMLSQFitter can return parameters beyond a bound.
+        for bound, side in zip(bounds[name], (1, -1), strict=True):
+            if bound is not None and np.isfinite(bound):
+                # The tolerance is set per spectrum, so that one diverging fit does not widen it for the others.
+                tolerance = 1e-8 * np.maximum(np.abs(value), abs(bound))
+                quality[side * (value - bound) <= tolerance] = FitQualityFlag.AT_BOUND
+    # TRFLSQFitter stops just inside a bound, so also use the active bounds that it reports.
+    active = _fit_property(fit_info, "active_mask", 0)
+    if active is not None:
+        quality[np.any(active != 0, axis=-1)] = FitQualityFlag.AT_BOUND
+    success = _fit_property(fit_info, "success", 0)
+    if success is not None:
+        quality[success == 0] = FitQualityFlag.NOT_CONVERGED
+    quality[failed] = FitQualityFlag.NO_FIT
+    return quality
 
 
 def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=True):
@@ -434,6 +480,8 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
 
     Raises
     ------
+    TypeError
+        If ``fitter`` does not hold the fit information of each spectrum.
     ValueError
         If every fit of a spectrum with usable pixels failed, for example because a model with bounds
         was fitted with wavelengths that are not in Å (see :ref:`irispy-tutorial-fitting`).
@@ -490,26 +538,7 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
     # Parameter.value is a scalar for one spectrum; Parameter.shape keeps the spatial axes.
     shape = np.broadcast_shapes(*(getattr(fitted_model, name).shape for name in names))
     values = {name: np.broadcast_to(value, shape, subok=True) for name, value in values.items()}
-    lines = {
-        i: leaf.name
-        for i, (leaf, _) in enumerate(components)
-        if {"mean", "x_0"} & set(leaf.param_names) and not isinstance(leaf, _POWER_LAWS)
-    }
-    if rest_wavelength is None:
-        rest_wavelength = {}
-    elif not isinstance(rest_wavelength, dict):
-        rest_wavelength = dict.fromkeys(lines.values(), rest_wavelength)
-    if unknown := [name for name in rest_wavelength if name not in lines.values()]:
-        msg = f"The model has no line named {', '.join(map(repr, unknown))}, only {list(lines.values())}."
-        raise ValueError(msg)
-    rests = {
-        index: _to_unit(rest_wavelength[name], u.AA, "rest_wavelength")
-        if name in rest_wavelength
-        else _rest_wavelength(_NAMED_LINES.get(name, name)) * u.AA
-        for index, name in lines.items()
-    }
-    for rest in rests.values():
-        check_positive_scalar(rest, "rest_wavelength")
+    rests = _fit_rest_wavelengths(components, rest_wavelength)
     cube = _in_memory(cube)
     usable = np.any(np.isfinite(cube.data) & ~_boolean_mask(cube), axis=cube._wavelength_axis)
     # If all pixels of a spectrum have zero weight, the fitter reports success at the starting values.
@@ -600,25 +629,7 @@ def make_fit_maps(fitted_model, cube, *, fitter, rest_wavelength=None, residual=
         add_map(f"fwhm_velocity_{index}", fwhm, u.km / u.s, fwhm_gradient, to_angstrom * speed, rest=rest)
         add_map(f"integrated_intensity_{index}", area, area_unit, area_gradient, to_area_unit, rest=rest)
 
-    quality = np.full(shape, FitQualityFlag.OK, dtype=np.uint8)
-    quality[np.any(_boolean_mask(cube), axis=cube._wavelength_axis)] = FitQualityFlag.MASKED_INPUT
-    for name in free:
-        value = values[name].value
-        # side is +1 for the lower bound and -1 for the upper. LMLSQFitter can return parameters beyond a bound.
-        for bound, side in zip(fitted_model.bounds[name], (1, -1), strict=True):
-            if bound is not None and np.isfinite(bound):
-                # The tolerance is set per spectrum, so that one diverging fit does not widen it for the others.
-                tolerance = 1e-8 * np.maximum(np.abs(value), abs(bound))
-                quality[side * (value - bound) <= tolerance] = FitQualityFlag.AT_BOUND
-    # TRFLSQFitter stops just inside a bound, so also use the active bounds that it reports.
-    active = _fit_property(fit_info, "active_mask", 0)
-    if active is not None:
-        quality[np.any(active != 0, axis=-1)] = FitQualityFlag.AT_BOUND
-    success = _fit_property(fit_info, "success", 0)
-    if success is not None:
-        quality[success == 0] = FitQualityFlag.NOT_CONVERGED
-    quality[failed] = FitQualityFlag.NO_FIT
-
+    quality = _fit_quality(cube, shape, fitted_model.bounds, fit_info, free, values, failed)
     cubes.append(("quality", make_map_cube(template, quality, u.dimensionless_unscaled)))
     aligned_axes = [tuple(range(len(shape)))] * len(cubes)
     if residual:

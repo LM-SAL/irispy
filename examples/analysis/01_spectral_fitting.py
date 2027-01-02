@@ -223,5 +223,6 @@ plt.show()
 ###############################################################################
 # The Moffat and Voigt profiles fit both wings better, though they still underestimate
 # the intensity in part of the blue wing.
+# The Voigt fit ends with its Gaussian width at the lower bound, so its curve is in effect a Lorentzian.
 
 # sphinx_gallery_thumbnail_number = 2
