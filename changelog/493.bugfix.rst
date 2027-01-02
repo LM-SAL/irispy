@@ -1,0 +1,1 @@
+``irispy.cosmic_rays.remove_cosmic_rays`` with ``method="astroscrappy"`` changes only the cosmic rays of a cube in double precision, such as one in DN/s. It used to round every pixel to single precision.

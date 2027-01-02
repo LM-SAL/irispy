@@ -134,5 +134,7 @@ def test_remove_cosmic_rays_options_and_saturated_pixels(bursts_sjicube_1400, me
     np.testing.assert_array_equal(cleaned.data[image.mask], image.data[image.mask])
     assert np.any(cleaned.data < image.data)
     options[threshold] = 1000
-    kept = remove_cosmic_rays(image, method=method, method_kwargs=options)
-    np.testing.assert_array_equal(kept.data, image.data)
+    # Also in DN/s, which is float64: astroscrappy works in float32, and that must not round the other pixels.
+    for cube in (image, image.apply_exposure_time_correction()):
+        kept = remove_cosmic_rays(cube, method=method, method_kwargs=options)
+        np.testing.assert_array_equal(kept.data, cube.data)

@@ -23,7 +23,9 @@ def _remove_cosmic_rays_astroscrappy(data, keep, method_kwargs):
     data = np.where(keep, 0, data)
     cleaned = np.empty_like(data)
     for index in np.ndindex(data.shape[:-2]):
-        _, cleaned[index] = astroscrappy.detect_cosmics(data[index], inmask=keep[index], **method_kwargs)
+        found, replaced = astroscrappy.detect_cosmics(data[index], inmask=keep[index], **method_kwargs)
+        # astroscrappy returns float32, so take only the cosmic rays from it
+        cleaned[index] = np.where(found, replaced, data[index])
     return cleaned
 
 
