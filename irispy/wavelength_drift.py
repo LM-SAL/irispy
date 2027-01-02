@@ -38,17 +38,18 @@ def calculate_wavelength_drift(raster):
     """
     Measure the orbital drift of the NUV and FUV wavelength scales.
 
-    The spectrum of every exposure is averaged along the slit. A Gaussian on a constant or linear
-    background is then fitted to the Ni I 2799.474, Mn I 2801.902 and Fe I 2805.346 Å absorption
-    lines (NUV) and the O I 1355.60 and Fe II 1392.82 Å emission lines (FUV). The shift of a line
-    is its rest wavelength minus the fitted center.
+    Each exposure is averaged along the slit. A Gaussian on a constant or linear
+    background is fitted to each reference line. The shift is the rest wavelength minus
+    the fitted center. The NUV lines are Ni I 2799.474, Mn I 2801.902 and Fe I
+    2805.346 Å in absorption. The FUV lines are O I 1355.60 and Fe II 1392.82 Å
+    in emission.
 
-    The NUV drift comes from the Ni I shifts and the FUV drift from the O I shifts. Shifts more
-    than 0.08 Å (NUV) or 0.05 Å (FUV) from the median are dropped, and a 5-minute running mean
-    removes oscillations. A sine with the 5856 s orbital period plus a polynomial is then fitted.
-    The order of the polynomial is the number of whole orbits that the remaining shifts cover, at
-    most 3. If they cover less than a quarter of an orbit, the drift is constant, the mean of the
-    smoothed shifts, and a warning is given.
+    The drift estimate uses Ni I for the NUV and O I for the FUV. It excludes shifts
+    more than 0.08 Å (NUV) or 0.05 Å (FUV) from the median and smooths the rest with
+    a 5-minute running mean. The fit combines a sine of period 5856 s with a polynomial
+    of degree equal to the number of complete orbits covered, up to three. For coverage
+    under a quarter of an orbit, the function warns and returns the mean smoothed shift
+    as a constant drift.
 
     Parameters
     ----------
@@ -61,22 +62,20 @@ def calculate_wavelength_drift(raster):
     Returns
     -------
     `~astropy.table.QTable`
-        One row per exposure, sorted by time, with these columns:
+        One row per exposure, sorted by time.
 
-        * ``"time"``: the start of the FUV exposure if there is one. The NUV exposure can start some
-          seconds earlier or later.
-        * ``"scan"`` and ``"step"``: the indices of the exposure.
-        * ``"Ni I"``, ``"Mn I"``, ``"Fe I"``, ``"O I"`` and ``"Fe II"``: the shift of each line in Å,
-          before smoothing. It is NaN if the line is in no window or has too few pixels, if its fit is
-          rejected, or if the mean over the slit and the fitted wavelengths is too faint: 5 DN or less in the
-          NUV, 0.5 DN or less in the FUV.
-        * ``"NUV"`` and ``"FUV"``: the drift of each detector in Å, which includes the constant offset of
-          the wavelength scale. Add it to the wavelengths of the detector to correct them. It is NaN if the
-          line is in no window. It is also NaN, with a warning, if there are too few shifts for the fit or if
-          their median distance from the median is over 0.04 Å (NUV) or 0.025 Å (FUV), as when noise hides
-          the line.
-
-        The column for a window ``cube`` is ``cube.meta.detector_band``.
+        * ``"time"`` gives the FUV start time when available. The NUV exposure
+          can start a few seconds earlier or later.
+        * ``"scan"`` and ``"step"`` identify the exposure.
+        * ``"Ni I"``, ``"Mn I"``, ``"Fe I"``, ``"O I"`` and ``"Fe II"`` give unsmoothed
+          shifts in Å. A shift is NaN if the line is missing, has too few pixels or
+          fails the fit. It is also NaN if the mean over the slit and fitted wavelengths
+          is at most 5 DN (NUV) or 0.5 DN (FUV).
+        * ``"NUV"`` and ``"FUV"`` give the drift in Å, including the constant offset.
+          Add the column named by ``cube.meta.detector_band`` to the wavelengths
+          of that spectral window. A missing reference line gives NaN. The function
+          warns and returns NaN if too few shifts remain or their median absolute
+          deviation exceeds 0.04 Å (NUV) or 0.025 Å (FUV).
 
     Raises
     ------
@@ -85,30 +84,29 @@ def calculate_wavelength_drift(raster):
 
     Notes
     -----
-    This is a port of `iris_prep_wavecorr_l2.pro <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/lmsal/calibration/iris_prep_wavecorr_l2.pro>`__
-    with these differences:
+    The following differences from SolarSoft's
+    `iris_prep_wavecorr_l2.pro <https://sohoftp.nascom.nasa.gov/solarsoft/iris/idl/lmsal/calibration/iris_prep_wavecorr_l2.pro>`__
+    can affect comparisons with IDL.
 
-    * The drift is fitted by linear least squares, which needs no starting guess. Exposures that still
-      have no shift after the running mean are left out. IDL's ``MPFIT`` keeps them and then returns its
-      starting guess without a warning. For OBS ID 4000005156, the IDL drift is therefore
-      0.1 + 0.01 sin(2πt/5856 s + 1) Å.
-    * IDL always fits the sine and polynomial, even if the observation is short or the shifts are
-      scattered, so it also gives a drift if noise hides the line.
-    * IDL drops only outliers above the median. Its ``MEDIAN`` of an even number of shifts
-      is the upper middle value, where `numpy.median` averages the two.
-    * The Gaussian fits run until they converge, while IDL's ``CURVEFIT`` stops early. For OBS ID
-      3824262996, its Ni I shifts differ by 1.3 ± 0.3 mÅ and its NUV drift by up to 1.7 mÅ.
-      Fits to faint spectra, and to the weak Fe II line, can differ by tens of mÅ.
-    * A fit range of fewer than 5 pixels is extended to 5 from its first pixel, as in IDL. If the window
-      ends before that, IDL repeats the edge pixel. Here only the existing pixels are used, and the shift is
-      NaN if there are fewer than 4, the number of parameters of a Gaussian on a constant background.
-    * Masked pixels are left out of the slit average. IDL counts bad pixels as zero, so exposures with many
-      bad pixels can be too faint to measure. It also moves the O I line by a few mÅ in windows that end
-      near 1355.85 Å, where the edge is slanted along the slit.
-    * On rasters rolled by 90° or 270°, IDL divides the slit sum by the number of raster steps
-      instead of the number of slit pixels.
-    * For rasters that step backward, irispy reverses the data and the times. IDL reverses only the data.
-    * IDL's ``/nosmooth`` and ``/nosine`` options are not ported.
+    * The linear least-squares fit needs no initial guess and skips shifts still missing
+      after smoothing. IDL's ``MPFIT`` keeps them and silently returns its initial guess.
+      For OBS ID 4000005156 this gives 0.1 + 0.01 sin(2πt/5856 s + 1) Å.
+    * IDL fits the sine and polynomial even for short observations or lines lost in noise.
+    * IDL rejects outliers only above the median. For even samples, its ``MEDIAN`` takes
+      the upper middle value and `numpy.median` averages the middle pair.
+    * IDL's ``CURVEFIT`` stops before the Gaussian fits converge. For OBS ID 3824262996,
+      Ni I shifts differ by 1.3 ± 0.3 mÅ and NUV drift by up to 1.7 mÅ. Differences
+      can reach tens of mÅ for faint spectra and the weak Fe II line.
+    * Both methods extend short fit ranges to five pixels from the first pixel.
+      At the window edge, IDL repeats the last pixel. Here, fewer than four available
+      pixels give NaN because a Gaussian on a constant background has four parameters.
+    * The slit average excludes masked pixels. IDL counts them as zero, which can make
+      an exposure too faint or shift O I by a few mÅ where the window edge slopes
+      along the slit near 1355.85 Å.
+    * For rolls of 90° or 270°, IDL divides the slit sum by the number of raster steps.
+      irispy uses the number of slit pixels.
+    * For backward scans, irispy reverses both data and times. IDL reverses only the data.
+    * IDL's ``/nosmooth`` and ``/nosine`` options are unavailable.
     """
     if any(len(window.shape) != 4 for window in raster.values()):
         msg = "For wavelength drift, retain the scan, step, slit and wavelength axes. Use raster[:1] for one scan."
@@ -142,7 +140,8 @@ def remove_wavelength_drift(raster, drift=None):
     """
     Correct the wavelengths of a raster for their drift during the observation.
 
-    The spectra of each exposure are interpolated linearly onto the wavelengths of their window.
+    A shift by a whole number of pixels copies the samples, masks and uncertainties.
+    Other shifts use linear interpolation onto the wavelengths of the window.
     This averages neighboring pixels, which makes narrow lines wider and correlates their noise.
     Measure line widths on the original raster, because the drift does not change them.
 
@@ -207,8 +206,9 @@ def _shift_spectra(cube, shifts):
     Return a copy of ``cube`` with the spectra of each exposure moved by ``shifts``.
     """
     cube = _in_memory(cube)
-    old = np.where(_boolean_mask(cube), np.nan, cube.data)
+    old, old_mask = cube.data, _boolean_mask(cube)
     data = np.full_like(old, np.nan)
+    mask = np.zeros(cube.shape, dtype=bool)
     old_sigma = standard_deviation(cube, dtype=None)
     sigma = None if old_sigma is None else np.full_like(old_sigma, np.nan)
     old_saturated = cube.meta.get("saturated")
@@ -217,17 +217,29 @@ def _shift_spectra(cube, shifts):
     for exposure, shift in np.ndenumerate((-shifts / cube.spectral_dispersion).to_value(u.one)):
         first, part = divmod(float(shift), 1)
         first = int(first)
-        # The new pixels that lie between two old ones, left and right
         start = max(-first, 0)
-        stop = max(min(size - 1 - first, size), start)  # none if the drift is wider than the window
-        new, left, right = ((*exposure, ..., slice(start + i, stop + i)) for i in (0, first, first + 1))
-        data[new] = (1 - part) * old[left] + part * old[right]
+        stop = min(size - first - int(part > 0), size)
+        if start >= stop:
+            continue
+        new = (*exposure, ..., slice(start, stop))
+        left = (*exposure, ..., slice(start + first, stop + first))
+        if not part:
+            # A zero-weight neighbor can be missing or outside the window.
+            data[new] = old[left]
+            mask[new] = old_mask[left]
+            if sigma is not None:
+                sigma[new] = old_sigma[left]
+            if saturated is not None:
+                saturated[new] = old_saturated[left]
+            continue
+        right = (*exposure, ..., slice(start + first + 1, stop + first + 1))
+        data[new] = np.where(old_mask[left] | old_mask[right], np.nan, (1 - part) * old[left] + part * old[right])
         if sigma is not None:
             sigma[new] = np.hypot((1 - part) * old_sigma[left], part * old_sigma[right])
         if saturated is not None:
             saturated[new] = old_saturated[left] | old_saturated[right]
     template = copy(cube)
-    template.mask = None  # the masked pixels have moved
+    template.mask = mask  # Interpolated and out-of-window NaNs are masked below.
     uncertainty = None if sigma is None else StdDevUncertainty(sigma)
     result = make_map_cube(template, data, cube.unit, uncertainty=uncertainty, mask_invalid=True)
     if saturated is not None:
