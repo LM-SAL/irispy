@@ -28,7 +28,7 @@ raster = read_raster(sample.RASTER_TAR)
 print(raster.keys())
 
 ###############################################################################
-# Each key names a spectral window. We use the Mg II k key to select that line.
+# Each key names a spectral window. We select the Mg II k window.
 
 mg_ii = raster["Mg II k 2796"]
 print(mg_ii)

@@ -6,10 +6,10 @@ Fitting spectral lines
 
 Use `irispy.fitting` to prepare an Astropy model and map the fit results.
 
-* `~irispy.fitting.make_line_model` adds a constant background and one Gaussian per :ref:`published IRIS line <published-lines>`. For ``"Mg II k"`` and ``"Mg II h"``, each line gets two Gaussians, one per emission peak.
+* `~irispy.fitting.make_line_model` makes a model of a constant background and one Gaussian for each :ref:`published IRIS line <published-lines>` that you name. For ``"Mg II k"`` and ``"Mg II h"``, each line gets two Gaussians, one per emission peak.
 * `~irispy.fitting.estimate_starting_values` estimates the background and line peaks for each spectrum.
 * `~irispy.fitting.make_fit_maps` maps the fitted parameters, velocities, widths and intensities. It includes uncertainties when the fitter reports covariance.
-* `~irispy.fitting.calculate_non_thermal_velocity` converts the full width at half maximum of a Gaussian to a velocity after removing instrumental and thermal broadening.
+* `~irispy.fitting.calculate_non_thermal_velocity` converts a map of the full width at half maximum of a Gaussian to a velocity after removing instrumental and thermal broadening.
 
 This tutorial uses the sample raster.
 The gallery examples :ref:`sphx_glr_generated_gallery_analysis_01_spectral_fitting.py` and :ref:`sphx_glr_generated_gallery_analysis_07_mg_ii_two_gaussian_fitting.py` apply them to Si IV and Mg II k and plot the maps.

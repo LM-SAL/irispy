@@ -7,8 +7,8 @@ Features of the data that affect your analysis
 Background in FUV data
 ======================
 
-Long FUV exposures can show a faint background, probably from longer-wavelength light.
-``iris_prep.pro`` removes this background when it produces Level 1.5 and Level 2 data.
+FUV spectra with long exposure times can show a faint background, probably from longer-wavelength light.
+``iris_prep.pro`` removes this background, so it is subtracted in Level 1.5 and Level 2 data.
 
 If a continuum remains under a line, fit it with `~irispy.calibration.subtract_background`.
 Inspect your spectra and choose wavelength ranges clear of the line, its wings and nearby lines.

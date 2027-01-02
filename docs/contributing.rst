@@ -55,11 +55,11 @@ The local comparison page is ``.tmp/py313-figure/figure_test_images/fig_comparis
 Tests decorated with ``figure_test`` in ``irispy.tests.helpers`` compare each figure's hash with the library in ``irispy/tests/``.
 The default pytest run skips them.
 The tox environment pins Matplotlib 3.11.2, its bundled FreeType 2.14.3 and Astropy 8.0.3.
-Even with these versions, macOS and Windows render figures slightly differently.
+Even with these versions, macOS and Windows render figures slightly differently and fail the comparison.
 
 On ``main``, CircleCI publishes the figures and their hashes to `LM-SAL/figure-test-images <https://github.com/LM-SAL/figure-test-images>`__.
 The tox environment downloads the baselines and test data automatically.
-After an intentional change, regenerate the hash library on Linux and commit it.
+After an intended change to a figure, regenerate the hash library on Linux and commit it.
 
 .. code-block:: bash
 

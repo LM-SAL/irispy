@@ -90,7 +90,7 @@ The midpoint is half an exposure later.
 
 A raster file has one ``TIME`` value per step for both detectors.
 It gives the offset of the FUV exposure start from ``STARTOBS``.
-You can read the start time from ``cube.meta["FUV start time"]``.
+You can read the FUV start time from ``cube.meta["FUV start time"]``.
 NUV exposures can start at a different time.
 For a missing NUV exposure with zero duration, the reader keeps the auxiliary time.
 
@@ -433,6 +433,10 @@ For individual exposure durations, use ``cube.exposure_time``.
      - ``mostly_in_saa``
    * - ``observatory_at_high_latitude``
      - ``high_latitude_zone_code``
+
+Two of these also return other values.
+``mostly_in_saa`` follows the ``SAA`` flag of the header, where ``observation_includes_saa`` was `True` even for a flag of 0.
+``high_latitude_zone_code`` is the code in the header (0, 1 or 2) instead of `True` or `False`.
 
 The following names depend on the type of observation.
 
