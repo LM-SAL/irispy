@@ -206,6 +206,14 @@ def test_read_observation_truncated_archive(tmp_path, raster_archive):
         read_observation(raster_archive, extract_dir=tmp_path)
 
 
+def test_read_raster_extract_in_home_folder(tmp_path, raster_archive, monkeypatch):
+    for variable in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(variable, str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    assert read_raster(raster_archive, extract_dir="~/cache")["Si IV 1403"].shape[0] == 3
+    assert (tmp_path / "cache").is_dir()
+
+
 def test_read_raster_version_of_incomplete_scan(tmp_path, raster_sg_files, caplog):
     incomplete = shutil.copy(raster_sg_files[0], tmp_path)
     fits.setval(incomplete, "IPRPVER", value=0.0)
