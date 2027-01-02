@@ -327,7 +327,7 @@ def read_raster(
             if primary.get("IPRPVER"):  # it can be 0 in a scan whose last exposures are missing
                 processing_versions.add(f"{primary['IPRPVER']:g}")
             if file_index == 0:
-                # The OBS ID alone cannot identify reverse scans. Use the signed step size.
+                # The IRIS team agreed that STEPS_AV below -0.01, rather than the OBS ID, identifies V34 observations.
                 v34 = header["STEPS_AV"] < -0.01
                 # Reverse the steps of V34 rasters. Everything with a step axis has to use this slice.
                 steps = slice(None, None, -1) if v34 and not keep_v34_order else slice(None)
