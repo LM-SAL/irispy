@@ -133,6 +133,8 @@ def cut(source, output, *, exposures=None, rows=None, columns=None, windows=None
             hdus = fits.HDUList([hdus[0], *kept, *tables])
             images = kept
         if exposures is not None:
+            # Negative indices count from the end, so resolve them before the step is taken.
+            exposures = np.arange(primary["NEXP"])[exposures]
             step = np.diff(exposures)
             even = len(exposures) == 1 or (step[0] > 0 and np.all(step == step[0]))
             stride = int(step[0]) if len(exposures) > 1 else 1

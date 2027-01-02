@@ -9,7 +9,7 @@ import pytest
 from astropy.io import fits
 
 from irispy.data.test import ROOTDIR
-from irispy.io import read_raster
+from irispy.io import read_raster, read_sji
 
 CUT = Path(__file__).parents[1] / "cut.py"
 GAPS = ROOTDIR / "data_gap"
@@ -33,6 +33,18 @@ def test_compress_preserves_slit_positions(tmp_path):
     expected = original.wcs.pixel_to_world(0, row * 10, step)[1]
     actual = sample.wcs.pixel_to_world(0, row, step)[1]
     np.testing.assert_allclose(actual.separation(expected).arcsec, 0, atol=1e-6)
+
+
+def test_compress_scales_slit_jaw_slit_position(tmp_path):
+    source = next((ROOTDIR / "bursts").glob("*SJI_1400*.fits"))
+    shutil.copyfile(source, tmp_path / "sji.fits")
+    subprocess.run([sys.executable, CUT.with_name("compress.py"), tmp_path], check=True)  # NOQA: S603
+    original, sample = read_sji(source), read_sji(tmp_path / "sji_test.fits")
+    np.testing.assert_array_equal(sample.data[0], original.data[0, ::10, ::10])
+    # Every tenth pixel is kept from the first, so pixel 10 of the whole image is pixel 1 of the sample.
+    for axis in ("x", "y"):
+        position = f"slit {axis} position"
+        np.testing.assert_allclose(sample.meta[position][0].value, original.meta[position][0].value / 10)
 
 
 def test_stride_preserves_slit_positions(tmp_path):
@@ -80,3 +92,10 @@ def test_cut_rejects_source_as_output(tmp_path):
     result = run_cut(source, source, "--rows", "1:3", check=False)
     assert result.returncode != 0
     assert "same file" in result.stderr
+
+
+def test_negative_exposure_index(tmp_path):
+    source = next((ROOTDIR / "v34").glob("*.fits"))
+    run_cut(source, tmp_path / "negative.fits", "--exposures=-8,1")
+    run_cut(source, tmp_path / "positive.fits", "--exposures", "0,1")
+    assert (tmp_path / "negative.fits").read_bytes() == (tmp_path / "positive.fits").read_bytes()

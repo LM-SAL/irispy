@@ -9,7 +9,8 @@ these invariants:
     describe the same selected exposures.
 - Spatial and wavelength axes are decimated with a stride, keeping real pixel
     values only (bad-pixel and saturation values do not change), and
-    CDELT, CRPIX and the raster rotation matrix follow the retained pixels.
+    CDELT, CRPIX, the raster rotation matrix and the slit position in each frame
+    of a slit-jaw file follow the retained pixels.
 - The auxiliary table stays second-to-last and the Level 1 source-filename
     table last, as in real files.
 - In real spectrograph files, TFIELDS in the source-filename table header is
@@ -119,6 +120,12 @@ def compress(files: list) -> None:
 
             if sg and not sns:
                 _scale_raster_rotation(hdus[1:-2], hdus[-2], rows=STRIDE)
+            if header["INSTRUME"] == "SJI":
+                # SLTPX1IX and SLTPX2IX are 1-based pixels of the image, as CRPIX is.
+                auxiliary = hdus[-2]
+                for axis in (1, 2):
+                    column = auxiliary.header[f"SLTPX{axis}IX"]
+                    auxiliary.data[:, column] = (auxiliary.data[:, column] - 1) / STRIDE + 1
             if time_indices is not None:
                 header["NEXP"] = len(time_indices)
             hdus.writeto(_output_path(file), overwrite=True)
