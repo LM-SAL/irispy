@@ -1,0 +1,41 @@
+iris_l2_20140917_050324_3860356063_raster_t000_r00008_test.fits
+---------------------------------------------------------------
+
+OBS ID 3860356063, scan 8, roll +70 degrees. In the Si IV 1403 window, step 1,
+slit row 85 and wavelength pixels 171 and 172 both reach 16182 DN. The file
+reports NSATPIX = 0. The retained C II 1336 spectra have no clipped pixels.
+
+Source: iris_l2_20140917_050324_3860356063_raster_t000_r00008.fits
+        https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2014/09/17/20140917_050324_3860356063/
+        sha256 10e66e4775984e72ad8ad9868374d4f0299264fe287c3a0d35bfb5ed1f911683
+
+Both steps and all wavelength pixels of windows 1 and 5 are retained. Slit rows
+83–88 become rows 0–5. All indices except window numbers start at zero.
+The raw values, scaling and table rows are unchanged. NWIN, window numbers,
+NAXIS2, CRPIX2 and the filename table's TFIELDS describe the cutout.
+
+Made:   python tools/cut.py iris_l2_20140917_050324_3860356063_raster_t000_r00008.fits \
+            iris_l2_20140917_050324_3860356063_raster_t000_r00008_test.fits \
+            --rows 83:89 --window "C II 1336" --window "Si IV 1403"
+
+Mg II h and k, OBS ID 3860107071
+----------------------------------
+
+Source: https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2015/03/11/20150311_151947_3860107071/
+        iris_l2_20150311_151947_3860107071_raster_t000_rNNNNN.fits
+
+Scan     SHA-256 of the original FITS file
+00000    b65c2b3ca140a91624a39e31a83d0b1588c0acb6ca7b048553d0ae6a1e6b5497
+00163    a37a78b91c0464890d99f6b0d936ec7eef6699da2b8525aa0b104646b463b219
+00164    79da4b6758d85b41f13589c36bdbf52c7738d3cab8b6d36c7ac552d1a79ea3d3
+
+Each cutout keeps all four steps, slit rows 289–294 and all 312 wavelength
+pixels of window 9. Scan 0 has no NUV exposure at step 0. In scan 163,
+step 0, slit row 292 (cutout row 3), pixels 113 and 114 reach 16182 DN
+near Mg II k. The retained Mg II h spectra and both other scans are unclipped.
+
+For each scan, replace NNNNN in the source and output names and run
+
+    python tools/cut.py iris_l2_20150311_151947_3860107071_raster_t000_rNNNNN.fits \
+        iris_l2_20150311_151947_3860107071_raster_t000_rNNNNN_test.fits \
+        --rows 289:295 --window "Mg II k 2796"

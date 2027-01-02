@@ -53,3 +53,18 @@ Shift:  POFFFSJI = 55: the recorded shift (-0.39, 5.09) is the shift beyond the 
 Made:   python tools/cut.py iris_l2_20150613_103915_3660067330_SJI_2796_t000.fits \
             iris_l2_20150613_103915_3660067330_SJI_2796_t000_test.fits \
             --exposures 0:3 --rows 560:620 --columns 40:90
+
+iris_l2_20140917_050324_3860356063_SJI_1400_t000_test.fits
+----------------------------------------------------------
+
+Source: https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2014/09/17/20140917_050324_3860356063/
+        iris_l2_20140917_050324_3860356063_SJI_1400_t000.fits
+        sha256 1a8ba59fd6cecf48a96e7b4e2867f861a3e5518dcd5a10bf127977d46a6f5c61
+
+Frame 75 of this observation at +70° has a dust spot over two pixels at
+16182 DN (row 40, columns 265 and 266). These are frame 2, row 16 and
+columns 16 and 17 in the cutout. The cadence keywords describe the whole file.
+
+Made:   python tools/cut.py iris_l2_20140917_050324_3860356063_SJI_1400_t000.fits \
+            iris_l2_20140917_050324_3860356063_SJI_1400_t000_test.fits \
+            --exposures 73:78 --rows 24:57 --columns 249:282

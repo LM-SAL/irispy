@@ -70,26 +70,24 @@ def test_duplicate_detector_times(raster_sg_file):
         read_raster([raster_sg_file, raster_sg_file], spectral_windows="C II 1336")
 
 
-def test_saturated_in_later_scan(tmp_path, raster_sg_files):
-    filename = tmp_path / "second.fits"
-    with fits.open(raster_sg_files[1]) as second:
-        window = second[0].header["TDESC1"]
-        second[1].data[3, 0, 7] = SATURATION_LIMIT.value
-        second.writeto(filename)
-    files = [raster_sg_files[0], filename, raster_sg_files[2]]
-    raster = read_raster(files, uncertainty=True)
-    # Windows without clipped pixels have no "saturated" entry in their metadata.
-    assert [name for name, other in raster.items() if "saturated" in other.meta] == [window]
-    cube = raster[window]
+def test_saturation_is_per_window(clipped_raster):
+    assert "saturated" not in clipped_raster["C II 1336"].meta
+    assert clipped_raster["Si IV 1403"].meta["saturated"][0, 1, 2, 171:173].all()
+
+
+def test_saturated_in_later_scan(mg_scan_files):
+    window = "Mg II k 2796"
+    cube = read_raster(mg_scan_files, uncertainty=True)[window]
     saturated = cube.meta["saturated"]
-    assert saturated.sum() == 1
-    assert saturated[1, 3, 0, 7]
-    assert cube.mask[1, 3, 0, 7]
-    assert cube.data[1, 3, 0, 7] == SATURATION_LIMIT.value
-    assert np.isfinite(cube.uncertainty.array[1, 3, 0, 7])
-    single = read_raster(filename, spectral_windows=window)[window]
+    np.testing.assert_array_equal(np.argwhere(saturated), [[1, 0, 3, 113], [1, 0, 3, 114]])
+    assert cube.mask[saturated].all()
+    assert np.isfinite(cube.uncertainty.array[saturated]).all()
+    lazy = read_raster(mg_scan_files, lazy=True)[window]
+    np.testing.assert_array_equal(lazy.meta["saturated"], saturated)
+    np.testing.assert_array_equal(lazy.mask, cube.mask)
+    single = read_raster(mg_scan_files[1])[window]
     np.testing.assert_array_equal(single.meta["saturated"], saturated[1:2])
-    for view in (cube, cube[1], cube[:, 3], cube[1:]):
+    for view in (cube, cube[1], cube[:, 0], cube[1:]):
         flags = view.meta["saturated"]
         np.testing.assert_array_equal(flags, view.data >= SATURATION_LIMIT.value)
         assert np.shares_memory(flags, saturated)
@@ -357,15 +355,14 @@ def test_read_raster_missing_source_row(raster_sg_file, tmp_path):
         read_raster(filename, spectral_windows="Mg II k 2796")
 
 
-def test_read_raster_missing_nuv_exposure(raster_sg_file, tmp_path, caplog):
-    filename = tmp_path / "missing_nuv_exposure.fits"
-    with fits.open(raster_sg_file, memmap=False) as hdulist:
-        hdulist[-2].data[0, hdulist[-2].header["EXPTIMEN"]] = 0
-        hdulist.writeto(filename)
+def test_read_raster_missing_nuv_exposure(mg_scan_files, caplog):
+    filename = mg_scan_files[0]
     with caplog.at_level("WARNING", logger="sunpy"):
         cube = read_raster(filename, spectral_windows="Mg II k 2796")["Mg II k 2796"][0]
     assert f"EXPTIMEN is 0 s at row(s) [0] in {filename}" in caplog.text
     assert cube.exposure_time[0] == 0 * u.s
+    assert cube.mask[0].all()
+    assert np.isnan(cube.data[0]).all()
     assert abs((cube.time[0] - cube.meta["FUV start time"][0]).to_value(u.s)) < 1e-6
 
 
