@@ -359,9 +359,9 @@ class FitQualityFlag(_QualityFlag):
     Quality flags for the fit of each spectrum in `make_fit_maps`.
 
     If several flags apply, a spectrum gets the most severe one, which has the lowest
-    number. `OK` only means that no problem was found. A fit to noise can also be `OK`,
-    so check the signal-to-noise ratio and the reduced chi-square as in :ref:`irispy-
-    tutorial-fitting`.
+    number. `OK` only means that no problem was detected. A fit to noise can also be
+    `OK`, so check the signal-to-noise ratio and the reduced chi-square as in
+    :ref:`irispy-tutorial-fitting`.
     """
 
     OK = (0, "ok")
