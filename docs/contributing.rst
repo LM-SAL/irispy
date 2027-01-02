@@ -4,12 +4,12 @@ Contributing to ``irispy``
 
 You can contribute to ``irispy`` by suggesting changes, reporting bugs, writing code or reviewing pull requests.
 
-Suggestions and bug reports
-===========================
+Questions, suggestions and bug reports
+======================================
 
-Open an issue on our `issue tracker`_ to suggest a change or report a bug.
+Open an issue on our `issue tracker`_ to ask a question, suggest a change or report a bug.
 For a bug, include a short example we can run, what you expected and what happened.
-If you are unsure whether you found a bug, email ``nabil.freij@gmail.com``.
+If you are unsure whether you found a bug, open an issue anyway.
 
 Contributing code
 =================
