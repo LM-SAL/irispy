@@ -7,11 +7,12 @@ from copy import copy, deepcopy
 import numpy as np
 
 import astropy.units as u
+from astropy.coordinates import SkyCoord
 from astropy.nddata import InverseVariance, StdDevUncertainty, VarianceUncertainty
 
 from ndcube import ExtraCoords, GlobalCoords, NDCube
 
-from irispy._wcs import _wcs_array_axis_physical_types
+from irispy._wcs import _root_wcs, _wcs_array_axis_physical_types
 
 
 class _IRISCube(NDCube):
@@ -53,6 +54,20 @@ class _IRISCube(NDCube):
             msg = "This cube has no exposure time."
             raise ValueError(msg)
         return exposure_time
+
+    @property
+    def celestial_frame(self):
+        """
+        `~sunpy.coordinates.frames.Helioprojective` frame of the sky coordinates.
+
+        All exposures and slices of a cube share one frame, and so one ``obstime`` (see
+        :ref:`irispy-known-issues-frame-time`).
+        """
+        for cls, _, kwargs, *_ in _root_wcs(self).world_axis_object_classes.values():
+            if cls is SkyCoord:
+                return kwargs["frame"]
+        msg = "The WCS of this cube has no sky coordinates, so there is no celestial frame."
+        raise ValueError(msg)
 
     @property
     def _wavelength_axis(self):

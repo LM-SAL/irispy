@@ -6,7 +6,7 @@ import numpy as np
 
 from astropy.time import Time
 
-from irispy._wcs import _celestial_frame_from_cube, _raster_epoch
+from irispy._wcs import _raster_epoch
 
 __all__ = ["mask_outside_region"]
 
@@ -51,8 +51,7 @@ def mask_outside_region(cube, bottom_left, top_right, *, time_range=None):
     if any(limit is not None and np.any(limit.mask) for limit in (bottom_left, top_right, time_range)):
         msg = "The corners and times of the region cannot be masked."
         raise ValueError(msg)
-    frame = _celestial_frame_from_cube(cube)
-    corners = [point.transform_to(frame) for point in (bottom_left, top_right)]
+    corners = [point.transform_to(cube.celestial_frame) for point in (bottom_left, top_right)]
     start, stop = (None, None) if time_range is None else (time_range - _raster_epoch(cube)).sec
     selected = cube._exposure_overlap(start, stop, sky=True)
     covered = cube._slit_coverage(*[(p.Tx.arcsec, p.Ty.arcsec) for p in corners], selected)

@@ -234,7 +234,7 @@ The default Si IV threshold uses the date of the first selected scan.
      - ``cube.spectral_axis``
    * - Get the sky coordinate frame
      - ``wcs_to_celestial_frame(scan.wcs.celestial)``
-     - ``scan.wcs.pixel_to_world(0, 0, 0)[1].frame``
+     - ``scan.celestial_frame``
    * - Give a wavelength limit to ``scan.crop``
      - ``[wave, None]``
      - ``[wave, None, None]``
@@ -297,13 +297,13 @@ Pass times to ``crop`` as `astropy.time.Time`.
 To set only a lower limit, use ``Time.now()`` as the upper one. To set only an upper limit, use any time before the observation as the lower one.
 
 ``crop_by_values`` does not work on rasters.
-If you have the corners as numbers, make a `~astropy.coordinates.SkyCoord` in the frame of a position from the cube.
+If you have the corners as numbers, make a `~astropy.coordinates.SkyCoord` in ``cube.celestial_frame``.
 
 .. code-block:: python
 
     >>> import astropy.units as u
     >>> from astropy.coordinates import SkyCoord
-    >>> corners = SkyCoord([-325, -315] * u.arcsec, [390, 410] * u.arcsec, frame=lower.frame)  # doctest: +REMOTE_DATA
+    >>> corners = SkyCoord([-325, -315] * u.arcsec, [390, 410] * u.arcsec, frame=cube.celestial_frame)  # doctest: +REMOTE_DATA
     >>> cube.crop([None, corners[0], None], [None, corners[1], None]).shape  # doctest: +REMOTE_DATA
     (5, 11, 62, 1018)
 

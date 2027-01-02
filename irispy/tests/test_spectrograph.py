@@ -254,6 +254,13 @@ def test_raster_crop_with_more_than_two_corners(raster_sg_file):
     np.testing.assert_array_equal(cube.crop(*corners).data, cube.data[2:4, 23:27])
 
 
+@pytest.mark.parametrize("item", [np.s_[:], np.s_[0, 2], np.s_[:, 1, :, 5]])
+def test_raster_celestial_frame(raster_sg_file, item):
+    cube = read_raster(raster_sg_file, spectral_windows="C II 1336")["C II 1336"]
+    _, sky, _ = cube[0].wcs.pixel_to_world(0, 0, 0)
+    assert cube[item].celestial_frame.is_equivalent_frame(sky.frame)
+
+
 def test_raster_crop_units_and_frames(raster_sg_file):
     cube = read_raster(raster_sg_file, spectral_windows="C II 1336")["C II 1336"][0]
     corners = [cube.wcs.pixel_to_world(3, 23, 2), cube.wcs.pixel_to_world(6, 26, 3)]

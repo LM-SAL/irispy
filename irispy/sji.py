@@ -16,7 +16,7 @@ from irispy._cube import _IRISCube
 from irispy._pixels import _in_memory
 from irispy._spectral import standard_deviation
 from irispy._visualization import SJIPlotter, _make_map, _sji_cmap_name
-from irispy._wcs import _celestial_frame_from_cube, _root_and_item, _wcs_array_axis_physical_types
+from irispy._wcs import _root_and_item, _wcs_array_axis_physical_types
 
 __all__ = ["AIACube", "SJICube", "SOTCube"]
 
@@ -142,8 +142,6 @@ class SJICube(_IRISCube):
         # The frame headers describe the original pixels
         cube.meta.pop("frame headers", None)
         return result
-
-    celestial_frame = property(_celestial_frame_from_cube)
 
     @cached_property
     def _frame_headers(self):
