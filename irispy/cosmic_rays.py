@@ -15,8 +15,7 @@ _KERNEL = {"scan": 1, "step": 1, "slit row": 5, "wavelength": 5}
 def _remove_cosmic_rays_rsliding(data, keep, method_kwargs):
     rsliding = _import_optional("rsliding", "cosmic-rays")
     data = np.where(keep, np.nan, data).astype(np.float64)
-    method_kwargs["masked_array"] = True
-    return np.ma.getdata(rsliding.SlidingSigmaClipping(data=data, **method_kwargs).clipped)
+    return np.ma.getdata(rsliding.SlidingSigmaClipping(data=data, masked_array=True, **method_kwargs).clipped)
 
 
 def _remove_cosmic_rays_astroscrappy(data, keep, method_kwargs):

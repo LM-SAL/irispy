@@ -76,9 +76,7 @@ def test_remove_cosmic_rays_independent_copy(sns_sjicube_1330):
     mask = cube.mask.copy()
     cleaned = remove_cosmic_rays(cube)
     # The default compares each pixel with its neighbors in the same, the previous and the next image
-    np.testing.assert_array_equal(
-        cleaned.data, remove_cosmic_rays(cube, method_kwargs={"kernel": 3, "masked_array": True}).data
-    )
+    np.testing.assert_array_equal(cleaned.data, remove_cosmic_rays(cube, method_kwargs={"kernel": 3}).data)
     cleaned.meta["note"] = "changed"
     cleaned.extra_coords.add("sequence", 0, np.arange(len(cleaned.data)) * u.one)
     cleaned.mask[...] = ~cleaned.mask
