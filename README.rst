@@ -2,7 +2,7 @@
 irispy
 ======
 
-``irispy`` is a library that provides the tools to read in and analyze data from the Interface Region Imaging Spectrograph (IRIS).
+Use ``irispy`` to read and analyze observations from the Interface Region Imaging Spectrograph (IRIS).
 
 .. image:: https://raw.githubusercontent.com/LM-SAL/irispy/refs/heads/main/iris_full.jpg
   :width: 400
@@ -10,12 +10,12 @@ irispy
   :alt: Image of the IRIS spacecraft
 
 IRIS is a NASA-funded Small Explorer that uses a high-frame-rate ultraviolet imaging spectrometer to observe the Sun.
-For more information, see the instrument paper, which is available `online for free <https://www.lmsal.com/iris_science/doc?cmd=dcur&proj_num=IS0196&file_type=pdf>`__.
+Read the `instrument paper <https://www.lmsal.com/iris_science/doc?cmd=dcur&proj_num=IS0196&file_type=pdf>`__ or `download IRIS observations <https://iris.lmsal.com/data.html>`__.
 
-`The data is publicly available <https://iris.lmsal.com/data.html>`__.
+Install ``irispy-lmsal`` with ``pip install irispy-lmsal`` or ``conda install -c conda-forge irispy-lmsal``.
+Import it as ``irispy``.
 
-Install it with ``pip install irispy-lmsal`` or ``conda install -c conda-forge irispy-lmsal``.
-This example reads a folder with the files of one observation and plots its 1330 Å slit-jaw images:
+This example reads one observation from a folder and plots its 1330 Å slit-jaw images.
 
 .. code-block:: python
 
@@ -23,16 +23,10 @@ This example reads a folder with the files of one observation and plots its 1330
     from irispy.io import read_observation
 
     obs = read_observation("20211001_060925_3683602040")
-    raster = obs["raster"]
     sji = obs["SJI_1330"]
     sji.plot(clip_interval=(1, 99.5) * u.percent)
 
-`Documentation is hosted on Read the Docs <https://irispy.readthedocs.io/en/stable/>`__.
-
-.. warning::
-
-    The package name on PyPI and conda-forge is ``irispy-lmsal``, to avoid name clashes with other packages.
-    The package is imported as ``irispy`` and is referred to as ``irispy`` in the documentation.
+See the `irispy documentation <https://irispy.readthedocs.io/en/stable/>`__ for more examples.
 
 Citing irispy
 -------------

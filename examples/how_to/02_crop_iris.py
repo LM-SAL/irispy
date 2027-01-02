@@ -44,7 +44,7 @@ print(ObservingMode(sji_2832.meta["OBSID"]))
 animation = sji_2832.plot().get_animation()
 
 ###############################################################################
-# We can also go directly to an individual frame.
+# We use frame 45 to show how the roll affects a cutout around the upper sunspot.
 
 sji_45 = sji_2832[45]
 print(sji_45)

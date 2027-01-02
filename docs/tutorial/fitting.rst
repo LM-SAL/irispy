@@ -4,15 +4,14 @@
 Fitting spectral lines
 **********************
 
-You fit spectral lines with astropy.
-The functions in `irispy.fitting` make starting models for IRIS lines and maps of the results:
+Use `irispy.fitting` to prepare an Astropy model and map the fit results.
 
-* `~irispy.fitting.make_line_model` makes a model with a constant background and a Gaussian for each :ref:`published IRIS line <published-lines>` that you name. ``"Mg II k"`` and ``"Mg II h"`` get two Gaussians each, for their two emission peaks.
-* `~irispy.fitting.estimate_starting_values` finds the background and the peak of each line in every spectrum of a cube, and starts the model there.
-* `~irispy.fitting.make_fit_maps` makes maps of the fitted parameters, velocities, widths and intensities, with their uncertainties if the fit information includes the covariance.
-* `~irispy.fitting.calculate_non_thermal_velocity` removes the instrumental and thermal widths from a map of the full width at half maximum of a Gaussian profile, and gives the rest as a velocity.
+* `~irispy.fitting.make_line_model` adds a constant background and one Gaussian per :ref:`published IRIS line <published-lines>`. For ``"Mg II k"`` and ``"Mg II h"``, each line gets two Gaussians, one per emission peak.
+* `~irispy.fitting.estimate_starting_values` estimates the background and line peaks for each spectrum.
+* `~irispy.fitting.make_fit_maps` maps the fitted parameters, velocities, widths and intensities. It includes uncertainties when the fitter reports covariance.
+* `~irispy.fitting.calculate_non_thermal_velocity` converts the full width at half maximum of a Gaussian to a velocity after removing instrumental and thermal broadening.
 
-This page explains how to use them on the sample raster.
+This tutorial uses the sample raster.
 The gallery examples :ref:`sphx_glr_generated_gallery_analysis_01_spectral_fitting.py` and :ref:`sphx_glr_generated_gallery_analysis_07_mg_ii_two_gaussian_fitting.py` apply them to Si IV and Mg II k and plot the maps.
 
 Fitting a cube
@@ -62,7 +61,7 @@ It searches within two standard deviations of the rest wavelength, here 0.1 Å o
     ('amplitude_0', 'amplitude_1', 'mean_1', 'stddev_1')
 
 The background is component 0 and the line is component 1.
-Now fit every spectrum:
+Give masked and non-finite pixels zero weight when you fit the spectra.
 
 .. code-block:: python
 
@@ -88,15 +87,16 @@ Each parameter of ``fitted`` has one value per spectrum.
 ``acc`` is the tolerance of the fitter.
 With its default of 1e-7, some fits stop too early, as `Things to know`_ explains.
 To get other results of each fit, such as ``"status"``, ``"success"`` and ``"nfev"``, use ``fitter.fit_info.get_property_as_array``.
-This example uses the ``"single-threaded"`` scheduler to keep it simple. The default ``scheduler`` uses several processes, and you can also pass any other dask scheduler or a ``dask.distributed.Client``.
+This example uses ``"single-threaded"``. The default scheduler uses several processes. You can also pass another Dask scheduler or a ``dask.distributed.Client``.
 
 Maps from the fit
 =================
 
 `~irispy.fitting.make_fit_maps` turns the fitted model into a `~ndcube.NDCollection` of maps with the spatial coordinates of the cube.
-Pass it the fitter that you used with ``fit_info=True``.
-The parameter maps then have the 1σ uncertainties of the fit, and the uncertainties of the other maps are calculated from the covariance of the parameters.
-The uncertainty is NaN for a fixed or tied parameter, for a parameter with a reported variance of 0, and for every map that is calculated from one of these:
+Pass the fitter you used with ``fit_info=True``.
+The parameter maps include 1σ uncertainties. Derived maps propagate the parameter covariance.
+Fixed or tied parameters and parameters with zero reported variance have NaN uncertainties.
+Any map that depends on one of these parameters also has NaN uncertainty.
 
 .. code-block:: python
 

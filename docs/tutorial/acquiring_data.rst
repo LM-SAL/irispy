@@ -4,18 +4,16 @@
 Acquiring data
 **************
 
-IRIS data are kept in the `IRIS archive <https://iris.lmsal.com/data.html>`__ at LMSAL.
-``irispy`` searches the archive and downloads its files with sunpy's `~sunpy.net.Fido`.
-You can also browse the archive on the `IRIS data search webpage <https://iris.lmsal.com/search/>`__, which shows images of each observation.
-See `IRIS data search website`_ for how to use it.
+Use SunPy's `~sunpy.net.Fido` to search the `IRIS archive <https://iris.lmsal.com/data.html>`__ at LMSAL and download files.
+To preview images, see `IRIS data search website`_.
 
 Searching and downloading with ``Fido``
 =======================================
 
 To search the archive from Python, install the ``net`` extra with ``pip install "irispy-lmsal[net]"``.
 
-`~sunpy.net.Fido` is sunpy's interface for searching and downloading solar data. See :ref:`sunpy-tutorial-acquiring-data-index` for an introduction.
-When you import `irispy.net`, ``Fido`` can also search the IRIS archive (with `~irispy.net.IRISClient`), and the IRIS search attributes are available as ``a.iris``:
+Import `irispy.net` to register `~irispy.net.IRISClient` with ``Fido`` and make the IRIS search attributes available as ``a.iris``.
+For an introduction to ``Fido``, see :ref:`sunpy-tutorial-acquiring-data-index`.
 
 .. code-block:: python
 
@@ -57,19 +55,20 @@ The archive gives file sizes in whole MiB. Missing values are shown as dashes.
     iris_l2_20211001_060925_3683602040_SJI_2832_t000.fits.gz      0.500255 6.97871      --    --
             iris_l2_20211001_060925_3683602040_raster.tar.gz           ——— 27.7355       5    16
 
-The other search attributes are:
+You can narrow the search or include recent observations with these attributes.
 
-* `a.iris.ObsID <irispy.net.attrs.ObsID>`: an OBS ID.
-* `a.iris.Description <irispy.net.attrs.Description>`: text in the title, goal or science objectives.
-* `a.iris.Target <irispy.net.attrs.Target>`: the target, such as ``"AR"`` or ``"QS"``.
-* `a.iris.XCen <irispy.net.attrs.XCen>` and `a.iris.YCen <irispy.net.attrs.YCen>`: a range of the pointing.
-* `a.iris.Product <irispy.net.attrs.Product>`: the type of file to find instead of the raster tarball and slit-jaw files, such as the co-aligned AIA cubes (``"sdo"``).
-* `a.iris.NearRealTime <irispy.net.attrs.NearRealTime>`: whether to also find the near-real-time files of the last few days.
+* `a.iris.ObsID <irispy.net.attrs.ObsID>` selects an OBS ID.
+* `a.iris.Description <irispy.net.attrs.Description>` matches text in the title, goal or science objectives.
+* `a.iris.Target <irispy.net.attrs.Target>` selects a target such as ``"AR"`` or ``"QS"``.
+* `a.iris.XCen <irispy.net.attrs.XCen>` and `a.iris.YCen <irispy.net.attrs.YCen>` limit the pointing range.
+* `a.iris.Product <irispy.net.attrs.Product>` selects a different product, such as co-aligned AIA cubes (``"sdo"``), in place of the default raster archive and slit-jaw files.
+* `a.iris.NearRealTime <irispy.net.attrs.NearRealTime>` includes near-real-time files from the last few days when set to ``True``.
 
-The archive lists an observation's near-real-time files for its first few days and its final files after that.
-A search finds only final files unless you add ``a.iris.NearRealTime(True)``. The ``NRT`` column then shows which files are near-real-time.
-A near-real-time file has the same name as the final file, and its header does not say which one it is.
-``Fido.fetch`` therefore puts near-real-time files in a separate folder, with ``_nrt`` added to the name of the observation.
+The archive lists near-real-time files for the first few days, then replaces them with final files.
+Searches return final files by default. Add ``a.iris.NearRealTime(True)`` and check the ``NRT`` column to identify preliminary files.
+
+Both versions share a filename and the header does not distinguish them.
+``Fido.fetch`` saves near-real-time files in a separate folder with ``_nrt`` appended to the observation name.
 Search again a few days later to get the final files.
 
 The Virtual Solar Observatory lists the same files with the same instrument and provider, so a search without an ``a.iris`` attribute also returns its table.
@@ -154,19 +153,11 @@ See :ref:`irispy-known-issues-extracted-archives` for disk space requirements an
 IRIS data search website
 ========================
 
-The `IRIS data search webpage <https://iris.lmsal.com/search/>`__ is designed to quickly guide researchers to IRIS datasets appropriate for their research.
-It consists of five graphical elements:
+On the `IRIS data search webpage <https://iris.lmsal.com/search/>`__, you can filter observations, see their locations on an SDO/AIA image and download datasets.
 
-#. IRIS Banner
-#. Selection widgets
-#. Graphical display of search results on an SDO/AIA image
-#. Tabular display of search results
-#. Dataset browser/inspector with links to download the datasets
-
-The IRIS data search tool is optimized for use on landscape displays of at least 1280x768 pixels.
-The banner and the solar image can be hidden (displayed) by clicking on the red (green) buttons in the upper left corners to accommodate smaller screens.
-The data search tool has been tested with recent versions of Firefox, Safari and Chrome browsers.
-If you have difficulty with the tool, first try one of these browsers to ensure compatibility.
+The page works best in landscape mode at 1280 × 768 pixels or larger.
+On smaller screens, use the red and green buttons at the top left of the banner and solar image to hide or show them.
+If you have trouble with the page, try a recent version of Firefox, Safari or Chrome.
 
 .. figure:: ../_static/images/tutorial/iris_search.jpg
    :align: center
@@ -191,7 +182,7 @@ The **count** at the lower left updates as you adjust the filters.
 Set the minimum and maximum field of view (arcsec), number of repeats (**count**) and **cadence** (seconds) for the raster.
 For the steps within each scan, set the number of steps, step size (arcsec) and **cadence** (seconds).
 
-**Slit Jaw Imager (SJI)**
+**Slit-jaw imager (SJI)**
 
 Choose the field of view and cadence for each passband.
 
@@ -202,7 +193,7 @@ Filter observations by the minimum and mean exposure times across all images in 
 **Target**
 
 Select a rectangle using **xcen** and **ycen**, or an annulus using its inner and outer radii.
-Positions are in arcseconds relative to disk center.
+Positions are in arcsec relative to disk center.
 You can also filter by OBS ID or **target**.
 Green indicates a match with the other filters. Red indicates no match.
 
@@ -214,7 +205,8 @@ You can choose a background SDO/AIA image from the start of the search interval.
    :align: center
    :alt: Screenshot of the IRIS search with a selected result
 
-**Display Widget**:
+**Search results**
+
 By default, the map shows a 193 Å AIA image.
 Green rectangles outline the slit-jaw fields of view. Red rectangles outline the rasters.
 The sortable table on the right lists observation times, descriptions, pointing, fields of view, cadences and OBS IDs.

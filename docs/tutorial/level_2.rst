@@ -196,11 +196,9 @@ A single file has one scan, so the first axis has length 1.
 Moving from a sequence to a raster cube
 ---------------------------------------
 
-Use the 4D cube from ``read_raster(files)[window_name]`` in place of ``SpectrogramCubeSequence``.
+``read_raster(files)[window_name]`` now returns a 4D cube instead of a ``SpectrogramCubeSequence``.
 To analyze different step ranges, select each scan separately.
 For example, ``cube[0]`` selects the first scan and ``cube[1, :2]`` selects the first two steps of the second scan.
-Each call to the burst finder numbers scans from 0 and events from 1.
-The default Si IV threshold uses the date of the first selected scan.
 
 .. list-table::
    :header-rows: 1
@@ -346,8 +344,8 @@ To make an average image, repeat this for each position of a sky grid.
     >>> detector_mean.shape, sky_mean.shape  # doctest: +REMOTE_DATA
     ((1018,), (1018,))
 
-Raster metadata
----------------
+Raster and slit-jaw metadata
+----------------------------
 
 Select a spectral window and a scan to inspect the metadata of one cube.
 
@@ -375,6 +373,100 @@ Both raster and slit-jaw cubes expose the primary FITS header through ``meta.fit
 
     >>> raster["C II 1336"][0].meta.fits_header["INSTRUME"]  # doctest: +REMOTE_DATA
     'SPEC'
+
+Metadata names since 0.9.1
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Use these names on ``cube.meta``. Quoted names are dictionary keys.
+The ``file_`` statistics describe the whole file, even after you slice a cube.
+For individual exposure durations, use ``cube.exposure_time``.
+
+.. list-table::
+   :header-rows: 1
+
+   * - 0.9.1
+     - Current name
+   * - ``data_mean``
+     - ``file_mean``
+   * - ``data_rms``
+     - ``file_rms``
+   * - ``data_median``
+     - ``file_median``
+   * - ``data_min``
+     - ``file_min``
+   * - ``data_max``
+     - ``file_max``
+   * - ``number_of_saturated_pixels``
+     - ``file_saturated_pixels``
+   * - ``number_of_spikes``
+     - ``file_spikes``
+   * - ``percent_data``
+     - ``file_percent_present``
+   * - ``exposure_time``
+     - ``exposure_time_average``
+   * - ``date_reference``
+     - ``date_start``
+   * - ``observing_campaign_start``
+     - ``observation_start``
+   * - ``observing_campaign_end``
+     - ``observation_end``
+   * - ``temporal_cadence``
+     - ``cadence_executed_average``
+   * - ``number_of_raster_positions``
+     - ``number_of_raster_repetitions``
+   * - ``number_of_exposures_planned``
+     - ``exposures_per_position``
+   * - ``number_of_exposures_observation``
+     - ``number_of_exposures_in_observation``
+   * - ``raster_fov_width_x``
+     - ``fov_width_x``
+   * - ``raster_fov_width_y``
+     - ``fov_width_y``
+   * - ``satellite_rotation``
+     - ``roll_angle``
+   * - ``spectral_range``
+     - ``wavelength_range``
+   * - ``observation_includes_saa``
+     - ``mostly_in_saa``
+   * - ``observatory_at_high_latitude``
+     - ``high_latitude_zone_code``
+
+The following names depend on the type of observation.
+
+.. list-table::
+   :header-rows: 1
+
+   * - Data
+     - 0.9.1
+     - Current name
+   * - Spectra
+     - ``raster_type_total``
+     - ``number_of_raster_types``
+   * - Spectra
+     - ``observer``
+     - ``observer_coordinate``
+   * - Spectra
+     - ``spectral_band``
+     - ``detector_band``
+   * - Spectra
+     - ``"auxiliary times"``
+     - ``"FUV start time"``
+   * - Slit-jaw and AIA
+     - ``spectral_window``
+     - ``passband``
+   * - Slit-jaw and AIA
+     - ``spatial_summing_factor``
+     - ``y_summing_factor``
+   * - Slit-jaw and AIA
+     - ``"frame_wcs_headers"``
+     - ``"frame headers"``
+
+Spectra keep ``spectral_window`` and ``spatial_summing_factor``.
+Slit-jaw and AIA images no longer have ``spectral_band``.
+The IRIS passbands 1330 and 1400 Å are FUV and 2796 and 2832 Å are NUV.
+
+Reading slit-jaw images and observations
+----------------------------------------
 
 Use `~irispy.io.read_sji` to read one slit-jaw file as a cube.
 
@@ -519,11 +611,12 @@ To calculate μ at each pixel of an image, use `~sunpy.coordinates.utils.get_hel
     >>> mu.shape, f"{mu.min():.2f} to {mu.max():.2f}"  # doctest: +REMOTE_DATA
     ((548, 555), '0.75 to 0.92')
 
-The metadata also has other values for each frame, such as the pointing, the slit position and the velocity of the spacecraft.
-``meta.axes`` lists the names of these entries.
-The slit positions are pixels of the original Level 2 image, even after cropping or binning. They count from 0, but FITS pixels count from 1.
-The image shifts, in summed pixels, are the values that ``iris_prep`` recorded when it moved the slit to the same place in each image.
-They do not always include the constant shift of the passband.
+Use ``meta.axes`` to find per-frame metadata such as pointing, slit position and spacecraft velocity.
+Slit positions are zero-based pixels in the original Level 2 image, even after cropping or binning.
+FITS pixel numbers start at 1.
+
+Image shifts are the offsets in summed pixels that ``iris_prep`` recorded when it aligned the slit across frames.
+They can omit the constant offset for the passband.
 
 .. code-block:: python
 

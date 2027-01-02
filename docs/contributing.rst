@@ -2,42 +2,28 @@
 Contributing to ``irispy``
 **************************
 
-``irispy`` is open-source and community-developed, and we are always glad to welcome new contributors and users.
-You can contribute in several ways: by providing feedback, reporting bugs, contributing code, and reviewing pull requests.
-There is a role for almost any level of engagement.
+You can contribute to ``irispy`` by suggesting changes, reporting bugs, writing code or reviewing pull requests.
 
-Providing feedback
-==================
+Suggestions and bug reports
+===========================
 
-We could always use more voices and opinions in the discussions about ``irispy`` and its development from both users and developers.
-To make your voice heard open an issue on our `issue tracker`_.
-Whether it be (non)constructive criticism, inquiries about current or future capabilities, or flattering praise, we would love to hear from you.
-
-Reporting bugs
-==============
-
-If you run into unexpected behavior or a bug, report it.
-All bugs are raised and stored on our `issue tracker`_.
-If you are not sure whether your problem is a bug, a deficiency in functionality, or something else, you can email ``nabil.freij@gmail.com``.
-Ideally, we would like a short code example so we can run into the bug on our own machines.
+Open an issue on our `issue tracker`_ to suggest a change or report a bug.
+For a bug, include a short example we can run, what you expected and what happened.
+If you are unsure whether you found a bug, email ``nabil.freij@gmail.com``.
 
 Contributing code
 =================
 
-If you would like to contribute code, we strongly recommend that you first discuss your aims with the ``irispy`` community.
-We strive to be an open and welcoming community for developers of all experience levels.
-Discussing your ideas before you start can give you new insights that make your development easier, lead to a better end product, and reduce the chances of your work being regretfully rejected because of an issue you weren't aware of (for example, the functionality already exists elsewhere).
+Before starting a large change, check the `issue tracker`_ for related work and discuss your plans there.
 
-The rest of this section goes through the steps needed to set up your system so you can contribute code to ``irispy``.
-This uses the `git`_ version control software and `GitHub`_, a website that lets you upload, update, and share code repositories (repos).
-If you are new to code development or git and GitHub, you can learn more from the following guides:
+These guides can help you get started with `git`_ and `GitHub`_.
 
 * `SunPy Newcomers Guide`_
 * `GitHub guide`_
 * `git guide`_
 
-The principles in the SunPy guides for contributing code and using GitHub and git are the same for ``irispy``, except that you contribute to the irispy repository rather than the ``sunpy`` one.
-If you are a more seasoned developer and would like further information, see the `sunpy Developers Guide`_.
+Follow the SunPy guides using the ``irispy`` repository.
+For more detail, see the `sunpy Developers Guide`_.
 
 To contribute code, you first need to install the development version of ``irispy``.
 To find out how, see :ref:`irispy-dev-install`.

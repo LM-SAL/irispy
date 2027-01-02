@@ -180,7 +180,8 @@ Install it from PyPI with ``pip``, even in a conda environment.
 Installing a development version
 ================================
 
-To work on the code, fork `the repository <https://github.com/LM-SAL/irispy>`__ on GitHub, clone your fork and install it in editable mode into a new environment (Python 3.13 or newer):
+Fork `the repository <https://github.com/LM-SAL/irispy>`__ on GitHub.
+Clone your fork and install it in editable mode in a new environment with Python 3.13 or later.
 
 .. code-block:: bash
 
@@ -194,5 +195,3 @@ To work on the code, fork `the repository <https://github.com/LM-SAL/irispy>`__ 
 The ``dev`` extra installs the test and documentation dependencies and all optional dependencies.
 Run the tests with ``pytest``, the style checks with ``pre-commit run --all-files`` and the documentation build with ``tox -e build_docs``.
 If users can see your change, add a changelog entry in ``changelog/``.
-
-Now that you have a working installation of ``irispy``, the next few chapters look at some of the basic data structures ``irispy`` uses to represent IRIS slit-jaw and spectrograph data.
