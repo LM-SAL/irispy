@@ -77,6 +77,12 @@ def test_same_events_in_dn_and_photons(raster_sg_file):
     photons, converted = find_bright_spectral_events(scan.to(u.photon), threshold=threshold)
     np.testing.assert_array_equal(photons.data, dn.data)
     assert u.allclose(converted["intensity"], events["intensity"])
+    # A pixel at the threshold is an event in photons too: 18 photons per DN round both sides of the comparison.
+    pixel = read_raster(raster_sg_file, spectral_windows="Mg II k 2796")["Mg II k 2796"][0, :1, 5:6]
+    _, events = find_bright_spectral_events(pixel, threshold=1 * u.DN / u.s)
+    for cube in (pixel, pixel.to(u.photon)):
+        labels, _ = find_bright_spectral_events(cube, threshold=events["intensity"][0])
+        assert labels.data.all()
 
 
 def test_bursts_missing_axis(raster_sg_files):

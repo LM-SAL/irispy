@@ -161,7 +161,9 @@ def find_bright_spectral_events(
             data[_missing_pixels(scan)[..., bins]] = np.ma.masked
         mean = data.mean(axis=-1, dtype=float)
         intensity = (mean / duration[:, np.newaxis]).filled(np.nan)
-        burst = intensity >= threshold.to_value(scan.unit / u.s)
+        limit = threshold.to_value(scan.unit / u.s)
+        # In photons, the conversion rounds the intensity and the limit, so allow for that at the limit
+        burst = intensity >= limit - 1e-12 * abs(limit)
         if max_mean_to_median is not None:
             burst[burst] = mean[burst] < max_mean_to_median * np.ma.median(data[burst], axis=-1)
         labels, count = ndimage.label(burst, structure=_EIGHT_CONNECTED)
