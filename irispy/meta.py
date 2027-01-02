@@ -559,7 +559,10 @@ class BaseMeta(NDMeta):
     @property
     def file_saturated_pixels(self):
         """
-        Number of saturated pixels in the file.
+        Saturated pixel count from the FITS ``NSATPIX`` keyword.
+
+        The number of pixels flagged in ``cube.meta["saturated"]`` can differ. See
+        :ref:`irispy-tutorial-saturated-data`.
         """
         return self._nonblank("NSATPIX")
 
