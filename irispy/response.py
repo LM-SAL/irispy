@@ -126,16 +126,9 @@ def get_response(observation_time):
             iris_fit_fuv[j : j + 2],
             k=1,
         )(iris_response["LAMBDA"][w_fuv])
-
-    # As IDL does for version 9 and later, remove the wavelength dependence in the Si IV part of the FUV window.
-    w_fuv_si_iv = np.logical_and(
-        iris_response["LAMBDA"].value >= lambda_range_fuv[1, 0],
-        iris_response["LAMBDA"].value <= lambda_range_fuv[1, 1],
-    )
-    # Add the last point, as above
-    idx = np.argwhere(w_fuv_si_iv)[-1] + 1
-    w_fuv_si_iv[idx] = True
-    iris_response["AREA_SG"][0, w_fuv_si_iv] = np.mean(iris_response["AREA_SG"][0, w_fuv_si_iv])
+        if j == 1:
+            # As IDL does for version 9 and later, remove the wavelength dependence in the Si IV part of the window.
+            iris_response["AREA_SG"][0, w_fuv] = np.mean(iris_response["AREA_SG"][0, w_fuv])
 
     # NUV SG effective areas
     lambda_range_nuv = np.array([278.2, 283.5])

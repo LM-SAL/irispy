@@ -58,7 +58,7 @@ def find_bright_spectral_events(
     Parameters
     ----------
     cube : `~irispy.spectrograph.SGCube`
-        Level 2 spectra of one window, in DN with axes (step, slit, wavelength)
+        Level 2 spectra of one window, in DN or in photons, with axes (step, slit, wavelength)
         or (scan, step, slit, wavelength). To select one step across all scans,
         keep the step axis with a slice such as ``cube[:, 5:6]``.
     threshold : `~astropy.units.Quantity`, optional
@@ -123,7 +123,8 @@ def find_bright_spectral_events(
     first = cube[0] if cube.data.ndim == 4 else cube
     meta = first.meta
     rest_wavelength = resolve_rest_wavelength(first, rest_wavelength)
-    unit = DN_UNIT[meta.detector_band] / u.s
+    dn = DN_UNIT[meta.detector_band]
+    unit = dn / u.s
     if threshold is None:
         # Allow only for the float32 rounding of the headers, as the nearest other line is 0.001 Å away
         if not u.isclose(rest_wavelength, _SI_IV, rtol=1e-7):
@@ -137,9 +138,10 @@ def find_bright_spectral_events(
         threshold = 500 * (now / then).to_value(u.one) * summing * unit
     threshold = _to_unit(threshold, unit, "threshold")
     check_velocity_range(velocity_range)
-    if not DN_UNIT[meta.detector_band].is_equivalent(cube.unit):
+    if not dn.is_equivalent(cube.unit):
         msg = f"The spectra must be in DN, not {cube.unit}; do not correct or calibrate them first"
         raise ValueError(msg)
+    cutoff = (-10 * dn).to_value(cube.unit)
     limits = velocity_range.to(u.AA, equivalencies=u.doppler_optical(rest_wavelength))
     bins = _wavelength_indices(cube.spectral_axis, limits, allow_empty=True)
     if not bins.size:
@@ -153,13 +155,15 @@ def find_bright_spectral_events(
     for index, scan in enumerate(cube if cube.data.ndim == 4 else [cube]):
         duration = scan.exposure_time.to_value(u.s)
         data = scan.data[..., bins]
-        # Leave out NaN and, as iris_getwindata.pro does, values below -10
-        data = np.ma.masked_where(~(data >= -10), data)
+        # Leave out NaN and, as iris_getwindata.pro does, values below -10 DN
+        data = np.ma.masked_where(~(data >= cutoff), data)
         if scan.mask is not None:
             data[_missing_pixels(scan)[..., bins]] = np.ma.masked
         mean = data.mean(axis=-1, dtype=float)
         intensity = (mean / duration[:, np.newaxis]).filled(np.nan)
-        burst = intensity >= threshold.to_value(scan.unit / u.s)
+        limit = threshold.to_value(scan.unit / u.s)
+        # In photons, the conversion rounds the intensity and the limit, so allow for that at the limit
+        burst = intensity >= limit - 1e-12 * abs(limit)
         if max_mean_to_median is not None:
             burst[burst] = mean[burst] < max_mean_to_median * np.ma.median(data[burst], axis=-1)
         labels, count = ndimage.label(burst, structure=_EIGHT_CONNECTED)

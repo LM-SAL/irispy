@@ -12,7 +12,7 @@ from ndcube import NDCollection
 from irispy.data.test import get_test_filepath
 from irispy.io.spectrograph import read_raster
 from irispy.region import mask_outside_region
-from irispy.tests.helpers import make_test_spectrogram_cube, mark_saturated
+from irispy.tests.helpers import make_test_spectrogram_cube
 from irispy.wavelength_drift import (
     _LINES,
     _fit_drift,
@@ -315,25 +315,56 @@ def test_remove_drift():
 
 
 @pytest.mark.parametrize("variance", [False, True])
-def test_remove_drift_mask_and_uncertainty(variance):
-    key = "Mg II k 2796"
-    raster = read_raster(CROP, spectral_windows=key, uncertainty=True)[0, :2, 0]
-    cube = raster[key]
-    size = cube.shape[-1]
-    cube.data[:], cube.uncertainty.array[:] = np.arange(size), 2
-    cube.mask[:] = np.arange(size) == 5
+def test_remove_drift_mask_and_uncertainty(clipped_raster, variance):
+    key = "Si IV 1403"
+    cube = clipped_raster[key][0, :, 2, 160:181]
+    raster = NDCollection([(key, cube)], aligned_axes=(0,))
+    sigma = cube.uncertainty.array
     if variance:
         cube.uncertainty = cube.uncertainty.represent_as(VarianceUncertainty)
-    mark_saturated(cube, np.broadcast_to(np.arange(size) == 10, cube.shape))
-    # The first exposure moves redward by 0.25 pixels and the second blueward by 1.5 pixels
-    drift = QTable({"time": cube.meta["FUV start time"], "NUV": [0.25, -1.5] * cube.spectral_dispersion})
+    # Step 1 has gaps at 8 and 14 and clipped pixels at 11 and 12.
+    drift = QTable({"time": cube.meta["FUV start time"], "FUV": [0.25, -1.5] * cube.spectral_dispersion})
     moved = remove_wavelength_drift(raster, drift)[key]
-    for step, bad, saturated in ((0, [0, 5, 6, 10, 11], [10, 11]), (1, [3, 4, 8, 9, size - 2, size - 1], [8, 9])):
+    for step, bad in enumerate(([0], [6, 7, 9, 10, 11, 12, 13, 19, 20])):
         assert np.flatnonzero(moved.mask[step]).tolist() == bad
         assert np.flatnonzero(np.isnan(moved.data[step])).tolist() == bad
-        assert np.flatnonzero(moved.meta["saturated"][step]).tolist() == saturated
-    np.testing.assert_allclose(moved.data[:, 15], [14.75, 16.5], rtol=1e-5)
-    np.testing.assert_allclose(moved.uncertainty.array[:, 15], [np.hypot(1.5, 0.5), np.hypot(1, 1)], rtol=1e-5)
+    np.testing.assert_array_equal(np.argwhere(moved.meta["saturated"]), [[1, 9], [1, 10], [1, 11]])
+    for step, left, weight in ((0, 3, 0.75), (1, 5, 0.5)):
+        value = (1 - weight) * cube.data[step, left] + weight * cube.data[step, left + 1]
+        error = np.hypot((1 - weight) * sigma[step, left], weight * sigma[step, left + 1])
+        assert moved.data[step, 4] == pytest.approx(value)
+        assert moved.uncertainty.array[step, 4] == pytest.approx(error)
+
+
+@pytest.mark.parametrize(
+    ("pixels", "unit", "original", "target"),
+    [
+        (-7, u.nm, np.s_[7:], np.s_[:-7]),
+        (-1, u.AA, np.s_[1:], np.s_[:-1]),
+        (0, u.AA, np.s_[:], np.s_[:]),
+        (1, u.AA, np.s_[:-1], np.s_[1:]),
+        (7, u.nm, np.s_[:-7], np.s_[7:]),
+    ],
+)
+def test_integer_drift_keeps_measured_samples(clipped_raster, pixels, unit, original, target):
+    key = "Si IV 1403"
+    cube = clipped_raster[key][0]
+    dispersion = cube.spectral_dispersion
+    # The conversion to another unit rounds, and differently for each order of the two operations.
+    for shift in ((pixels * dispersion).to(unit), pixels * dispersion.to(unit)):
+        drift = QTable({"time": cube.meta["FUV start time"], "FUV": [shift, shift]})
+        moved = remove_wavelength_drift(clipped_raster[0], drift)[key]
+        for before, after in (
+            (cube.data, moved.data),
+            (cube.mask, moved.mask),
+            (cube.uncertainty.array, moved.uncertainty.array),
+            (cube.meta["saturated"], moved.meta["saturated"]),
+        ):
+            np.testing.assert_array_equal(after[..., target], before[..., original])
+        if pixels:
+            edge = np.s_[:pixels] if pixels > 0 else np.s_[pixels:]
+            assert moved.mask[..., edge].all()
+            assert np.isnan(moved.data[..., edge]).all()
 
 
 def test_remove_drift_larger_than_window():

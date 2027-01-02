@@ -143,6 +143,7 @@ def remove_wavelength_drift(raster, drift=None):
     Correct the wavelengths of a raster for their drift during the observation.
 
     The spectra of each exposure are interpolated linearly onto the wavelengths of their window.
+    An exposure whose drift is a whole number of pixels is copied, with its masks and uncertainties.
     This averages neighboring pixels, which makes narrow lines wider and correlates their noise.
     Measure line widths on the original raster, because the drift does not change them.
 
@@ -207,27 +208,46 @@ def _shift_spectra(cube, shifts):
     Return a copy of ``cube`` with the spectra of each exposure moved by ``shifts``.
     """
     cube = _in_memory(cube)
-    old = np.where(_boolean_mask(cube), np.nan, cube.data)
-    data = np.full_like(old, np.nan)
+    old, old_mask = cube.data, _boolean_mask(cube)
+    data = np.full(old.shape, np.nan, np.result_type(old, np.float32))
+    mask = np.zeros(cube.shape, dtype=bool)
     old_sigma = standard_deviation(cube, dtype=None)
     sigma = None if old_sigma is None else np.full_like(old_sigma, np.nan)
     old_saturated = cube.meta.get("saturated")
     saturated = None if old_saturated is None else np.zeros(cube.shape, dtype=bool)
     size = cube.shape[-1]
-    for exposure, shift in np.ndenumerate((-shifts / cube.spectral_dispersion).to_value(u.one)):
+    dispersion = cube.spectral_dispersion
+    pixels = (-shifts / dispersion).to_value(u.one)
+    # A drift given in another unit can miss a whole pixel by the rounding of the conversion.
+    nearest = np.rint(pixels)
+    pixels = np.where(np.isclose(pixels, nearest, rtol=1e-12, atol=1e-12), nearest, pixels)
+    for exposure, shift in np.ndenumerate(pixels):
         first, part = divmod(float(shift), 1)
         first = int(first)
         # The new pixels that lie between two old ones, left and right
         start = max(-first, 0)
-        stop = max(min(size - 1 - first, size), start)  # none if the drift is wider than the window
-        new, left, right = ((*exposure, ..., slice(start + i, stop + i)) for i in (0, first, first + 1))
-        data[new] = (1 - part) * old[left] + part * old[right]
+        stop = min(size - first - int(part > 0), size)
+        if start >= stop:  # the drift is wider than the window
+            continue
+        new = (*exposure, ..., slice(start, stop))
+        left = (*exposure, ..., slice(start + first, stop + first))
+        if not part:
+            # A zero-weight neighbor can be missing or outside the window.
+            data[new] = old[left]
+            mask[new] = old_mask[left]
+            if sigma is not None:
+                sigma[new] = old_sigma[left]
+            if saturated is not None:
+                saturated[new] = old_saturated[left]
+            continue
+        right = (*exposure, ..., slice(start + first + 1, stop + first + 1))
+        data[new] = np.where(old_mask[left] | old_mask[right], np.nan, (1 - part) * old[left] + part * old[right])
         if sigma is not None:
             sigma[new] = np.hypot((1 - part) * old_sigma[left], part * old_sigma[right])
         if saturated is not None:
             saturated[new] = old_saturated[left] | old_saturated[right]
     template = copy(cube)
-    template.mask = None  # the masked pixels have moved
+    template.mask = mask  # Interpolated and out-of-window NaNs are masked below.
     uncertainty = None if sigma is None else StdDevUncertainty(sigma)
     result = make_map_cube(template, data, cube.unit, uncertainty=uncertainty, mask_invalid=True)
     if saturated is not None:
