@@ -135,6 +135,17 @@ def test_read_sji_dropped_pointing_rows(dropped_sji_file):
                 np.testing.assert_allclose(header[coord], expected)
 
 
+def test_read_sji_trailing_pointing_gap():
+    filename = get_test_filepath("data_gap/iris_l2_20260607_044440_3893010094_SJI_1330_t000_test.fits")
+    cube = read_sji(filename)
+    assert cube.mask[-4:].all()
+    assert np.isnan(cube.data[-4:]).all()
+    # The last four frames have no later pointing to interpolate from.
+    center = cube.meta["exposure FOV center"]
+    for angle in (center.Tx, center.Ty):
+        assert_quantity_allclose(angle[-4:], angle[-6:-4].mean(), atol=1e-6 * u.arcsec)
+
+
 def test_apply_exposure_time_correction_dropped_frames(dropped_sji_file):
     cube = read_sji(dropped_sji_file)
     dropped = cube.exposure_time == 0

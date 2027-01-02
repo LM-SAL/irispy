@@ -67,3 +67,17 @@ Source: iris_l2_20150622_212524_3620104038_raster_t000_r00049.fits,
 Made:   python tools/cut.py iris_l2_20150622_212524_3620104038_raster_t000_r00049.fits \
             iris_l2_20150622_212524_3620104038_raster_t000_r00049_test.fits \
             --rows 96:111 --window "C II 1336" 112:120
+
+iris_l2_20260607_044440_3893010094_SJI_1330_t000_test.fits
+----------------------------------------------------------
+
+The last four of 16 frames have zero exposure time and no pointing. All their
+pixels are -200 DN. Frames 10 and 11 are the last two measured pointings.
+
+Source: https://www.lmsal.com/solarsoft/irisa/data/level2_compressed/2026/06/07/20260607_044440_3893010094/iris_l2_20260607_044440_3893010094_SJI_1330_t000.fits.gz
+        sha256 ecd570d643d64c94893eae6f32ae6a6b1809964d2f5e6ce62b67e66d7748e185
+Kept:   all frames, rows 384 to 393 and columns 700 to 711, counting from zero.
+        The reference pixel and slit positions follow the cut.
+Made:   python tools/cut.py iris_l2_20260607_044440_3893010094_SJI_1330_t000.fits.gz \
+            iris_l2_20260607_044440_3893010094_SJI_1330_t000_test.fits \
+            --rows 384:394 --columns 700:712
