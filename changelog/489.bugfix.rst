@@ -1,0 +1,1 @@
+``irispy.dust.remove_dust`` leaves a masked pixel as it is, such as a saturated one. It used to give a masked pixel under dust a new value and to unmask it.
