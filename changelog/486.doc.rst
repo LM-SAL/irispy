@@ -1,1 +1,0 @@
-The Level 2 tutorial lists the old and new names of the ``cube.meta`` properties and keys that changed since 0.9.1.
