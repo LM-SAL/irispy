@@ -4,8 +4,6 @@
 Known issues
 ************
 
-This page describes behavior of ``irispy``, or of the packages it uses, that you may not expect.
-
 Per-exposure WCS metadata
 =========================
 
@@ -70,8 +68,8 @@ The result has no unit, mask or uncertainty, and its exposure metadata still des
 For example, ``cube[:, :4].reproject_to(cube[:, 2:6].wcs)`` can pair the spectrum at step 2 with the shutter time of step 0.
 This problem does not affect SunPy maps.
 
-In cubes and in maps, interpolation also spreads the NaN of missing pixels.
-Bilinear interpolation spreads them to the neighboring pixels, and bicubic interpolation to most or all of the image.
+Interpolation can spread NaNs in both cubes and maps.
+Bilinear interpolation affects neighboring pixels. Bicubic interpolation can affect most or all of the image.
 
 You can rebin before or after you select a single exposure or wavelength.
 The result keeps the time or wavelength of the selection.
@@ -100,23 +98,23 @@ The mask takes another half of that size.
 For example, reading every spectral window of a 630 MB raster file takes about 1.6 GB of memory, and for a short time about 1.9 GB.
 If any pixel saturates, the saturation mask takes one more byte per pixel across the whole spectral window.
 
-To use less memory:
+You can reduce peak memory use in several ways.
 
-* Use ``spectral_windows`` to read only the windows you need.
-* If you need one scan, read just its file.
-  After a normal read, ``cube[i]`` is a view that keeps the full window in memory.
-* Keep ``uncertainty=False`` (the default), as ``uncertainty=True`` adds an array as large as the data.
-* Pass ``lazy=True`` to read the pixels when you use them, in blocks of neighboring exposures of about 4 MB.
-  The data, mask, uncertainties and saturation flags are then Dask arrays with the values of a normal read.
-  Slice the cube before an analysis: most analysis functions load the data they are given.
-  Loading a whole window this way takes about twice the memory of a normal read for a short time.
-  To plot one scan, use ``cube[i].plot()``.
-  To reproject more slit-jaw frames than fit in one block, use a normal read.
+* Select the windows you need with ``spectral_windows``.
+* For one scan, read only its file. After a normal read, ``cube[i]`` keeps the full window in memory.
+* Keep ``uncertainty=False`` (the default). Uncertainties add an array as large as the data.
+* Pass ``lazy=True`` to read neighboring exposures on demand in blocks of about 4 MB.
+  The data, mask, uncertainties and saturation flags are then Dask arrays.
 
-With ``lazy=True``, irispy opens an uncompressed file again each time it reads exposures from it.
-Keep the files in place and unchanged while you use the cube.
-If the size or modification time of a file changes, using its pixels raises an `OSError`, and you have to read the file again.
-The reader decompresses gzip files into memory, so decompress them first to use less memory.
+Slice a lazy cube before analysis. Most analysis functions load the entire selection.
+Loading a full window this way can briefly use twice the memory of a normal read.
+To plot one scan, use ``cube[i].plot()``.
+For slit-jaw reprojection across several blocks, use a normal read.
+
+With ``lazy=True``, irispy reopens uncompressed files as needed.
+Keep the files in place and unchanged while using the cube.
+If a file's size or modification time changes, accessing the pixels raises an `OSError`. Read the file again to continue.
+Decompress gzip files first to avoid loading them entirely into memory.
 
 .. _irispy-known-issues-extracted-archives:
 
@@ -125,7 +123,7 @@ Disk use of extracted archives
 
 `irispy.io.read_observation` and `irispy.io.read_raster` extract each tarball into a separate folder in the ``irispy`` cache.
 The default location is ``~/.cache/irispy`` unless ``XDG_CACHE_HOME`` is set.
-The files can take several times the size of the archive: a 913 MB raster tarball expands to 2.0 GB.
+Allow room for the extracted files. For example, a 913 MB raster tarball can expand to 2.0 GB.
 Moving or renaming an archive creates a new cache folder the next time you read it.
 
 Use a cache folder that only you can write to.

@@ -76,20 +76,23 @@ For example, ``TIME`` has the value 0, meaning that ``data[:, 0]`` gives an arra
     Exceptions are ``TIME``, which is set to the planned time of the respective exposure, and ``PZTX`` and ``PZTY``, which are set to the minimum value of all ``PZTX`` and ``PZTY`` values, respectively, within the particular FITS file.
     The following parameters are not separate for FUV and NUV: ``TIME``, ``PZTX``, ``PZTY``, ``XCENIX``, ``YCENIX``, ``OBS_VRIX``, ``OPHASEIX``, ``PC1_1IX``, ``PC1_2IX``, ``PC2_1IX``, ``PC2_2IX``, ``PC3_1IX``, ``PC3_2IX``, ``PC3_3IX``, ``PC2_3IX``.
 
-You usually do not need the technical metadata in the last extension.
-They contain details such as the FRM, FDB, and CRS IDs and the names of the Level 1 files, which are mostly useful to reproduce the exact steps of the data calibration.
+The last extension lists the Level 1 source files.
+The raster reader uses the NUV filenames to recover exposure midpoints.
 
 Exposure timestamps
 -------------------
 
-The time coordinate of the cubes is the midpoint of each exposure, not its start.
-For slit-jaw data, ``STARTOBS`` plus the auxiliary ``TIME`` value is the exposure start :cite:p:`is0211`, and the midpoint adds half of the exposure time.
+``cube.time`` gives the midpoint of each exposure.
+Subtract half of ``cube.exposure_time`` to get the start time.
 
-A spectrograph file has only one ``TIME`` for both detectors, which is the start of the FUV exposure.
-The cubes keep it as ``meta["FUV start time"]``.
-For the FUV windows, the midpoint is this time plus half of the FUV exposure time.
-NUV exposures can start at a different time, so irispy reads their midpoints from the names of the Level 1 files listed in the last extension.
-To get the start of an exposure, subtract half of ``cube.exposure_time`` from ``cube.time``.
+For slit-jaw images, the exposure starts at ``STARTOBS`` plus the auxiliary ``TIME`` value :cite:p:`is0211`.
+The midpoint is half an exposure later.
+
+A raster file has one ``TIME`` value per step for both detectors.
+It gives the offset of the FUV exposure start from ``STARTOBS``.
+You can read the FUV start time from ``cube.meta["FUV start time"]``.
+NUV exposures can start at a different time.
+For a missing NUV exposure with zero duration, the reader keeps the auxiliary time.
 
 Full-disk mosaics
 -----------------
@@ -196,11 +199,9 @@ A single file has one scan, so the first axis has length 1.
 Moving from a sequence to a raster cube
 ---------------------------------------
 
-Use the 4D cube from ``read_raster(files)[window_name]`` in place of ``SpectrogramCubeSequence``.
+``read_raster(files)[window_name]`` now returns a 4D cube instead of a ``SpectrogramCubeSequence``.
 To analyze different step ranges, select each scan separately.
 For example, ``cube[0]`` selects the first scan and ``cube[1, :2]`` selects the first two steps of the second scan.
-Each call to the burst finder numbers scans from 0 and events from 1.
-The default Si IV threshold uses the date of the first selected scan.
 
 .. list-table::
    :header-rows: 1
@@ -346,8 +347,8 @@ To make an average image, repeat this for each position of a sky grid.
     >>> detector_mean.shape, sky_mean.shape  # doctest: +REMOTE_DATA
     ((1018,), (1018,))
 
-Raster metadata
----------------
+Raster and slit-jaw metadata
+----------------------------
 
 Select a spectral window and a scan to inspect the metadata of one cube.
 
@@ -375,6 +376,9 @@ Both raster and slit-jaw cubes expose the primary FITS header through ``meta.fit
 
     >>> raster["C II 1336"][0].meta.fits_header["INSTRUME"]  # doctest: +REMOTE_DATA
     'SPEC'
+
+Reading slit-jaw images and observations
+----------------------------------------
 
 Use `~irispy.io.read_sji` to read one slit-jaw file as a cube.
 
@@ -519,11 +523,12 @@ To calculate μ at each pixel of an image, use `~sunpy.coordinates.utils.get_hel
     >>> mu.shape, f"{mu.min():.2f} to {mu.max():.2f}"  # doctest: +REMOTE_DATA
     ((548, 555), '0.75 to 0.92')
 
-The metadata also has other values for each frame, such as the pointing, the slit position and the velocity of the spacecraft.
-``meta.axes`` lists the names of these entries.
-The slit positions are pixels of the original Level 2 image, even after cropping or binning. They count from 0, but FITS pixels count from 1.
-The image shifts, in summed pixels, are the values that ``iris_prep`` recorded when it moved the slit to the same place in each image.
-They do not always include the constant shift of the passband.
+Use ``meta.axes`` to find per-frame metadata such as pointing, slit position and spacecraft velocity.
+Slit positions are zero-based pixels in the original Level 2 image, even after cropping or binning.
+FITS pixel numbers start at 1.
+
+Image shifts are the offsets in summed pixels that ``iris_prep`` recorded when it aligned the slit across frames.
+They can omit the constant offset for the passband.
 
 .. code-block:: python
 

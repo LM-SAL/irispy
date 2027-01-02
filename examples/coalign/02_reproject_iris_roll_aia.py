@@ -47,17 +47,13 @@ print(sji_2832)
 print(ObservingMode(sji_2832.meta["OBSID"]))
 
 ###############################################################################
-# To compare the data with AIA, we pick one frame of the observation:
-# the one closest to 06:00 on 2014-09-19.
+# To compare IRIS with AIA, we select the frame closest to 06:00 on 2014-09-19.
 
 (time_sji,) = sji_2832.axis_world_coords("time")
 time_target = Time("2014-09-19T06:00:00.0")
 time_index = np.abs(time_sji - time_target).argmin()
 time_stamp = time_sji[time_index].isot
 print(time_index, time_stamp)
-
-###############################################################################
-# We can go directly to that individual frame.
 
 sji_cut = sji_2832[time_index]
 print(sji_cut)

@@ -73,9 +73,18 @@ The spectral radiance :math:`I_\lambda` at each wavelength is
 
 .. math::
 
-   I_\lambda = \mathrm{DN} \frac{E_\lambda \cdot \mathrm{DN2PHOT\_SG}}{A_\mathrm{eff} \cdot \mathrm{Pix}_{xy} \cdot \mathrm{Pix}_{\lambda} \cdot t_\mathrm{exp} \cdot W_\mathrm{slit}},
+   I_\lambda = \mathrm{DN} \frac{E_\lambda \cdot \mathrm{DN2PHOT\_SG}}{A_\mathrm{eff} \cdot \mathrm{Pix}_{xy} \cdot \mathrm{Pix}_{\lambda} \cdot t_\mathrm{exp} \cdot W_\mathrm{slit}}.
 
-where :math:`E_\lambda \equiv h \cdot c / \lambda` is the photon energy (in erg), :math:`\mathrm{DN2PHOT\_SG}` is the number of photons per DN (``response["DN2PHOT_SG"]`` from `~irispy.response.get_response`), :math:`A_\mathrm{eff}` is the effective area (in cm\ :sup:`2`), :math:`\mathrm{Pix}_{xy}` is the size of the spatial pixels in radians (``CDELT2`` in the header of the spectral window, converted from arcsec), :math:`\mathrm{Pix}_{\lambda}` is the size of the spectral pixels in Å, :math:`t_\mathrm{exp}` is the exposure time in seconds and :math:`W_\mathrm{slit}` is the slit width in radians (:math:`W_\mathrm{slit}\equiv 0.33 \cdot \pi/(180\cdot 3600)`).
+* :math:`E_\lambda = hc/\lambda` is the photon energy in erg.
+* :math:`\mathrm{DN2PHOT\_SG}` is the number of photons per DN from ``response["DN2PHOT_SG"]``.
+* :math:`A_\mathrm{eff}` is the effective area in cm².
+* :math:`\mathrm{Pix}_{xy}` is the spatial pixel scale from ``CDELT2`` in the spectral window header, converted to radians.
+* :math:`\mathrm{Pix}_{\lambda}` is the wavelength interval per pixel in Å.
+* :math:`t_\mathrm{exp}` is the exposure duration in seconds.
+* :math:`W_\mathrm{slit}` is the slit width of 0.33 arcsec converted to radians.
+
+For an unbinned scan, ``scan.solid_angle.to(u.sr)`` gives :math:`\mathrm{Pix}_{xy} W_\mathrm{slit}`.
+Use ``abs(scan.spectral_dispersion).to(u.AA)`` for the wavelength interval.
 
 IRIS Technical Note 24 :cite:p:`itn24` discusses in detail the radiometric calibration steps for IRIS and how to use them on data.
 

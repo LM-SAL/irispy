@@ -7,14 +7,11 @@ Features of the data that affect your analysis
 Background in FUV data
 ======================
 
-FUV spectra with longer exposure times show a faint background most likely caused by a light leak from wavelengths significantly longer than the FUV.
-This means that the light leak is absorbed at a different CCD depth than the FUV light, so it does not show the same CCD flat-field (which for the FUV is prominent and dominated by the CCD annealing pattern).
-The light leak effectively acts as an extra "dark current", although it appears to have varying intensity levels for different pointings on the Sun.
-This background has been characterized and is automatically removed by ``iris_prep.pro``, so it is subtracted in Level 1.5 and Level 2 data.
+FUV spectra with long exposure times can show a faint background, probably from longer-wavelength light.
+``iris_prep.pro`` removes this background, so it is subtracted in Level 1.5 and Level 2 data.
 
-A background or continuum left under a line can be removed with `~irispy.calibration.subtract_background`.
-You choose the wavelength ranges in which it fits the background.
-Look at the spectra of your observation, and choose ranges that contain no line, line wing or weaker line.
+If a continuum remains under a line, fit it with `~irispy.calibration.subtract_background`.
+Inspect your spectra and choose wavelength ranges clear of the line, its wings and nearby lines.
 For the C II 1334.53 and 1335.71 Å lines, the plot below uses the ranges 150 to 300 km/s blueward of the first line and redward of the second.
 
 The plot compares one spectrum from the first raster step before and after a straight-line background is subtracted.
