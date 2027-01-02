@@ -246,17 +246,16 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
         msg = "The slit-jaw cube must have axes (frame, y, x); slice with a range, such as [0:1], not an index"
         raise ValueError(msg)
     cube = _in_memory(cube)
-    data = cube.data
-    if cube.mask is not None:
-        data = np.where(_missing_pixels(cube), np.nan, data)
+    data, missing = cube.data, _missing_pixels(cube)
     with warnings.catch_warnings():
         # Expected for frames with no valid pixel or only one
         warnings.filterwarnings("ignore", "All-NaN slice encountered", RuntimeWarning)
         warnings.filterwarnings("ignore", "Degrees of freedom <= 0", RuntimeWarning)
         # One frame at a time, as NumPy makes several copies of its input
-        threshold = np.array([np.nanmedian(f) + sigma_factor * np.nanstd(f, ddof=1, dtype=float) for f in data])
+        frames = (np.where(m, np.nan, f) for f, m in zip(data, missing, strict=True))
+        threshold = np.array([np.nanmedian(f) + sigma_factor * np.nanstd(f, ddof=1, dtype=float) for f in frames])
     within_frame = np.stack([np.zeros_like(_EIGHT_CONNECTED), _EIGHT_CONNECTED, np.zeros_like(_EIGHT_CONNECTED)])
-    burst = data >= threshold[:, np.newaxis, np.newaxis]
+    burst = (data >= threshold[:, np.newaxis, np.newaxis]) & ~missing
     labels, _ = ndimage.label(burst, structure=within_frame)
     burst[burst] = np.bincount(labels[burst])[labels[burst]] >= min_pixels
     count = ndimage.label(burst, structure=within_frame, output=labels)
@@ -272,7 +271,8 @@ def find_bright_image_events(cube, *, sigma_factor=10, min_pixels=2):
             "x": x,
             "time": time,
             "coordinate": coordinate,
-            "intensity": data[frame, y, x] * cube.unit,
+            # FITS files with floats give big-endian data, which pandas cannot rank
+            "intensity": data[frame, y, x].astype(data.dtype.newbyteorder("=")) * cube.unit,
         }
     )
     coords = {"extra_coords": deepcopy(cube.extra_coords), "global_coords": deepcopy(cube.global_coords)}
