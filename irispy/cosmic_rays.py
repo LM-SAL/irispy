@@ -45,6 +45,8 @@ def remove_cosmic_rays(cube, *, method="rsliding", method_kwargs=None):
         mosaic, it compares each pixel with its neighbors in both sky directions and in wavelength.
     method_kwargs : `dict`, optional
         Options for the selected method, such as ``sigma`` for ``rsliding`` or ``sigclip`` for ``astroscrappy``.
+        For ``astroscrappy``, ``inmask`` excludes extra pixels during cleaning only. Pass one mask
+        for all frames or a mask with the shape of the cube.
         A single number as the ``rsliding`` kernel applies to every axis, including the scans, which are not
         aligned first. For a 4D cube, ``{"kernel": (1, 3, 3, 3)}`` also compares neighboring raster steps. This
         finds more faint tracks, but also removes real brightenings that last one step.
@@ -79,6 +81,8 @@ def remove_cosmic_rays(cube, *, method="rsliding", method_kwargs=None):
     cube = _in_memory(cube)
     data = np.asarray(cube.data)
     keep = _boolean_mask(cube) | ~np.isfinite(data)
+    if method == "astroscrappy" and (inmask := kwargs.pop("inmask", None)) is not None:
+        keep |= np.asarray(inmask, dtype=bool)
     cleaned = backends[method](data, keep, kwargs)
     # Both packages also fill the pixels that they leave out, so restore them
     cleaned[keep] = data[keep]

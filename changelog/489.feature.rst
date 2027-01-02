@@ -1,0 +1,1 @@
+``irispy.cosmic_rays.remove_cosmic_rays`` accepts ``inmask`` in ``method_kwargs`` for ``astroscrappy``. It leaves extra pixels out of the cleaning and does not mask them in the result.

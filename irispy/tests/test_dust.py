@@ -10,6 +10,18 @@ from irispy.io import read_sji
 from irispy.tests.helpers import figure_test
 
 
+def test_remove_dust_keeps_masked_pixels(clipped_sji_file):
+    cube = read_sji(clipped_sji_file)
+    # The same dust spot crosses a user exclusion, a valid pixel and a clipped pair.
+    cube.mask[0, 16, 16] = True
+    assert cube.meta["saturated"][2, 16, 16:18].all()
+    assert calculate_dust_mask(cube)[:3, 16, 16:18].all()
+    cleaned = remove_dust(cube)
+    assert cleaned.mask[cube.mask].all()
+    np.testing.assert_array_equal(cleaned.data[cube.mask], cube.data[cube.mask])
+    assert cleaned.data[0, 16, 17] != cube.data[0, 16, 17]
+
+
 def test_remove_dust_independent_copy(sns_sjicube_1330):
     cube = sns_sjicube_1330
     image = cube[0]
@@ -26,85 +38,57 @@ def test_remove_dust_independent_copy(sns_sjicube_1330):
     assert "note" not in image.global_coords
 
 
-@pytest.mark.parametrize(
-    ("unit", "values", "expected", "window_1"),
-    [(u.DN, [5, 0, 40, 120, 1600], 20, 15), (u.DN / u.s, [5, 0, 10, 15, 100], 10, 7.5)],
-)
-def test_remove_dust_max_frame_distance(sns_sjicube_1330, monkeypatch, unit, values, expected, window_1):
-    # The frames without dust have 5, 10, 15 and 100 DN/s, with exposures from 1 to 16 s.
-    # The last frame is three frames from the dust. Including it would raise the median from 10 to 12.5 DN/s.
-    monkeypatch.setattr(type(sns_sjicube_1330), "exposure_time", property(lambda _self: [1, 2, 4, 8, 16] * u.s))
-    cube = sns_sjicube_1330[:5, :1, :1]
-    cube = cube.to_nddata(
-        data=np.reshape(values, cube.shape).astype(float),
-        mask=np.zeros(cube.shape, dtype=bool),
-        unit=unit,
-        nddata_type=type(cube),
-        extra_coords="copy",
-        global_coords="copy",
-    )
-    dust_mask = np.zeros(cube.shape, dtype=bool)
-    dust_mask[1, 0, 0] = True
-    monkeypatch.setattr("irispy.dust.calculate_dust_mask", lambda _cube: dust_mask)
+@pytest.mark.parametrize("per_second", [False, True])
+def test_remove_dust_max_frame_distance(clipped_sji_file, per_second):
+    cube = read_sji(clipped_sji_file)
+    # Only the last frame has a usable measurement at this pixel.
+    expected = cube.data[4, 16, 18] / cube.exposure_time[4].value
+    if per_second:
+        cube = cube.apply_exposure_time_correction()
+    else:
+        expected *= cube.exposure_time[2].value
+    local = remove_dust(cube, max_frame_distance=1, spatial_box=1)
+    assert local.mask[2, 16, 18]
+    assert local.data[2, 16, 18] == cube.data[2, 16, 18]
+    repaired = remove_dust(cube, spatial_box=1)
+    assert not repaired.mask[2, 16, 18]
+    assert repaired.data[2, 16, 18] == pytest.approx(expected, rel=1e-7)
 
-    assert remove_dust(cube).data[1, 0, 0] == expected
-    assert remove_dust(cube, max_frame_distance=1).data[1, 0, 0] == window_1
+
+def test_remove_dust_temporal_median(dust_sji_2796_file):
+    cube = read_sji(dust_sji_2796_file)
+    np.testing.assert_array_equal(calculate_dust_mask(cube)[:, 10, 87], [False, True, False])
+    rates = cube.data[:, 10, 87] / cube.exposure_time
+    expected = np.median(rates[[0, 2]]) * cube.exposure_time[1]
+    assert remove_dust(cube).data[1, 10, 87] == pytest.approx(expected.value)
 
 
 @figure_test
-def test_remove_dust_before_after_figure(sns_sjicube_1330, monkeypatch):
-    cube = sns_sjicube_1330[:4, :10, :10]
-    cube.data[...] = np.array(
-        [
-            np.full((10, 10), 10.0),
-            np.full((10, 10), 20.0),
-            np.full((10, 10), 10.0),
-            np.full((10, 10), 20.0),
-        ]
-    )
-    cube.mask = np.zeros_like(cube.data, dtype=bool)
-    dust_mask = np.zeros_like(cube.data, dtype=bool)
-    dust_mask[1, 5, 5] = True
-    cube.data[1, 5, 5] = 0.0
-
-    monkeypatch.setattr("irispy.dust.calculate_dust_mask", lambda _cube: dust_mask)
-    cleaned = remove_dust(cube)
-
-    original_frame = cube[1]
-    cleaned_frame = cleaned[1]
-
-    fig = plt.figure(figsize=(8, 4))
-    fig.subplots_adjust(wspace=0.03)
-
-    ax0 = fig.add_subplot(121, projection=original_frame.wcs)
-    original_frame.plot(axes=ax0, vmin=0, vmax=20)
-    ax0.set_title("Original")
-
-    ax1 = fig.add_subplot(122, projection=cleaned_frame.wcs)
-    cleaned_frame.plot(axes=ax1, vmin=0, vmax=20)
-    ax1.set_title("Dust Removed")
-
-    for ax in (ax0, ax1):
-        ax.coords[0].set_ticks_visible(False)
-        ax.coords[0].set_ticklabel_visible(False)
-        ax.coords[1].set_ticks_visible(False)
-        ax.coords[1].set_ticklabel_visible(False)
-
+def test_remove_dust_before_after_figure(dust_sji_2796_file):
+    cube = read_sji(dust_sji_2796_file)
+    images = cube[1], remove_dust(cube)[1]
+    fig = plt.figure(figsize=(9, 4), layout="constrained")
+    for index, (image, title) in enumerate(zip(images, ("Original", "Dust removed"), strict=True), start=1):
+        region = image[:, 65:110]
+        ax = fig.add_subplot(1, 2, index, projection=region.wcs)
+        region.plot(axes=ax, vmin=0, vmax=180)
+        ax.set_title(title)
     return fig
 
 
-def test_local_median():
-    rng = np.random.default_rng(0)
-    frame = rng.normal(size=(30, 40))
-    invalid = rng.random(frame.shape) < 0.3
-    expected = ndimage.generic_filter(np.where(invalid, np.nan, frame), np.nanmedian, size=5, mode="nearest")
-    rows, cols = np.nonzero(rng.random(frame.shape) < 0.5)
-    np.testing.assert_array_equal(_local_median(frame, invalid, rows, cols, 5), expected[rows, cols])
+def test_local_median(dust_sji_2796_file):
+    cube = read_sji(dust_sji_2796_file)
+    frame = cube.data[0]
+    invalid = cube.mask[0] | calculate_dust_mask(cube)[0] | ~np.isfinite(frame)
+    # A 9-pixel box reaches past the dust spot on the left of the frame.
+    spot = np.where(invalid, np.nan, frame)[:, :60]
+    expected = ndimage.generic_filter(spot, np.nanmedian, size=9, mode="nearest")
+    rows, cols = np.nonzero(invalid[:, :60])
+    np.testing.assert_array_equal(_local_median(frame, invalid, rows, cols, 9), expected[rows, cols])
 
-    # In the middle of a large dust spot, only the fourth box has valid pixels. It is 17 pixels wide.
-    invalid[5:16, 5:16] = True
-    box = np.s_[2:19, 2:19]
-    assert _local_median(frame, invalid, np.array([10]), np.array([10]), 3) == np.median(frame[box][~invalid[box]])
+    # Columns 132 onward are missing. Only the fourth box (17 pixels wide) reaches valid data.
+    box = np.s_[14:31, 129:146]
+    assert _local_median(frame, invalid, np.array([22]), np.array([137]), 3) == np.median(frame[box][~invalid[box]])
 
 
 def _dark_fraction(frame, where):
@@ -183,13 +167,15 @@ def test_remove_dust_spatial_box(bursts_sji_1400_file):
     assert remove_dust(image, spatial_box=5).data[319, 294] == np.median(image.data[box][valid[box]])
 
 
-def test_remove_dust_infinite_neighbors(bursts_sji_1400_file):
-    # This pixel has dust in the last frame only.
-    cube = read_sji(bursts_sji_1400_file)
-    cube.data[0, 333, 284] = np.inf
-    np.testing.assert_allclose(remove_dust(cube).data[2, 333, 284], cube.data[1, 333, 284], rtol=1e-4)
-    cube.data[1, 333, 284] = np.inf
-    assert not remove_dust(cube).mask[2, 333, 284]
+def test_remove_dust_missing_neighbor(dust_sji_2796_file):
+    cube = read_sji(dust_sji_2796_file)
+    # Frame 0 has a gap, frame 1 is clear and frame 2 has dust.
+    assert np.isnan(cube.data[0, 10, 135])
+    np.testing.assert_array_equal(calculate_dust_mask(cube)[:, 10, 135], [False, False, True])
+    expected = cube.data[1, 10, 135] * cube.exposure_time[2] / cube.exposure_time[1]
+    assert remove_dust(cube).data[2, 10, 135] == pytest.approx(expected.value)
+    cube.mask[1, 10, 135] = True
+    assert not remove_dust(cube).mask[2, 10, 135]
 
 
 @pytest.mark.remote_data
@@ -219,11 +205,15 @@ def test_calculate_dust_mask_reprojected_image(sns_sjicube_1330):
         calculate_dust_mask(reprojected)
 
 
-def test_calculate_dust_mask_nan_pixels(bursts_sji_1400_file):
-    cube = read_sji(bursts_sji_1400_file)
+def test_calculate_dust_mask_nan_pixels(dust_sji_2796_file):
+    cube = read_sji(dust_sji_2796_file)
     dust_mask = calculate_dust_mask(cube)
     assert dust_mask.shape == cube.shape
     assert dust_mask.dtype == bool
     assert dust_mask.any()
+    missing = np.isnan(cube.data)
+    assert missing.any()
+    assert not dust_mask[missing].any()
+    # A pixel that has no value is not dust, even where the dust would be.
     cube.data[dust_mask] = np.nan
     assert not calculate_dust_mask(cube).any()

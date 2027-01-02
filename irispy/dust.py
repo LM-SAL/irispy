@@ -22,6 +22,10 @@ __all__ = ["calculate_dust_mask", "remove_dust"]
 
 # 1-based FITS pixel of the slit center in every Level 1.5 image: cpx1_1p5 and cpx2_1p5 of iris_mk_pointdb (SolarSoft)
 _TARGET_SLIT = (521, 509)
+# POFFFSJI bits from iris_prep.pro
+_FIDUCIAL_TREND = 32
+_X_FAILED = 4
+_Y_FAILED = 64
 
 
 @functools.cache
@@ -93,12 +97,13 @@ def calculate_dust_mask(cube):
         detector_y // sum_y * sum_y + (sum_y - 1) / 2 - (cpx2 - 1),
     )
     # iris_prep.pro shifted each image, with its bad pixels, to bring the slit to its target. The shift is recorded in
-    # summed pixels. If it came from the fiducial trend (bit 32), it includes the nominal shift, from the slit center of
-    # the passband to the target, along each axis where the trend did not fail (bit 4 for x, bit 64 for y).
+    # summed pixels. If it came from the fiducial trend, it includes the nominal shift, from the slit center of the
+    # passband to the target, along each axis where the trend did not fail.
     flag = np.atleast_1d(cube.meta["image shift flag"]).astype(int)
+    trend = (flag & _FIDUCIAL_TREND) != 0
     shift_x, shift_y = to_level2(
-        per_frame("image x shift") * sum_x - ((flag & 36) == 32) * (_TARGET_SLIT[0] - cpx1),
-        per_frame("image y shift") * sum_y - ((flag & 96) == 32) * (_TARGET_SLIT[1] - cpx2),
+        per_frame("image x shift") * sum_x - (trend & ((flag & _X_FAILED) == 0)) * (_TARGET_SLIT[0] - cpx1),
+        per_frame("image y shift") * sum_y - (trend & ((flag & _Y_FAILED) == 0)) * (_TARGET_SLIT[1] - cpx2),
     )
     slit_x, slit_y = per_frame("slit x position"), per_frame("slit y position")
     ny, nx = cube.data.shape[-2:]
@@ -167,7 +172,8 @@ def remove_dust(cube, *, max_frame_distance=2, spatial_box=3):
         Width in pixels of the box for the local median, an odd number. If the box has no valid pixels, it is
         enlarged up to three times, to 5, 9 and 17 pixels for the default of 3. In faint images, where a typical
         pixel has less than about 10 DN in the FUV passbands or 20 DN in the NUV ones, a box of 5 gives better
-        values. The IDL routine uses at least 16 pixels, which smooths out more of the solar structure.
+        values. Set ``spatial_box=1`` to use neighboring frames only.
+        The IDL routine uses at least 16 pixels, which smooths out more of the solar structure.
 
     Returns
     -------
@@ -177,15 +183,16 @@ def remove_dust(cube, *, max_frame_distance=2, spatial_box=3):
 
     Notes
     -----
-    Non-finite pixels are never repaired.
+    Masked and non-finite pixels keep their values and masks.
 
     A repaired pixel keeps its original uncertainty, which can be far too small. Leave out the pixels of
     `~irispy.dust.calculate_dust_mask` from calculations that use the uncertainties as weights.
     """
     cube = _in_memory(cube)
-    dust_mask = calculate_dust_mask(cube)
+    excluded = _boolean_mask(cube)
+    dust_mask = calculate_dust_mask(cube) & ~excluded
     clean_data = np.array(cube.data, dtype=np.promote_types(cube.data.dtype, np.float32))
-    invalid_mask = _boolean_mask(cube) | dust_mask
+    invalid_mask = excluded | dust_mask
     output_mask = invalid_mask.copy()
     # Views with a frame axis, which has length 1 for a single image
     frames, dust, invalid, unfilled = (
