@@ -90,7 +90,7 @@ def find_bright_spectral_events(
         Each row gives the event ``label``, ``scan`` index and pixel count (``n_pixels``),
         plus the ``step``, ``slit_row``, ``time``, ``coordinate`` and mean ``intensity``
         of the brightest pixel.
-        Scan indices start at 0 for each call. Coordinates use the cube's reference frame.
+        Indices are relative to the input. Coordinates use the cube's reference frame.
         ``events.meta["threshold"]`` gives the detection threshold and
         ``events.meta["rest wavelength"]`` gives the rest wavelength in Å.
 
@@ -158,7 +158,7 @@ def find_bright_spectral_events(
     for index, scan in enumerate(cube if cube.data.ndim == 4 else [cube]):
         duration = scan.exposure_time.to_value(u.s)
         data = scan.data[..., bins]
-        # The -10 DN limit in iris_getwindata.pro scales with the detector gain.
+        # Leave out NaN and, as iris_getwindata.pro does, values below -10 DN
         data = np.ma.masked_where(~(data >= cutoff), data)
         if scan.mask is not None:
             data[_missing_pixels(scan)[..., bins]] = np.ma.masked
