@@ -1,9 +1,5 @@
 Licenses
 ========
 
-This directory holds license and credit information for the package,
-works the package is derived from, and/or datasets.
-
-Ensure that you pick a package license which is in this folder and it matches
-the one mentioned in the top level README.rst file. If you are using the
-pre-rendered version of this template check for the word 'Other' in the README.
+This directory holds the licenses of the works that the package is derived from.
+The license of the package itself is ``LICENSE.rst`` at the top level of the repository.
