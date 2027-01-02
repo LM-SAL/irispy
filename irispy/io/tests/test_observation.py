@@ -81,10 +81,14 @@ def test_fits_info_narrow_terminal(capsys, monkeypatch, request, file_fixture, d
 
 
 def test_fits_info_short_terminal(capsys, monkeypatch, raster_sg_files):
-    monkeypatch.setenv("LINES", "10")
-    fits_info(raster_sg_files[0])
-    with fits.open(raster_sg_files[0]) as hdulist:
-        assert len(capsys.readouterr().out.splitlines()) == 5 + len(hdulist)
+    file = Path(raster_sg_files[0])
+    for variable, value in {"LINES": "10", "HOME": file.parent, "USERPROFILE": file.parent}.items():
+        monkeypatch.setenv(variable, str(value))
+    fits_info(f"~/{file.name}")
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == f"Filename: {file}"
+    with fits.open(file) as hdulist:
+        assert len(out) == 5 + len(hdulist)
 
 
 def test_read_observation_keep_v34_order(tmp_path, raster_sg_files):
