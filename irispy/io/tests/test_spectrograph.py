@@ -72,7 +72,9 @@ def test_duplicate_detector_times(raster_sg_file):
 
 def test_saturation_is_per_window(clipped_raster):
     assert "saturated" not in clipped_raster["C II 1336"].meta
-    assert clipped_raster["Si IV 1403"].meta["saturated"][0, 1, 2, 171:173].all()
+    scan = clipped_raster["Si IV 1403"][0]
+    assert scan.meta.file_saturated_pixels == 0
+    assert scan.meta["saturated"][1, 2, 171:173].all()
 
 
 def test_saturated_in_later_scan(mg_scan_files):
@@ -420,12 +422,11 @@ def test_read_raster_unquoted_nan():
     assert np.isnan(read_raster(filename)["C II 1336"][0].meta.step_time_stddev)
 
 
-def test_read_raster_quoted_nan(tmp_path, raster_sg_files):
-    # Files made since June 2018 write a NaN as text, such as DATARMS = 'NaN'. The other scans keep their numbers.
-    quoted = shutil.copy(raster_sg_files[0], tmp_path)
-    fits.setval(quoted, "DATARMS", value="NaN")
-    cube = read_raster([quoted, *raster_sg_files[1:]], spectral_windows="C II 1336")["C II 1336"]
-    np.testing.assert_array_equal(np.isnan(cube.meta.file_rms), [True, False, False])
+def test_read_raster_quoted_nan(mg_scan_files):
+    quoted = get_test_filepath("clipped/iris_l2_20150311_151947_3860107071_raster_t000_r00730_test.fits")
+    assert fits.getval(quoted, "DATARMS") == "NaN"
+    cube = read_raster([*mg_scan_files[1:], quoted])["Mg II k 2796"]
+    np.testing.assert_allclose(cube.meta.file_rms, [414.125, 427.989, np.nan])
 
 
 def test_read_raster_v34(v34_sg_file):

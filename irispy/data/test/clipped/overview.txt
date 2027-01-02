@@ -28,11 +28,13 @@ Scan     SHA-256 of the original FITS file
 00000    b65c2b3ca140a91624a39e31a83d0b1588c0acb6ca7b048553d0ae6a1e6b5497
 00163    a37a78b91c0464890d99f6b0d936ec7eef6699da2b8525aa0b104646b463b219
 00164    79da4b6758d85b41f13589c36bdbf52c7738d3cab8b6d36c7ac552d1a79ea3d3
+00730    58f8b7af1aae33a93b409ae853a6ac8c0eaa907a193d98fb032d3035d8f61b44
 
 Each cutout keeps all four steps, slit rows 289–294 and all 312 wavelength
 pixels of window 9. Scan 0 has no NUV exposure at step 0. In scan 163,
 step 0, slit row 292 (cutout row 3), pixels 113 and 114 reach 16182 DN
-near Mg II k. The retained Mg II h spectra and both other scans are unclipped.
+near Mg II k. The retained Mg II h spectra and scans 0 and 164 are unclipped.
+Scan 730 records DATARMS as the string 'NaN'. Scans 163 and 164 record numbers.
 
 For each scan, replace NNNNN in the source and output names and run
 
