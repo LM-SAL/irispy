@@ -21,6 +21,8 @@ def test_remove_cosmic_rays_bright_step(raster_sg_file):
     assert cleaned.data[0, 4, 53, 14] == cube.data[0, 4, 53, 14]
     assert stacked.data[0, 4, 53, 14] < cleaned.data[0, 4, 53, 14]
     assert cleaned.data[0, 5, 50, 16] < cube.data[0, 5, 50, 16]
+    # One step alone gives the same result, as the default compares pixels within a step only.
+    np.testing.assert_array_equal(remove_cosmic_rays(cube[0, 5]).data, cleaned.data[0, 5])
 
 
 @pytest.mark.parametrize("method", ["rsliding", "astroscrappy"])

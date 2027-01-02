@@ -214,3 +214,6 @@ def test_calculate_dust_mask_nan_pixels(dust_sji_2796_file):
     missing = np.isnan(cube.data)
     assert missing.any()
     assert not dust_mask[missing].any()
+    # A pixel that has no value is not dust, even where the dust would be.
+    cube.data[dust_mask] = np.nan
+    assert not calculate_dust_mask(cube).any()
