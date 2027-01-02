@@ -337,13 +337,19 @@ def test_remove_drift_mask_and_uncertainty(clipped_raster, variance):
 
 
 @pytest.mark.parametrize(
-    ("pixels", "original", "target"),
-    [(-1, np.s_[1:], np.s_[:-1]), (0, np.s_[:], np.s_[:]), (1, np.s_[:-1], np.s_[1:])],
+    ("pixels", "unit", "original", "target"),
+    [
+        (-3, u.nm, np.s_[3:], np.s_[:-3]),
+        (-1, u.AA, np.s_[1:], np.s_[:-1]),
+        (0, u.AA, np.s_[:], np.s_[:]),
+        (1, u.AA, np.s_[:-1], np.s_[1:]),
+        (3, u.nm, np.s_[:-3], np.s_[3:]),
+    ],
 )
-def test_integer_drift_keeps_measured_samples(clipped_raster, pixels, original, target):
+def test_integer_drift_keeps_measured_samples(clipped_raster, pixels, unit, original, target):
     key = "Si IV 1403"
     cube = clipped_raster[key][0]
-    shift = pixels * cube.spectral_dispersion
+    shift = (pixels * cube.spectral_dispersion).to(unit)
     drift = QTable({"time": cube.meta["FUV start time"], "FUV": [shift, shift]})
     moved = remove_wavelength_drift(clipped_raster[0], drift)[key]
     for before, after in (
@@ -354,7 +360,7 @@ def test_integer_drift_keeps_measured_samples(clipped_raster, pixels, original, 
     ):
         np.testing.assert_array_equal(after[..., target], before[..., original])
     if pixels:
-        edge = 0 if pixels > 0 else -1
+        edge = np.s_[:pixels] if pixels > 0 else np.s_[pixels:]
         assert moved.mask[..., edge].all()
         assert np.isnan(moved.data[..., edge]).all()
 

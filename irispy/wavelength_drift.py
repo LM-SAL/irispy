@@ -214,7 +214,12 @@ def _shift_spectra(cube, shifts):
     old_saturated = cube.meta.get("saturated")
     saturated = None if old_saturated is None else np.zeros(cube.shape, dtype=bool)
     size = cube.shape[-1]
-    for exposure, shift in np.ndenumerate((-shifts / cube.spectral_dispersion).to_value(u.one)):
+    dispersion = cube.spectral_dispersion
+    pixels = (-shifts / dispersion).to_value(u.one)
+    # Check for a whole-pixel shift in the original unit to avoid rounding during conversion.
+    nearest = np.rint(pixels)
+    pixels = np.where((-nearest * dispersion).to_value(shifts.unit) == shifts.value, nearest, pixels)
+    for exposure, shift in np.ndenumerate(pixels):
         first, part = divmod(float(shift), 1)
         first = int(first)
         start = max(-first, 0)
