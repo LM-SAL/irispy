@@ -22,18 +22,21 @@ WHOLE_SPECTRUM = (-5000, 5000) * u.km / u.s
 SI_IV_MOMENTS = {"rest_wavelength": 1402.77 * u.AA, "velocity_range": (-107, 107) * u.km / u.s}  # 0.5 Å
 
 
-@pytest.mark.parametrize("velocity_range", [np.array([-1.1, 0.1]) / 3 * constants.c, (-110000, 10000) * u.km / u.s])
-def test_calculate_moments_asymmetric_velocity_range(velocity_range):
-    """
-    Both ranges, in m/s and in km/s, cover 1.9 to 3.1 nm.
-    """
-    wvls = np.linspace(1.0, 5.0, 5) * u.nm
-    cube = make_test_spectrogram_cube(np.ones((1, 1, len(wvls))), wvls)
-    cube.uncertainty = StdDevUncertainty(3.0)  # one value for all pixels
-    moments = calculate_moments(cube, rest_wavelength=3 * u.nm, velocity_range=velocity_range)
-    np.testing.assert_allclose(moments["intensity"].uncertainty.array, 3 * np.sqrt(2))
-    assert_quantity_allclose(moments["intensity"].data[0, 0] * moments["intensity"].unit, 2 * u.DN)
-    assert_quantity_allclose(moments["centroid"].data[0, 0] * moments["centroid"].unit, 2.5 * u.nm)
+@pytest.mark.parametrize("unit", [u.m / u.s, u.km / u.s])
+def test_calculate_moments_asymmetric_velocity_range(clipped_raster, unit):
+    cube = clipped_raster["Si IV 1403"][0, :1, :1]
+    # The two samples at 1402.752 and 1402.778 Å fall inside both velocity limits.
+    values = cube.data[0, 0, 163:165]
+    wavelengths = cube.spectral_axis[163:165]
+    sigma = cube.uncertainty.array[0, 0, 164]
+    cube.uncertainty = StdDevUncertainty(sigma)  # One uncertainty for all pixels.
+    moments = calculate_moments(cube, rest_wavelength=1402.77 * u.AA, velocity_range=([-6, 3] * u.km / u.s).to(unit))
+    assert cube.uncertainty.array == sigma
+    np.testing.assert_allclose(moments["intensity"].uncertainty.array, sigma * np.sqrt(2))
+    assert_quantity_allclose(moments["intensity"].data.item() * moments["intensity"].unit, values.sum() * cube.unit)
+    assert_quantity_allclose(
+        moments["centroid"].data.item() * moments["centroid"].unit, np.average(wavelengths, weights=values)
+    )
 
 
 @pytest.mark.parametrize("velocity_range", [50 * u.km / u.s, (50, -50) * u.km / u.s])

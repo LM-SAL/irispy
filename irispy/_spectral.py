@@ -159,9 +159,10 @@ def make_spatial_template(cube, wavelength_axis):
     if cube.data.ndim == 1:
         msg = "The cube is a single spectrum. Slice with a range to keep a spatial axis, as in scan[3, 24:25]."
         raise ValueError(msg)
+    # Each map supplies its own uncertainty. A scalar input uncertainty cannot be sliced.
+    cube = copy(cube)
+    cube.uncertainty = None
     if cube.mask is not None:
-        # Broadcast before slicing without changing the input cube's mask.
-        cube = copy(cube)
         cube.mask = _boolean_mask(cube)
     template_slicer = [slice(None)] * cube.data.ndim
     template_slicer[wavelength_axis] = 0
@@ -185,7 +186,6 @@ def make_spatial_template(cube, wavelength_axis):
     return SGCube(
         sliced_template.data,
         template_wcs,
-        uncertainty=sliced_template.uncertainty,
         unit=sliced_template.unit,
         meta=meta,
         mask=template_mask,
