@@ -1,9 +1,9 @@
 {
-  "irispy.tests.test_sji.test_sji_frame_figure": "6b15e4cdce3e91171dfe96d09bea032da47bf04b88c685bd9050458de967e4ec",
-  "irispy.tests.test_spectrograph.test_spectrogram_figure": "3896a93579168bc792399e1eed4ba681342f2bde64a4966957c9e0b70ecfec49",
+  "irispy.tests.test_sji.test_sji_frame_figure": "a53602f32c9e50b0e3a1b8777b3dd1e371bc63c75e593a968ada4d35927809d1",
+  "irispy.tests.test_spectrograph.test_spectrogram_figure": "925a686df396a84da4a2e01fca8e010728a39dc3e31e4f852fe5e9d8c72feff2",
   "irispy.tests.test_dust.test_remove_dust_before_after_figure": "add07eebe8660af6dbf41f9b311e43d09d2f20231aff9b99690a2d1015c09f2f",
-  "irispy.tests.test_moments.test_calculate_moments_known_gaussian_figure": "913cd7daafb61ace03688736c7876618465e74e59f72fc5fb73cb6ef87a954dd",
-  "irispy.tests.test_red_blue.test_calculate_red_blue_asymmetry_continuum_figure": "e09531eaec9fdf36139d4da33eab7c57f8842d13d413f45f8fbbcc76523bced3",
-  "irispy.tests.test_response.test_plot_interpolated_effective_area": "a5e6305f8301fecd656e52de6676fb8981812f1c449be71179c0cc1cc4047e95",
-  "irispy.tests.test_rgb.test_plot_rgb_figure": "84bc03889e24891e9b0c9d10fe8a289a3002c2a38a6018a3fd675d3f009aed7f"
+  "irispy.tests.test_moments.test_calculate_moments_known_gaussian_figure": "e37bf52130c36423f68db1a64a03817f41c03e773080c82af0a75fc3b4b4381d",
+  "irispy.tests.test_red_blue.test_calculate_red_blue_asymmetry_continuum_figure": "dfe9c378596832f350f604b4b39885be94a133f5e7bc49ab1647a5901758f66a",
+  "irispy.tests.test_response.test_plot_interpolated_effective_area": "d2fe8dd58b481e8308d416d727c3f05dab921e5a06dcd59eb3a9ef5bd4f63dac",
+  "irispy.tests.test_rgb.test_plot_rgb_figure": "0f67d73984288d5ebfea4b9dbc1a3ced6e7d5dea09d76c3290ed072cb8d60371"
 }
