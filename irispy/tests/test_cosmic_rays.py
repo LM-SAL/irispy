@@ -20,7 +20,8 @@ def test_remove_cosmic_rays_bright_step(raster_sg_file):
     stacked = remove_cosmic_rays(cube, method_kwargs={"kernel": (1, 3, 3, 3)})
     assert cleaned.data[0, 4, 53, 14] == cube.data[0, 4, 53, 14]
     assert stacked.data[0, 4, 53, 14] < cleaned.data[0, 4, 53, 14]
-    assert cleaned.data[0, 5, 50, 16] < cube.data[0, 5, 50, 16]
+    # The cosmic ray at step 5 comes down to the level of the pixels around it.
+    assert cleaned.data[0, 5, 50, 16] < np.median(cube.data[0, 5, 48:53, 14:19]) < cube.data[0, 5, 50, 16] / 100
     # One step alone gives the same result, as the default compares pixels within a step only.
     np.testing.assert_array_equal(remove_cosmic_rays(cube[0, 5]).data, cleaned.data[0, 5])
 
