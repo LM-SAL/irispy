@@ -211,7 +211,7 @@ def estimate_starting_values(model, cube):
     model center. A width is one standard deviation for a Gaussian and the full width
     at half maximum for other profiles. The peak height is measured relative to the
     constrained background. A negative amplitude selects absorption when the bounds
-    allow either sign.
+    allow either sign. The other parameters, such as the widths, keep their model values.
 
     In blends, each line searches the pixels nearest its center. Two emission lines
     or two absorption lines less than a pixel apart share the search range and peak.
@@ -284,7 +284,8 @@ def estimate_starting_values(model, cube):
         amplitude = fitted[name]
         # The height of some profiles, such as a Voigt, is only proportional to the amplitude.
         parameters = fitted | {name: 1}
-        # A Gaussian search beyond two standard deviations can confuse the two Mg II k peaks.
+        # The search radius in half widths at half maximum. It is two standard deviations for a Gaussian, as a wider
+        # search confuses the two peaks of Mg II k, and two full widths for the other profiles.
         radius = 2 / np.sqrt(2 * np.log(2)) if isinstance(leaf, models.Gaussian1D) else 4
         scaled = fitted[center] + (wavelength - fitted[center]) / radius
         with np.errstate(divide="ignore", invalid="ignore"):
