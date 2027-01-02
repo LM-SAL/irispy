@@ -1,1 +1,0 @@
-``irispy.bright_events.find_bright_spectral_events`` leaves out the pixels below -10 DN in a cube in photons too. It left out those below -10 photons.
