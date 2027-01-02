@@ -686,6 +686,25 @@ def test_make_fit_maps_several_scans(si_iv_scans):
     np.testing.assert_array_equal(maps["residual"].uncertainty.array, cube.uncertainty.array)
 
 
+def test_make_fit_maps_model_in_nm(si_iv_line):
+    cube = si_iv_line
+    maps = []
+    for unit in (u.AA, u.nm):
+        line = models.Gaussian1D(150 * cube.unit, (1402.75 * u.AA).to(unit), (0.06 * u.AA).to(unit), name="Si IV 1403")
+        start = models.Const1D(5 * cube.unit) + line
+        fitted, fitter = _fit(start, cube.data, cube.uncertainty.array, cube.spectral_axis.to(unit), cube.unit)
+        maps.append(make_fit_maps(fitted, cube, fitter=fitter))
+    in_angstrom, in_nm = maps
+    assert in_nm["mean_1"].unit == u.nm
+    # The velocity, width and area do not depend on the wavelength unit of the model.
+    for name in ("velocity_1", "fwhm_1", "integrated_intensity_1"):
+        assert in_nm[name].unit == in_angstrom[name].unit
+        np.testing.assert_allclose(in_nm[name].data, in_angstrom[name].data, rtol=1e-5, err_msg=name)
+        np.testing.assert_allclose(
+            in_nm[name].uncertainty.array, in_angstrom[name].uncertainty.array, rtol=1e-3, err_msg=name
+        )
+
+
 def test_make_fit_maps_other_wavelength_axis(si_iv_line):
     wcs = si_iv_line.wcs.low_level_wcs
     reordered = ReorderedLowLevelWCS(wcs, pixel_order=[1, 0, 2], world_order=range(wcs.world_n_dim))
