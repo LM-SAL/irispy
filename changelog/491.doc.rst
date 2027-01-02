@@ -1,0 +1,1 @@
+The documentation of ``irispy.fitting.FitQualityFlag`` says that ``OK`` means that no problem was detected, as a fitter does not always report whether it converged.
